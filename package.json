@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --dir tests",
     "build:web": "vite build",
     "build:electron": "node scripts/build-electron.mjs",
     "build": "npm run build:web && npm run build:electron",

@@ -1,0 +1,68 @@
+# JARVIS
+
+Claude Opus 5.6 ile çalışan, sesli kişisel asistan. Windows'ta Electron uygulaması, telefonda ana ekrana eklenen web uygulaması (PWA); ikisi de aynı arayüz kodunu kullanır. Kullanıcı Türkçe yazar: cevaplar, arayüz metinleri ve kod yorumları Türkçe olsun.
+
+## Hedef
+
+- GitHub'dan indirilip laptopa, masaüstüne ve telefona normal uygulama gibi kurulabilsin.
+- Konuşarak kullanılsın; mikrofon yoksa yazarak da kullanılabilsin.
+- Dil ayarlardan seçilsin (Türkçe, Almanca, İngilizce). Üslup o dildeki film dublajının havasında olsun; gerçek bir oyuncunun sesi kopyalanmaz.
+- Kullanıcı istediği kadar mod ekleyebilsin ("Jarvis, oyun modunu etkinleştir" gibi).
+- Ad, komutlar, ses girişi ve çıkışı ayarlanabilsin; Jarvis kendi ayarlarını ve hafızasını konuşarak da güncelleyebilsin.
+
+## İşler
+
+Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni iş bulursa kullanıcıya söyler.
+
+| İş | Alan | Durum |
+|---|---|---|
+| Ses tanıma ve Jarvis sesini gerçek uygulamada deneme, hızlandırma | Ses | sürüyor |
+| Uçtan uca deneme: mikrofon, uyandırma adı, cevap | Ses | bekliyor |
+| Telefon görünümü ve ana ekrana ekleme denemesi | Görünüm | bekliyor |
+| Windows kurulum dosyası | Masaüstü | sürüyor |
+| GitHub deposu, yayınlama, Türkçe kurulum rehberi (README) | Yayın | bekliyor; deponun açık mı gizli mi olacağına kullanıcı karar verecek |
+
+## Alanlar
+
+Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gerekiyorsa önce kullanıcıya söyle.
+
+| Alan | Dosyalar |
+|---|---|
+| Ses | `src/voice/`, `src/voice-setup.ts`, `public/capture-worklet.js` |
+| Beyin | `src/core/`, `tests/` |
+| Masaüstü | `electron/`, `src/platform/`, `scripts/build-electron.mjs`, `electron-builder.yml` |
+| Görünüm | `index.html`, `src/styles.css`, `src/reactor.ts`, `src/settings.ts`, `src/dom.ts`, `public/` (diğerleri) |
+| Yayın | `.github/`, `README.md`, `build/` |
+
+**Ortak dosyalar:** `src/main.ts`, `src/assistant.ts`, `src/core/types.ts`, `src/core/store.ts`, `package.json`, `package-lock.json`. Bunlara aynı anda yalnızca bir sohbet dokunur; değişikliği küçük tut ve son mesajında belirt.
+
+## Birlikte çalışma
+
+- Her sohbet kendi worktree'sinde ve kendi dalında çalışır. Ana klasörün dosyalarını oradan değiştirme.
+- Bitirmeden önce `npm run typecheck` ve `npm test` geçmeli; sonra işi kendi dalına commit et.
+- `main` dalına birleştirmeyi ve GitHub'a göndermeyi yalnızca kullanıcı isteyince yap. `main`'e push, `.github/workflows/release.yml` yüzünden telefon uygulamasını yayınlar.
+- Worktree'de `npm install` gerekmez; paketler ana klasördeki `node_modules`'tan bulunur. Yalnızca paket ekler ya da güncellersen kur.
+- Aynı anda tek bir Jarvis penceresi açılabilir (tek kopya kilidi). Jarvis açıkken `npm start` yeni kodu değil, açık olan pencereyi gösterir. Kullanıcının açık uygulamasını kapatma; ondan iste.
+
+## Komutlar
+
+- `npm test`: birim testleri (beyin, komutlar, ayarlar, konuşma algılama). Ses modelleri, Electron ve arayüz bu testlerde yok; onları uygulamada dene.
+- `npm run typecheck`: tip kontrolü
+- `npm run dev`: tarayıcıda önizleme (telefon sürümü gibi davranır)
+- `npm start`: masaüstü uygulamasını derleyip açar
+- `npm run dist`: Windows kurulum dosyası, `release/` içine
+
+## Bozulmaması gerekenler
+
+- **Konuşma geçmişi yalnızca sona eklenir** (`src/core/brain.ts`). Opus 5.6, değiştirilmiş geçmişi reddeder. Sistem metni ve araç listesi konuşma boyunca sabit kalır; değişen ayarlar yeni turda bildirilir.
+- **API anahtarı** masaüstünde ana süreçte şifreli durur ve arayüze verilmez. Ayar kaydına, yedek dosyasına, loga ya da git'e yazılmaz.
+- **Modelden gelen araç girdisi güvenilmezdir:** `validate` ve `safeUrl` atlanmaz. Bilgisayarı kapatma, yeniden başlatma ve uyutma ekranda onay ister.
+- **Ekrana yazılan metin** `h()` ile metin olarak eklenir, `innerHTML` kullanılmaz.
+- **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
+- **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
+
+## Birlikte değişen yerler
+
+- **Yeni ayar:** `types.ts` (`Settings`), `store.ts` (`DEFAULT_SETTINGS`, gerekiyorsa `ENUMS`/`RANGES`), `settings.ts`; sesle de değişecekse `tools.ts` (`update_settings`).
+- **Yeni cihaz işlemi:** `types.ts` (`DeviceAction`), `electron/windows.ts`, gerekiyorsa `electron/agent.ps1`, `tools.ts`.
+- **Modlarda kullanılacak yeni adım:** yukarıdakilere ek olarak `types.ts` (`STEP_ACTIONS`), `routines.ts` (`toAction`), `tools.ts` (`STEP_SCHEMA`), `settings.ts` (`STEP_LABEL`, `STEP_HINT`).
