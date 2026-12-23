@@ -3,6 +3,7 @@ import { parseMode, parseStep, parseTimer, runLocal } from "../src/core/local";
 import { cleanRoutine } from "../src/core/routines";
 import { arrange, findScreen, resolveScreen, takeScreen } from "../src/core/screens";
 import { Store } from "../src/core/store";
+import { plainly } from "../src/core/text";
 import type { DeviceAction } from "../src/core/types";
 import { headlines } from "../src/core/world";
 
@@ -86,7 +87,7 @@ describe("ücretsiz komutlar: tek adım", () => {
     if (value !== null) expect(step?.value).toBe(value);
   });
 
-  it.each(["Bana bir masal anlat", "Kapıyı aç", "Discord nedir", "Ses nasıl oluşur", "Bugün sesi çok güzeldi", "Bu konuyu aç", "Yarın ne yapsam"])(
+  it.each(["Kapıyı aç", "Discord nedir", "Ses nasıl oluşur", "Bugün sesi çok güzeldi", "Bu konuyu aç", "Perdeleri indir"])(
     "anlamadığını çalıştırmaz: %s",
     async (said) => {
       const x = setup();
@@ -304,10 +305,35 @@ describe("hakkımda kutusu", () => {
   it("sorulan bilgiyi bulur, bilmediğini uydurmaz", async () => {
     const { ask, store } = setup();
     store.patchSettings({ about: "Annemin doğum günü 5 Mart.\nEn sevdiğim oyun Minecraft" });
-    expect(await ask("Annemin doğum günü ne zaman?")).toBe("Annemin doğum günü 5 Mart, efendim.");
-    expect(await ask("En sevdiğim oyun ne?")).toBe("En sevdiğim oyun Minecraft, efendim.");
-    expect(await ask("Babamın doğum günü ne zaman?")).toBeNull();
+    expect(await ask("Annemin doğum günü ne zaman?")).toContain("Annenizin doğum günü 5 Mart, ");
+    expect(await ask("En sevdiğim oyun ne?")).toBe("En sevdiğiniz oyun Minecraft, efendim.");
+    expect(await ask("Babamın doğum günü ne zaman?")).toContain("bilmiyorum");
     expect(await ask("Hakkımda ne biliyorsun?")).toContain("Minecraft");
+  });
+});
+
+describe("kibar ve dolaylı istekler", () => {
+  it.each([
+    ["Google Chrome'u kapatabilir misin?", { type: "close_app", name: "Google Chrome" }],
+    ["google chromeu kapatabilirmisin", { type: "close_app", name: "Google Chrome" }],
+    ["Bana Discord'u açabilir misin", { type: "open_app", name: "Discord" }],
+    ["Spotify'ı açsana", { type: "open_app", name: "Spotify" }],
+    ["Discord'u kapatmanı istiyorum", { type: "close_app", name: "Discord" }],
+    ["Steam'i açar mısınız lütfen", { type: "open_app", name: "Steam" }],
+    ["Discord'u açarsan sevinirim", { type: "open_app", name: "Discord" }],
+    ["2. ekranda Discord'u açabilir misin?", { type: "open_app", name: "Discord", screen: "2" }],
+    ["Chrome'da YouTube'u açabilir misin", { type: "open_app", name: "Google Chrome", url: "https://www.youtube.com" }],
+    ["Sesi 30 yapabilir misin?", { type: "volume", value: "30" }],
+    ["Müziği durdurabilir misin", { type: "media", value: "play_pause" }],
+  ])("%s", async (text, action) => {
+    const { ask, acts } = setup();
+    await ask(text);
+    expect(acts).toEqual([action]);
+  });
+
+  it("mod adı da kibarca söylenebilir, soru komut sanılmaz", () => {
+    expect(plainly("Oyun modunu etkinleştirebilir misin?")).toBe("Oyun modunu etkinlestir");
+    for (const t of ["Neler yapabilirsin", "Discord nedir", "Bugün hava nasıl", "Kapı açık"]) expect(plainly(t)).toBe(t);
   });
 });
 
@@ -344,7 +370,7 @@ describe("hatalı ve Türkçe harfsiz yazım", () => {
 
   it("anlamadığını başka komuta benzetmez", async () => {
     const { ask, acts } = setup();
-    for (const t of ["kuantum fizigi anlat", "bana bir siir yaz", "kapi nerede", "masa sandalye"]) expect(await ask(t)).toBeNull();
+    for (const t of ["kuantum fizigi anlat", "odevimi yap", "kapi nerede", "masa sandalye"]) expect(await ask(t)).toBeNull();
     expect(acts).toEqual([]);
   });
 });

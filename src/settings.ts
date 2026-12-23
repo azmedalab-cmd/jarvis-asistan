@@ -104,7 +104,6 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       h("div", { className: "two" },
         select("lang", "Dil", Object.entries(LANG_PROFILES).map(([k, p]) => [k, p.label]), "Hem anladığı hem konuştuğu dil.", () => {
           assistant.brain.reset();
-          void assistant.restartListening();
           void render();
         }),
         text("honorific", "Size hitabı", "Örneğin efendim, patron, Sir.")),
@@ -225,8 +224,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const [inputs, outputs] = await Promise.all([devices("audioinput"), devices("audiooutput")]);
     const canPick = s().sttEngine !== "browser";
     const engines: [string, string][] = [
-      ["whisper-base", "Cihazda, hızlı (80-170 MB)"],
-      ["whisper-small", "Cihazda, daha doğru (250-410 MB)"],
+      ...(s().lang === "tr"
+        ? [[canPick ? s().sttEngine : "whisper-base", "Cihazda, Türkçeye özel (45 MB)"] as [string, string]]
+        : [["whisper-base", "Cihazda, hızlı (80-170 MB)"], ["whisper-small", "Cihazda, daha doğru (250-410 MB)"]] as [string, string][]),
       ...(!desktop && browserSpeechAvailable() ? [["browser", "Tarayıcının ses tanıması"] as [string, string]] : []),
     ];
     const jarvis = s().ttsEngine === "jarvis";

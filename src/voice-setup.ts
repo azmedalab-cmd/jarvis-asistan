@@ -1,5 +1,6 @@
 import type { Assistant } from "./assistant";
 import type { Store } from "./core/store";
+import { localModel } from "./voice/listener";
 
 const FLAG = "jarvis.voice-downloaded";
 
@@ -13,4 +14,4 @@ export async function loadVoice(assistant: Assistant, onProgress: (ratio: number
 }
 
 export const sttSize = (store: Store) =>
-  ({ "whisper-base": "80-170 MB", "whisper-small": "250-410 MB", browser: "" })[store.state.settings.sttEngine];
+  store.state.settings.sttEngine === "browser" ? "" : { kulak: "45 MB", "whisper-base": "80-170 MB", "whisper-small": "250-410 MB" }[localModel(store.state.settings)];

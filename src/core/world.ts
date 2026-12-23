@@ -17,6 +17,10 @@ export const WORLD_HOSTS = [
   "www.tagesschau.de",
   "news.google.com",
   "www.bing.com",
+  "tr.wikipedia.org",
+  "de.wikipedia.org",
+  "en.wikipedia.org",
+  "api.frankfurter.dev",
 ];
 
 export async function findPlaces(query: string, lang: Lang, get: Fetcher): Promise<Place[]> {

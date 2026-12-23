@@ -2,12 +2,19 @@
 import { AutoModel, Tensor, env, pipeline } from "@huggingface/transformers";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
+import * as ort from "onnxruntime-web/webgpu";
 import type { AutomaticSpeechRecognitionPipeline, PreTrainedModel } from "@huggingface/transformers";
+import { cached } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
-import { SAMPLE_RATE, Segmenter } from "./vad";
+import { KULAK, Kulak } from "./kulak";
+import { pauseAfter } from "./pause";
+import { SAMPLE_RATE, SILENCE, Segmenter } from "./vad";
+
+/** kulak: yalnızca Türkçe; diğerleri çok dilli */
+export type SttModel = "kulak" | "whisper-base" | "whisper-small";
 
 export type SttIn =
-  | { type: "load"; model: "whisper-base" | "whisper-small" }
+  | { type: "load"; model: SttModel }
   | { type: "language"; language: string }
   /** Duyulması beklenen adlar; modele "önceki metin" olarak verilir. */
   | { type: "hints"; text: string }
@@ -26,6 +33,7 @@ const post = (m: SttOut) => self.postMessage(m);
 
 let vad: PreTrainedModel | undefined;
 let asr: AutomaticSpeechRecognitionPipeline | undefined;
+let kulak: Kulak | undefined;
 let language = "turkish";
 let hints = "";
 let state: Tensor | undefined;
@@ -40,16 +48,18 @@ function resetVad(): void {
 let device: Device = "wasm";
 let openOn: (on: Device) => Promise<AutomaticSpeechRecognitionPipeline>;
 
-async function load(model: string): Promise<void> {
+async function load(model: SttModel): Promise<void> {
   env.allowLocalModels = false;
   const wasm = env.backends.onnx.wasm!;
   // Uygulamayla gelen dosyaları kullan; yoksa kütüphane CDN'den indirmeye çalışır.
   // .mjs ayrı dosya olmalı: işlemci iş parçacıkları onu yeniden yükler, bu dosyayı yüklerlerse kilitlenirler.
   env.useWasmCache = false;
   wasm.wasmPaths = { mjs: new URL(mjsUrl, self.location.href).href, wasm: new URL(wasmUrl, self.location.href).href };
-  device = await bestDevice();
+  // Türkçe model küçüktür: işlemcide hızlı çalışır, oyun ya da video ekran kartını doldurunca da yavaşlamaz.
+  const turkish = model === "kulak";
+  device = turkish ? "wasm" : await bestDevice();
   // Konuşma algılama durmadan çalışır ve parçacıklar işler arasında boşta döner: tanıma ekran kartındaysa tek parçacık yeter.
-  wasm.numThreads = device === "wasm" ? CORES : 1;
+  wasm.numThreads = device === "wasm" && !turkish ? CORES : 1;
 
   const files = new Map<string, { loaded: number; total: number }>();
   const progress_callback = (p: any) => {
@@ -72,6 +82,12 @@ async function load(model: string): Promise<void> {
   });
   await asr?.dispose();
   asr = undefined;
+  await kulak?.release();
+  kulak = undefined;
+  if (turkish) {
+    kulak = await openKulak((loaded) => post({ type: "progress", loaded, total: KULAK.bytes }));
+    return resetVad();
+  }
 
   openOn = async (on: Device) => {
     const p = (await pipeline("automatic-speech-recognition", `onnx-community/${model}`, {
@@ -93,6 +109,21 @@ async function load(model: string): Promise<void> {
   }
   asr ??= await openOn("wasm");
   resetVad();
+}
+
+async function openKulak(onProgress: (loaded: number) => void): Promise<Kulak> {
+  let done = 0;
+  const get = (file: string) => cached("jarvis-kulak-v1", KULAK.base + file, (n) => onProgress((done += n)));
+  const open = async (file: string) => ort.InferenceSession.create(await get(file), { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+  const model = new Kulak({
+    Tensor: ort.Tensor,
+    encoder: await open(KULAK.encoder),
+    decoder: await open(KULAK.decoder),
+    joiner: await open(KULAK.joiner),
+    tokens: new TextDecoder().decode(await get(KULAK.tokens)),
+  });
+  await model.transcribe(new Float32Array(SAMPLE_RATE));
+  return model;
 }
 
 const START_OF_PREVIOUS = 50361; // <|startofprev|>, çok dilli Whisper modellerinde
@@ -121,6 +152,7 @@ async function decode(p: AutomaticSpeechRecognitionPipeline, audio: Float32Array
 }
 
 async function transcribe(audio: Float32Array): Promise<string> {
+  if (kulak) return kulak.transcribe(audio);
   try {
     return await decode(asr!, audio);
   } catch (e) {
@@ -152,14 +184,23 @@ async function handle(m: SttIn): Promise<void> {
       return post({ type: "text", text, ms: performance.now() - t, id: m.id });
     }
     case "audio": {
-      if (!vad || !asr) return;
+      if (!vad || (!asr && !kulak)) return;
       const input = new Tensor("float32", m.chunk, [1, m.chunk.length]);
       const { stateN, output } = await (vad as any)({ input, sr: rate, state });
       state = stateN;
       const audio = segmenter.push(m.chunk, output.data[0]);
-      if (!audio) return;
-      post({ type: "busy" });
       const t = performance.now();
+      if (!audio) {
+        // Türkçe model saniyenin çok altında çözer: konuşma durunca bak, cümle bitmişse hemen cevapla, bitmemişse sözünü kesme.
+        const soFar = kulak && segmenter.atPause();
+        if (!soFar) return;
+        const text = await transcribe(soFar);
+        const pause = pauseAfter(text);
+        if (pause !== "done") return segmenter.wait(SILENCE[pause]);
+        resetVad();
+        return post({ type: "text", text, ms: performance.now() - t });
+      }
+      post({ type: "busy" });
       const text = await transcribe(audio);
       return post({ type: "text", text, ms: performance.now() - t });
     }

@@ -1,5 +1,10 @@
 import { CHUNK, SAMPLE_RATE } from "./vad";
-import type { SttIn, SttOut } from "./stt.worker";
+import type { Settings } from "../core/types";
+import type { SttIn, SttModel, SttOut } from "./stt.worker";
+
+/** Cihazda çalışacak model: Türkçenin kendine özel, daha hızlı ve doğru bir modeli var. */
+export const localModel = (s: Pick<Settings, "lang" | "sttEngine">): SttModel =>
+  s.lang === "tr" ? "kulak" : s.sttEngine === "whisper-small" ? "whisper-small" : "whisper-base";
 
 export interface ListenerEvents {
   onText(text: string): void;
@@ -48,7 +53,7 @@ export class WhisperEngine {
   private loading?: Promise<void>;
   onMessage: (m: SttOut) => void = () => {};
 
-  load(model: "whisper-base" | "whisper-small", onProgress: (ratio: number) => void): Promise<void> {
+  load(model: SttModel, onProgress: (ratio: number) => void): Promise<void> {
     if (this.model === model && this.loading) return this.loading;
     this.model = model;
     this.worker ??= new Worker(new URL("./stt.worker.ts", import.meta.url), { type: "module" });

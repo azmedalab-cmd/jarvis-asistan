@@ -1,10 +1,14 @@
 import type { Lang, Place, ScreenInfo, Step } from "./types";
+import { recall } from "./about";
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
 import type { Source } from "./brain";
+import { exchange, exchangeOf, lookUp, topicOf } from "./knowledge";
 import { findRoutine, toAction } from "./routines";
 import { screenTitle, takeScreen } from "./screens";
-import { distance, fold, mend, words } from "./text";
+import { guess } from "./guess";
+import { newTalk, smallTalk, type Talk } from "./talk";
+import { distance, fold, mend, plainly, words } from "./text";
 import { runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
 
@@ -20,6 +24,8 @@ export interface LocalContext {
   sources?: Source[];
   /** Claude bağlı değilken selamlaşma, hafıza ve mod oluşturma da burada karşılanır. */
   alone: boolean;
+  /** Son önerinin devamı ("evet", "başka") için oturum boyunca aynı nesne verilir. */
+  talk?: Talk;
   now?: Date;
 }
 
@@ -284,13 +290,25 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
 
 /**
  * Anlaşıldıysa söylenecek cevabı döndürür, anlaşılmadıysa `null`.
- * Claude yokken anlaşılmayan cümle bir de yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
+ * Claude yokken anlaşılmayan cümle bir de kibar ekleri atılıp yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
  */
 export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
-  const reply = await understand(text, ctx);
-  if (reply !== null || !ctx.alone) return reply;
-  const mended = mend(text);
-  return mended === text.trim() ? null : understand(mended, ctx);
+  if (!ctx.alone) return understand(text, ctx);
+  for (const said of new Set([text.trim(), plainly(text), plainly(mend(text))])) {
+    const reply = await understand(said, ctx);
+    if (reply !== null) return reply;
+  }
+  return (await lookedUp(text, ctx)) ?? (await guessed(text, ctx));
+}
+
+/** Son çare: bilinen bir isteğe benziyorsa onu yapar, emin değilse sorar. */
+async function guessed(text: string, ctx: LocalContext): Promise<string | null> {
+  if (ctx.tools.store.state.settings.lang !== "tr") return null;
+  const near = guess(text);
+  if (!near) return null;
+  if (near.sure) return understand(near.say, ctx);
+  (ctx.talk ??= newTalk()).offer = { kind: "command", text: near.say };
+  return `Şunu mu demek istediniz: “${near.say}”?`;
 }
 
 async function understand(text: string, ctx: LocalContext): Promise<string | null> {
@@ -424,18 +442,24 @@ async function world(q: Question, ctx: LocalContext): Promise<string | null> {
   }
 }
 
-const ASKING = /^(ne|nedir|neydi|zaman|kim|kimdir|nerede|nereli|kac|kacta|hangi|hangisi|nasil|mi|mu|benim|biliyor|musun|hatirliyor|was|wer|wann|wo|wie|ist|mein|meine|what|who|when|where|is|my|are)$/;
-
-/** Hakkımda kutusunda ve hafızada, sorudaki bütün kelimeleri içeren ilk cümle: "Annemin doğum günü ne zaman?" */
-function recall(text: string, notes: string[]): string | undefined {
-  const w = words(text);
-  const asked = w.filter((x) => !ASKING.test(x));
-  if (!asked.length || asked.length === w.length) return undefined;
-  const stem = (x: string) => x.replace(/'.*$/, "").slice(0, 5);
-  return notes.find((n) => {
-    const have = words(n).map(stem);
-    return asked.every((a) => have.includes(stem(a)));
-  });
+/** Başka hiçbir şeye uymayan bilgi soruları: "Kuantum fiziği nedir?", "Dolar kaç TL?" */
+async function lookedUp(text: string, ctx: LocalContext): Promise<string | null> {
+  const { store, get } = ctx.tools;
+  const { lang, honorific } = store.state.settings;
+  try {
+    const money = exchangeOf(text);
+    if (money) {
+      const n = (x: number) => x.toLocaleString(LOCALE[lang], { maximumFractionDigits: 2 });
+      return `${n(money.amount)} ${money.from[1]} ${n(await exchange(money, get))} ${money.to[1]}${{ tr: " ediyor", de: "", en: "" }[lang]}${honorific ? `, ${honorific}` : ""}.`;
+    }
+    const topic = topicOf(text);
+    const found = topic && (await lookUp(topic, lang, get));
+    if (!found) return null;
+    ctx.sources?.push({ title: `Vikipedi: ${found.title}`, url: found.url });
+    return found.text;
+  } catch {
+    return null; // İnternet yoksa ya da kaynak cevap vermiyorsa sıradaki yol denensin.
+  }
 }
 
 /** Claude bağlı değilken: ayarlar, hafıza, mod oluşturma ve kısa selamlaşmalar. */
@@ -477,8 +501,8 @@ async function alone(
   if (/^(hafizanda ne var|neler hatirliyorsun|ne hatirliyorsun|(benim )?hakkimda ne biliyorsun)$/.test(t)) {
     return notes.length ? `Hatırladıklarım: ${notes.map((n) => n.replace(/[.!]+$/, "")).join(". ")}.` : sir("Hafızamda henüz bir şey yok");
   }
-  const known = recall(text, notes);
-  if (known) return sir(known);
+  const known = recall(text, notes, ctx.now ?? new Date(), settings.honorific);
+  if (known) return known;
 
   const name = /^(?:bundan sonra |artik )?(?:senin )?(?:yeni )?adin (?:artik )?(.+?)(?: olsun)?$/.exec(t);
   if (name && !/^(ne|nedir)$/.test(name[1]!)) {
@@ -520,13 +544,28 @@ async function alone(
   if (/^(sen )?(kimsin|adin ne|adin nedir)$|^wer bist du$|^who are you$/.test(t)) {
     return sir({ tr: `Ben ${settings.assistantName}, kişisel asistanınız`, de: `Ich bin ${settings.assistantName}, Ihr persönlicher Assistent`, en: `I am ${settings.assistantName}, your personal assistant` }[settings.lang]);
   }
-  if (/^(neler|ne) (yapabilirsin|yapabiliyorsun)$|^yardim$|^was kannst du$|^what can you do$/.test(t)) return sir(HELP);
+  if (settings.lang === "tr") {
+    const said = await smallTalk(text, {
+      talk: (ctx.talk ??= newTalk()),
+      apps: ctx.apps,
+      routines,
+      honorific: settings.honorific,
+      assistantName: settings.assistantName,
+      now: ctx.now ?? new Date(),
+      desktop: store.kind === "desktop",
+      run: (command) => understand(command, ctx),
+      saveMode: (name, steps) => tool("save_routine", { name, steps }),
+      search: async (q) => void (await ctx.tools.act({ type: "open_url", url: `https://www.google.com/search?q=${encodeURIComponent(q)}` })),
+    });
+    if (said) return said;
+  }
+  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|\bne ise yar\w*|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir(HELP);
   return null;
 }
 
 export const HELP =
   "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, saati, tarihi ve pili söyler, " +
-  "hava durumunu, gün doğumunu ve haberleri okur, hatırlatıcı kurar, hesap yapar, not alır, internette arama açarım";
+  "havayı ve haberleri okur, hatırlatıcı kurar, hesap yapar, not alır, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
 export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {

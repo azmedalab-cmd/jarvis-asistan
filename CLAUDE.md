@@ -21,6 +21,8 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | Ses tanıma ve Jarvis sesini gerçek uygulamada deneme, hızlandırma | Ses | sürüyor |
 | Uçtan uca deneme: gerçek insan sesi ve mikrofonla (yapay sesle denendi) | Ses | bekliyor |
 | Gerçek telefonda deneme (canlı site telefon boyutunda tarayıcıda denendi: yüklenebiliyor, internetsiz açılıyor) | Yayın | bekliyor |
+| Daha zeki cevaplar: Hakkımda soruları, öneriler, Vikipedi, döviz, kibar ve farklı söylenen istekler | Beyin | bitti |
+| Türkçeye özel ses tanıma, sözü kesmeme, uygulama adlarını düzeltme (yapay sesle denendi) | Ses | bitti |
 | Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe` kullanıcının bilgisayarına kurulu |
 | Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
 | GitHub deposu, yayınlama, Türkçe kurulum rehberi (README) | Yayın | bitti; herkese açık: `azmedalab-cmd/jarvis-asistan`, telefon sitesi `azmedalab-cmd.github.io/jarvis-asistan`, ilk sürüm `v1.0.0`. Yeni sürüm: `package.json` sürümünü artır, `v*` etiketi gönder |
@@ -64,6 +66,9 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Ücretsiz kullanım esastır.** Kullanıcı projeye para harcamak istemiyor: API anahtarı isteğe bağlıdır, anahtar yokken `src/core/local.ts` komutları karşılar ve hiçbir akış anahtar istemez.
 - **Mikrofon kullanıcı kapatana kadar açık kalır**, pencere gizliyken de. Kopan mikrofon kendiliğinden yeniden bağlanır (`src/assistant.ts`, `scheduleRetry`).
 - **Ses tanıma ipucunda mod adı olmaz** (`speechHints`): model, olmayan modu listedekine benzetip yanlışını çalıştırıyor.
+- **Türkçede ses tanıma `kulak` modelidir** (`src/voice/kulak.ts`), işlemcide çalışır. Whisper yalnızca Almanca ve İngilizce içindir: ekran kartı doluyken bir cümle yarım dakika sürebiliyor.
+- **Cümle sonu** sözlere bakılarak bulunur (`src/voice/pause.ts`): bitmiş komut ~0,5 sn, yarım kalan söz ~1,8 sn bekler.
+- **Claude yokken anlama sırası** (`runLocal`): kalıplar, kibar ekleri atılmış hali, yazım düzeltmesi, Vikipedi/döviz, benzetme (`guess.ts`). Bilgisayarı değiştiren benzetme hep sorulur.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
 

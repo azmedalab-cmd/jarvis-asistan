@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterWakeWord, forSpeech, isNoise, SentenceSplitter } from "../src/core/text";
+import { afterWakeWord, forSpeech, isNoise, SentenceSplitter, withoutName } from "../src/core/text";
 import { findApp, launchable, windowsOf } from "../src/core/apps";
 import { matchRoutine, runRoutine, cleanRoutine, speechHints } from "../src/core/routines";
 import { parseVolume, safeUrl } from "../src/core/actions";
@@ -11,6 +11,17 @@ const memoryStorage = () => {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
 };
+
+describe("yazılan cümlede asistanın adı", () => {
+  it.each([
+    ["Jarvis, sesi kapat", "sesi kapat"],
+    ["hey jarvis discordu aç", "discordu aç"],
+    ["Discord'u aç Jarvis", "Discord'u aç"],
+    ["oyun modunda jarvis bana ne söylesin", "oyun modunda jarvis bana ne söylesin"],
+    ["Merhaba", "Merhaba"],
+    ["Jarvis", "Jarvis"],
+  ])("%s", (text, rest) => expect(withoutName(text, "Jarvis")).toBe(rest));
+});
 
 describe("uyandırma adı", () => {
   it.each([
@@ -166,7 +177,7 @@ describe("konuşma algılama", () => {
     expect(feed(0.01, 40)).toHaveLength(0);
     feed(0.9, 30);
     const [audio] = feed(0.01, 40);
-    expect(audio!.length / 512).toBe(12 + 30 + 22);
+    expect(audio!.length / 512).toBe(12 + 30 + 28);
     expect(starts).toBe(2);
     expect(concat([Float32Array.of(1), Float32Array.of(2, 3)])).toEqual(Float32Array.of(1, 2, 3));
   });

@@ -4,7 +4,10 @@ export const CHUNK = 512;
 
 const START = 0.4;
 const KEEP = 0.2;
-const SILENCE_CHUNKS = 22; // ~700 ms sessizlik cümleyi bitirir
+/** Bu kadar sessizlikten sonra cümle bitmiş mi diye bakılabilir (~450 ms). */
+export const FIRST_LOOK = 14;
+/** Sessizlik sınırları: belli değilse ~900 ms, cümlenin devamı bekleniyorsa ~1,8 sn */
+export const SILENCE = { unsure: 28, more: 56 };
 const PRE_ROLL = 12; // ilk hece kesilmesin diye ~380 ms geriden al
 const MIN_SPEECH = 7; // ~225 ms'den kısa sesler (tık, öksürük) atılır
 const MAX_CHUNKS = 780; // ~25 s; Whisper'ın sınırı 30 s
@@ -14,6 +17,7 @@ export class Segmenter {
   private speaking = false;
   private silence = 0;
   private voiced = 0;
+  private limit = SILENCE.unsure;
 
   constructor(private onStart: () => void = () => {}) {}
 
@@ -22,6 +26,17 @@ export class Segmenter {
     this.speaking = false;
     this.silence = 0;
     this.voiced = 0;
+    this.limit = SILENCE.unsure;
+  }
+
+  /** Konuşma az önce durduysa o ana dek toplanan ses; durağın başına bir kez verilir. */
+  atPause(): Float32Array | null {
+    return this.speaking && this.silence === FIRST_LOOK && this.voiced >= MIN_SPEECH ? concat(this.chunks) : null;
+  }
+
+  /** Cümle bitmemiş görünüyorsa daha uzun bekler. */
+  wait(limit: number): void {
+    this.limit = limit;
   }
 
   /** Cümle bittiyse sesin tamamını döndürür. */
@@ -37,11 +52,12 @@ export class Segmenter {
     }
     if (probability >= KEEP) {
       this.silence = 0;
+      this.limit = SILENCE.unsure;
       this.voiced++;
     } else {
       this.silence++;
     }
-    if (this.silence < SILENCE_CHUNKS && this.chunks.length < MAX_CHUNKS) return null;
+    if (this.silence < this.limit && this.chunks.length < MAX_CHUNKS) return null;
 
     const enough = this.voiced >= MIN_SPEECH;
     const chunks = this.chunks;

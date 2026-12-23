@@ -10,7 +10,7 @@ Konuşarak kullandığınız kişisel asistan. Windows bilgisayara normal uygula
 2. Dosyaya çift tıklayın. Windows "Bilgisayarınızı korudu" derse **Ek bilgi**, sonra **Yine de çalıştır** deyin. Uygulama ücretli bir imza sertifikası taşımadığı için bu uyarı çıkar.
 3. Masaüstündeki **JARVIS** simgesine tıklayın.
 4. **Jarvis sesini indir** düğmesine basın (bir kez, yaklaşık 400 MB).
-5. **Mikrofonu aç** düğmesine basın (ses tanıma da bir kez iner, 80-170 MB).
+5. **Mikrofonu aç** düğmesine basın (ses tanıma da bir kez iner, Türkçe için 45 MB).
 6. "Jarvis, saat kaç?" deyin.
 
 Mikrofonu bir kez açmanız yeter. Siz **Mikrofon açık** düğmesine basıp kapatana kadar Jarvis dinlemede kalır: pencereyi kapatsanız da saatin yanındaki simgede "Jarvis" demenizi bekler. Bilgisayar açılınca kendiliğinden başlaması için **Ayarlar, Genel, Windows ile başlat** kutusunu işaretleyin. `Ctrl+Alt+J` ad söylemeden dinletir. Tamamen kapatmak için simgeye sağ tıklayıp **Tamamen kapat** deyin.
@@ -36,12 +36,13 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Ses ve müzik | "Sesi 30 yap", "sesi kıs", "sonraki şarkı" |
 | Hatırlatıcı | "10 dakika sonra suyu kapatmayı hatırlat" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
-| Bilgi | "Saat kaç?", "Bugün günlerden ne?", "Pil ne kadar?", "12 çarpı 7" |
+| Bilgi | "Saat kaç?", "Pil ne kadar?", "12 çarpı 7", "Atatürk kimdir?", "Dolar kaç lira?" |
+| Öneri ve sohbet | "Bugün ne izlesem?", "Mod yapmak için fikir ver", "Canım sıkılıyor", "Bana bir masal anlat" |
 | Kendini güncelleme | "Artık adın Friday olsun", "Bana patron de", "Almanca konuş" |
 
 İstediğiniz kadar mod ekleyebilirsiniz. Ayarlar, Modlar bölümünden de eklenip düzenlenir. Adım olarak Chrome gibi bir tarayıcı seçerseniz altında açılacak siteyi, birden çok ekranınız varsa hangi ekranda açılacağını da seçebilirsiniz.
 
-Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da anlar: "2 ekranimda discrodu ac".
+Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da anlar: "2 ekranimda discrodu ac". "Chrome'u kapatabilir misin?" gibi dolaylı isteklere de uyar. Emin olamazsa sorar; hiç bilmiyorsa internette aramayı önerir.
 
 ## Ayarlarda neler var
 
@@ -55,7 +56,7 @@ Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da an
 
 Ayarlar, modlar, hafıza ve son 500 mesaj yalnızca kendi cihazınızda durur ve uygulama kapanınca silinmez. Başka cihaza taşımak için **Ayarlar, Genel, Dışa aktar** ve **İçe aktar** düğmelerini kullanın.
 
-Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Haberler ve Bing'den alınır. Bu kaynaklara yalnızca sorduğunuz yer ya da konu gönderilir.
+Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Haberler ve Bing'den alınır. Bilgi soruları Vikipedi'den, döviz kurları Frankfurter'dan cevaplanır. Bu kaynaklara yalnızca sorduğunuz yer ya da konu gönderilir.
 
 Bilgisayarda konuşmanız cihazdan çıkmadan yazıya çevrilir. Telefonda ise tarayıcının kendi ses tanıması kullanılır; ses, tarayıcının üreticisine (ör. Google ya da Apple) gidebilir.
 
@@ -84,8 +85,8 @@ npm run dist       # release/JARVIS-Kurulum.exe
 ## Kullanılan açık kaynaklar
 
 - Ses: [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (kod MIT, model OpenRAIL-M). Hazır bir sestir; hiçbir oyuncunun ya da dublaj sanatçısının sesi kopyalanmamıştır.
-- Ses tanıma: [Whisper](https://github.com/openai/whisper) (MIT) ve [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) ile.
-
-- Hava durumu ve yer arama: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+- Türkçe ses tanıma: [ufakzeka-kulak](https://huggingface.co/ufakai/ufakzeka-kulak) (Apache 2.0). Yalnızca Türkçe için eğitilmiştir ve işlemcide çalışır.
+- Almanca ve İngilizce ses tanıma: [Whisper](https://github.com/openai/whisper) (MIT) ve [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) ile.
+- Hava durumu ve yer arama: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Bilgi: [Vikipedi](https://tr.wikipedia.org) (CC BY-SA 4.0). Döviz: [Frankfurter](https://frankfurter.dev).
 
 Bu proje Marvel, Disney ya da Anthropic ile bağlantılı değildir.

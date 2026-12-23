@@ -4,11 +4,13 @@ import { runLocal } from "./core/local";
 import { matchRoutine, runRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
 import { LANG_PROFILES, type Store } from "./core/store";
-import { SentenceSplitter, afterWakeWord, fold, isNoise, mend } from "./core/text";
+import { SentenceSplitter, afterWakeWord, fold, isNoise, mend, plainly, withoutName } from "./core/text";
+import { tidyHeard } from "./core/hear";
+import { newTalk } from "./core/talk";
 import type { ToolContext } from "./core/tools";
 import type { ScreenInfo } from "./core/types";
 import type { Platform } from "./platform";
-import { BrowserListener, MicError, WhisperEngine, WhisperListener, type Listener } from "./voice/listener";
+import { BrowserListener, MicError, WhisperEngine, WhisperListener, localModel, type Listener } from "./voice/listener";
 import { Speaker, readyPhrase } from "./voice/speaker";
 
 /** off: mikrofon kapalı · lost: mikrofona ulaşılamıyor, yeniden deneniyor · waiting: adını bekliyor · hearing: komut bekliyor */
@@ -39,6 +41,7 @@ export class Assistant {
   private hearingTimer?: ReturnType<typeof setTimeout>;
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private apps: string[] = [];
+  private talkState = newTalk();
   micLevel = 0;
 
   constructor(
@@ -71,7 +74,13 @@ export class Assistant {
     this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps, screens: () => this.screens });
     this.tools = tools;
     let sent = "";
+    let lang = store.state.settings.lang;
     store.onChange(() => {
+      // Dil konuşarak da değişebilir; her dilin ses tanıma modeli farklıdır.
+      if (lang !== store.state.settings.lang) {
+        lang = store.state.settings.lang;
+        this.restartListening().catch((e) => ui.error(e instanceof Error ? e.message : String(e)));
+      }
       const hints = this.hints();
       if (hints !== sent) this.listener?.setHints?.((sent = hints));
     });
@@ -137,6 +146,7 @@ export class Assistant {
   private async openMic(onProgress: (ratio: number) => void): Promise<void> {
     if (this.listening) return;
     const s = this.store.state.settings;
+    const { lang } = s;
     const events = {
       onText: (t: string) => void this.heard(t),
       onSpeech: () => {
@@ -156,7 +166,7 @@ export class Assistant {
     if (s.sttEngine === "browser") {
       listener = new BrowserListener(events);
     } else {
-      await this.whisper.load(s.sttEngine, onProgress);
+      await this.whisper.load(localModel(s), onProgress);
       listener = new WhisperListener(this.whisper, s.inputDevice, events);
     }
     listener.setLanguage(LANG_PROFILES[s.lang]);
@@ -166,6 +176,8 @@ export class Assistant {
     this.listening = true;
     if (this.speaker.audible) listener.setMuted(true);
     this.update();
+    // Model yüklenirken dil değiştiyse yanlış model açılmıştır.
+    if (this.store.state.settings.lang !== lang) await this.restartListening();
   }
 
   stopListening(): void {
@@ -231,7 +243,7 @@ export class Assistant {
       if (!s.speakReplies) this.openHearing(12_000);
       return;
     }
-    await this.submit(command ?? text);
+    await this.submit(s.lang === "tr" ? tidyHeard(command ?? text, this.apps) : (command ?? text));
   }
 
   // ---- Komut ----
@@ -252,7 +264,7 @@ export class Assistant {
   async submit(raw: string): Promise<void> {
     const s = this.store.state.settings;
     // Yazarken de "Jarvis, ..." denebilir.
-    const text = afterWakeWord(raw, s.assistantName) || raw.trim();
+    const text = withoutName(raw, s.assistantName);
     if (!text) return;
     if (this.busy || this.speaker.active) this.interrupt();
     this.ui.user(text);
@@ -265,7 +277,7 @@ export class Assistant {
     this.update();
     try {
       const { routines } = this.store.state;
-      const routine = matchRoutine(text, routines) ?? matchRoutine(mend(text), routines);
+      const routine = matchRoutine(text, routines) ?? matchRoutine(plainly(mend(text)), routines);
       if (routine) {
         // Kayıtlı komutlar Claude'a gitmeden, internetsiz ve anında çalışır.
         this.store.log("user", text);
@@ -278,11 +290,11 @@ export class Assistant {
       if (!this.apps.length) await this.loadApps();
       await this.loadScreens();
       const sources: Source[] = [];
-      const local = await runLocal(text, { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: !connected });
+      const local = await runLocal(text, { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: !connected, talk: this.talkState });
       if (abort.signal.aborted) return;
       if (local === null && connected) return await this.think(text, abort.signal);
       this.store.log("user", text);
-      this.say(local ?? this.cannot(), sources);
+      this.say(local ?? this.cannot(text), sources);
     } catch (e) {
       this.ui.error(e instanceof Error ? e.message : String(e));
     } finally {
@@ -292,11 +304,12 @@ export class Assistant {
     }
   }
 
-  /** Claude bağlı değilken anlaşılmayan cümlenin cevabı. */
-  private cannot(): string {
+  /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
+  private cannot(text: string): string {
     const { lang, honorific } = this.store.state.settings;
-    const sorry = { tr: "Bunu Claude bağlı olmadan yapamıyorum", de: "Das kann ich ohne Claude leider nicht", en: "I cannot do that without Claude" }[lang];
-    const hint = { tr: "Neler yapabildiğimi sorabilirsiniz.", de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
+    if (lang === "tr") this.talkState.offer = { kind: "search", query: text };
+    const sorry = { tr: "Bunu henüz bilmiyorum", de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
+    const hint = { tr: "İnternette arayayım mı?", de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
     return `${[sorry, honorific].filter(Boolean).join(", ")}. ${hint}`;
   }
 

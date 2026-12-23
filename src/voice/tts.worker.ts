@@ -3,6 +3,7 @@
 import * as ort from "onnxruntime-web/webgpu";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
+import { cached as download } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
 import { cleanForTts } from "./tts-text";
 
@@ -44,39 +45,7 @@ let loaded: Loaded | undefined;
 const styles = new Map<string, { ttl: ort.Tensor; dp: ort.Tensor }>();
 let cancelledBefore = 0;
 
-async function cached(path: string, onBytes: (n: number) => void = () => {}): Promise<Uint8Array> {
-  const url = REPO + path;
-  const cache = await caches.open(CACHE);
-  const hit = await cache.match(url);
-  if (hit) {
-    const bytes = new Uint8Array(await hit.arrayBuffer());
-    onBytes(bytes.length);
-    return bytes;
-  }
-  const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`Ses dosyası indirilemedi (${res.status}).`);
-  const expected = Number(res.headers.get("content-length")) || 0;
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = res.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    size += value.length;
-    onBytes(value.length);
-  }
-  if (expected && !res.headers.get("content-encoding") && size !== expected) throw new Error("Ses dosyası eksik indi.");
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  for (const p of parts) {
-    bytes.set(p, at);
-    at += p.length;
-  }
-  await cache.put(url, new Response(bytes));
-  return bytes;
-}
-
+const cached = (path: string, onBytes?: (n: number) => void) => download(CACHE, REPO + path, onBytes);
 const json = async (path: string) => JSON.parse(new TextDecoder().decode(await cached(path)));
 
 async function load(device: Device): Promise<void> {

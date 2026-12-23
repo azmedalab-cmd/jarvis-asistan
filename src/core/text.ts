@@ -60,7 +60,8 @@ const VOCABULARY = (
   "haber haberler haberleri hakkinda ilgili gunun dakika saniye saat sonra zamanlayici alarm bilgisayari yeniden kilitle tasi " +
   "konumum yasiyorum oturuyorum modu modunu modlar komutlar hangi neler yapabilirsin yapabiliyorsun hatirliyorsun biliyorsun unutma " +
   "merhaba selam tesekkurler tesekkur ederim nasilsin gunaydin geceler aksamlar gunlerden sarj internette arastir konus yavas hizli " +
-  "turkce almanca ingilizce carpi bolu arti eksi sesi chrome firefox tarayicida youtube google"
+  "turkce almanca ingilizce carpi bolu arti eksi sesi chrome firefox tarayicida youtube google " +
+  "oner onerir onerirsin tavsiye fikir fikri verebilir misin izlesem izlememi izlemeliyim oynasam oynamami dinlesem okusam okumami film dizi kitap yemek nedir kimdir yasinda yasindayim dogum anlat"
 ).split(" ").filter((w) => w.length >= 4);
 const KNOWN = new Set(VOCABULARY);
 /** Bitişik yazılmış soru eki: "yağacakmı", "açarmısın" */
@@ -83,7 +84,7 @@ export function mend(text: string): string {
       const w = fold(token);
       if (w.length < 4 || w.includes("'") || KNOWN.has(w)) return token;
       const allowed = w.length >= 8 ? 2 : 1;
-      const near = VOCABULARY.map((v) => [distance(w, v), v] as const).filter(([d]) => d <= allowed).sort((a, b) => a[0] - b[0]);
+      const near = VOCABULARY.map((v) => [distance(w, v), v] as const).filter(([d, v]) => d <= allowed && (d < 2 || v.slice(0, 2) === w.slice(0, 2))).sort((a, b) => a[0] - b[0]);
       const tie = near.length > 1 && near[0]![0] === near[1]![0] && near[0]![1].slice(0, 4) !== near[1]![1].slice(0, 4);
       return near.length && !tie ? near[0]![1] : token;
     })
@@ -140,6 +141,18 @@ export function afterWakeWord(text: string, name: string): string | null {
     }
   }
   return null;
+}
+
+/** Yazılan cümleden baştaki ya da sondaki seslenişi atar; ortadaki ad cümlenin parçasıdır: "Oyun modunda Jarvis ne söylesin?" */
+export function withoutName(text: string, name: string): string {
+  const tokens = text.trim().split(/\s+/);
+  const n = Math.max(1, name.split(/\s+/).filter(Boolean).length);
+  const isName = (part: string[]) => part.length > 0 && afterWakeWord(part.join(" "), name) === "";
+  let from = 0;
+  while (from < tokens.length - 1 && GREETINGS.has(fold(tokens[from]!))) from++;
+  if (isName(tokens.slice(from, from + n)) && tokens.length > from + n) return tokens.slice(from + n).join(" ").replace(/^[\s,.;:!?-]+/, "");
+  if (tokens.length > n && isName(tokens.slice(-n))) return tokens.slice(0, -n).join(" ").replace(/[\s,;:-]+$/, "");
+  return text.trim();
 }
 
 /** Whisper'ın sessizlikte uydurduğu bilinen kalıplar. */
@@ -220,4 +233,27 @@ export function forSpeech(text: string): string {
     .replace(/[*_`]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const VERBS =
+  "ac kapat baslat calistir etkinlestir aktiflestir yap ayarla durdur duraklat devam oynat cal gec artir arttir yukselt kis azalt dusur alcalt sustur " +
+  "kilitle uyut tasi al gotur gecir gonder koy goster oku soyle say listele kaydet sil ekle olustur hazirla ara arastir bul hatirlat hatirla kur degistir anlat oner ver git gir konus";
+/** Kibar ve dolaylı istek ekleri: aç-abilir, aç-sana, aç-manı (istiyorum), aç-ar, aç-ıver, aç-ın */
+const VERB_FORM = new RegExp(
+  `^(${VERBS.split(" ").sort((a, b) => b.length - a.length).join("|")})` +
+    "(?:y?[ae]bil(?:ir|iyor|ecek)(?:sen|seniz)?|s[ae]n[ae]|s[ae]n(?:iz)?|y?[iu]ver(?:ir|sene)?|m[ae]n(?:iz)?[iu]?|[aeiu]?r(?:s[ae]n(?:iz)?)?|r|y?[iu]n(?:iz)?|[iu]yor|y?[ae]r)$",
+);
+const AFTER_VERB = /^(misin|misiniz|musun|musunuz|mi|istiyorum|isterim|istesem|rica|ederim|lutfen|sevinirim|lazim|gerek|gerekiyor|gerekli|mumkun|iyi|olur|bakalim|hemen|artik|benim|icin|bana)$/;
+
+/**
+ * Kibar isteği yalın komuta çevirir: "Chrome'u kapatabilir misin?" → "Chrome'u kapat".
+ * Fiil cümlenin sonunda değilse ("açabilir" ortadaysa) dokunmaz.
+ */
+export function plainly(text: string): string {
+  const tokens = text.trim().replace(/[.!?…]+$/, "").split(/\s+/);
+  let end = tokens.length;
+  while (end > 1 && AFTER_VERB.test(fold(tokens[end - 1]!))) end--;
+  const verb = VERB_FORM.exec(fold(tokens[end - 1]!))?.[1];
+  if (!verb) return text.trim();
+  return [...tokens.slice(0, end - 1), verb].join(" ").replace(/^(?:acaba|rica etsem|zahmet olmazsa|mumkunse|mümkünse|lütfen|lutfen|bana bir)[, ]+/i, "");
 }
