@@ -174,7 +174,7 @@ describe("konuşma algılama", () => {
     const feed = (p: number, n: number) => Array.from({ length: n }, () => s.push(chunk(), p)).filter(Boolean);
     expect(feed(0.01, 50)).toHaveLength(0);
     expect(feed(0.9, 3)).toHaveLength(0);
-    expect(feed(0.01, 40)).toHaveLength(0);
+    expect(feed(0.01, 60)).toHaveLength(0);
     feed(0.9, 30);
     const [audio] = feed(0.01, 40);
     expect(audio!.length / 512).toBe(12 + 30 + 34);
