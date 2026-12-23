@@ -1,4 +1,4 @@
-import type { AppState, Lang, LogEntry, Routine, Settings } from "./types";
+import type { AppState, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
 
@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   userName: "",
   honorific: LANG_PROFILES.tr.honorific,
   persona: "",
+  about: "",
   lang: "tr",
   effort: "low",
   webSearch: true,
@@ -114,6 +115,8 @@ export function defaultRoutines(kind: "desktop" | "web"): Routine[] {
 export function initialState(kind: "desktop" | "web"): AppState {
   return {
     version: 1,
+    savedAt: 0,
+    listening: false,
     onboarded: false,
     settings:
       kind === "web"
@@ -121,6 +124,8 @@ export function initialState(kind: "desktop" | "web"): AppState {
         : { ...DEFAULT_SETTINGS },
     routines: defaultRoutines(kind),
     memory: [],
+    place: null,
+    screens: [],
     log: [],
   };
 }
@@ -172,6 +177,8 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
   const text = (v: unknown): v is string => typeof v === "string";
   return {
     version: 1,
+    savedAt: Number(r.savedAt) || 0,
+    listening: r.listening === true,
     onboarded: r.onboarded === true,
     settings: mergeSettings(base.settings, {
       honorific: base.settings.honorific,
@@ -184,18 +191,39 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
             id: text(x.id) ? x.id : newId(),
             name: x.name,
             phrases: Array.isArray(x.phrases) ? x.phrases.filter(text) : [],
-            steps: x.steps.filter((s) => s && STEP_ACTIONS.includes(s.action) && text(s.value)),
+            steps: x.steps
+              .filter((s) => s && STEP_ACTIONS.includes(s.action) && text(s.value))
+              .map((s) => ({ action: s.action, value: s.value, ...(text(s.screen) && { screen: s.screen }), ...(text(s.url) && { url: s.url }) })),
           }))
       : base.routines,
     memory: Array.isArray(r.memory)
       ? r.memory.filter((m) => m && text(m.text)).map((m) => ({ id: text(m.id) ? m.id : newId(), text: m.text, at: text(m.at) ? m.at : "" }))
       : [],
+    place: r.place && text(r.place.name) && Number.isFinite(r.place.lat) && Number.isFinite(r.place.lon)
+      ? { name: r.place.name, region: text(r.place.region) ? r.place.region : "", lat: r.place.lat, lon: r.place.lon }
+      : null,
+    screens: Array.isArray(r.screens)
+      ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
+      : [],
     log: Array.isArray(r.log) ? r.log.filter((e) => e && text(e.text) && text(e.who)).slice(-LOG_LIMIT) : [],
   };
 }
 
-export const LOG_LIMIT = 60;
-const KEY = "jarvis.state";
+export const LOG_LIMIT = 500;
+export const STATE_KEY = "jarvis.state";
+
+/** İki kayıttan sonuncusu. Tarayıcı deposu diske gecikmeli yazıldığından ani kapanışta eski kalabilir. */
+export function newerRecord(a: string | null, b: string | null): string | null {
+  const at = (json: string | null): number => {
+    try {
+      const v = JSON.parse(json ?? "null");
+      return v ? Number(v.savedAt) || 0 : -1;
+    } catch {
+      return -1;
+    }
+  };
+  return at(b) > at(a) ? b : a;
+}
 
 export class Store {
   state: AppState;
@@ -207,7 +235,7 @@ export class Store {
   ) {
     let raw: unknown = null;
     try {
-      raw = JSON.parse(storage.getItem(KEY) ?? "null");
+      raw = JSON.parse(storage.getItem(STATE_KEY) ?? "null");
     } catch {
       // Bozuk kayıt: varsayılanlarla devam et.
     }
@@ -219,7 +247,8 @@ export class Store {
   }
 
   save(): void {
-    this.storage.setItem(KEY, JSON.stringify(this.state));
+    this.state.savedAt = Date.now();
+    this.storage.setItem(STATE_KEY, JSON.stringify(this.state));
     this.listeners.forEach((fn) => fn());
   }
 
@@ -233,6 +262,21 @@ export class Store {
     const i = this.state.routines.findIndex((r) => r.id === routine.id || fold(r.name) === key);
     if (i >= 0) this.state.routines[i] = { ...routine, id: this.state.routines[i]!.id };
     else this.state.routines.push(routine);
+    this.save();
+  }
+
+  setPlace(place: Place | null): void {
+    this.state.place = place;
+    this.save();
+  }
+
+  setScreens(screens: SavedScreen[]): void {
+    this.state.screens = screens.map(({ id, label, name }) => ({ id, label, name }));
+    this.save();
+  }
+
+  setListening(on: boolean): void {
+    this.state.listening = on;
     this.save();
   }
 
@@ -262,15 +306,15 @@ export class Store {
 
   /** API anahtarı bu dosyada hiç bulunmaz; ayrı saklanır. */
   exportJson(): string {
-    const { settings, routines, memory } = this.state;
-    return JSON.stringify({ app: "jarvis-asistan", version: 1, settings, routines, memory }, null, 2);
+    const { settings, routines, memory, place } = this.state;
+    return JSON.stringify({ app: "jarvis-asistan", version: 1, settings, routines, memory, place }, null, 2);
   }
 
   importJson(json: string): void {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, log: this.state.log }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, listening: this.state.listening, screens: this.state.screens, log: this.state.log }, this.kind);
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
     next.settings = {
       ...next.settings,

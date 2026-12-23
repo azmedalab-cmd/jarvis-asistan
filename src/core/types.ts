@@ -19,6 +19,10 @@ export type StepAction = (typeof STEP_ACTIONS)[number];
 export interface Step {
   action: StepAction;
   value: string;
+  /** open_app ve open_url: hangi ekranda açılsın ("2"). */
+  screen?: string;
+  /** open_app: tarayıcıysa gideceği site. */
+  url?: string;
 }
 
 /** Kullanıcının tanımladığı sesli komut, ör. "oyun modu". */
@@ -41,6 +45,8 @@ export interface Settings {
   /** Asistanın kullanıcıya nasıl hitap ettiği, ör. "efendim". */
   honorific: string;
   persona: string;
+  /** Kullanıcının kendisi hakkında yazdıkları. */
+  about: string;
   lang: Lang;
   effort: Effort;
   webSearch: boolean;
@@ -62,6 +68,36 @@ export interface Settings {
   outputDevice: string;
 }
 
+/** Hava, güneş saatleri ve yerel haberler için seçilen yer. */
+export interface Place {
+  name: string;
+  region: string;
+  lat: number;
+  lon: number;
+}
+
+/** Windows'un bildirdiği ekran; konum ve boyut ölçekli pikseldir. */
+export interface Display {
+  id: string;
+  label: string;
+  primary: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+/** Kayıtlı sıra: listedeki yeri ekranın numarasıdır. */
+export interface SavedScreen {
+  id: string;
+  label: string;
+  name: string;
+}
+export interface ScreenInfo extends Display {
+  number: number;
+  name: string;
+  connected: boolean;
+}
+
 export interface LogEntry {
   who: "user" | "assistant" | "info" | "error";
   text: string;
@@ -70,10 +106,16 @@ export interface LogEntry {
 
 export interface AppState {
   version: 1;
+  /** Son kaydın zamanı (ms). */
+  savedAt: number;
+  /** Mikrofon en son açık mı bırakıldı; açılışta aynı durumdan sürer. */
+  listening: boolean;
   onboarded: boolean;
   settings: Settings;
   routines: Routine[];
   memory: MemoryItem[];
+  place: Place | null;
+  screens: SavedScreen[];
   log: LogEntry[];
 }
 
@@ -82,10 +124,17 @@ export interface InstalledApp {
   id: string;
 }
 
+/** `screen`: önce kullanıcının tarifi ("2", "sol"), Windows'a giderken ekranın kimliği. */
+interface OnScreen {
+  screen?: string;
+  screenName?: string;
+}
+
 export type DeviceAction =
-  | { type: "open_app"; name: string }
+  | ({ type: "open_app"; name: string; url?: string } & OnScreen)
   | { type: "close_app"; name: string }
-  | { type: "open_url"; url: string }
+  | ({ type: "move_app"; name: string } & OnScreen)
+  | ({ type: "open_url"; url: string } & OnScreen)
   | { type: "volume"; value: string }
   | { type: "media"; value: string }
   | { type: "power_plan"; value: string }

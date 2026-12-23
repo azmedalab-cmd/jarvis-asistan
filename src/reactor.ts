@@ -2,14 +2,15 @@ import type { Phase } from "./assistant";
 
 const LOOK: Record<Phase, { color: [number, number, number]; speed: number; glow: number }> = {
   off: { color: [92, 122, 145], speed: 0.12, glow: 0.25 },
+  lost: { color: [150, 110, 80], speed: 0.12, glow: 0.25 },
   waiting: { color: [72, 178, 214], speed: 0.3, glow: 0.5 },
   hearing: { color: [120, 226, 255], speed: 0.7, glow: 0.95 },
   thinking: { color: [255, 184, 92], speed: 2.1, glow: 0.8 },
   speaking: { color: [150, 232, 255], speed: 0.9, glow: 1 },
 };
 
-/** Ark reaktörü: her halka bir şeyi gösterir - dış halka durumu, iç dilimler sesi. */
-export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Phase; level: number }): void {
+/** Ark reaktörü: her halka bir şeyi gösterir - dış halka durumu, iç dilimler sesi. Gizliyken hiç kare istemez; `wake` yeniden başlatır. */
+export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Phase; level: number; hidden: boolean }): { wake(): void } {
   const g = canvas.getContext("2d")!;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let angle = 0;
@@ -18,12 +19,18 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Pha
   const color: [number, number, number] = [...LOOK.off.color];
   let glow = LOOK.off.glow;
 
+  let running = true;
   const frame = (now: number) => {
+    const state = read();
+    if (state.hidden) {
+      running = false;
+      return;
+    }
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
     // Boştayken 60 kare çizip pili tüketme.
-    const state = read();
-    if ((state.phase === "off" || calm.matches) && now - last < 90) return;
+    if ((state.phase === "off" || state.phase === "lost" || calm.matches) && now - last < 90) return;
+    if (state.phase === "waiting" && now - last < 40) return;
     last = now;
 
     const size = canvas.clientWidth;
@@ -104,4 +111,11 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Pha
     g.fill();
   };
   requestAnimationFrame(frame);
+  return {
+    wake() {
+      if (running) return;
+      running = true;
+      requestAnimationFrame(frame);
+    },
+  };
 }

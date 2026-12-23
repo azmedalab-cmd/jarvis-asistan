@@ -1,15 +1,18 @@
-import { Brain, type Reply } from "./core/brain";
+import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
-import { matchRoutine, runRoutine } from "./core/routines";
+import { runLocal } from "./core/local";
+import { matchRoutine, runRoutine, speechHints } from "./core/routines";
+import { arrange, resolveScreen } from "./core/screens";
 import { LANG_PROFILES, type Store } from "./core/store";
-import { SentenceSplitter, afterWakeWord, fold, isNoise } from "./core/text";
+import { SentenceSplitter, afterWakeWord, fold, isNoise, mend } from "./core/text";
 import type { ToolContext } from "./core/tools";
+import type { ScreenInfo } from "./core/types";
 import type { Platform } from "./platform";
-import { BrowserListener, WhisperEngine, WhisperListener, type Listener } from "./voice/listener";
-import { Speaker } from "./voice/speaker";
+import { BrowserListener, MicError, WhisperEngine, WhisperListener, type Listener } from "./voice/listener";
+import { Speaker, readyPhrase } from "./voice/speaker";
 
-/** off: mikrofon kapalı · waiting: adını bekliyor · hearing: komut bekliyor */
-export type Phase = "off" | "waiting" | "hearing" | "thinking" | "speaking";
+/** off: mikrofon kapalı · lost: mikrofona ulaşılamıyor, yeniden deneniyor · waiting: adını bekliyor · hearing: komut bekliyor */
+export type Phase = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaking";
 
 export interface AssistantUi {
   phase(phase: Phase): void;
@@ -20,6 +23,8 @@ export interface AssistantUi {
   error(text: string, kind?: string): void;
   confirm(question: string): Promise<boolean>;
 }
+
+const RETRY_MS = 5000;
 
 const STOP_WORDS = new Set(["dur", "sus", "iptal", "vazgec", "tamam dur", "stop", "stopp", "halt", "cancel", "quiet", "sei still"]);
 
@@ -42,16 +47,19 @@ export class Assistant {
     private ui: AssistantUi,
   ) {
     this.speaker = new Speaker(() => store.state.settings, {
-      onStart: () => {
-        this.listener?.setMuted(true);
-        this.update();
-      },
+      onStart: () => this.update(),
+      onAudible: () => this.listener?.setMuted(true),
       onIdle: () => this.afterSpeech(),
       onError: (m) => ui.error(m),
     });
     const tools: ToolContext = {
       store,
-      act: (a) => platform.act(a),
+      act: async (a) => {
+        if ("screen" in a && a.screen) await this.loadScreens();
+        const known = resolveScreen(a, this.screens);
+        return typeof known === "string" ? { ok: false, message: known } : platform.act(known);
+      },
+      get: (url) => platform.get(url),
       confirm: async (q) => {
         await platform.show();
         return ui.confirm(q);
@@ -60,8 +68,17 @@ export class Assistant {
       setTimer: (seconds, label) => this.setTimer(seconds, label),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     };
-    this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps });
+    this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps, screens: () => this.screens });
     this.tools = tools;
+    let sent = "";
+    store.onChange(() => {
+      const hints = this.hints();
+      if (hints !== sent) this.listener?.setHints?.((sent = hints));
+    });
+  }
+
+  private hints(): string {
+    return speechHints(this.store.state.settings.assistantName, this.store.state.settings.lang);
   }
   private tools: ToolContext;
 
@@ -70,14 +87,25 @@ export class Assistant {
     return this.apps;
   }
 
+  screens: ScreenInfo[] = [];
+
+  /** Bağlı ekranları okur; yeni bir ekran takıldıysa numarasını kalıcı yapar. */
+  async loadScreens(): Promise<ScreenInfo[]> {
+    const saved = this.store.state.screens;
+    this.screens = arrange(await this.platform.displays().catch(() => []), saved);
+    if (this.screens.length !== saved.length || this.screens.some((s, i) => s.id !== saved[i]!.id)) this.store.setScreens(this.screens);
+    return this.screens;
+  }
+
+  /** Kullanıcı açısından mikrofon açık mı; bağlantı kopup yeniden denenirken de açıktır. */
   get isListening(): boolean {
-    return this.listening;
+    return this.listening || this.retry !== undefined;
   }
 
   phase(): Phase {
     if (this.busy) return "thinking";
     if (this.speaker.active) return "speaking";
-    if (!this.listening) return "off";
+    if (!this.listening) return this.retry === undefined ? "off" : "lost";
     return !this.store.state.settings.wakeWord || Date.now() < this.hearingUntil ? "hearing" : "waiting";
   }
 
@@ -87,7 +115,26 @@ export class Assistant {
 
   // ---- Mikrofon ----
 
+  private retry?: ReturnType<typeof setTimeout>;
+
+  /** Kullanıcı kapatana kadar dinler: mikrofon kopar ya da bilgisayar uyursa kendiliğinden yeniden bağlanır. */
   async startListening(onProgress: (ratio: number) => void = () => {}): Promise<void> {
+    clearTimeout(this.retry);
+    this.retry = undefined;
+    try {
+      await this.openMic(onProgress);
+    } catch (e) {
+      if (e instanceof MicError && e.retry) this.scheduleRetry();
+      throw e;
+    }
+  }
+
+  private scheduleRetry(): void {
+    this.retry = setTimeout(() => void this.startListening().catch(() => {}), RETRY_MS);
+    this.update();
+  }
+
+  private async openMic(onProgress: (ratio: number) => void): Promise<void> {
     if (this.listening) return;
     const s = this.store.state.settings;
     const events = {
@@ -97,9 +144,12 @@ export class Assistant {
         if (this.phase() === "hearing" && s.wakeWord) this.openHearing(12_000);
       },
       onLevel: (l: number) => (this.micLevel = l),
-      onError: (m: string) => {
-        this.stopListening();
-        this.ui.error(m);
+      onError: (m: string) => this.ui.error(m),
+      onLost: (m: string, again: boolean) => {
+        this.closeMic();
+        if (again) this.scheduleRetry();
+        else this.update();
+        this.ui.error(again ? `${m} Yeniden deniyorum.` : m);
       },
     };
     let listener: Listener;
@@ -110,23 +160,30 @@ export class Assistant {
       listener = new WhisperListener(this.whisper, s.inputDevice, events);
     }
     listener.setLanguage(LANG_PROFILES[s.lang]);
+    listener.setHints?.(this.hints());
     await listener.start();
     this.listener = listener;
     this.listening = true;
-    if (this.speaker.active) listener.setMuted(true);
+    if (this.speaker.audible) listener.setMuted(true);
     this.update();
   }
 
   stopListening(): void {
+    clearTimeout(this.retry);
+    this.retry = undefined;
+    this.closeMic();
+    this.update();
+  }
+
+  private closeMic(): void {
     this.listener?.stop();
     this.listener = undefined;
     this.listening = false;
     this.hearingUntil = 0;
-    this.update();
   }
 
   async restartListening(): Promise<void> {
-    if (!this.listening) return;
+    if (!this.isListening) return;
     this.stopListening();
     await this.startListening();
   }
@@ -162,7 +219,7 @@ export class Assistant {
   private async heard(raw: string): Promise<void> {
     const text = raw.trim();
     const s = this.store.state.settings;
-    if (isNoise(text) || this.speaker.active) return;
+    if (isNoise(text) || this.speaker.audible) return;
     const command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
       if (STOP_WORDS.has(fold(command ?? text))) this.interrupt();
@@ -170,7 +227,7 @@ export class Assistant {
     }
     if (command === null && this.phase() !== "hearing") return;
     if (command === "") {
-      this.say(`${LANG_PROFILES[s.lang].ready}, ${s.honorific}.`);
+      this.say(readyPhrase(s));
       if (!s.speakReplies) this.openHearing(12_000);
       return;
     }
@@ -185,9 +242,9 @@ export class Assistant {
     this.update();
   }
 
-  private say(text: string): void {
+  private say(text: string, sources: Source[] = []): void {
     this.ui.delta(text);
-    this.ui.done({ text, sources: [] });
+    this.ui.done({ text, sources });
     this.store.log("assistant", text);
     if (this.store.state.settings.speakReplies) this.speaker.speak(text);
   }
@@ -207,7 +264,8 @@ export class Assistant {
     this.hearingUntil = 0;
     this.update();
     try {
-      const routine = matchRoutine(text, this.store.state.routines);
+      const { routines } = this.store.state;
+      const routine = matchRoutine(text, routines) ?? matchRoutine(mend(text), routines);
       if (routine) {
         // Kayıtlı komutlar Claude'a gitmeden, internetsiz ve anında çalışır.
         this.store.log("user", text);
@@ -216,12 +274,30 @@ export class Assistant {
         if (failed.length) this.ui.error(failed.join(" "));
         return;
       }
-      await this.think(text, abort.signal);
+      const connected = await this.platform.hasKey();
+      if (!this.apps.length) await this.loadApps();
+      await this.loadScreens();
+      const sources: Source[] = [];
+      const local = await runLocal(text, { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: !connected });
+      if (abort.signal.aborted) return;
+      if (local === null && connected) return await this.think(text, abort.signal);
+      this.store.log("user", text);
+      this.say(local ?? this.cannot(), sources);
+    } catch (e) {
+      this.ui.error(e instanceof Error ? e.message : String(e));
     } finally {
       if (this.busy === abort) this.busy = undefined;
       if (!this.speaker.active) this.afterSpeech();
       this.update();
     }
+  }
+
+  /** Claude bağlı değilken anlaşılmayan cümlenin cevabı. */
+  private cannot(): string {
+    const { lang, honorific } = this.store.state.settings;
+    const sorry = { tr: "Bunu Claude bağlı olmadan yapamıyorum", de: "Das kann ich ohne Claude leider nicht", en: "I cannot do that without Claude" }[lang];
+    const hint = { tr: "Neler yapabildiğimi sorabilirsiniz.", de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
+    return `${[sorry, honorific].filter(Boolean).join(", ")}. ${hint}`;
   }
 
   private async think(text: string, signal: AbortSignal): Promise<void> {
@@ -259,7 +335,8 @@ export class Assistant {
       this.timers.delete(timer);
       const s = this.store.state.settings;
       chime();
-      this.say(`${(s.honorific || " ")[0]!.toLocaleUpperCase(LANG_PROFILES[s.lang].locale)}${s.honorific.slice(1)}, ${label}`);
+      const said = s.honorific ? `${s.honorific}, ${label}` : label;
+      this.say(said.charAt(0).toLocaleUpperCase(LANG_PROFILES[s.lang].locale) + said.slice(1));
     }, seconds * 1000);
     this.timers.add(timer);
   }

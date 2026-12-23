@@ -31,8 +31,10 @@ export function phonetic(word: string): string {
     .replace(/(.)\1+/g, "$1");
 }
 
+/** Harf farkı sayısı; yan yana iki harfin yer değiştirmesi ("discrod") tek hata sayılır. */
 export function distance(a: string, b: string): number {
   if (a === b) return 0;
+  let older: number[] = [];
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const row = [i];
@@ -42,10 +44,50 @@ export function distance(a: string, b: string): number {
         row[j - 1]! + 1,
         prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
       );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j]!, older[j - 2]! + 1);
     }
+    older = prev;
     prev = row;
   }
   return prev[b.length]!;
+}
+
+/** Komutlarda geçen kelimeler; yazım hatası bunlardan en yakınına düzeltilir. */
+const VOCABULARY = (
+  "kapat baslat calistir etkinlestir aktiflestir olustur kaydet hatirlat hatirla goster soyle listele artir azalt yukselt sessize durdur duraklat devam " +
+  "sonraki onceki sarki sarkiyi muzik muzigi video ekran ekranda ekranimda ekrana ekranima birinci ikinci ucuncu soldaki sagdaki diger " +
+  "hava havalar nasil durumu olacak derece yagmur yagacak yagiyor yarin bugun gunes dogumu batimi doguyor batiyor zaman kacta kac " +
+  "haber haberler haberleri hakkinda ilgili gunun dakika saniye saat sonra zamanlayici alarm bilgisayari yeniden kilitle tasi " +
+  "konumum yasiyorum oturuyorum modu modunu modlar komutlar hangi neler yapabilirsin yapabiliyorsun hatirliyorsun biliyorsun unutma " +
+  "merhaba selam tesekkurler tesekkur ederim nasilsin gunaydin geceler aksamlar gunlerden sarj internette arastir konus yavas hizli " +
+  "turkce almanca ingilizce carpi bolu arti eksi sesi chrome firefox tarayicida youtube google"
+).split(" ").filter((w) => w.length >= 4);
+const KNOWN = new Set(VOCABULARY);
+/** Bitişik yazılmış soru eki: "yağacakmı", "açarmısın" */
+const ASKING_SUFFIX = /^(.{2,}(?:[aeiu]r|yor|c[ae]k|d[iu]|t[iu]|var))(m[iu](?:s[iu]n(?:iz)?)?)$/;
+
+/**
+ * Hızlı ve hatalı yazılmış komutu düzeltir: "hava nasl olcak", "haberlri oku".
+ * Yalnızca bilinen komut kelimelerine çok yakın olanlara dokunur; ad ve konular olduğu gibi kalır.
+ */
+export function mend(text: string): string {
+  return text
+    .trim()
+    .split(/\s+/)
+    .flatMap((token) => {
+      const w = fold(token);
+      const split = ASKING_SUFFIX.exec(w);
+      return split && !KNOWN.has(w) ? [split[1]!, split[2]!] : [token];
+    })
+    .map((token) => {
+      const w = fold(token);
+      if (w.length < 4 || w.includes("'") || KNOWN.has(w)) return token;
+      const allowed = w.length >= 8 ? 2 : 1;
+      const near = VOCABULARY.map((v) => [distance(w, v), v] as const).filter(([d]) => d <= allowed).sort((a, b) => a[0] - b[0]);
+      const tie = near.length > 1 && near[0]![0] === near[1]![0] && near[0]![1].slice(0, 4) !== near[1]![1].slice(0, 4);
+      return near.length && !tie ? near[0]![1] : token;
+    })
+    .join(" ");
 }
 
 function soundsLike(heard: string, name: string): boolean {

@@ -3,12 +3,24 @@ import { statfs } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import { findApp, launchable, windowsOf, type OpenWindow } from "../src/core/apps";
+import { findApp, isBrowser, launchable, windowsOf, type OpenWindow } from "../src/core/apps";
 import { fold } from "../src/core/text";
 import type { ActionResult, DeviceAction, InstalledApp } from "../src/core/types";
 import { parseVolume, safeUrl } from "../src/core/actions";
 
 const TIMEOUT_MS = 20_000;
+/** Uygulamanın penceresini bu kadar süre bekler; Discord gibi önce güncelleme penceresi açanlar için uzun. */
+const WATCH_MS = 25_000;
+/** Cevabı en çok bu kadar geciktirir; pencere daha geç gelirse arka planda taşınır. */
+const ANSWER_MS = 4_000;
+
+type Win = OpenWindow & { pid: number };
+type Point = { x: number; y: number };
+interface Browser {
+  name: string;
+  exe: string;
+  isDefault: boolean;
+}
 
 /** Arka planda açık duran tek bir PowerShell yardımcısı; her komutta yeniden başlatmaktan çok daha hızlıdır. */
 class Agent {
@@ -77,6 +89,10 @@ const POWER: { match: RegExp; name: string; plan: string; overlay: string }[] = 
   { match: /denge|balance|ausbalanciert|normal/, name: "dengeli", plan: "381b4222-f694-41f0-9685-ff5bb260df2e", overlay: "00000000-0000-0000-0000-000000000000" },
 ];
 
+// Kullanıcının verdiği ada Türkçe ek uydurma: "2. ekranda" ama "Televizyon üzerinde".
+const at = (name = "") => (/ekran$/i.test(name) ? `${name}da` : `${name} üzerinde`);
+const onto = (name = "") => (/ekran$/i.test(name) ? `${name}a` : `${name} üzerine`);
+
 const ok = (message: string): ActionResult => ({ ok: true, message });
 const no = (message: string): ActionResult => ({ ok: false, message });
 
@@ -88,6 +104,8 @@ export class WindowsActions {
   constructor(
     script: string,
     private openExternal: (url: string) => Promise<void>,
+    /** Ekranın ortası, gerçek piksel olarak; bağlı değilse `null`. */
+    private middleOf: (screen: string) => Point | null,
   ) {
     this.agent = new Agent(script);
   }
@@ -117,16 +135,27 @@ export class WindowsActions {
       case "open_app": {
         const app = findApp(a.name, await this.listApps()) ?? findApp(a.name, await this.listApps(true));
         if (!app) return no(`"${a.name}" bu bilgisayarda bulunamadı.`);
-        await this.agent.call({ cmd: "launch", id: app.id });
-        return ok(`${app.name} açıldı.`);
+        const url = a.url ? safeUrl(a.url) : null;
+        if (a.url && !url) return no("Bu bağlantı türü açılamaz.");
+        const browser = url && isBrowser(app.name) ? await this.browser(app.name) : undefined;
+        if (url && !browser) {
+          await this.openExternal(url);
+          return ok(`${app.name} bu siteyle açılamadı; site varsayılan tarayıcıda açıldı.`);
+        }
+        const what = url ? `${new URL(url).hostname.replace(/^www\./, "")} ${app.name} içinde` : app.name;
+        const start = () => (browser ? this.browse(browser, url!, !!a.screen) : this.agent.call({ cmd: "launch", id: app.id }));
+        return this.openOn(what, app.name, a, start);
+      }
+      case "move_app": {
+        const to = a.screen ? this.middleOf(a.screen) : null;
+        if (!to) return no(`${a.screenName ?? "Bu ekran"} bağlı değil.`);
+        const targets = windowsOf(a.name, await this.others());
+        if (!targets.length) return no(`"${a.name}" adında açık bir pencere yok.`);
+        const moved = await Promise.all(targets.map((w) => this.move(w, to)));
+        return moved.some(Boolean) ? ok(`${a.name} ${onto(a.screenName)} taşındı.`) : no(`Windows ${a.name} penceresini taşımaya izin vermedi.`);
       }
       case "close_app": {
-        const own = process.pid;
-        const windows = (await this.agent.call<(OpenWindow & { pid: number })[]>({ cmd: "windows" })).filter(
-          // Kendini, masaüstünü ve görev çubuğunu asla kapatma.
-          (w) => w.pid !== own && !(fold(w.process) === "explorer" && /^(program manager|)$/i.test(w.title)),
-        );
-        const targets = windowsOf(a.name, windows);
+        const targets = windowsOf(a.name, await this.others());
         if (!targets.length) return no(`"${a.name}" adında açık bir pencere yok.`);
         await this.agent.call({ cmd: "close", hwnds: targets.map((w) => w.hwnd) });
         return ok(`${a.name} için kapatma isteği gönderildi (${targets.length} pencere).`);
@@ -134,8 +163,12 @@ export class WindowsActions {
       case "open_url": {
         const url = safeUrl(a.url);
         if (!url) return no("Bu bağlantı türü açılamaz.");
-        await this.openExternal(url);
-        return ok(`Bağlantı açıldı: ${url}`);
+        const browser = a.screen && url.startsWith("http") ? await this.browser() : undefined;
+        if (!browser) {
+          await this.openExternal(url);
+          return ok(`Bağlantı açıldı: ${url}`);
+        }
+        return this.openOn(new URL(url).hostname.replace(/^www\./, ""), browser.name, a, () => this.browse(browser, url, true));
       }
       case "volume": {
         const v = parseVolume(a.value);
@@ -170,6 +203,82 @@ export class WindowsActions {
       case "status":
         return ok(await this.status());
     }
+  }
+
+  /** Jarvis'in kendisi, masaüstü ve görev çubuğu dışındaki açık pencereler; en üstteki önce. */
+  private async others(): Promise<Win[]> {
+    const all = await this.agent.call<Win[]>({ cmd: "windows" });
+    return all.filter((w) => w.pid !== process.pid && !(fold(w.process) === "explorer" && /^(program manager|)$/i.test(w.title)));
+  }
+
+  private move(w: Win, to: Point): Promise<boolean> {
+    return this.agent.call<boolean>({ cmd: "move", hwnd: w.hwnd, ...to }).catch(() => false);
+  }
+
+  /** Ad verilmezse varsayılan tarayıcı */
+  private async browser(name?: string): Promise<Browser | undefined> {
+    const all = await this.agent.call<Browser[]>({ cmd: "browsers" }).catch(() => []);
+    return name ? findApp(name, all) : all.find((b) => b.isDefault);
+  }
+
+  private browse(browser: Browser, url: string, ownWindow: boolean): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(browser.exe, [...(ownWindow ? ["--new-window"] : []), url], { detached: true, stdio: "ignore" });
+      child.once("error", reject);
+      child.once("spawn", () => (child.unref(), resolve()));
+    });
+  }
+
+  /** Aynı anda kaç pencere bekleniyor; birden fazlaysa yabancı pencereler tahminle taşınmaz. */
+  private watching = 0;
+
+  /** Uygulamayı başlatır ve istenmişse açılan pencerelerini seçilen ekrana alır. */
+  private async openOn(what: string, app: string, on: { screen?: string; screenName?: string }, start: () => Promise<unknown>): Promise<ActionResult> {
+    if (!on.screen) {
+      await start();
+      return ok(`${what} açıldı.`);
+    }
+    const to = this.middleOf(on.screen);
+    if (!to) {
+      await start();
+      return ok(`${what} açıldı, ama ${on.screenName} bağlı değil.`);
+    }
+    const before = await this.others();
+    await start();
+    const placed = this.place(app, before, to);
+    const soon = await Promise.race([placed.first, new Promise<undefined>((r) => setTimeout(r, ANSWER_MS))]);
+    if (soon === false) return ok(`${what} açıldı, ama Windows penceresini taşımaya izin vermedi.`);
+    return ok(soon ? `${what} ${at(on.screenName)} açıldı.` : `${what} açılıyor; penceresi gelince ${onto(on.screenName)} alacağım.`);
+  }
+
+  /** Pencereleri izler ve her birini bir kez taşır; `first` ilk pencere taşınınca sonuçlanır. */
+  private place(app: string, before: Win[], to: Point): { first: Promise<boolean> } {
+    const known = new Set(before.map((w) => w.hwnd));
+    const processes = new Set(before.map((w) => w.pid));
+    const done = new Set<string>();
+    let report: (moved: boolean) => void = () => {};
+    const first = new Promise<boolean>((r) => (report = r));
+    const started = Date.now();
+    this.watching++;
+    const look = async (): Promise<void> => {
+      const age = Date.now() - started;
+      const now = await this.others().catch((): Win[] => []);
+      const fresh = now.filter((w) => !known.has(w.hwnd));
+      let targets = windowsOf(app, fresh);
+      // Zaten açıksa yeni pencere gelmez, eskisi öne çıkar: en üsttekini taşı.
+      if (!targets.length && !done.size && age > 2_000) targets = windowsOf(app, now).slice(0, 1);
+      // Penceresinin adı uygulamanınkine benzemeyenler (oyunlar): yeni başlayan sürecin penceresi.
+      if (!targets.length && !done.size && age > 3_000 && this.watching === 1) targets = fresh.filter((w) => !processes.has(w.pid));
+      for (const w of targets) {
+        if (done.has(w.hwnd)) continue;
+        done.add(w.hwnd);
+        report(await this.move(w, to));
+      }
+      if (Date.now() - started < WATCH_MS) setTimeout(() => void look(), 400);
+      else this.watching--;
+    };
+    void look();
+    return { first };
   }
 
   private async system(value: string): Promise<ActionResult> {

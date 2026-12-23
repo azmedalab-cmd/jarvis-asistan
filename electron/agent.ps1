@@ -82,6 +82,43 @@ public static class Native {
     }, IntPtr.Zero);
     return list;
   }
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int size; public RECT all, work; public uint flags; }
+
+  // Centers the window on the monitor that contains (x, y), in physical pixels. A maximized window stays maximized.
+  public static bool Move(long hwnd, int x, int y) {
+    IntPtr h = new IntPtr(hwnd);
+    IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+    try {
+      IntPtr target = MonitorFromPoint(new POINT { X = x, Y = y }, 2);
+      if (IsIconic(h)) ShowWindow(h, 9);
+      if (MonitorFromWindow(h, 2) == target) return true;
+      var info = new MONITORINFO(); info.size = Marshal.SizeOf(typeof(MONITORINFO));
+      if (!GetMonitorInfo(target, ref info)) return false;
+      bool zoomed = IsZoomed(h);
+      if (zoomed) ShowWindow(h, 9);
+      int width = info.work.R - info.work.L, height = info.work.B - info.work.T;
+      // Twice: the first move can rescale the window for the new monitor, the second centers the final size.
+      for (int i = 0; i < 2; i++) {
+        RECT r;
+        if (!GetWindowRect(h, out r)) return false;
+        int w = Math.Min(r.R - r.L, width), hh = Math.Min(r.B - r.T, height);
+        SetWindowPos(h, IntPtr.Zero, info.work.L + (width - w) / 2, info.work.T + (height - hh) / 2, w, hh, 0x0014);
+      }
+      if (zoomed) ShowWindow(h, 3);
+      return MonitorFromWindow(h, 2) == target;
+    } finally { SetThreadDpiAwarenessContext(old); }
+  }
   public static void Close(long hwnd) { PostMessage(new IntPtr(hwnd), 0x0010, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
@@ -110,6 +147,21 @@ function Invoke-Request($r) {
       })
     }
     'close' { Import-Native; foreach ($h in $r.hwnds) { [Native]::Close([long]$h) }; return $true }
+    'move' { Import-Native; return [Native]::Move([long]$r.hwnd, [int]$r.x, [int]$r.y) }
+    'browsers' {
+      $progId = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId
+      $default = ''
+      if ($progId) { $default = [string](Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$progId\shell\open\command" -ErrorAction SilentlyContinue).'(default)' }
+      $seen = @{}
+      return @(foreach ($root in 'HKLM:\SOFTWARE\Clients\StartMenuInternet', 'HKCU:\SOFTWARE\Clients\StartMenuInternet') {
+        foreach ($key in Get-ChildItem $root -ErrorAction SilentlyContinue) {
+          $exe = ([string](Get-ItemProperty (Join-Path $key.PSPath 'shell\open\command') -ErrorAction SilentlyContinue).'(default)').Trim('"')
+          if ($seen[$exe] -or -not $exe -or -not (Test-Path -LiteralPath $exe)) { continue }
+          $seen[$exe] = $true
+          @{ name = [string]$key.GetValue(''); exe = $exe; isDefault = ($default.IndexOf($exe, [StringComparison]::OrdinalIgnoreCase) -ge 0) }
+        }
+      })
+    }
     'getvolume' { Import-Native; return @{ level = [Native]::Volume; mute = [Native]::Mute } }
     'setvolume' {
       Import-Native

@@ -33,6 +33,7 @@ function setup(turns: Turn[], kind: "desktop" | "web" = "desktop", confirm = tru
       confirm: async () => confirm,
       say: () => {},
       setTimer: () => {},
+      get: async () => "",
       sleep: async () => {},
     },
   });

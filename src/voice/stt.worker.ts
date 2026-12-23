@@ -3,17 +3,20 @@ import { AutoModel, Tensor, env, pipeline } from "@huggingface/transformers";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import type { AutomaticSpeechRecognitionPipeline, PreTrainedModel } from "@huggingface/transformers";
+import { CORES, bestDevice, type Device } from "./gpu";
 import { SAMPLE_RATE, Segmenter } from "./vad";
 
 export type SttIn =
-  | { type: "load"; model: "whisper-base" | "whisper-small"; device?: "wasm" | "webgpu"; dtype?: Record<string, string> }
+  | { type: "load"; model: "whisper-base" | "whisper-small" }
   | { type: "language"; language: string }
+  /** Duyulması beklenen adlar; modele "önceki metin" olarak verilir. */
+  | { type: "hints"; text: string }
   | { type: "audio"; chunk: Float32Array }
   | { type: "transcribe"; audio: Float32Array; id: number }
   | { type: "reset" };
 export type SttOut =
   | { type: "progress"; loaded: number; total: number }
-  | { type: "ready" }
+  | { type: "ready"; device: Device }
   | { type: "speech" }
   | { type: "busy" }
   | { type: "text"; text: string; ms: number; id?: number }
@@ -24,6 +27,7 @@ const post = (m: SttOut) => self.postMessage(m);
 let vad: PreTrainedModel | undefined;
 let asr: AutomaticSpeechRecognitionPipeline | undefined;
 let language = "turkish";
+let hints = "";
 let state: Tensor | undefined;
 const rate = new Tensor("int64", BigInt64Array.from([BigInt(SAMPLE_RATE)]), []);
 const segmenter = new Segmenter(() => post({ type: "speech" }));
@@ -33,14 +37,19 @@ function resetVad(): void {
   segmenter.reset();
 }
 
-async function load(model: string, device: "wasm" | "webgpu" = "wasm", dtype: Record<string, string> = { encoder_model: "q8", decoder_model_merged: "q8" }): Promise<void> {
+let device: Device = "wasm";
+let openOn: (on: Device) => Promise<AutomaticSpeechRecognitionPipeline>;
+
+async function load(model: string): Promise<void> {
   env.allowLocalModels = false;
   const wasm = env.backends.onnx.wasm!;
   // Uygulamayla gelen dosyaları kullan; yoksa kütüphane CDN'den indirmeye çalışır.
   // .mjs ayrı dosya olmalı: işlemci iş parçacıkları onu yeniden yükler, bu dosyayı yüklerlerse kilitlenirler.
   env.useWasmCache = false;
   wasm.wasmPaths = { mjs: new URL(mjsUrl, self.location.href).href, wasm: new URL(wasmUrl, self.location.href).href };
-  wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  device = await bestDevice();
+  // Konuşma algılama durmadan çalışır ve parçacıklar işler arasında boşta döner: tanıma ekran kartındaysa tek parçacık yeter.
+  wasm.numThreads = device === "wasm" ? CORES : 1;
 
   const files = new Map<string, { loaded: number; total: number }>();
   const progress_callback = (p: any) => {
@@ -62,26 +71,78 @@ async function load(model: string, device: "wasm" | "webgpu" = "wasm", dtype: Re
     progress_callback,
   });
   await asr?.dispose();
-  asr = (await pipeline("automatic-speech-recognition", `onnx-community/${model}`, {
-    dtype: dtype as any,
-    device,
-    progress_callback,
-  })) as AutomaticSpeechRecognitionPipeline;
+  asr = undefined;
+
+  openOn = async (on: Device) => {
+    const p = (await pipeline("automatic-speech-recognition", `onnx-community/${model}`, {
+      dtype: on === "webgpu" ? { encoder_model: "fp16", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" },
+      device: on,
+      progress_callback,
+    })) as AutomaticSpeechRecognitionPipeline;
+    // Isınma: ilk çalıştırma birkaç saniye sürer, bunu kullanıcının ilk cümlesi beklemesin.
+    await decode(p, new Float32Array(SAMPLE_RATE));
+    return p;
+  };
+  if (device === "webgpu") {
+    asr = await openOn("webgpu").catch((e) => {
+      console.warn("Ses tanıma ekran kartında açılamadı, işlemciye geçiliyor:", e);
+      files.clear();
+      device = "wasm";
+      return undefined;
+    });
+  }
+  asr ??= await openOn("wasm");
   resetVad();
 }
 
+const START_OF_PREVIOUS = 50361; // <|startofprev|>, çok dilli Whisper modellerinde
+const MAX_HINT_TOKENS = 120;
+
+async function decode(p: AutomaticSpeechRecognitionPipeline, audio: Float32Array): Promise<string> {
+  const { model, tokenizer, processor } = p as any;
+  const g = model.generation_config;
+  const code = ({ turkish: "tr", german: "de", english: "en" } as Record<string, string>)[language] ?? "en";
+  const prefix: number[] = [g.decoder_start_token_id, g.lang_to_id[`<|${code}|>`], g.task_to_id.transcribe, g.no_timestamps_token_id];
+  if (hints) {
+    const ids: number[] = tokenizer.encode(` ${hints}`, { add_special_tokens: false }).map(Number);
+    prefix.unshift(START_OF_PREVIOUS, ...ids.slice(-MAX_HINT_TOKENS));
+  }
+  const { input_features } = await processor(audio);
+  const seconds = audio.length / SAMPLE_RATE;
+  const out = await model.generate({
+    inputs: input_features,
+    decoder_input_ids: prefix,
+    // Küçük model gürültüde aynı kelimeyi sonsuza dek yineleyebiliyor: konuşma süresine göre sınırla.
+    max_new_tokens: Math.min(200, Math.ceil(seconds * 10) + 8),
+    no_repeat_ngram_size: 5,
+  });
+  const tokens = out[0].tolist().map(Number).slice(prefix.length);
+  return tokenizer.decode(tokens, { skip_special_tokens: true }).trim();
+}
+
 async function transcribe(audio: Float32Array): Promise<string> {
-  const out = await asr!(audio, { language, task: "transcribe", max_new_tokens: 200 } as any);
-  return (Array.isArray(out) ? out.map((o) => o.text).join(" ") : out.text).trim();
+  try {
+    return await decode(asr!, audio);
+  } catch (e) {
+    if (device !== "webgpu") throw e;
+    // Uyku ya da sürücü yenilemesi ekran kartı bağlantısını koparabilir; dinleme işlemciyle sürsün.
+    console.warn("Ses tanıma ekran kartında başarısız, işlemciye geçiliyor:", e);
+    device = "wasm";
+    asr = await openOn("wasm");
+    return decode(asr, audio);
+  }
 }
 
 async function handle(m: SttIn): Promise<void> {
   switch (m.type) {
     case "load":
-      await load(m.model, m.device, m.dtype);
-      return post({ type: "ready" });
+      await load(m.model);
+      return post({ type: "ready", device });
     case "language":
       language = m.language;
+      return;
+    case "hints":
+      hints = m.text;
       return;
     case "reset":
       return resetVad();

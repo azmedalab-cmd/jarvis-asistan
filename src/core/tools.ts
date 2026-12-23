@@ -4,6 +4,7 @@ import type { ToolUnion } from "./claude";
 import type { Store } from "./store";
 import { newId } from "./store";
 import { cleanRoutine, findRoutine, runRoutine } from "./routines";
+import { findPlaces, forecast, headlines, newsPage, placeNames, type Fetcher } from "./world";
 
 export interface ToolContext {
   store: Store;
@@ -13,6 +14,8 @@ export interface ToolContext {
   say(text: string): void;
   setTimer(seconds: number, label: string): void;
   sleep(ms: number): Promise<void>;
+  /** Hava ve haber kaynaklarından metin okur. */
+  get: Fetcher;
 }
 
 type Schema = {
@@ -79,9 +82,14 @@ const STEP_SCHEMA: Schema = {
         "open_app/close_app: uygulamanın listedeki tam adı. open_url: https adresi. volume: 0-100, +10, -10, mute ya da unmute. " +
         "media: play_pause, next, previous, stop. power_plan: yüksek performans, dengeli ya da tasarruf. wait: saniye. say: söylenecek cümle.",
     },
+    screen: { type: "string", description: "Yalnızca open_app ve open_url: ekranın numarası, ör. \"2\"" },
+    url: { type: "string", description: "Yalnızca open_app ile tarayıcı açarken: gideceği https adresi" },
   },
   required: ["action", "value"],
 };
+
+const SCREEN: Schema = { type: "string", description: "İsteğe bağlı: açılacağı ekranın numarası (ör. \"2\") ya da adı" };
+const SITE: Schema = { type: "string", description: "İsteğe bağlı: uygulama bir tarayıcıysa açılacak https adresi" };
 
 async function perform(ctx: ToolContext, action: DeviceAction): Promise<string> {
   const result = await ctx.act(action);
@@ -94,9 +102,17 @@ const TOOLS: Tool[] = [
     name: "open_app",
     description: "Bilgisayarda kurulu bir uygulamayı ya da oyunu açar.",
     desktop: true,
-    properties: { name: { type: "string", description: "Kurulu uygulamalar listesindeki tam ad" } },
+    properties: { name: { type: "string", description: "Kurulu uygulamalar listesindeki tam ad" }, screen: SCREEN, url: SITE },
     required: ["name"],
-    run: (i, ctx) => perform(ctx, { type: "open_app", name: i.name }),
+    run: (i, ctx) => perform(ctx, { type: "open_app", name: i.name, url: i.url, screen: i.screen }),
+  },
+  {
+    name: "move_app",
+    description: "Açık bir uygulamanın penceresini başka bir ekrana taşır.",
+    desktop: true,
+    properties: { name: { type: "string" }, screen: { type: "string", description: "Ekranın numarası ya da adı" } },
+    required: ["name", "screen"],
+    run: (i, ctx) => perform(ctx, { type: "move_app", name: i.name, screen: i.screen }),
   },
   {
     name: "close_app",
@@ -111,9 +127,48 @@ const TOOLS: Tool[] = [
     description:
       "Bir web sayfasını ya da uygulama bağlantısını açar. https, mailto, tel, sms, spotify, whatsapp ve steam bağlantıları desteklenir. " +
       "Kullanıcı bir site, video, harita ya da arama sonucunu açmak istediğinde kullan.",
-    properties: { url: { type: "string" } },
+    properties: { url: { type: "string" }, screen: SCREEN },
     required: ["url"],
-    run: (i, ctx) => perform(ctx, { type: "open_url", url: i.url }),
+    run: (i, ctx) => perform(ctx, { type: "open_url", url: i.url, screen: i.screen }),
+  },
+  {
+    name: "get_weather",
+    description: "Bugün, yarın ve öbür gün için hava durumunu, gün doğumu ve gün batımı saatlerini verir. Yer verilmezse kullanıcının kayıtlı konumu kullanılır.",
+    properties: { place: { type: "string", description: "Şehir adı; yalnızca başka bir yer sorulursa" } },
+    required: [],
+    run: async (i, ctx) => {
+      const { place, settings } = ctx.store.state;
+      const where = i.place ? (await findPlaces(i.place, settings.lang, ctx.get))[0] : place;
+      if (!where) throw new ToolError(i.place ? `"${i.place}" bulunamadı.` : "Kayıtlı konum yok; kullanıcıya hangi şehirde olduğunu sor.");
+      return JSON.stringify({ yer: `${where.name}, ${where.region}`, ...(await forecast(where, ctx.get)) });
+    },
+  },
+  {
+    name: "get_news",
+    description: "Güncel haber başlıklarını kaynaklarıyla verir. Genel gündem için konu yazma; belirli bir konu, kişi ya da şehir için topic ver.",
+    desktop: true,
+    properties: { topic: { type: "string" } },
+    required: [],
+    run: async (i, ctx) => {
+      const { lang } = ctx.store.state.settings;
+      const list = await headlines(i.topic ?? "", lang, ctx.get, 8);
+      return JSON.stringify({ basliklar: list.map(({ title, source }) => ({ title, source })), sayfa: newsPage(i.topic ?? "", lang) });
+    },
+  },
+  {
+    name: "set_location",
+    description: "Kullanıcının yaşadığı şehri kaydeder; hava durumu ve yerel haberler buna göre verilir.",
+    properties: { place: { type: "string", description: "Şehir ya da ilçe adı" } },
+    required: ["place"],
+    run: async (i, ctx) => {
+      for (const name of placeNames(i.place)) {
+        const [hit] = await findPlaces(name, ctx.store.state.settings.lang, ctx.get);
+        if (!hit) continue;
+        ctx.store.setPlace(hit);
+        return `Konumunuz ${hit.name}${hit.region ? `, ${hit.region}` : ""} olarak kaydedildi.`;
+      }
+      throw new ToolError(`"${i.place}" adında bir yer bulamadım.`);
+    },
   },
   {
     name: "set_volume",

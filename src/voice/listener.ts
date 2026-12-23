@@ -5,7 +5,20 @@ export interface ListenerEvents {
   onText(text: string): void;
   onSpeech(): void;
   onLevel(level: number): void;
+  /** Tek seferlik hata; dinleme sürer. */
   onError(message: string): void;
+  /** Dinleme durdu. `retry`: kendiliğinden yeniden denenebilir. */
+  onLost(message: string, retry: boolean): void;
+}
+
+/** `retry`: sorun geçici olabilir (mikrofon takılı değil ya da meşgul). */
+export class MicError extends Error {
+  constructor(
+    message: string,
+    readonly retry: boolean,
+  ) {
+    super(message);
+  }
 }
 
 export interface Listener {
@@ -14,6 +27,8 @@ export interface Listener {
   /** Asistan konuşurken kendi sesini duymasın diye. */
   setMuted(muted: boolean): void;
   setLanguage(lang: { locale: string; whisper: string }): void;
+  /** Beklenen adlar; destekleyen motorlarda doğruluğu artırır. */
+  setHints?(text: string): void;
 }
 
 const micMessage = (e: unknown): string => {
@@ -59,7 +74,11 @@ export class WhisperEngine {
   }
 }
 
+const SILENT_STREAM_MS = 12_000;
+
 export class WhisperListener implements Listener {
+  private lastChunk = 0;
+  private watchdog?: ReturnType<typeof setInterval>;
   private ctx?: AudioContext;
   private stream?: MediaStream;
   private muted = false;
@@ -87,11 +106,10 @@ export class WhisperListener implements Listener {
         throw e;
       });
     } catch (e) {
-      throw new Error(micMessage(e));
+      throw new MicError(micMessage(e), !(e instanceof DOMException && e.name === "NotAllowedError"));
     }
     this.stream.getAudioTracks()[0]!.onended = () => {
-      this.stop();
-      this.events.onError("Mikrofon bağlantısı kesildi.");
+      this.events.onLost("Mikrofon bağlantısı kesildi.", true);
     };
 
     this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
@@ -104,7 +122,13 @@ export class WhisperListener implements Listener {
       else if (m.type === "error") this.events.onError(m.message);
     };
     this.engine.send({ type: "reset" });
+    // Bilgisayar uykudan dönünce ya da sürücü takılınca akış hata vermeden susabiliyor.
+    this.lastChunk = Date.now();
+    this.watchdog = setInterval(() => {
+      if (Date.now() - this.lastChunk > SILENT_STREAM_MS) this.events.onLost("Mikrofondan ses gelmiyor.", true);
+    }, 5000);
     node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+      this.lastChunk = Date.now();
       const chunk = e.data;
       let sum = 0;
       for (let i = 0; i < CHUNK; i++) sum += chunk[i]! * chunk[i]!;
@@ -114,6 +138,7 @@ export class WhisperListener implements Listener {
   }
 
   stop(): void {
+    clearInterval(this.watchdog);
     this.stream?.getTracks().forEach((t) => {
       t.onended = null;
       t.stop();
@@ -131,6 +156,10 @@ export class WhisperListener implements Listener {
 
   setLanguage(lang: { whisper: string }): void {
     this.engine.send({ type: "language", language: lang.whisper });
+  }
+
+  setHints(text: string): void {
+    this.engine.send({ type: "hints", text });
   }
 }
 
@@ -190,10 +219,8 @@ export class BrowserListener implements Listener {
       if (e.error === "no-speech" || e.error === "aborted") return;
       this.failures++;
       if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture" || this.failures >= 3) {
-        this.stop();
-        this.events.onError(
-          e.error === "network" ? "Ses tanıma için internet gerekiyor." : "Mikrofona erişilemiyor. Yazarak devam edebilirsiniz.",
-        );
+        const network = e.error === "network";
+        this.events.onLost(network ? "Ses tanıma için internet gerekiyor." : "Mikrofona erişilemiyor. Yazarak devam edebilirsiniz.", network);
       }
     };
     rec.onend = () => {

@@ -7,6 +7,8 @@ Claude Opus 5.6 ile çalışan, sesli kişisel asistan. Windows'ta Electron uygu
 - GitHub'dan indirilip laptopa, masaüstüne ve telefona normal uygulama gibi kurulabilsin.
 - Konuşarak kullanılsın; mikrofon yoksa yazarak da kullanılabilsin.
 - Dil ayarlardan seçilsin (Türkçe, Almanca, İngilizce). Üslup o dildeki film dublajının havasında olsun; gerçek bir oyuncunun sesi kopyalanmaz.
+- Ücretsiz olsun; Claude ile serbest sohbet isteğe bağlı ek olarak kalsın.
+- Veriler (mod, ayar, hafıza, sohbet) kalıcı olsun; masaüstünde `kayitlar.json` ikinci kopyadır.
 - Kullanıcı istediği kadar mod ekleyebilsin ("Jarvis, oyun modunu etkinleştir" gibi).
 - Ad, komutlar, ses girişi ve çıkışı ayarlanabilsin; Jarvis kendi ayarlarını ve hafızasını konuşarak da güncelleyebilsin.
 
@@ -17,9 +19,10 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | İş | Alan | Durum |
 |---|---|---|
 | Ses tanıma ve Jarvis sesini gerçek uygulamada deneme, hızlandırma | Ses | sürüyor |
-| Uçtan uca deneme: mikrofon, uyandırma adı, cevap | Ses | bekliyor |
-| Telefon görünümü ve ana ekrana ekleme denemesi | Görünüm | bekliyor |
-| Windows kurulum dosyası | Masaüstü | sürüyor |
+| Uçtan uca deneme: gerçek insan sesi ve mikrofonla (yapay sesle denendi) | Ses | bekliyor |
+| Gerçek telefonda deneme (telefon boyutunda tarayıcıda denendi: yüklenebiliyor, internetsiz açılıyor) | Yayın | siteyi yayınladıktan sonra |
+| Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe` kullanıcının bilgisayarına kurulu |
+| Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
 | GitHub deposu, yayınlama, Türkçe kurulum rehberi (README) | Yayın | bekliyor; deponun açık mı gizli mi olacağına kullanıcı karar verecek |
 
 ## Alanlar
@@ -58,8 +61,16 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **API anahtarı** masaüstünde ana süreçte şifreli durur ve arayüze verilmez. Ayar kaydına, yedek dosyasına, loga ya da git'e yazılmaz.
 - **Modelden gelen araç girdisi güvenilmezdir:** `validate` ve `safeUrl` atlanmaz. Bilgisayarı kapatma, yeniden başlatma ve uyutma ekranda onay ister.
 - **Ekrana yazılan metin** `h()` ile metin olarak eklenir, `innerHTML` kullanılmaz.
+- **Ücretsiz kullanım esastır.** Kullanıcı projeye para harcamak istemiyor: API anahtarı isteğe bağlıdır, anahtar yokken `src/core/local.ts` komutları karşılar ve hiçbir akış anahtar istemez.
+- **Mikrofon kullanıcı kapatana kadar açık kalır**, pencere gizliyken de. Kopan mikrofon kendiliğinden yeniden bağlanır (`src/assistant.ts`, `scheduleRetry`).
+- **Ses tanıma ipucunda mod adı olmaz** (`speechHints`): model, olmayan modu listedekine benzetip yanlışını çalıştırıyor.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
+
+- **Adımdaki ekran numarayla saklanır** ("2"), kimlikle değil: hangi ekranın 2 olduğunu Ayarlar, Ekranlar belirler (`src/core/screens.ts`). Windows'a gitmeden önce kimliğe çevrilir.
+- **Pencere taşıma gerçek pikselle yapılır** (`agent.ps1`, `Move`): ekranların ölçeği farklı olabilir. Her pencere yalnızca bir kez taşınır; kullanıcı sonra elle çekerse geri alınmaz.
+- **Ana süreç yalnızca `WORLD_HOSTS` adreslerini okur** (`src/core/world.ts`). Haber metni güvenilmez veridir. Google Haberler ara sıra 429 döner; genel gündem bu yüzden kuruluşların kendi akışından gelir.
+- **Konuşma algılama tek iş parçacığıyla çalışır** (ekran kartı varken): sürekli dinlerken çok parçacık işlemciyi boşuna yorar.
 
 ## Birlikte değişen yerler
 

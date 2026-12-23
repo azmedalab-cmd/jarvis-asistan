@@ -1,0 +1,553 @@
+import type { Lang, Place, ScreenInfo, Step } from "./types";
+import { SITES, toSite } from "./actions";
+import { findApp, isBrowser } from "./apps";
+import type { Source } from "./brain";
+import { findRoutine, toAction } from "./routines";
+import { screenTitle, takeScreen } from "./screens";
+import { distance, fold, mend, words } from "./text";
+import { runTool, type ToolContext } from "./tools";
+import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
+
+/**
+ * Claude'a gitmeden anlaşılan komutlar: ücretsiz, internetsiz ve anında.
+ * Kalıplar bilerek dardır; emin olunmayan cümle `null` döner ve Claude'a (varsa) bırakılır.
+ */
+export interface LocalContext {
+  tools: ToolContext;
+  apps: string[];
+  screens?: ScreenInfo[];
+  /** Cevabın dayandığı bağlantılar buraya eklenir. */
+  sources?: Source[];
+  /** Claude bağlı değilken selamlaşma, hafıza ve mod oluşturma da burada karşılanır. */
+  alone: boolean;
+  now?: Date;
+}
+
+// ---- Sayılar ----
+
+const NUMBER_WORDS: Record<string, number> = {
+  sifir: 0, bir: 1, iki: 2, uc: 3, dort: 4, bes: 5, alti: 6, yedi: 7, sekiz: 8, dokuz: 9,
+  on: 10, yirmi: 20, otuz: 30, kirk: 40, elli: 50, altmis: 60, yetmis: 70, seksen: 80, doksan: 90, yuz: 100,
+  yarim: 0.5, ein: 1, eine: 1, einer: 1, zwei: 2, drei: 3, vier: 4, funf: 5, zehn: 10, zwanzig: 20,
+  one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, twenty: 20,
+};
+
+/** `i` konumunda başlayan sayıyı ve kapladığı kelime sayısını bulur: "otuz beş" → 35, 2. */
+function numberAt(w: string[], i: number): { value: number; size: number } | null {
+  const digits = /^(\d+)(?:'.*)?$/.exec(w[i] ?? "");
+  let value = digits ? Number(digits[1]) : NUMBER_WORDS[(w[i] ?? "").split("'")[0]!];
+  if (value === undefined) return null;
+  let size = 1;
+  const unit = NUMBER_WORDS[w[i + 1] ?? ""];
+  if (!digits && value >= 10 && unit !== undefined && unit >= 1 && unit <= 9) {
+    value += unit;
+    size++;
+  }
+  if (w[i + size] === "bucuk") {
+    value += 0.5;
+    size++;
+  }
+  return { value, size };
+}
+
+function firstNumber(w: string[]): number | undefined {
+  for (let i = 0; i < w.length; i++) {
+    const n = numberAt(w, i);
+    if (n) return n.value;
+  }
+  return undefined;
+}
+
+// ---- Uygulama ve siteler ----
+
+/** Windows'un dili ne olursa olsun Türkçe söylenebilsin. */
+const APP_ALIASES: Record<string, string[]> = {
+  "hesap makinesi": ["Hesap Makinesi", "Calculator", "Rechner"],
+  "not defteri": ["Not Defteri", "Notepad", "Editor"],
+  ayarlar: ["Ayarlar", "Settings", "Einstellungen"],
+  "dosya gezgini": ["Dosya Gezgini", "File Explorer", "Explorer"],
+  dosyalar: ["Dosya Gezgini", "File Explorer", "Explorer"],
+  "gorev yoneticisi": ["Görev Yöneticisi", "Task Manager", "Task-Manager"],
+  kamera: ["Kamera", "Camera"],
+  takvim: ["Takvim", "Calendar", "Kalender"],
+  fotograflar: ["Fotoğraflar", "Photos", "Fotos"],
+  "hava durumu": ["Hava Durumu", "Weather", "Wetter"],
+  tarayici: ["Google Chrome", "Firefox", "Brave", "Opera", "Microsoft Edge"],
+  "vs code": ["Visual Studio Code"],
+};
+
+/** "spotify'ı", "discordu", "hesap makinesini" → eksiz adayları da dener. */
+function stems(name: string): string[] {
+  const base = name.replace(/'.*$/, "").trim();
+  return [...new Set([base, base.replace(/(?:[yn])?[iu]$/, ""), base.replace(/(?:[yn])?[ea]$/, "")])].filter((x) => x.length >= 2);
+}
+
+function appNamed(name: string, apps: string[]): string | undefined {
+  const list = apps.map((a) => ({ name: a }));
+  for (const stem of stems(name)) {
+    const alias = Object.entries(APP_ALIASES).find(([k]) => k === stem || (k.length >= 6 && distance(k, stem) <= 1))?.[1];
+    for (const a of alias ?? []) {
+      const exact = apps.find((x) => fold(x) === fold(a));
+      if (exact) return exact;
+    }
+    const found = findApp(stem, list);
+    if (found) return found.name;
+  }
+  return undefined;
+}
+
+const siteNamed = (name: string) => stems(name).map((s) => SITES[s.replace(/ /g, "")]).find(Boolean);
+
+// ---- Tek adımlık komutlar ----
+
+const POLITE = /^(?:lutfen|hadi|haydi|simdi|bana|bitte|please|can you|could you|kannst du|once|sonra|ve) | (?:lutfen|bitte|please|misin|misiniz|musun|musunuz|hemen|simdi)$/g;
+
+function tidy(text: string): string {
+  let t = fold(text);
+  for (let prev = ""; prev !== t; ) {
+    prev = t;
+    t = t.replace(POLITE, "").trim();
+  }
+  return t.replace(/\b(acar|kapatir|baslatir|calistirir|yapar)$/, (m) => ({ acar: "ac", kapatir: "kapat", baslatir: "baslat", calistirir: "calistir", yapar: "yap" })[m]!);
+}
+
+const OPEN = /^(.+?) (?:uygulamasini |oyununu |sitesini )?(?:ac|baslat|calistir)$|^(?:offne|starte|open|start|launch) (.+)$/;
+const CLOSE = /^(.+?) (?:uygulamasini |oyununu )?kapat$|^(?:schliesse|beende|close|quit) (.+)$/;
+const VOLUME = /^(?:bilgisayarin )?(?:sesi?|ses seviyesini|ses duzeyini|lautstarke|volume|set volume|ton)\b/;
+const MEDIA = /\b(?:muzi\w*|sarki\w*|parca\w*|video\w*|musik|lied|song|music|track|video)\b/;
+
+function volumeOf(t: string): string | null {
+  if (!VOLUME.test(t)) return null;
+  const n = firstNumber(t.replace(VOLUME, "").trim().split(" "));
+  const up = /\b(artir|arttir|yukselt|lauter|up|louder|increase)\b/.test(t);
+  const down = /\b(kis|azalt|dusur|alcalt|leiser|down|quieter|decrease)\b/.test(t);
+  if (n !== undefined) {
+    if (n > 100 || !Number.isInteger(n)) return null;
+    return up ? `+${n}` : down ? `-${n}` : String(n);
+  }
+  if (up) return "+15";
+  if (down) return "-15";
+  if (/\b(kapat|sustur|sessize al|aus|mute|off)$/.test(t)) return "mute";
+  return /\b(ac|an|on|unmute)$/.test(t) ? "unmute" : null;
+}
+
+function mediaOf(t: string): string | null {
+  if (!MEDIA.test(t) || t.split(" ").length > 5) return null;
+  if (/\b(sonraki\w*|siradaki\w*|gec|degistir|nachste\w*|next|skip)\b/.test(t)) return "next";
+  if (/\b(onceki\w*|vorherige\w*|letzte\w*|previous)\b/.test(t)) return "previous";
+  return /\b(durdur|duraklat|devam|oynat|cal|pause|pausiere|stopp?|weiter|resume|play|spiele)\b/.test(t) ? "play_pause" : null;
+}
+
+const SEARCH = /^(google'?d[ae]n?|youtube'?d[ae]n?|internette|internetten|webde) .+ (?:ara|arat|arastir|bul)$/;
+
+function searchUrl(raw: string): string | null {
+  const tokens = raw.trim().replace(/[.!?]+$/, "").split(/\s+/);
+  const t = tokens.map(fold).join(" ");
+  const go = (site: string, q: string) =>
+    (/youtube/.test(site) ? "https://www.youtube.com/results?search_query=" : "https://www.google.com/search?q=") + encodeURIComponent(q);
+  const m = SEARCH.exec(t);
+  if (m) return go(m[1]!, tokens.slice(1, -1).join(" "));
+  const other = /^(?:suche|search)(?: (?:auf|bei|on))?(?: (google|youtube))?(?: (?:nach|for))? /.exec(t);
+  return other ? go(other[1] ?? "", tokens.slice(other[0].trim().split(" ").length).join(" ")) : null;
+}
+
+const IN_BROWSER = /^(chrome|firefox|edge|opera|brave|vivaldi|tarayici)(?:'?(?:n?d[ae]n?|t[ae]n?|y?l[ae]))$/;
+const GO = /\b(ac|git|gir|open|offne|visit|besuche)\b/;
+
+/** "Chrome'da YouTube'u aç", "Chrome'u aç trendyol.com'a gir" */
+function parseBrowse(text: string, apps: string[]): Step | null {
+  const tokens = text.trim().replace(/[.!?]+$/, "").split(/\s+/);
+  const w = tokens.map(fold);
+  if (!GO.test(w.join(" "))) return null;
+  let at = w.findIndex((x) => IN_BROWSER.test(x));
+  let from = at;
+  if (at < 0) {
+    // "open youtube in chrome", "chrome'u aç youtube'a git"
+    at = w.findIndex((x) => isBrowser(x.replace(/'.*$/, "")));
+    if (at < 0) return null;
+    from = /^(in|on|mit|im)$/.test(w[at - 1] ?? "") ? at - 1 : at;
+    if (from === at && !/^[dt][ae]n?$/.test(w[at + 1] ?? "") && w.filter((x) => GO.test(x)).length < 2) return null;
+  }
+  // Eki ayrı yazılmış olabilir: "chrome da youtube aç"
+  const end = /^[dt][ae]n?$/.test(w[at + 1] ?? "") ? at + 2 : at + 1;
+  const app = appNamed(w[at]!.replace(IN_BROWSER, "$1"), apps);
+  if (!app || !isBrowser(app)) return null;
+  const rest = [...tokens.slice(0, from), ...tokens.slice(end)].filter((x) => !GO.test(fold(x)) && !/^(ve|sonra|and|und|google|sitesini|sitesine)$/.test(fold(x)));
+  const url = siteIn(rest);
+  return url ? { action: "open_app", value: app, url } : null;
+}
+
+/** Kelimelerden site bulur: "YouTube'u", "trendyol.com'a", "hepsi burada.com" değil. */
+function siteIn(tokens: string[]): string | undefined {
+  const typed = tokens.map((x) => toSite(x.replace(/['’]\p{L}*$/u, ""))).find(Boolean);
+  return typed ?? siteNamed(tokens.map(fold).join(" "));
+}
+
+/** Cümleyi mod adımına çevirir; mod oluştururken de tek başına komutta da kullanılır. */
+export function parseStep(text: string, apps: string[], screens: ScreenInfo[] = []): Step | null {
+  const on = takeScreen(text, screens);
+  if (on) {
+    const step = on.screen ? parseStep(on.rest, apps) : null;
+    return step && (step.action === "open_app" || step.action === "open_url") ? { ...step, screen: String(on.screen!.number) } : null;
+  }
+  const browse = parseBrowse(text, apps);
+  if (browse) return browse;
+  const url = searchUrl(text);
+  if (url) return { action: "open_url", value: url };
+  const t = tidy(text);
+
+  const volume = volumeOf(t);
+  if (volume) return { action: "volume", value: volume };
+  const media = mediaOf(t);
+  if (media) return { action: "media", value: media };
+  const plan = /^(?:bilgisayari )?(yuksek performans|dengeli|tasarruf|guc tasarrufu|pil tasarrufu)(?: modu\w*)?(?:na)?(?: (?:yap|ac|gec|al|ayarla))?$/.exec(t);
+  if (plan) return { action: "power_plan", value: plan[1] === "yuksek performans" ? "yüksek performans" : plan[1] === "dengeli" ? "dengeli" : "tasarruf" };
+  const wait = /^(.+) (?:saniye|sekunden?|seconds?) (?:bekle|warten?|wait)$/.exec(t);
+  const seconds = wait && firstNumber(wait[1]!.split(" "));
+  if (seconds) return { action: "wait", value: String(seconds) };
+  const said = /^(.+?)["”']? (?:de|soyle)$/i.exec(text.trim().replace(/[.!]+$/, ""));
+  if (said) return { action: "say", value: said[1]!.replace(/^["“']/, "") };
+
+  const open = OPEN.exec(t);
+  if (open) {
+    const name = (open[1] ?? open[2])!;
+    const app = appNamed(name, apps);
+    if (app) return { action: "open_app", value: app };
+    const site = siteNamed(name) ?? siteIn(text.trim().replace(/[.!?]+$/, "").split(/\s+/).filter((x) => /\p{L}\.\p{L}/u.test(x)));
+    return site ? { action: "open_url", value: site } : null;
+  }
+  const close = CLOSE.exec(t);
+  const app = close && appNamed((close[1] ?? close[2])!, apps);
+  return app ? { action: "close_app", value: app } : null;
+}
+
+// ---- Zamanlayıcı, saat, hesap ----
+
+const UNITS: [RegExp, number][] = [
+  [/^(saniye\w*|sekunden?|seconds?)$/, 1],
+  [/^(dakika\w*|dk|minuten?|minutes?)$/, 60],
+  [/^(saat|saatlik|saatligine|stunden?|hours?)$/, 3600],
+];
+const TIMER = /\b(hatirlat\w*|zamanlayici\w*|alarm\w*|haber ver|sayac\w*|timer|wecker|erinnere?|remind)\b/;
+const TIMER_FILLER = /^(sonra|icin|bir|bana|beni|kur|baslat|ayarla|ver|haber|in|me|mich|an|to|a|set|stelle|einen|auf|for|den|zamanlayici\w*|alarm\w*|sayac\w*|timer|wecker|hatirlat\w*|remind|erinnere?)$/;
+
+export function parseTimer(text: string): { seconds: number; label: string } | null {
+  const tokens = text.trim().replace(/[.!?]+$/, "").split(/\s+/);
+  const w = tokens.map(fold);
+  if (!TIMER.test(w.join(" "))) return null;
+  let seconds = 0;
+  const used = new Set<number>();
+  for (let i = 0; i < w.length; i++) {
+    const n = numberAt(w, i);
+    const unit = n && UNITS.find(([re]) => re.test(w[i + n.size] ?? ""));
+    if (!n || !unit) continue;
+    seconds += n.value * unit[1];
+    for (let j = i; j <= i + n.size; j++) used.add(j);
+    i += n.size;
+  }
+  if (seconds < 1 || seconds > 86400) return null;
+  const label = tokens.filter((_, i) => !used.has(i) && !TIMER_FILLER.test(w[i]!)).join(" ");
+  return { seconds: Math.round(seconds), label };
+}
+
+const OPERATORS: Record<string, (a: number, b: number) => number> = {
+  arti: (a, b) => a + b, eksi: (a, b) => a - b, carpi: (a, b) => a * b, bolu: (a, b) => a / b,
+  plus: (a, b) => a + b, minus: (a, b) => a - b, mal: (a, b) => a * b, times: (a, b) => a * b, geteilt: (a, b) => a / b,
+};
+
+function calculate(text: string): number | null {
+  const w = words(text.replace(/(\d)\s*[x×*]\s*(?=\d)/g, "$1 carpi ").replace(/(\d)\s*\+\s*(?=\d)/g, "$1 arti ").replace(/(\d)\s*[÷/]\s*(?=\d)/g, "$1 bolu "))
+    .filter((x) => !/^(kac|eder|yapar|ne|was|ist|what|is|what's|durch|hesapla|esittir)$/.test(x));
+  const a = numberAt(w, 0);
+  const op = a && OPERATORS[w[a.size] ?? ""];
+  const b = op && numberAt(w, a.size + 1);
+  if (!a || !op || !b || a.size + 1 + b.size !== w.length) return null;
+  const result = op(a.value, b.value);
+  return Number.isFinite(result) ? result : null;
+}
+
+// ---- Cevaplar ----
+
+const L = {
+  tr: { time: "Saat", noted: "Not aldım", timer: "Tamam, süre dolunca haber veririm", up: "Süre doldu", language: "Artık Türkçe konuşuyorum" },
+  de: { time: "Es ist", noted: "Notiert", timer: "Gut, ich melde mich, wenn die Zeit um ist", up: "Die Zeit ist um", language: "Ab jetzt spreche ich Deutsch" },
+  en: { time: "It is", noted: "Noted", timer: "Very well, I shall let you know when time is up", up: "Time is up", language: "I shall speak English from now on" },
+} satisfies Record<Lang, Record<string, string>>;
+
+const DONE = {
+  tr: { open: (x: string) => `${x} açılıyor`, close: (x: string) => `${x} kapatılıyor`, ok: "Hemen" },
+  de: { open: (x: string) => `${x} wird geöffnet`, close: (x: string) => `${x} wird geschlossen`, ok: "Sofort" },
+  en: { open: (x: string) => `Opening ${x}`, close: (x: string) => `Closing ${x}`, ok: "Right away" },
+};
+
+const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
+
+/**
+ * Anlaşıldıysa söylenecek cevabı döndürür, anlaşılmadıysa `null`.
+ * Claude yokken anlaşılmayan cümle bir de yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
+ */
+export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
+  const reply = await understand(text, ctx);
+  if (reply !== null || !ctx.alone) return reply;
+  const mended = mend(text);
+  return mended === text.trim() ? null : understand(mended, ctx);
+}
+
+async function understand(text: string, ctx: LocalContext): Promise<string | null> {
+  const { store } = ctx.tools;
+  const { lang, honorific } = store.state.settings;
+  const sir = (s: string) => `${[s.replace(/[.!]+$/, ""), honorific].filter(Boolean).join(", ")}.`;
+  const tool = async (name: string, input: unknown) => (await runTool(name, input, ctx.tools)).text;
+  const t = tidy(text);
+  const now = ctx.now ?? new Date();
+
+  if (/^(su an )?saat kac( oldu)?$|^wie spat ist es$|^wieviel uhr ist es$|^what time is it$|^what's the time$/.test(t)) {
+    return sir(`${L[lang].time} ${now.toLocaleTimeString(LOCALE[lang], { hour: "2-digit", minute: "2-digit" })}`);
+  }
+  if (/^bugun (gunlerden ne|ayin kaci|hangi gun|tarih ne)$|^(bugunun tarihi|tarih)( ne| nedir)?$|^welcher tag ist heute$|^what day is it( today)?$/.test(t)) {
+    return sir(now.toLocaleDateString(LOCALE[lang], { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+  }
+  const timer = parseTimer(text);
+  if (timer) {
+    const { seconds, label } = timer;
+    await tool("set_timer", { seconds, label: label ? `${L[lang].up}: ${label}` : L[lang].up });
+    return sir(L[lang].timer);
+  }
+  const sum = calculate(text);
+  if (sum !== null) return sir(sum.toLocaleString(LOCALE[lang], { maximumFractionDigits: 4 }));
+
+  if (store.kind === "desktop") {
+    if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {
+      return tool("get_device_status", {});
+    }
+    const power: [RegExp, string][] = [
+      [/^(bilgisayari )?(kapatmayi iptal et|kapanmayi iptal et)$/, "cancel_shutdown"],
+      [/^bilgisayari yeniden baslat$|^starte den computer neu$|^restart the computer$/, "restart"],
+      [/^bilgisayari kapat$|^fahre den computer herunter$|^shut down the computer$/, "shutdown"],
+      [/^bilgisayari (uyut|uyku moduna al)$/, "sleep"],
+      [/^(bilgisayari|ekrani) kilitle$|^sperre den computer$|^lock the computer$/, "lock"],
+    ];
+    const hit = power.find(([re]) => re.test(t));
+    if (hit) return tool("system_power", { value: hit[1] });
+  }
+
+  const place = placeSaid(text);
+  if (place) return sir(await tool("set_location", { place }));
+  const question = askedAbout(text);
+  if (question) {
+    const reply = await world(question, ctx);
+    if (reply !== null) return reply;
+  }
+
+  const screens = ctx.screens ?? [];
+  const on = takeScreen(text, screens);
+  if (on && store.kind === "web") return sir("Ekran seçme yalnızca bilgisayarda çalışır");
+  if (on && !on.screen) return `${sir(`${on.asked.replace(/(ekran|monitör)\S*$/i, "$1")} diye bir ekran bulamadım`)} Bağlı ekranlar: ${screens.filter((s) => s.connected).map(screenTitle).join(", ")}.`;
+  const move = on && MOVE.exec(tidy(on.rest));
+  const moved = move && (appNamed((move[1] ?? move[2])!, ctx.apps) ?? move[1] ?? move[2]);
+  if (moved) {
+    const result = await ctx.tools.act({ type: "move_app", name: moved, screen: String(on!.screen!.number) });
+    return result.ok ? sir(result.message) : result.message;
+  }
+
+  if (ctx.alone) {
+    const reply = await alone(text, t, ctx, sir, tool);
+    if (reply !== null) return reply;
+  }
+
+  const step = parseStep(text, ctx.apps, screens);
+  const action = step && toAction(step);
+  if (!action || (store.kind === "web" && action.type !== "open_url")) return null;
+  const result = await ctx.tools.act(action).catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));
+  if (!result.ok) return result.message;
+  const said = DONE[lang];
+  if ("screen" in action && action.screen && lang === "tr") return sir(result.message);
+  if (action.type === "open_app") return sir(said.open(action.url ? new URL(action.url).hostname.replace(/^www\./, "") : action.name));
+  if (action.type === "close_app") return sir(said.close(action.name));
+  return sir(action.type === "open_url" || action.type === "media" ? said.ok : result.message);
+}
+
+const MOVE = /^(.+?) (?:penceresini |uygulamasini )?(?:tasi|al|gotur|gecir|gonder|at|koy)$|^(?:verschiebe|bewege|move|put|send) (.+)$/;
+
+/** "Konumum Berlin", "Berlin'de yaşıyorum" */
+function placeSaid(text: string): string | null {
+  const t = fold(text);
+  const m =
+    /^(?:benim )?(?:konumum|konumumu|yasadigim yer|sehrim) (?:artik )?(.+?)(?: olarak)?(?: (?:yap|olsun|ayarla|degistir|kaydet))?$/.exec(t) ??
+    /^(?:ben )?(.+) (?:yasiyorum|oturuyorum)$/.exec(t) ??
+    /^(?:ich wohne in|mein standort ist|i live in|my location is) (.+)$/.exec(t);
+  if (!m || /^(ne|nedir|nerede|neresi)$/.test(m[1]!)) return null;
+  const wanted = m[1]!.split(" ");
+  const tokens = text.trim().replace(/[.!?]+$/, "").split(/\s+/);
+  const at = tokens.map(fold).findIndex((_, i, all) => wanted.every((x, j) => all[i + j] === x));
+  return at < 0 || wanted.length > 3 ? null : tokens.slice(at, at + wanted.length).join(" ");
+}
+
+const ASK_PLACE = {
+  tr: "Bunun için konumunuzu bilmem gerek. “Konumum Berlin” diyebilir ya da Ayarlar, Genel bölümünden ekleyebilirsiniz.",
+  de: "Dafür brauche ich Ihren Standort. Sagen Sie zum Beispiel: Ich wohne in Berlin.",
+  en: "I need your location for that. You may say: I live in London.",
+} satisfies Record<Lang, string>;
+
+/** Hava, güneş saatleri ve haberler. Bilinmeyen yer adını (varsa) Claude'a bırakır. */
+async function world(q: Question, ctx: LocalContext): Promise<string | null> {
+  const { store, get } = ctx.tools;
+  const { place: home, settings } = store.state;
+  const { lang } = settings;
+  try {
+    if (q.kind === "news") {
+      if (q.local && !home) return ASK_PLACE[lang];
+      const topic = q.local ? home!.name : q.topic;
+      if (store.kind === "web") {
+        await ctx.tools.act({ type: "open_url", url: newsPage(topic, lang) });
+        return { tr: "Haberleri açıyorum.", de: "Ich öffne die Nachrichten.", en: "Opening the news." }[lang];
+      }
+      const list = await headlines(topic, lang, get);
+      if (!list.length) return { tr: `${topic} hakkında yeni haber bulamadım.`, de: `Zu ${topic} finde ich nichts Neues.`, en: `I found no recent news about ${topic}.` }[lang];
+      ctx.sources?.push(...list.map((x) => ({ title: x.source || x.title, url: x.url })));
+      const intro = topic
+        ? { tr: `${topic} haberleri`, de: `Nachrichten zu ${topic}`, en: `News about ${topic}` }[lang]
+        : { tr: "Öne çıkan haberler", de: "Die wichtigsten Nachrichten", en: "Top stories" }[lang];
+      return `${intro}. ${list.map((x) => (/[.!?…]$/.test(x.title) ? x.title : `${x.title}.`)).join(" ")}`;
+    }
+    let place: Place | null | undefined = home;
+    if (q.place) {
+      place = undefined;
+      for (const name of placeNames(q.place)) place ??= (await findPlaces(name, lang, get))[0];
+      if (!place) return ctx.alone ? { tr: `“${q.place}” adında bir yer bulamadım.`, de: `Einen Ort namens ${q.place} finde ich nicht.`, en: `I cannot find a place called ${q.place}.` }[lang] : null;
+    }
+    if (!place) return ASK_PLACE[lang];
+    const f = await forecast(place, get);
+    return q.kind === "sun" ? sunText(place, f, q.day, q.which, lang) : weatherText(place, f, q.day, lang);
+  } catch {
+    return { tr: "Bilgiye ulaşamadım. İnternet bağlantısını kontrol edin.", de: "Ich erreiche die Quelle nicht. Bitte prüfen Sie die Internetverbindung.", en: "I cannot reach the source. Please check the internet connection." }[lang];
+  }
+}
+
+const ASKING = /^(ne|nedir|neydi|zaman|kim|kimdir|nerede|nereli|kac|kacta|hangi|hangisi|nasil|mi|mu|benim|biliyor|musun|hatirliyor|was|wer|wann|wo|wie|ist|mein|meine|what|who|when|where|is|my|are)$/;
+
+/** Hakkımda kutusunda ve hafızada, sorudaki bütün kelimeleri içeren ilk cümle: "Annemin doğum günü ne zaman?" */
+function recall(text: string, notes: string[]): string | undefined {
+  const w = words(text);
+  const asked = w.filter((x) => !ASKING.test(x));
+  if (!asked.length || asked.length === w.length) return undefined;
+  const stem = (x: string) => x.replace(/'.*$/, "").slice(0, 5);
+  return notes.find((n) => {
+    const have = words(n).map(stem);
+    return asked.every((a) => have.includes(stem(a)));
+  });
+}
+
+/** Claude bağlı değilken: ayarlar, hafıza, mod oluşturma ve kısa selamlaşmalar. */
+async function alone(
+  text: string,
+  t: string,
+  ctx: LocalContext,
+  sir: (s: string) => string,
+  tool: (name: string, input: unknown) => Promise<string>,
+): Promise<string | null> {
+  const { store } = ctx.tools;
+  const { settings, routines, memory } = store.state;
+  const tokens = text.trim().replace(/[.!?]+$/, "").split(/\s+/);
+
+  const notes = [...settings.about.split(/\n+|(?<=[.!?])\s+/), ...memory.map((m) => m.text)].map((n) => n.trim()).filter(Boolean);
+
+  const mode = parseMode(text, ctx.apps, ctx.screens);
+  if (mode) {
+    if (!mode.steps.length) return `${mode.name} için ne yapayım? Şöyle söyleyebilirsiniz: “${mode.name} oluştur, Spotify'ı aç, sesi 30 yap”.`;
+    await tool("save_routine", { name: mode.name, steps: mode.steps });
+    const missed = mode.unknown.length ? ` Şunu anlayamadım: ${mode.unknown.join(", ")}. Ayarlar, Modlar bölümünden ekleyebilirsiniz.` : "";
+    return sir(`${mode.name} ${mode.steps.length} adımla kaydedildi`) + missed;
+  }
+  if (/^(hangi|ne) (modlar|komutlar)\w*( var)?$|^(modlari|komutlari|modlarimi|komutlarimi) (say|listele|goster|soyle)$/.test(t)) {
+    return routines.length ? `Kayıtlı ${routines.length} mod var: ${routines.map((r) => r.name).join(", ")}.` : sir("Henüz kayıtlı mod yok");
+  }
+  const remove = /^(.+ mod)\w* sil$/.exec(t);
+  const target = remove && findRoutine(`${remove[1]}u`, routines);
+  if (target) {
+    if (!(await ctx.tools.confirm(`“${target.name}” silinsin mi?`))) return sir("Silmedim");
+    return sir(await tool("delete_routine", { name: target.name }));
+  }
+
+  const note = /^(unutma|sunu unutma|aklinda tut|sunu hatirla|hafizana kaydet|sunu not al|not al|merk dir|remember that|remember) /.exec(t + " ");
+  if (note && tokens.length > note[1]!.split(" ").length) {
+    await tool("remember", { text: tokens.slice(note[1]!.split(" ").length).join(" ") });
+    return sir(L[settings.lang].noted);
+  }
+  if (/^(hafizanda ne var|neler hatirliyorsun|ne hatirliyorsun|(benim )?hakkimda ne biliyorsun)$/.test(t)) {
+    return notes.length ? `Hatırladıklarım: ${notes.map((n) => n.replace(/[.!]+$/, "")).join(". ")}.` : sir("Hafızamda henüz bir şey yok");
+  }
+  const known = recall(text, notes);
+  if (known) return sir(known);
+
+  const name = /^(?:bundan sonra |artik )?(?:senin )?(?:yeni )?adin (?:artik )?(.+?)(?: olsun)?$/.exec(t);
+  if (name && !/^(ne|nedir)$/.test(name[1]!)) {
+    const at = tokens.map(fold).findIndex((x) => x === "adin") + 1;
+    const chosen = tokens.slice(at).filter((x) => !/^(artik|olsun)$/.test(fold(x))).join(" ");
+    await tool("update_settings", { assistantName: chosen });
+    return sir(`Bundan sonra adım ${chosen}`);
+  }
+  const title = /^bana (.+) (de|diye hitap et|diye seslen)$/.exec(fold(text));
+  if (title) {
+    const chosen = tokens.slice(1, 1 + title[1]!.split(" ").length).join(" ");
+    await tool("update_settings", { honorific: chosen });
+    return `Nasıl isterseniz, ${chosen}.`;
+  }
+  const speech = /^(turkce|almanca|ingilizce) (?:konus|cevap ver)$|^(?:sprich|speak|rede) (turkisch|deutsch|englisch|turkish|german|english)$/.exec(t);
+  if (speech) {
+    const l = (speech[1] ?? speech[2])!;
+    const next: Lang = /^(turk)/.test(l) ? "tr" : /^(alman|deutsch|german)/.test(l) ? "de" : "en";
+    await tool("update_settings", { lang: next });
+    return `${L[next].language}, ${store.state.settings.honorific}.`;
+  }
+  const pace = /^(?:biraz )?(?:daha )?(yavas|hizli) konus$/.exec(t);
+  if (pace) {
+    await tool("update_settings", { speechRate: Math.round((settings.speechRate + (pace[1] === "hizli" ? 0.15 : -0.15)) * 100) / 100 });
+    return sir("Böyle nasıl");
+  }
+
+  if (/^(merhaba|selam|hey|gunaydin|iyi gunler|iyi aksamlar|hallo|guten (tag|morgen|abend)|hello|hi|good (morning|evening))$/.test(t)) {
+    const h = (ctx.now ?? new Date()).getHours();
+    const part = h < 5 ? 2 : h < 11 ? 0 : h < 18 ? 1 : 2;
+    const greet = { tr: ["Günaydın", "İyi günler", "İyi akşamlar"], de: ["Guten Morgen", "Guten Tag", "Guten Abend"], en: ["Good morning", "Good afternoon", "Good evening"] };
+    return sir(greet[settings.lang][part]!);
+  }
+  if (/^(iyi geceler|gute nacht|good night)$/.test(t)) return sir({ tr: "İyi geceler", de: "Gute Nacht", en: "Good night" }[settings.lang]);
+  if (/^nasilsin$|^wie geht's$|^wie geht es dir$|^how are you$/.test(t)) {
+    return sir({ tr: "Tüm sistemler kusursuz çalışıyor, teşekkür ederim", de: "Alle Systeme laufen einwandfrei, danke der Nachfrage", en: "All systems are running flawlessly, thank you" }[settings.lang]);
+  }
+  if (/^(cok )?(tesekkurler|tesekkur ederim|sag ol|sagol|danke|thanks|thank you)$/.test(t)) return sir({ tr: "Rica ederim", de: "Stets zu Diensten", en: "My pleasure" }[settings.lang]);
+  if (/^(sen )?(kimsin|adin ne|adin nedir)$|^wer bist du$|^who are you$/.test(t)) {
+    return sir({ tr: `Ben ${settings.assistantName}, kişisel asistanınız`, de: `Ich bin ${settings.assistantName}, Ihr persönlicher Assistent`, en: `I am ${settings.assistantName}, your personal assistant` }[settings.lang]);
+  }
+  if (/^(neler|ne) (yapabilirsin|yapabiliyorsun)$|^yardim$|^was kannst du$|^what can you do$/.test(t)) return sir(HELP);
+  return null;
+}
+
+export const HELP =
+  "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, saati, tarihi ve pili söyler, " +
+  "hava durumunu, gün doğumunu ve haberleri okur, hatırlatıcı kurar, hesap yapar, not alır, internette arama açarım";
+
+/** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
+export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {
+  const [head, ...rest] = text
+    .trim()
+    .replace(/[.!]+$/, "")
+    .split(/\s*[,;]\s*|:\s+|\s+(?:ve|sonra)\s+/)
+    .filter(Boolean);
+  const tokens = (head ?? "").split(/\s+/);
+  const w = tokens.map(fold);
+  if (!/\b(olustur|ekle|kaydet|hazirla)$/.test(w.join(" "))) return null;
+  const at = w.findIndex((x) => /^mod(u|unu|u'nu)?$/.test(x));
+  const first = w[0] === "yeni" ? 1 : 0;
+  if (at <= first) return null;
+  const plain = tokens.slice(first, at).join(" ");
+  const steps: Step[] = [];
+  const unknown: string[] = [];
+  for (const clause of rest) {
+    const step = parseStep(clause, apps, screens);
+    if (step) steps.push(step);
+    else unknown.push(clause);
+  }
+  return { name: `${plain.charAt(0).toLocaleUpperCase("tr")}${plain.slice(1)} modu`, steps, unknown };
+}

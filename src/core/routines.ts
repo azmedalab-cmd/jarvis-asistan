@@ -1,5 +1,7 @@
-import type { ActionResult, DeviceAction, Routine, Step } from "./types";
+import type { ActionResult, DeviceAction, Lang, Routine, Step } from "./types";
 import { STEP_ACTIONS } from "./types";
+import { toSite } from "./actions";
+import { isBrowser } from "./apps";
 import { distance, words } from "./text";
 
 /**
@@ -15,6 +17,10 @@ const ACTIVATE = new Set(
   ).split(" "),
 );
 
+/** Ses tanıma uzun kelimede bir harf şaşabiliyor: "etkindeştir". */
+const LONG_ACTIVATE = [...ACTIVATE].filter((w) => w.length >= 8);
+const isActivate = (w: string) => ACTIVATE.has(w) || (w.length >= 8 && LONG_ACTIVATE.some((a) => distance(w, a) <= 1));
+
 function sameWord(heard: string, expected: string): boolean {
   const h = heard.split("'")[0]!;
   if (h === expected) return true;
@@ -28,7 +34,7 @@ function phraseMatches(spoken: string[], phrase: string[]): boolean {
   for (let i = 0; i + phrase.length <= spoken.length; i++) {
     if (!phrase.every((p, j) => sameWord(spoken[i + j]!, p))) continue;
     const rest = [...spoken.slice(0, i), ...spoken.slice(i + phrase.length)];
-    return rest.every((w) => ACTIVATE.has(w));
+    return rest.every(isActivate);
   }
   return false;
 }
@@ -47,7 +53,35 @@ export function matchRoutine(text: string, routines: Routine[]): Routine | undef
       }
     }
   }
-  return best;
+  return best ?? matchJoined(spoken, routines);
+}
+
+/** Kulağa yakın gelen ünsüzler: "terz" ile "ders" aynı sayılır. */
+const blur = (s: string) => s.replace(/t/g, "d").replace(/z/g, "s").replace(/p/g, "b").replace(/[kq]/g, "g").replace(/j/g, "c").replace(/w/g, "v");
+
+/** Kelime sınırı ya da tek harf yanlış duyulmuş olabilir: "der smogunu başlat" → "Ders modu". */
+function matchJoined(spoken: string[], routines: Routine[]): Routine | undefined {
+  const heard = blur(spoken.filter((w) => !isActivate(w)).join("").replace(/'/g, ""));
+  const hits = routines.filter((r) =>
+    [r.name, ...r.phrases].some((phrase) => {
+      const p = blur(words(phrase).join(""));
+      return p.length >= 8 && ["", "nu", "yu", "na", "ya"].some((suffix) => distance(heard, p + suffix) <= 1);
+    }),
+  );
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+/**
+ * Ses tanımaya verilen ipucu. Mod adları bilerek yok: denemede model, listede olmayan
+ * "film modunu" listedeki "oyun modunu" diye duyup yanlış modu çalıştırdı.
+ */
+export function speechHints(assistantName: string, lang: Lang): string {
+  const verbs = {
+    tr: "Aç, kapat, başlat, etkinleştir, hatırlat, sesi yap",
+    de: "Öffne, schließe, starte, aktiviere, erinnere mich, Lautstärke auf",
+    en: "Open, close, start, activate, remind me, set volume to",
+  }[lang];
+  return `${verbs}. ${assistantName},`;
 }
 
 export function findRoutine(name: string, routines: Routine[]): Routine | undefined {
@@ -58,10 +92,11 @@ export function findRoutine(name: string, routines: Routine[]): Routine | undefi
 export function toAction(step: Step): DeviceAction | null {
   switch (step.action) {
     case "open_app":
+      return { type: "open_app", name: step.value, ...(step.url && { url: step.url }), ...(step.screen && { screen: step.screen }) };
     case "close_app":
-      return { type: step.action, name: step.value };
+      return { type: "close_app", name: step.value };
     case "open_url":
-      return { type: "open_url", url: step.value };
+      return { type: "open_url", url: step.value, ...(step.screen && { screen: step.screen }) };
     case "volume":
     case "media":
     case "power_plan":
@@ -102,12 +137,26 @@ export async function runRoutine(routine: Routine, deps: RoutineDeps): Promise<{
   return { done, failed };
 }
 
+/** Yalnızca adımın türüne ait alanları alır ve siteleri tam adrese çevirir. */
+function cleanStep({ action, value, screen, url }: Step): Step {
+  const site = (text: string): string => {
+    const found = toSite(text);
+    if (!found) throw new Error(`Site adresi anlaşılamadı: ${text}. Örneğin youtube.com yazın.`);
+    return found;
+  };
+  const step: Step = { action, value: action === "open_url" ? site(value) : value };
+  if (screen?.trim() && (action === "open_app" || action === "open_url")) step.screen = screen.trim();
+  if (url?.trim() && action === "open_app" && isBrowser(value)) step.url = site(url);
+  return step;
+}
+
 export function cleanRoutine(input: { name: string; phrases?: string[]; steps: Step[] }, id: string): Routine {
   const name = input.name.trim();
   if (!name) throw new Error("Komutun bir adı olmalı.");
   const steps = input.steps
-    .map((s) => ({ action: s.action, value: String(s.value ?? "").trim() }))
-    .filter((s) => STEP_ACTIONS.includes(s.action) && s.value);
+    .map((s) => ({ ...s, value: String(s.value ?? "").trim() }))
+    .filter((s) => STEP_ACTIONS.includes(s.action) && s.value)
+    .map(cleanStep);
   if (!steps.length) throw new Error("Komutun en az bir adımı olmalı.");
   const phrases = [...new Set((input.phrases ?? []).map((p) => p.trim()).filter(Boolean))];
   return { id, name, phrases, steps };

@@ -1,12 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, session, shell, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params } from "../src/core/claude";
 import { safeUrl } from "../src/core/actions";
-import type { DeviceAction } from "../src/core/types";
+import type { DeviceAction, Display } from "../src/core/types";
+import { WORLD_HOSTS } from "../src/core/world";
 import { WindowsActions } from "./windows";
 
 const ORIGIN = "app://jarvis";
@@ -26,7 +27,7 @@ let tray: Tray | undefined;
 let quitting = false;
 // Paketli uygulamada .ps1 dosyası asar arşivinin dışında durmalıdır; PowerShell arşivin içini okuyamaz.
 const agentScript = path.join(__dirname, "agent.ps1").replace("app.asar" + path.sep, "app.asar.unpacked" + path.sep);
-const windows = new WindowsActions(agentScript, (url) => shell.openExternal(url));
+const windows = new WindowsActions(agentScript, (url) => shell.openExternal(url), middleOf);
 
 const CSP = [
   "default-src 'self'",
@@ -94,6 +95,12 @@ function createWindow(): void {
     e.preventDefault();
     win?.hide();
   });
+  // backgroundThrottling kapalıyken sayfa gizlendiğini anlamaz; boşuna çizim yapmasın diye haber ver.
+  const visible = (on: boolean) => () => win?.webContents.send("window:visible", on);
+  win.on("show", visible(true));
+  win.on("restore", visible(true));
+  win.on("hide", visible(false));
+  win.on("minimize", visible(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
     const safe = safeUrl(url);
     if (safe) void shell.openExternal(safe);
@@ -136,6 +143,79 @@ async function getClient(): Promise<Anthropic | undefined> {
     // Anahtar yok ya da başka bir Windows hesabına ait.
   }
   return client;
+}
+
+// ---- Kayıtların ikinci kopyası: arayüzün deposu bozulur ya da silinirse buradan geri yüklenir ----
+
+const recordsFile = () => path.join(app.getPath("userData"), "kayitlar.json");
+let saving = Promise.resolve();
+
+function saveRecords(json: string): Promise<void> {
+  JSON.parse(json); // Bozuk veriyle sağlam kopyanın üstüne yazma.
+  // Önce yanına yazıp sonra yer değiştirir: yarıda kesilirse eski kopya durur.
+  return (saving = saving.catch(() => {}).then(async () => {
+    await writeFile(`${recordsFile()}.yeni`, json, "utf8");
+    await rename(`${recordsFile()}.yeni`, recordsFile());
+  }));
+}
+
+// ---- Ekranlar ----
+
+function displays(): Display[] {
+  const primary = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d) => ({
+    id: String(d.id),
+    label: d.label || (d.internal ? "Dahili ekran" : ""),
+    primary: d.id === primary,
+    ...d.bounds,
+  }));
+}
+
+/** Ekranın ortası, gerçek piksel olarak; ekran bağlı değilse `null`. */
+function middleOf(id: string): { x: number; y: number } | null {
+  const b = displays().find((d) => d.id === id);
+  if (!b) return null;
+  const p = screen.dipToScreenPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
+  return { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
+/** Ayarlarda "Göster" denince her ekranda numarası görünür. */
+function identify(labels: { id: string; text: string }[]): void {
+  for (const d of displays()) {
+    const text = labels.find((l) => l.id === d.id)?.text;
+    if (!text) continue;
+    const width = 420;
+    const height = 260;
+    const w = new BrowserWindow({
+      x: Math.round(d.x + (d.width - width) / 2),
+      y: Math.round(d.y + (d.height - height) / 2),
+      width,
+      height,
+      frame: false,
+      show: false,
+      focusable: false,
+      skipTaskbar: true,
+      resizable: false,
+      alwaysOnTop: true,
+      backgroundColor: "#070c13",
+      webPreferences: { sandbox: true, javascript: false },
+    });
+    const safe = String(text).slice(0, 40).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+    const page = `<meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;text-align:center;font:600 56px 'Segoe UI',sans-serif;color:#6fd9f7;border:3px solid #6fd9f7;box-sizing:border-box">${safe}`;
+    w.once("ready-to-show", () => w.showInactive());
+    void w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
+    setTimeout(() => w.destroy(), 3000);
+  }
+}
+
+// ---- Hava ve haberler: arayüz yalnızca bu kaynakları okuyabilir ----
+
+async function readWorld(address: string): Promise<string> {
+  const url = new URL(address);
+  if (url.protocol !== "https:" || !WORLD_HOSTS.includes(url.hostname)) throw new Error("Bu adres okunamaz.");
+  const res = await net.fetch(url.href, { credentials: "omit", signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Kaynak cevap vermedi (${res.status}).`);
+  return res.text();
 }
 
 // ---- Arayüzle iletişim ----
@@ -185,8 +265,13 @@ function registerIpc(): void {
     }
   });
   handle("claude:abort", (id: string) => running.get(id)?.abort());
+  handle("records:load", () => readFile(recordsFile(), "utf8").catch(() => null));
+  handle("records:save", saveRecords);
   handle("device:act", (action: DeviceAction) => windows.act(action));
   handle("device:apps", () => windows.listApps());
+  handle("world:get", readWorld);
+  handle("screens:list", displays);
+  handle("screens:identify", identify);
   handle("window:show", show);
   handle("autostart:get", () => app.getLoginItemSettings({ args: ["--hidden"] }).openAtLogin);
   handle("autostart:set", (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"] }));

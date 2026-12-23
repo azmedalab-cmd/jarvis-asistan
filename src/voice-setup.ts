@@ -12,9 +12,5 @@ export async function loadVoice(assistant: Assistant, onProgress: (ratio: number
   localStorage.setItem(FLAG, "1");
 }
 
-const LISTEN = "jarvis.listening";
-export const wasListening = () => localStorage.getItem(LISTEN) === "1";
-export const setWasListening = (on: boolean) => localStorage.setItem(LISTEN, on ? "1" : "0");
-
 export const sttSize = (store: Store) =>
-  ({ "whisper-base": "80 MB", "whisper-small": "250 MB", browser: "" })[store.state.settings.sttEngine];
+  ({ "whisper-base": "80-170 MB", "whisper-small": "250-410 MB", browser: "" })[store.state.settings.sttEngine];

@@ -111,6 +111,11 @@ input[type="range"] { padding: 0; border: 0; background: none; min-height: 28px;
 .item h3 { margin: 0; font-size: 16px; }
 .item p { margin: 2px 0 0; color: var(--soft); font-size: 14px; }
 .item .row { flex: none; }
+.step .more { grid-column: 2 / 3; display: grid; gap: 8px; }
+.step .more:empty { display: none; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.item.screen { display: block; }
+.item.screen select { flex: 0 0 130px; }
 .step { display: grid; grid-template-columns: minmax(130px, 2fr) 3fr auto; gap: 8px; margin-bottom: 8px; }
 #confirm { width: min(400px, 100vw - 32px); padding: 22px; }
 #confirm p { margin: 0 0 18px; font-size: 18px; }
@@ -127,7 +132,7 @@ input[type="range"] { padding: 0; border: 0; background: none; min-height: 28px;
   .two { grid-template-columns: 1fr; }
   #settings { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; }
   .step { grid-template-columns: 1fr auto; }
-  .step select { grid-column: 1 / -1; }
+  .step > select:first-child, .step .more { grid-column: 1 / -1; }
 }
 @media (max-height: 560px) and (max-width: 820px) { #orb, #status { display: none; } }
 @media (prefers-reduced-motion: reduce) { .msg.live::after { animation: none; } }

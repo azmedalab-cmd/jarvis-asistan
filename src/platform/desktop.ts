@@ -13,6 +13,9 @@ export function desktopPlatform(bridge: Bridge): Platform {
     setKey: bridge.setKey,
     act: bridge.act,
     show: bridge.show,
+    get: bridge.get,
+    displays: bridge.displays,
+    identify: bridge.identify,
     appNames: async () => ((await bridge.apps()) as InstalledApp[]).map((a) => a.name),
     async stream(params, onText, signal) {
       const id = crypto.randomUUID();

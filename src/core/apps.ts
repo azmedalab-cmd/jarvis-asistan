@@ -45,6 +45,9 @@ export function findApp<T extends { name: string }>(query: string, apps: T[]): T
   return best;
 }
 
+/** Yanında site seçilebilen uygulamalar */
+export const isBrowser = (name: string): boolean => /\b(chrome|chromium|firefox|edge|opera|brave|vivaldi|yandex|browser|tarayici)\b/.test(fold(name));
+
 export interface OpenWindow {
   hwnd: string;
   title: string;
@@ -56,7 +59,7 @@ export interface OpenWindow {
  * Kapatılacak pencereler. Tarayıcıda "Discord" sekmesi açıkken "Discord'u kapat"
  * tarayıcıyı kapatmamalı; bu yüzden başlık ancak tamamı ya da son parçası eşleşirse sayılır.
  */
-export function windowsOf(query: string, windows: OpenWindow[]): OpenWindow[] {
+export function windowsOf<T extends OpenWindow>(query: string, windows: T[]): T[] {
   const q = fold(query);
   if (!q) return [];
   const byProcess = windows.filter((w) => {

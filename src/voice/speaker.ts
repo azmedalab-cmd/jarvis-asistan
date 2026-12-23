@@ -1,13 +1,18 @@
 import type { Lang, Settings } from "../core/types";
 import { LANG_PROFILES } from "../core/store";
 import { forSpeech } from "../core/text";
-import type { TtsIn, TtsOut } from "./tts.worker";
+import type { TtsIn, TtsOut, Utterance } from "./tts.worker";
 
 export interface SpeakerEvents {
   onStart(): void;
+  /** Ses hoparlörden çıkmaya başladı. */
+  onAudible(): void;
   onIdle(): void;
   onError(message: string): void;
 }
+
+/** Yalnızca adı söylenince verdiği yanıt. */
+export const readyPhrase = (s: Settings) => `${[LANG_PROFILES[s.lang].ready, s.honorific].filter(Boolean).join(", ")}.`;
 
 /** Cümleleri sırayla seslendirir: "jarvis" cihazdaki sinirsel ses, "system" işletim sisteminin sesi. */
 export class Speaker {
@@ -24,7 +29,9 @@ export class Speaker {
   private nextId = 1;
   private outstanding = new Set<number>();
   private speaking = false;
+  private heard = false;
   private sink = "";
+  private warnedAbout = "";
 
   constructor(
     private settings: () => Settings,
@@ -33,6 +40,11 @@ export class Speaker {
 
   get jarvisReady(): boolean {
     return this.ready;
+  }
+
+  /** Şu an hoparlörden ses çıkıyor mu; `active` ise sırada bekleyen sözü de kapsar. */
+  get audible(): boolean {
+    return this.heard;
   }
 
   get active(): boolean {
@@ -52,15 +64,22 @@ export class Speaker {
         } else if (m.type === "audio") this.play(m);
         else if (m.fatal) {
           worker.terminate();
+          this.worker = undefined;
           this.loading = undefined;
+          for (const id of [...this.outstanding]) this.finish(id);
           reject(new Error(m.message));
         } else {
           this.events.onError(`Seslendirme hatası: ${m.message}`);
           if (m.id !== undefined) this.finish(m.id);
         }
       };
-      this.send({ type: "load", device: "wasm" });
+      this.send({ type: "load", warm: this.utterance(readyPhrase(this.settings())) });
     }));
+  }
+
+  private utterance(text: string): Utterance {
+    const s = this.settings();
+    return { text, lang: s.lang, voice: s.voice, speed: 1.05 * s.speechRate * LANG_PROFILES[s.lang].rate };
   }
 
   private send(m: TtsIn): void {
@@ -82,8 +101,9 @@ export class Speaker {
       this.speaking = true;
       this.events.onStart();
     }
-    if (s.ttsEngine === "jarvis" && this.ready) {
-      this.send({ type: "speak", id, text: clean, lang: s.lang, voice: s.voice, speed: 1.05 * s.speechRate * LANG_PROFILES[s.lang].rate });
+    // Yüklenirken söylenenler işçinin sırasında bekler ve hazır olunca okunur.
+    if (s.ttsEngine === "jarvis" && this.loading) {
+      this.send({ type: "speak", id, ...this.utterance(clean) });
     } else {
       this.systemSpeak(id, clean, s);
     }
@@ -107,9 +127,16 @@ export class Speaker {
     this.settle();
   }
 
+  private sounding(): void {
+    if (this.heard) return;
+    this.heard = true;
+    this.events.onAudible();
+  }
+
   private settle(): void {
     if (this.speaking && !this.outstanding.size) {
       this.speaking = false;
+      this.heard = false;
       this.events.onIdle();
     }
   }
@@ -150,6 +177,7 @@ export class Speaker {
 
   private play(m: { id: number; pcm: Float32Array; sampleRate: number }): void {
     if (!this.outstanding.has(m.id)) return;
+    this.sounding();
     const ctx = this.audio();
     void ctx.resume();
     const buffer = ctx.createBuffer(1, Math.max(1, m.pcm.length), m.sampleRate);
@@ -182,7 +210,9 @@ export class Speaker {
     const synth = window.speechSynthesis;
     const voice = synth && pickSystemVoice(s.lang, s.systemVoice);
     if (!synth || (!voice && synth.getVoices().length)) {
-      this.events.onError(`Bu cihazda ${LANG_PROFILES[s.lang].label} ses yok. Ayarlar → Ses bölümünden Jarvis sesini indirin.`);
+      // Her cevapta yinelenmesin; yazılı cevap zaten ekranda.
+      if (this.warnedAbout !== s.lang) this.events.onError(`Bu cihazda ${LANG_PROFILES[s.lang].label} ses yok. Ayarlar → Ses bölümünden Jarvis sesini indirin.`);
+      this.warnedAbout = s.lang;
       queueMicrotask(() => this.finish(id));
       return;
     }
@@ -192,6 +222,7 @@ export class Speaker {
     u.rate = s.speechRate;
     u.volume = s.volume;
     u.pitch = 0.9;
+    u.onstart = () => this.sounding();
     u.onend = u.onerror = () => this.finish(id);
     synth.speak(u);
   }

@@ -1,8 +1,20 @@
 // Uygulamayı internetsiz de açar ve ses modelleri için gereken güvenlik başlıklarını ekler
 // (GitHub Pages bu başlıkları kendisi gönderemez).
-const CACHE = "jarvis-app-v1";
+const CACHE = "jarvis-app-v2";
 
-self.addEventListener("install", () => self.skipWaiting());
+// İlk açılışta sayfa bu dosya devreye girmeden yüklenir; internetsiz de açılsın diye parçalarını burada sakla.
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  e.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const page = await fetch("./", { cache: "reload" });
+      const parts = [...(await page.clone().text()).matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
+      await cache.put("./", page);
+      await Promise.all([...new Set(parts)].map((p) => cache.add(p).catch(() => {})));
+    })(),
+  );
+});
 self.addEventListener("activate", (e) =>
   e.waitUntil(
     caches
@@ -28,7 +40,7 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
-      const hit = await cache.match(e.request, { ignoreSearch: true });
+      const hit = await cache.match(e.request, { ignoreSearch: true, ignoreVary: true });
       // Adında özet (hash) olan dosyalar değişmez; onları doğrudan önbellekten ver.
       if (hit && (url.pathname.includes("/assets/"))) return isolate(hit);
       try {

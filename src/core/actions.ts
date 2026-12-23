@@ -1,3 +1,5 @@
+import { fold } from "./text";
+
 /** Asistanın açabileceği bağlantı türleri. `file:`, `javascript:` ve benzerleri bilerek yok. */
 const SCHEMES = new Set(["https:", "http:", "mailto:", "tel:", "sms:", "spotify:", "whatsapp:", "geo:", "maps:", "steam:"]);
 
@@ -14,6 +16,25 @@ export function safeUrl(input: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Adıyla söylenebilen siteler */
+export const SITES: Record<string, string> = {
+  youtube: "https://www.youtube.com", google: "https://www.google.com", gmail: "https://mail.google.com",
+  instagram: "https://www.instagram.com", netflix: "https://www.netflix.com", whatsapp: "https://web.whatsapp.com",
+  github: "https://github.com", wikipedia: "https://www.wikipedia.org", vikipedi: "https://tr.wikipedia.org",
+  twitch: "https://www.twitch.tv", tiktok: "https://www.tiktok.com", spotify: "https://open.spotify.com",
+  twitter: "https://x.com", facebook: "https://www.facebook.com", reddit: "https://www.reddit.com",
+  roblox: "https://www.roblox.com", discord: "https://discord.com/app", haritalar: "https://maps.google.com",
+};
+
+/** "youtube", "trendyol.com" ya da tam adres; anlaşılmazsa `null`. */
+export function toSite(input: string): string | null {
+  const text = input.trim();
+  const known = SITES[fold(text).replace(/ /g, "")];
+  if (known) return known;
+  if (/^[a-z][a-z0-9+.-]*:\S+$/i.test(text) || /^[^\s/:]+\.\p{L}{2,}([/?#]\S*)?$/u.test(text)) return safeUrl(text);
+  return null;
 }
 
 export type Volume = { kind: "set" | "change"; amount: number } | { kind: "mute"; mute: boolean };

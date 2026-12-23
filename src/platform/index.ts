@@ -1,4 +1,4 @@
-import type { ActionResult, DeviceAction } from "../core/types";
+import type { ActionResult, DeviceAction, Display } from "../core/types";
 import type { StreamFn } from "../core/brain";
 import type { Bridge } from "../../electron/preload";
 import { desktopPlatform } from "./desktop";
@@ -18,6 +18,11 @@ export interface Platform {
   stream: StreamFn;
   act(action: DeviceAction): Promise<ActionResult>;
   appNames(): Promise<string[]>;
+  /** Hava ve haber kaynaklarından metin okur. */
+  get(url: string): Promise<string>;
+  displays(): Promise<Display[]>;
+  /** Her ekranda kısa süre büyük bir yazı gösterir. */
+  identify(labels: { id: string; text: string }[]): Promise<void>;
   /** Onay gibi durumlarda pencereyi öne getirir. */
   show(): Promise<void>;
 }

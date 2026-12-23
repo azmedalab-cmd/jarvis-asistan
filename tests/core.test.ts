@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { afterWakeWord, forSpeech, isNoise, SentenceSplitter } from "../src/core/text";
 import { findApp, launchable, windowsOf } from "../src/core/apps";
-import { matchRoutine, runRoutine, cleanRoutine } from "../src/core/routines";
+import { matchRoutine, runRoutine, cleanRoutine, speechHints } from "../src/core/routines";
 import { parseVolume, safeUrl } from "../src/core/actions";
-import { initialState, mergeSettings, reviveState, Store, DEFAULT_SETTINGS } from "../src/core/store";
+import { newerRecord, initialState, mergeSettings, reviveState, Store, DEFAULT_SETTINGS } from "../src/core/store";
 import { concat, Segmenter } from "../src/voice/vad";
 import type { Routine } from "../src/core/types";
 
@@ -169,5 +169,54 @@ describe("konuşma algılama", () => {
     expect(audio!.length / 512).toBe(12 + 30 + 22);
     expect(starts).toBe(2);
     expect(concat([Float32Array.of(1), Float32Array.of(2, 3)])).toEqual(Float32Array.of(1, 2, 3));
+  });
+});
+
+describe("çok sayıda komut", () => {
+  const many = Array.from({ length: 300 }, (_, i) => cleanRoutine({ name: `Deneme${i} modu`, steps: [{ action: "say", value: String(i) }] }, `m${i}`));
+  const real = ["Oyun", "Ders", "Film", "Uyku"].map((n) => cleanRoutine({ name: `${n} modu`, steps: [{ action: "say", value: n }] }, n));
+
+  it("yüzlerce komut saklanır ve doğru olan bulunur", () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    const store = new Store("desktop", storage);
+    [...many, ...real].forEach((r) => store.upsertRoutine(r));
+    const reopened = new Store("desktop", storage);
+    expect(reopened.state.routines.length).toBeGreaterThanOrEqual(303);
+    for (const n of ["oyun", "ders", "film", "uyku"]) {
+      expect(matchRoutine(`${n} modunu etkinleştir`, reopened.state.routines)?.name.toLocaleLowerCase("tr")).toBe(`${n} modu`);
+    }
+  });
+
+  it("ses tanımanın bir harf şaştığı uzun kelimeyi kabul eder, zıt anlamlısını etmez", () => {
+    expect(matchRoutine("Uyku modunu etkindeştir.", real)?.id).toBe("Uyku");
+    expect(matchRoutine("Uyku modunu etkisizleştir.", real)).toBeUndefined();
+    expect(matchRoutine("Uyku modunu kapat.", real)).toBeUndefined();
+  });
+
+  it("bölünmüş ya da tek harfi yanlış duyulan adı tanır, başka modla karıştırmaz", () => {
+    expect(matchRoutine("Der smogunu başlat", real)?.id).toBe("Ders");
+    expect(matchRoutine("Oyun modunu nasıl kurarım", real)).toBeUndefined();
+    expect(matchRoutine("terz modunu başlat", real)?.id).toBe("Ders");
+    expect(matchRoutine("Yoga modunu aç", real)).toBeUndefined();
+    expect(matchRoutine("Oyun modunu kapat", real)).toBeUndefined();
+  });
+
+  it("ses tanıma ipucu mod adı içermez", () => {
+    expect(speechHints("Friday", "tr")).toMatch(/etkinleştir.*Friday,$/);
+    expect(speechHints("Friday", "tr")).not.toContain("mod");
+  });
+});
+
+describe("kayıt kopyaları", () => {
+  it("sonuncuyu seçer; bozuk ya da eksik kopya sağlamı ezmez", () => {
+    const old = JSON.stringify({ savedAt: 1 });
+    const recent = JSON.stringify({ savedAt: 2 });
+    expect(newerRecord(old, recent)).toBe(recent);
+    expect(newerRecord(recent, old)).toBe(recent);
+    expect(newerRecord(null, old)).toBe(old);
+    expect(newerRecord(old, "{bozuk")).toBe(old);
+    expect(newerRecord(old, null)).toBe(old);
+    expect(newerRecord(null, null)).toBeNull();
   });
 });

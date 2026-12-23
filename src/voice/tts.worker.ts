@@ -3,15 +3,22 @@
 import * as ort from "onnxruntime-web/webgpu";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
+import { CORES, bestDevice, type Device } from "./gpu";
 import { cleanForTts } from "./tts-text";
 
+export interface Utterance {
+  text: string;
+  lang: string;
+  voice: string;
+  speed: number;
+}
 export type TtsIn =
-  | { type: "load"; device: "wasm" | "webgpu" }
-  | { type: "speak"; id: number; text: string; lang: string; voice: string; speed: number }
+  | { type: "load"; warm: Utterance }
+  | ({ type: "speak"; id: number } & Utterance)
   | { type: "cancel"; before: number };
 export type TtsOut =
   | { type: "progress"; loaded: number; total: number }
-  | { type: "ready" }
+  | { type: "ready"; device: Device }
   | { type: "audio"; id: number; pcm: Float32Array; sampleRate: number; ms: number }
   | { type: "error"; id?: number; message: string; fatal: boolean };
 
@@ -25,6 +32,7 @@ const CACHE = "jarvis-voice-v3";
 const STEPS = 6;
 
 interface Loaded {
+  device: Device;
   sessions: Record<(typeof MODELS)[number], ort.InferenceSession>;
   indexer: number[];
   sampleRate: number;
@@ -71,9 +79,9 @@ async function cached(path: string, onBytes: (n: number) => void = () => {}): Pr
 
 const json = async (path: string) => JSON.parse(new TextDecoder().decode(await cached(path)));
 
-async function load(device: "wasm" | "webgpu"): Promise<void> {
+async function load(device: Device): Promise<void> {
   ort.env.wasm.wasmPaths = { mjs: new URL(mjsUrl, self.location.href).href, wasm: new URL(wasmUrl, self.location.href).href };
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  ort.env.wasm.numThreads = CORES;
 
   let done = 0;
   const sessions = {} as Loaded["sessions"];
@@ -89,6 +97,7 @@ async function load(device: "wasm" | "webgpu"): Promise<void> {
   }
   const cfg = await json("onnx/tts.json");
   loaded = {
+    device,
     sessions,
     indexer: await json("onnx/unicode_indexer.json"),
     sampleRate: cfg.ae.sample_rate,
@@ -117,7 +126,7 @@ function noise(length: number): Float32Array {
   return out;
 }
 
-async function synthesize(text: string, lang: string, voice: string, speed: number): Promise<Float32Array> {
+async function synthesize({ text, lang, voice, speed }: Utterance): Promise<Float32Array> {
   const { sessions: s, indexer, sampleRate, chunkSize, latentDim } = loaded!;
   const { ttl, dp } = await style(voice);
   const tagged = `<${lang}>${cleanForTts(text)}</${lang}>`;
@@ -150,14 +159,45 @@ async function synthesize(text: string, lang: string, voice: string, speed: numb
   return (wav_tts!.data as Float32Array).slice(0, samples);
 }
 
+/** Sık söylenen kısa cümleler ("Buyrun, efendim.") yeniden üretilmesin. */
+const recent = new Map<string, Float32Array>();
+const RECENT = 24;
+
+async function voiceOf(u: Utterance): Promise<Float32Array> {
+  const key = JSON.stringify([u.text, u.lang, u.voice, u.speed]);
+  let pcm = recent.get(key);
+  if (!pcm) {
+    try {
+      pcm = await synthesize(u);
+    } catch (e) {
+      if (loaded?.device !== "webgpu") throw e;
+      // Ekran kartı uyku ya da sürücü yenilemesinden sonra kopabilir; işlemciyle devam et.
+      console.warn("Seslendirme ekran kartında başarısız, işlemciye geçiliyor:", e);
+      await load("wasm");
+      pcm = await synthesize(u);
+    }
+  }
+  recent.delete(key);
+  if (u.text.length <= 80) recent.set(key, pcm);
+  if (recent.size > RECENT) recent.delete(recent.keys().next().value!);
+  return pcm.slice();
+}
+
 async function handle(m: TtsIn): Promise<void> {
   if (m.type === "load") {
-    await load(m.device);
-    return post({ type: "ready" });
+    const device = await bestDevice();
+    await load(device).catch((e) => {
+      if (device === "wasm") throw e;
+      console.warn("Jarvis sesi ekran kartında açılamadı, işlemciye geçiliyor:", e);
+      return load("wasm");
+    });
+    // Isınma: ilk seslendirme birkaç saniye sürer, bunu ilk yanıt beklemesin.
+    await voiceOf(m.warm);
+    return post({ type: "ready", device: loaded!.device });
   }
   if (m.type !== "speak" || m.id < cancelledBefore) return;
   const t = performance.now();
-  const pcm = await synthesize(m.text, m.lang, m.voice, m.speed);
+  const pcm = await voiceOf(m);
   if (m.id < cancelledBefore) return;
   post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t }, [pcm.buffer]);
 }

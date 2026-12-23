@@ -1,6 +1,9 @@
 import type { Assistant } from "./assistant";
 import { $, h } from "./dom";
+import { isBrowser } from "./core/apps";
 import { cleanRoutine } from "./core/routines";
+import { screenTitle } from "./core/screens";
+import { findPlaces } from "./core/world";
 import { LANG_PROFILES, newId, type Store } from "./core/store";
 import { STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
@@ -18,15 +21,16 @@ const STEP_LABEL: Record<StepAction, string> = {
   wait: "Bekle (saniye)",
   say: "Jarvis söylesin",
 };
-const STEP_HINT: Record<StepAction, string> = {
-  open_app: "Uygulama adı",
-  close_app: "Uygulama adı",
-  open_url: "https://…",
-  volume: "0-100, +10, -10, mute",
-  media: "play_pause, next, previous, stop",
-  power_plan: "yüksek performans, dengeli, tasarruf",
+const STEP_HINT: Partial<Record<StepAction, string>> = {
+  open_url: "youtube.com",
+  volume: "0-100, +10, -10 ya da kapat",
   wait: "3",
   say: "Söylenecek cümle",
+};
+/** Sabit seçenekli adımlar; uygulama adımları kurulu uygulamaları listeler. */
+const STEP_CHOICES: Partial<Record<StepAction, [string, string][]>> = {
+  media: [["play_pause", "Oynat ya da duraklat"], ["next", "Sonraki"], ["previous", "Önceki"], ["stop", "Durdur"]],
+  power_plan: [["yüksek performans", "Yüksek performans"], ["dengeli", "Dengeli"], ["tasarruf", "Pil tasarrufu"]],
 };
 const VOICES: [string, string][] = [
   ["M1", "Erkek 1"], ["M2", "Erkek 2"], ["M3", "Erkek 3"], ["M4", "Erkek 4"], ["M5", "Erkek 5"],
@@ -104,6 +108,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           void render();
         }),
         text("honorific", "Size hitabı", "Örneğin efendim, patron, Sir.")),
+      placeField(),
       field("Karakter", h("textarea", { rows: 3, value: s().persona, placeholder: "Boş bırakırsanız filmdeki gibi sakin, kibar ve esprili olur.",
         onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) })),
       select("effort", "Düşünme derinliği", [["low", "Hızlı"], ["medium", "Dengeli"], ["high", "Derin"]], "Derin düşünme daha geç cevap verir ve daha çok kredi harcar."),
@@ -117,8 +122,41 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         h("div", { className: "row" },
           h("button", { type: "button", className: "ghost", onclick: exportFile }, "Dışa aktar"),
           h("button", { type: "button", className: "ghost", onclick: importFile }, "İçe aktar")),
-        h("p", { className: "hint" }, "Ad, komutlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz.")),
+        h("p", { className: "hint" }, "Ad, modlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz.")),
     ].filter((x): x is HTMLDivElement => !!x);
+  }
+
+  /** Konum isteğe bağlıdır; yalnızca hava, güneş saatleri ve yerel haberler için kullanılır. */
+  function placeField(): HTMLElement {
+    const place = store.state.place;
+    const label = "Konum (isteğe bağlı)";
+    if (place) {
+      return h("div", { className: "field" },
+        h("span", { className: "label" }, label),
+        h("div", { className: "row" }, h("span", {}, [place.name, place.region].filter(Boolean).join(", ")),
+          h("button", { type: "button", className: "danger", onclick: () => {
+            store.setPlace(null);
+            void render();
+          } }, "Kaldır")),
+        h("p", { className: "hint" }, `“${s().assistantName}, yarın hava nasıl?”, “gün batımı ne zaman?” ya da “yerel haberler” diye sorabilirsiniz.`));
+    }
+    const input = h("input", { id: "place", placeholder: "Şehir ya da ilçe", maxLength: 80, autocomplete: "off" });
+    const button = h("button", { type: "submit" }, "Bul");
+    const results = h("div", { className: "choices", role: "status" });
+    const form = h("form", { className: "row", onsubmit: async (e: Event) => {
+      e.preventDefault();
+      if (!input.value.trim()) return;
+      button.disabled = true;
+      const found = await findPlaces(input.value, s().lang, (url) => platform.get(url)).catch(() => null);
+      button.disabled = false;
+      if (!found?.length) return results.replaceChildren(h("p", { className: "hint" }, found ? "Bu adda bir yer bulunamadı." : "Aranamadı. İnternet bağlantısını kontrol edin."));
+      results.replaceChildren(...found.map((p) => h("button", { type: "button", className: "ghost", onclick: () => {
+        store.setPlace(p);
+        void render();
+      } }, [p.name, p.region].filter(Boolean).join(", "))));
+    } }, input, button);
+    return h("div", { className: "field" }, h("label", { htmlFor: "place" }, label), form, results,
+      h("p", { className: "hint" }, "Hava durumu, gün doğumu, gün batımı ve yerel haberler için. Yalnızca seçtiğiniz yer Open-Meteo'ya sorulur."));
   }
 
   function keyField(hasKey: boolean, done: () => void): HTMLElement {
@@ -148,7 +186,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       if (!problem) done();
     } }, input, button);
     return h("div", { className: "field" }, h("label", { htmlFor: "api-key" }, "Claude API anahtarı"), form,
-      h("p", { className: "hint" }, link, " adresinden alınır. Yalnızca bu cihazda saklanır."), error);
+      h("p", { className: "hint" }, link, " adresinden alınır, yalnızca bu cihazda saklanır. İsteğe bağlı ve kullandıkça ücretlidir; anahtar yokken Jarvis ücretsiz komutlarla çalışır."), error);
   }
 
   function exportFile(): void {
@@ -187,8 +225,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const [inputs, outputs] = await Promise.all([devices("audioinput"), devices("audiooutput")]);
     const canPick = s().sttEngine !== "browser";
     const engines: [string, string][] = [
-      ["whisper-base", "Cihazda, hızlı (80 MB)"],
-      ["whisper-small", "Cihazda, daha doğru (250 MB)"],
+      ["whisper-base", "Cihazda, hızlı (80-170 MB)"],
+      ["whisper-small", "Cihazda, daha doğru (250-410 MB)"],
       ...(!desktop && browserSpeechAvailable() ? [["browser", "Tarayıcının ses tanıması"] as [string, string]] : []),
     ];
     const jarvis = s().ttsEngine === "jarvis";
@@ -245,19 +283,19 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return h("div", { className: "field" }, h("div", {}, button), bar, note);
   }
 
-  // ---- Komutlar ----
+  // ---- Modlar ----
 
   async function commands(): Promise<Node[]> {
     if (editing) return editor(editing);
     return [
-      h("p", { className: "hint" }, `“${s().assistantName}, oyun modunu etkinleştir” gibi söyleyin ya da yazın. Yeni komutu ona sözle de öğretebilirsiniz.`),
+      h("p", { className: "hint" }, `“${s().assistantName}, oyun modunu etkinleştir” gibi söyleyin ya da yazın. Yeni modu ona sözle de öğretebilirsiniz.`),
       h("div", {}, h("button", { type: "button", onclick: () => {
         editing = { id: newId(), name: "", phrases: [], steps: [{ action: desktop ? "open_app" : "open_url", value: "" }] };
         void render();
-      } }, "Yeni komut")),
+      } }, "Yeni mod")),
       ...store.state.routines.map((r) =>
         h("div", { className: "item" },
-          h("div", {}, h("h3", {}, r.name), h("p", {}, r.steps.map((x) => `${STEP_LABEL[x.action]}: ${x.value}`).join(" · "))),
+          h("div", {}, h("h3", {}, r.name), h("p", {}, r.steps.map(describe).join(" · "))),
           h("div", { className: "row" },
             h("button", { type: "button", className: "ghost", "aria-label": `${r.name} düzenle`, onclick: () => {
               editing = structuredClone(r);
@@ -267,50 +305,86 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
               store.removeRoutine(r.id);
               void render();
             } }, "Sil")))),
-      !store.state.routines.length && h("p", { className: "hint" }, "Henüz komut yok."),
+      !store.state.routines.length && h("p", { className: "hint" }, "Henüz mod yok."),
     ].filter((x): x is HTMLParagraphElement => !!x);
   }
 
+  const describe = (x: Step): string => {
+    const site = x.url ? ` (${x.url.replace(/^https?:\/\/(www\.)?|\/$/g, "")})` : "";
+    const on = x.screen ? `, ${x.screen}. ekranda` : "";
+    return `${STEP_LABEL[x.action]}: ${x.value}${site}${on}`;
+  };
+
   async function editor(r: Routine): Promise<Node[]> {
+    const screens = desktop ? await assistant.loadScreens() : [];
     if (desktop && !apps.length) apps = await assistant.loadApps();
     const name = h("input", { value: r.name, placeholder: "Oyun modu", maxLength: 60 });
     const phrases = h("input", { value: r.phrases.join(", "), placeholder: "oyun zamanı, oynayalım" });
     const steps = h("div", {});
     const error = h("p", { className: "hint", role: "alert" });
-    const rows: { action: HTMLSelectElement; value: HTMLInputElement; row: HTMLElement }[] = [];
+    const rows: { action: HTMLSelectElement; value: HTMLInputElement | HTMLSelectElement; more: HTMLElement; screen?: HTMLSelectElement; url?: HTMLInputElement; row: HTMLElement }[] = [];
+    const sorted = [...apps].sort((a, b) => a.localeCompare(b, "tr"));
     const allowed = STEP_ACTIONS.filter((a) => desktop || a === "open_url" || a === "wait" || a === "say");
 
     const addStep = (step: Step) => {
       const action = h("select", { "aria-label": "Ne yapılsın" }, ...allowed.map((a) => h("option", { value: a }, STEP_LABEL[a])));
       action.value = allowed.includes(step.action) ? step.action : allowed[0]!;
-      const value = h("input", { value: step.value, "aria-label": "Değer" });
-      const sync = () => {
+      const control = (current: string): HTMLInputElement | HTMLSelectElement => {
         const a = action.value as StepAction;
-        value.placeholder = STEP_HINT[a];
-        if (a.endsWith("_app")) value.setAttribute("list", "app-list");
-        else value.removeAttribute("list");
+        const choices = a.endsWith("_app") ? sorted.map((x): [string, string] => [x, x]) : STEP_CHOICES[a];
+        if (!choices) return h("input", { value: current, placeholder: STEP_HINT[a] ?? "", "aria-label": "Değer" });
+        // Kaldırılmış ya da adı elle yazılmış uygulama listede yoksa kaybolmasın.
+        const known = !current || choices.some(([v]) => v === current);
+        const select = h("select", { "aria-label": a.endsWith("_app") ? "Uygulama" : "Değer" },
+          h("option", { value: "" }, a.endsWith("_app") ? `Uygulama seçin (${choices.length})` : "Seçin"),
+          ...(known ? [] : [h("option", { value: current }, current)]),
+          ...choices.map(([v, label]) => h("option", { value: v }, label)));
+        select.value = current;
+        return select;
       };
+      const entry: (typeof rows)[number] = { action, value: control(step.value), more: h("div", { className: "more" }), row: h("div", { className: "step" }) };
+      /** Uygulamaya göre değişen ek seçenekler: tarayıcıda site, birden çok ekranda ekran. */
+      const extras = (url: string, screen: string) => {
+        const a = action.value as StepAction;
+        entry.url = a === "open_app" && isBrowser(entry.value.value)
+          ? h("input", { value: url, placeholder: "Açılacak site: youtube.com", "aria-label": "Tarayıcıda açılacak site (isteğe bağlı)" })
+          : undefined;
+        entry.screen = undefined;
+        if ((a === "open_app" || a === "open_url") && (screens.length > 1 || screen)) {
+          const known = !screen || screens.some((x) => String(x.number) === screen);
+          entry.screen = h("select", { "aria-label": "Hangi ekranda açılsın" },
+            h("option", { value: "" }, "Ekran fark etmez"),
+            ...(known ? [] : [h("option", { value: screen }, `${screen}. ekran`)]),
+            ...screens.map((x) => h("option", { value: String(x.number) }, x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`)));
+          entry.screen.value = screen;
+        }
+        entry.more.replaceChildren(...[entry.url, entry.screen].filter((x) => !!x));
+      };
+      const watch = () => entry.value.addEventListener("change", () => extras(entry.url?.value ?? "", entry.screen?.value ?? ""));
+      extras(step.url ?? "", step.screen ?? "");
+      watch();
       action.addEventListener("change", () => {
-        value.value = "";
-        sync();
+        const next = control("");
+        entry.value.replaceWith(next);
+        entry.value = next;
+        extras("", entry.screen?.value ?? "");
+        watch();
       });
-      sync();
-      const entry = { action, value, row: h("div", { className: "step" }) };
-      entry.row.append(action, value, h("button", { type: "button", className: "danger", "aria-label": "Adımı sil", onclick: () => {
+      entry.row.append(action, entry.value, h("button", { type: "button", className: "danger", "aria-label": "Adımı sil", onclick: () => {
         rows.splice(rows.indexOf(entry), 1);
         entry.row.remove();
-      } }, "Sil"));
+      } }, "Sil"), entry.more);
       rows.push(entry);
       steps.append(entry.row);
     };
     r.steps.forEach(addStep);
 
     return [
-      field("Komutun adı", name),
+      field("Modun adı", name),
       field("Başka nasıl söylenebilir", phrases, "Virgülle ayırın. İsteğe bağlı."),
       h("div", { className: "field" }, h("span", { className: "label" }, "Yapılacaklar"), steps,
         h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => addStep({ action: allowed[0]!, value: "" }) }, "Adım ekle"))),
-      h("datalist", { id: "app-list" }, ...apps.map((a) => h("option", { value: a }))),
+      ...(desktop ? [h("p", { className: "hint" }, "Listede Başlat menüsündeki bütün uygulamalar vardır. Eksik olanı Başlat menüsüne eklerseniz burada da çıkar.")] : []),
       error,
       h("div", { className: "row" },
         h("button", { type: "button", onclick: () => {
@@ -318,7 +392,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
             store.upsertRoutine(cleanRoutine({
               name: name.value,
               phrases: phrases.value.split(","),
-              steps: rows.map((x) => ({ action: x.action.value as StepAction, value: x.value.value })),
+              steps: rows.map((x) => ({ action: x.action.value as StepAction, value: x.value.value, screen: x.screen?.value, url: x.url?.value })),
             }, r.id));
             editing = null;
             void render();
@@ -333,11 +407,59 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     ];
   }
 
-  // ---- Hafıza ----
+  // ---- Ekranlar ----
+
+  async function screensTab(): Promise<Node[]> {
+    const list = await assistant.loadScreens();
+    const save = () => {
+      store.setScreens(list);
+      void render();
+    };
+    return [
+      h("p", { className: "hint" }, `“${s().assistantName}, 2. ekranımda Discord'u aç” ya da “Chrome'u sol ekrana taşı” diyebilirsiniz. Ekrana ad verirseniz adıyla da olur: “televizyonda YouTube'u aç”.`),
+      h("div", {}, h("button", { type: "button", onclick: failing(() => platform.identify(list.map((x) => ({ id: x.id, text: screenTitle(x) })))) }, "Hangisi hangisi, göster")),
+      ...list.map((x, i) => {
+        const order = h("select", { "aria-label": `${x.number}. ekranın numarası`, onchange: () => {
+          const to = Number(order.value) - 1;
+          [list[i], list[to]] = [list[to]!, list[i]!];
+          save();
+        } }, ...list.map((_, n) => h("option", { value: String(n + 1) }, `${n + 1}. ekran`)));
+        order.value = String(x.number);
+        const name = h("input", { value: x.name, maxLength: 40, placeholder: "Ad verin (isteğe bağlı): Televizyon", "aria-label": `${x.number}. ekranın adı`, onchange: () => {
+          x.name = name.value.trim();
+          store.setScreens(list);
+        } });
+        const about = x.connected
+          ? [x.label, `${x.width} × ${x.height}`, x.primary && "ana ekran", list.length > 1 && side(x, list)].filter(Boolean).join(", ")
+          : [x.label, "bağlı değil"].filter(Boolean).join(", ");
+        return h("div", { className: "item screen" },
+          h("div", { className: "row" }, order, name,
+            !x.connected && h("button", { type: "button", className: "danger", "aria-label": `${x.number}. ekranı sil`, onclick: () => {
+              list.splice(i, 1);
+              save();
+            } }, "Sil")),
+          h("p", {}, about));
+      }),
+      ...(list.length ? [] : [h("p", { className: "hint" }, "Ekran bilgisi okunamadı.")]),
+    ];
+  }
+
+  /** Ekranın Windows'taki yeri; kullanıcı hangisi olduğunu tanısın. */
+  function side(x: { x: number; connected: boolean }, list: { x: number; connected: boolean }[]): string {
+    const at = list.filter((o) => o.connected).map((o) => o.x);
+    return at.length < 2 || new Set(at).size < 2 ? "" : x.x === Math.min(...at) ? "solda" : x.x === Math.max(...at) ? "sağda" : "ortada";
+  }
+
+  // ---- Hakkımda: kullanıcının yazdıkları ve konuşurken öğrenilenler ----
 
   async function memory(): Promise<Node[]> {
     const input = h("input", { placeholder: "Örneğin: Kahvemi şekersiz içerim", maxLength: 300, "aria-label": "Yeni bilgi" });
     return [
+      field("Benim hakkımda bilmesi gerekenler", h("textarea", { rows: 6, value: s().about, maxLength: 2000,
+        placeholder: "Örneğin:\nAdım Deniz, 17 yaşındayım.\nAnnemin doğum günü 5 Mart.\nEn sevdiğim oyun Minecraft.",
+        onchange: (e: Event) => set({ about: (e.target as HTMLTextAreaElement).value.trim() }) }),
+        "Her bilgiyi ayrı satıra yazın; “annemin doğum günü ne zaman?” diye sorabilirsiniz. Şifre ya da kart bilgisi yazmayın."),
+      h("h3", {}, "Konuşurken öğrendikleri"),
       h("p", { className: "hint" }, "Konuşurken öğrendiği kalıcı bilgiler. “Bunu hatırla” diyerek de ekletebilirsiniz."),
       h("form", { className: "row", onsubmit: (e: Event) => {
         e.preventDefault();
@@ -361,8 +483,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   const TABS: [string, string, () => Promise<Node[]>][] = [
     ["general", "Genel", general],
     ["sound", "Ses", sound],
-    ["commands", "Komutlar", commands],
-    ["memory", "Hafıza", memory],
+    ["commands", "Modlar", commands],
+    ...(desktop ? [["screens", "Ekranlar", screensTab] as [string, string, () => Promise<Node[]>]] : []),
+    ["memory", "Hakkımda", memory],
   ];
   let current = "general";
 

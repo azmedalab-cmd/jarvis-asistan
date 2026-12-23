@@ -1,0 +1,91 @@
+# JARVIS
+
+Konuşarak kullandığınız kişisel asistan. Windows bilgisayara normal uygulama gibi kurulur, telefonda ana ekrana eklenir. Türkçe, Almanca ve İngilizce anlar ve konuşur. Mikrofon kullanamadığınızda yazabilirsiniz.
+
+**Ücretsizdir.** Modlar, uygulama açma, ses ve müzik, hatırlatıcılar, notlar, hesap ve Jarvis sesi için hesap ya da kart gerekmez. İsterseniz her konuda serbest sohbet için Claude Opus 5.6 bağlayabilirsiniz. O bölüm [isteğe bağlıdır ve ücretlidir](#claude-ile-serbest-sohbet-isteğe-bağlı).
+
+## Bilgisayara kurma (Windows 10 ve 11)
+
+1. [JARVIS-Kurulum.exe](https://github.com/azmedalab-cmd/jarvis-asistan/releases/latest/download/JARVIS-Kurulum.exe) dosyasını indirin.
+2. Dosyaya çift tıklayın. Windows "Bilgisayarınızı korudu" derse **Ek bilgi**, sonra **Yine de çalıştır** deyin. Uygulama ücretli bir imza sertifikası taşımadığı için bu uyarı çıkar.
+3. Masaüstündeki **JARVIS** simgesine tıklayın.
+4. **Jarvis sesini indir** düğmesine basın (bir kez, yaklaşık 400 MB).
+5. **Mikrofonu aç** düğmesine basın (ses tanıma da bir kez iner, 80-170 MB).
+6. "Jarvis, saat kaç?" deyin.
+
+Mikrofonu bir kez açmanız yeter. Siz **Mikrofon açık** düğmesine basıp kapatana kadar Jarvis dinlemede kalır: pencereyi kapatsanız da saatin yanındaki simgede "Jarvis" demenizi bekler. Bilgisayar açılınca kendiliğinden başlaması için **Ayarlar, Genel, Windows ile başlat** kutusunu işaretleyin. `Ctrl+Alt+J` ad söylemeden dinletir. Tamamen kapatmak için simgeye sağ tıklayıp **Tamamen kapat** deyin.
+
+## Telefona kurma
+
+1. Telefonda [azmedalab-cmd.github.io/jarvis-asistan](https://azmedalab-cmd.github.io/jarvis-asistan/) adresini açın.
+2. Android: Chrome menüsünden **Uygulamayı yükle**. iPhone: Safari'de **Paylaş**, sonra **Ana Ekrana Ekle**.
+
+Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez. Jarvis telefonda site ve bağlantı açar, hatırlatır, not alır ve cevap verir. Telefon, ekran kapanınca ya da başka uygulamaya geçince web uygulamasının mikrofonunu durdurur; arka planda dinleme yalnızca bilgisayarda çalışır.
+
+## Neler söyleyebilirsiniz
+
+| İstek | Örnek |
+|---|---|
+| Mod çalıştırma | "Jarvis, oyun modunu etkinleştir" |
+| Mod oluşturma | "Jarvis, ders modu oluştur, VS Code'u aç, sesi 20 yap" |
+| Uygulama ve site | "Spotify'ı aç", "Chrome'u kapat", "YouTube'da lofi ara" |
+| Ekran seçme | "2. ekranımda Discord'u aç", "Chrome'u sol ekrana taşı" |
+| Tarayıcıda site | "Chrome'da YouTube'u aç", "trendyol.com'u aç" |
+| Hava ve güneş | "Yarın hava nasıl?", "İstanbul'da hava nasıl?", "Gün batımı ne zaman?" |
+| Haberler | "Günün haberleri", "Uzayla ilgili haberler", "Yerel haberler" |
+| Ses ve müzik | "Sesi 30 yap", "sesi kıs", "sonraki şarkı" |
+| Hatırlatıcı | "10 dakika sonra suyu kapatmayı hatırlat" |
+| Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
+| Bilgi | "Saat kaç?", "Bugün günlerden ne?", "Pil ne kadar?", "12 çarpı 7" |
+| Kendini güncelleme | "Artık adın Friday olsun", "Bana patron de", "Almanca konuş" |
+
+İstediğiniz kadar mod ekleyebilirsiniz. Ayarlar, Modlar bölümünden de eklenip düzenlenir. Adım olarak Chrome gibi bir tarayıcı seçerseniz altında açılacak siteyi, birden çok ekranınız varsa hangi ekranda açılacağını da seçebilirsiniz.
+
+Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da anlar: "2 ekranimda discrodu ac".
+
+## Ayarlarda neler var
+
+- **Genel:** ad, dil, hitap ve isteğe bağlı konum. Konum yalnızca hava, gün doğumu, gün batımı ve yerel haberler içindir.
+- **Ses:** mikrofon, hoparlör, Jarvis'in sesi ve hızı.
+- **Modlar:** kendi komutlarınız.
+- **Ekranlar:** hangi ekranın kaç numara olduğu ve adı. **Hangisi hangisi, göster** düğmesi her ekranda numarasını gösterir.
+- **Hakkımda:** sizin hakkınızda bilmesi gerekenler ve konuşurken öğrendikleri.
+
+## Kayıtlarınız
+
+Ayarlar, modlar, hafıza ve son 500 mesaj yalnızca kendi cihazınızda durur ve uygulama kapanınca silinmez. Başka cihaza taşımak için **Ayarlar, Genel, Dışa aktar** ve **İçe aktar** düğmelerini kullanın.
+
+Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Haberler ve Bing'den alınır. Bu kaynaklara yalnızca sorduğunuz yer ya da konu gönderilir.
+
+Bilgisayarda konuşmanız cihazdan çıkmadan yazıya çevrilir. Telefonda ise tarayıcının kendi ses tanıması kullanılır; ses, tarayıcının üreticisine (ör. Google ya da Apple) gidebilir.
+
+## Claude ile serbest sohbet (isteğe bağlı)
+
+Claude bağlanınca Jarvis her konuda sohbet eder ve internette araştırır. Bunun için bir API anahtarı gerekir:
+
+- Claude API'nin ücretsiz sürümü yoktur; kullandıkça ücretlenir.
+- Claude **Max, Ultra ve Team** planlarında her ay API kredisi vardır ve kredi için ödeme yöntemi istenmez. Claude Pro bu krediyi kapsamaz. Ayrıntı: [API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers).
+- Claude Opus 5.6 ile yapılan görüşmeler Anthropic'te 30 gün saklanır.
+
+Anahtarı [platform.claude.com](https://platform.claude.com/settings/keys) adresinden alıp **Ayarlar, Genel** bölümüne yapıştırın. Bilgisayarda şifreli saklanır. Anahtarı silerseniz Jarvis yeniden yalnızca ücretsiz komutlarla çalışır.
+
+## Geliştirme
+
+Node.js 24 gerekir.
+
+```sh
+npm install
+npm start          # masaüstü uygulaması
+npm run dev        # tarayıcıda telefon sürümü
+npm test
+npm run dist       # release/JARVIS-Kurulum.exe
+```
+
+## Kullanılan açık kaynaklar
+
+- Ses: [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (kod MIT, model OpenRAIL-M). Hazır bir sestir; hiçbir oyuncunun ya da dublaj sanatçısının sesi kopyalanmamıştır.
+- Ses tanıma: [Whisper](https://github.com/openai/whisper) (MIT) ve [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) ile.
+
+- Hava durumu ve yer arama: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+
+Bu proje Marvel, Disney ya da Anthropic ile bağlantılı değildir.

@@ -2,16 +2,27 @@ import "./styles.css";
 import { Assistant, type Phase } from "./assistant";
 import type { Reply } from "./core/brain";
 import { safeUrl } from "./core/actions";
-import { Store } from "./core/store";
+import { newerRecord, STATE_KEY, Store } from "./core/store";
 import type { LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { platform } from "./platform";
 import { pendingLink } from "./platform/web";
 import { startReactor } from "./reactor";
 import { setupSettings } from "./settings";
-import { loadVoice, setWasListening, sttSize, voiceDownloaded, wasListening } from "./voice-setup";
+import { loadVoice, sttSize, voiceDownloaded } from "./voice-setup";
 
+if (window.jarvis) {
+  const latest = newerRecord(localStorage.getItem(STATE_KEY), await window.jarvis.loadRecords());
+  if (latest) localStorage.setItem(STATE_KEY, latest);
+}
 const store = new Store(platform.kind, localStorage);
+if (window.jarvis) {
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  store.onChange(() => {
+    clearTimeout(pending);
+    pending = setTimeout(() => void window.jarvis!.saveRecords(JSON.stringify(store.state)).catch(console.error), 400);
+  });
+}
 const log = $("log");
 const status = $("status");
 const mic = $<HTMLButtonElement>("mic");
@@ -47,6 +58,7 @@ function showPhase(phase: Phase): void {
   const name = s().assistantName;
   const texts: Record<Phase, string> = {
     off: "Mikrofon kapalı. Konuşmak için reaktöre dokunun ya da yazın.",
+    lost: "Mikrofona ulaşamıyorum. Bağlanınca kendiliğimden dinlemeye devam ederim.",
     waiting: `“${name}” demenizi bekliyorum.`,
     hearing: "Sizi dinliyorum.",
     thinking: "Düşünüyorum. Durdurmak için reaktöre dokunun.",
@@ -102,7 +114,7 @@ const assistant: Assistant = new Assistant(store, platform, {
   info: (text) => append(message("info", text)),
   error: (text, kind) => {
     append(message("error", text));
-    if (kind === "auth") void refreshSetup();
+    if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
   },
   confirm: askConfirm,
 });
@@ -136,7 +148,7 @@ async function talk(): Promise<void> {
   // Cevap sırasında dokunmak yalnızca durdurur.
   if (assistant.phase() === "thinking" || assistant.phase() === "speaking") return assistant.interrupt();
   starting = true;
-  if (await withProgress((p) => assistant.talk(p))) setWasListening(true);
+  if (await withProgress((p) => assistant.talk(p))) store.setListening(true);
   starting = false;
   void refreshSetup();
 }
@@ -147,11 +159,11 @@ mic.addEventListener("click", async () => {
   assistant.speaker.unlock();
   if (assistant.isListening) {
     assistant.stopListening();
-    setWasListening(false);
+    store.setListening(false);
     return;
   }
   starting = true;
-  if (await withProgress((p) => assistant.startListening(p))) setWasListening(true);
+  if (await withProgress((p) => assistant.startListening(p))) store.setListening(true);
   starting = false;
   void refreshSetup();
 });
@@ -187,6 +199,11 @@ $("new-chat").addEventListener("click", () => {
   void refreshSetup();
   input.focus();
 });
+let windowVisible = true;
+window.jarvis?.onVisible((on) => {
+  windowVisible = on;
+  if (on) reactor.wake();
+});
 window.jarvis?.onTalk(() => void talk());
 
 pendingLink.addEventListener("link", (e) => {
@@ -204,8 +221,8 @@ const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchP
 async function refreshSetup(): Promise<void> {
   if (store.state.onboarded) {
     setupCard?.remove();
-    // Kurulumdan sonra anahtar silindiyse yalnızca onu iste.
-    if (await platform.hasKey()) return;
+    setupCard = undefined;
+    return;
   }
   const hasKey = await platform.hasKey();
   const web = platform.kind === "web";
@@ -217,18 +234,18 @@ async function refreshSetup(): Promise<void> {
 
   const card = h("section", { className: "setup", "aria-label": "Kurulum" },
     h("h2", {}, `Merhaba, ben ${s().assistantName}`),
-    h("p", {}, "Hazır olmam için şunlar gerekiyor. Yazışmak için ilk adım yeterli."),
+    h("p", {}, "Ücretsiz çalışırım: modlar, hava, haberler, hatırlatıcılar ve notlar için hesap gerekmez."),
     h("ol", {},
-      step(hasKey, "Claude'a bağlan", "Cevapları Claude Opus 5.6 verir. Bunun için kendi API anahtarınız gerekir; kullandıkça ücretlenir.",
-        settings.keyField(false, () => void refreshSetup())),
       !web && step(voiceOk, "Jarvis sesi", "Türkçe, Almanca ve İngilizce konuşan ses bu cihazda çalışır.", settings.downloadVoice(() => void refreshSetup())),
       step(micOk, "Mikrofon", sttSize(store) ? `Sizi duyması için. Ses tanıma ilk seferde indirilir (${sttSize(store)}).` : "Sizi duyması için izin verin. Mikrofonsuz, yazarak da kullanabilirsiniz.",
         h("button", { type: "button", onclick: () => mic.click() }, "Mikrofonu aç")),
       web && step(installed(), "Ana ekrana ekle",
         ios ? "Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun." : "Tarayıcı menüsünden “Uygulamayı yükle”yi seçin.",
-        !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, "Yükle"))),
+        !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, "Yükle")),
+      step(hasKey, "Claude ile serbest sohbet (isteğe bağlı)", "Her konuda sohbet için Claude Opus 5.6 bağlanabilir. API anahtarı ister ve kullandıkça ücretlidir; girmezseniz hiçbir ücret oluşmaz.",
+        h("button", { type: "button", className: "ghost", onclick: () => $("open-settings").click() }, "Ayarlarda aç"))),
     h("div", { className: "row", style: "margin-top:16px" },
-      hasKey && h("button", { type: "button", className: "ghost", onclick: () => {
+      h("button", { type: "button", onclick: () => {
         store.state.onboarded = true;
         store.save();
         setupCard?.remove();
@@ -250,9 +267,10 @@ window.addEventListener("beforeinstallprompt", (e) => {
 // ---- Başlangıç ----
 
 store.onChange(showSettings);
-startReactor($<HTMLCanvasElement>("reactor"), () => ({
+const reactor = startReactor($<HTMLCanvasElement>("reactor"), () => ({
   phase: assistant.phase(),
   level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
+  hidden: !windowVisible,
 }));
 showSettings();
 for (const e of store.state.log) append(message(e.who, e.text));
@@ -261,12 +279,13 @@ log.scrollTop = log.scrollHeight;
 async function boot(): Promise<void> {
   await refreshSetup();
   void assistant.loadApps();
+  // Masaüstünde son durum neyse öyle başla; telefonda mikrofon için dokunmak gerekir.
+  if (platform.kind === "desktop" && store.state.listening) await withProgress((p) => assistant.startListening(p));
+  void refreshSetup();
   if (s().ttsEngine === "jarvis" && voiceDownloaded()) {
     await loadVoice(assistant, () => {}).catch((e) => append(message("error", `Jarvis sesi yüklenemedi: ${e.message}`)));
     void refreshSetup();
   }
-  // Masaüstünde son durum neyse öyle başla; telefonda mikrofon için dokunmak gerekir.
-  if (platform.kind === "desktop" && wasListening()) await withProgress((p) => assistant.startListening(p));
 }
 void boot();
 
