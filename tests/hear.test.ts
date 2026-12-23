@@ -35,7 +35,7 @@ describe("yazıyla duyulan sayılar", () => {
 
 describe("cümle bitti mi", () => {
   it.each(["Google Chrome'u kapat.", "Oyun modunu etkinleştir", "Yarın hava nasıl olacak?", "Beş çarpı beş kaç eder", "Evet", "Discord'u açar mısın", "sesi yüzde elli yap", "Doğum günüme kaç gün var?"])("biter: %s", (t) => expect(pauseAfter(t)).toBe("done"));
-  it.each(["Otuz yedi çarpı", "Otuz yedi", "Google Chrome'u", "oyun modunu", "sesi yüzde", "bana", "Jarvis,", "ikinci ekranımda"])("sürer: %s", (t) => expect(pauseAfter(t)).toBe("more"));
+  it.each(["Otuz yedi çarpı", "Otuz yedi çarpı dok", "Otuz yedi", "Google Chrome'u", "oyun modunu", "sesi yüzde", "bana", "Jarvis,", "ikinci ekranımda"])("sürer: %s", (t) => expect(pauseAfter(t)).toBe("more"));
   it.each(["Jarvis", "bugün okulda çok yoruldum", ""])("belli değil: %s", (t) => expect(pauseAfter(t)).toBe("unsure"));
 
   it("devamı beklenen sözde daha uzun bekler, konuşma sürünce sınır eskiye döner", () => {

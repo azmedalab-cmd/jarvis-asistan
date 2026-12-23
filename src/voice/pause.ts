@@ -16,6 +16,8 @@ export function pauseAfter(text: string): Pause {
   const last = words.at(-1);
   if (!last) return "unsure";
   if (/(,|\.\.\.|…)\s*$/.test(text) || last.includes("'") || OPEN_END.test(last)) return "more";
+  // "Otuz yedi çarpı dok…": hesap, sorusu gelene kadar bitmez.
+  if (words.some((w) => /^(arti|eksi|carpi|bolu)$/.test(w)) && !ASKING.test(last)) return "more";
   if (REPLY.test(last) && words.length <= 2) return "done";
   if (words.length < 2) return "unsure";
   return ORDER.test(last) || ASKING.test(last) || /\?\s*$/.test(text) ? "done" : "unsure";

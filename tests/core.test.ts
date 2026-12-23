@@ -177,7 +177,7 @@ describe("konuşma algılama", () => {
     expect(feed(0.01, 40)).toHaveLength(0);
     feed(0.9, 30);
     const [audio] = feed(0.01, 40);
-    expect(audio!.length / 512).toBe(12 + 30 + 28);
+    expect(audio!.length / 512).toBe(12 + 30 + 34);
     expect(starts).toBe(2);
     expect(concat([Float32Array.of(1), Float32Array.of(2, 3)])).toEqual(Float32Array.of(1, 2, 3));
   });

@@ -6,8 +6,8 @@ const START = 0.4;
 const KEEP = 0.2;
 /** Bu kadar sessizlikten sonra cümle bitmiş mi diye bakılabilir (~450 ms). */
 export const FIRST_LOOK = 14;
-/** Sessizlik sınırları: belli değilse ~900 ms, cümlenin devamı bekleniyorsa ~1,8 sn */
-export const SILENCE = { unsure: 28, more: 56 };
+/** Sessizlik sınırları: belli değilse ~1,1 sn, cümlenin devamı bekleniyorsa ~1,8 sn */
+export const SILENCE = { unsure: 34, more: 56 };
 const PRE_ROLL = 12; // ilk hece kesilmesin diye ~380 ms geriden al
 const MIN_SPEECH = 7; // ~225 ms'den kısa sesler (tık, öksürük) atılır
 const MAX_CHUNKS = 780; // ~25 s; Whisper'ın sınırı 30 s
