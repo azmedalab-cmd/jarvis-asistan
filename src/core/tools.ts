@@ -1,0 +1,304 @@
+import type { ActionResult, DeviceAction, Settings, Step } from "./types";
+import { STEP_ACTIONS } from "./types";
+import type { ToolUnion } from "./claude";
+import type { Store } from "./store";
+import { newId } from "./store";
+import { cleanRoutine, findRoutine, runRoutine } from "./routines";
+
+export interface ToolContext {
+  store: Store;
+  act(action: DeviceAction): Promise<ActionResult>;
+  /** Geri alınması zor işlemler için ekranda onay ister. */
+  confirm(question: string): Promise<boolean>;
+  say(text: string): void;
+  setTimer(seconds: number, label: string): void;
+  sleep(ms: number): Promise<void>;
+}
+
+type Schema = {
+  type: "string" | "number" | "integer" | "boolean" | "array" | "object";
+  description?: string;
+  enum?: readonly string[];
+  items?: Schema;
+  properties?: Record<string, Schema>;
+  required?: string[];
+};
+
+interface Tool {
+  name: string;
+  description: string;
+  /** Yalnızca masaüstünde sunulur. */
+  desktop?: boolean;
+  properties: Record<string, Schema>;
+  required: string[];
+  run(input: any, ctx: ToolContext): Promise<string>;
+}
+
+export class ToolError extends Error {}
+
+/** Model çıktısı güvenilmez girdidir: çalıştırmadan önce şemaya uyduğunu doğrula. */
+export function validate(value: unknown, schema: Schema, path = "girdi"): void {
+  const fail = (want: string): never => {
+    throw new ToolError(`${path}: ${want} bekleniyordu.`);
+  };
+  switch (schema.type) {
+    case "object": {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return fail("nesne");
+      const obj = value as Record<string, unknown>;
+      for (const key of schema.required ?? []) if (obj[key] === undefined) fail(`"${key}" alanı`);
+      for (const [key, v] of Object.entries(obj)) {
+        const s = schema.properties?.[key];
+        if (!s) throw new ToolError(`${path}: bilinmeyen alan "${key}".`);
+        validate(v, s, `${path}.${key}`);
+      }
+      return;
+    }
+    case "array":
+      if (!Array.isArray(value)) return fail("liste");
+      value.forEach((v, i) => validate(v, schema.items!, `${path}[${i}]`));
+      return;
+    case "integer":
+      if (!Number.isInteger(value)) fail("tam sayı");
+      return;
+    case "number":
+      if (typeof value !== "number" || !Number.isFinite(value)) fail("sayı");
+      return;
+    default:
+      if (typeof value !== schema.type) fail(schema.type === "string" ? "metin" : "doğru/yanlış");
+      if (schema.enum && !schema.enum.includes(value as string)) fail(schema.enum.join(" | "));
+  }
+}
+
+const STEP_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    action: { type: "string", enum: STEP_ACTIONS },
+    value: {
+      type: "string",
+      description:
+        "open_app/close_app: uygulamanın listedeki tam adı. open_url: https adresi. volume: 0-100, +10, -10, mute ya da unmute. " +
+        "media: play_pause, next, previous, stop. power_plan: yüksek performans, dengeli ya da tasarruf. wait: saniye. say: söylenecek cümle.",
+    },
+  },
+  required: ["action", "value"],
+};
+
+async function perform(ctx: ToolContext, action: DeviceAction): Promise<string> {
+  const result = await ctx.act(action);
+  if (!result.ok) throw new ToolError(result.message);
+  return result.message;
+}
+
+const TOOLS: Tool[] = [
+  {
+    name: "open_app",
+    description: "Bilgisayarda kurulu bir uygulamayı ya da oyunu açar.",
+    desktop: true,
+    properties: { name: { type: "string", description: "Kurulu uygulamalar listesindeki tam ad" } },
+    required: ["name"],
+    run: (i, ctx) => perform(ctx, { type: "open_app", name: i.name }),
+  },
+  {
+    name: "close_app",
+    description: "Açık bir uygulamanın pencerelerini normal şekilde kapatır (kaydedilmemiş iş varsa uygulama sorar).",
+    desktop: true,
+    properties: { name: { type: "string" } },
+    required: ["name"],
+    run: (i, ctx) => perform(ctx, { type: "close_app", name: i.name }),
+  },
+  {
+    name: "open_url",
+    description:
+      "Bir web sayfasını ya da uygulama bağlantısını açar. https, mailto, tel, sms, spotify, whatsapp ve steam bağlantıları desteklenir. " +
+      "Kullanıcı bir site, video, harita ya da arama sonucunu açmak istediğinde kullan.",
+    properties: { url: { type: "string" } },
+    required: ["url"],
+    run: (i, ctx) => perform(ctx, { type: "open_url", url: i.url }),
+  },
+  {
+    name: "set_volume",
+    description: "Bilgisayarın ana ses düzeyini ayarlar.",
+    desktop: true,
+    properties: { value: { type: "string", description: "0-100 arası sayı, +10 / -10 gibi değişim, mute ya da unmute" } },
+    required: ["value"],
+    run: (i, ctx) => perform(ctx, { type: "volume", value: i.value }),
+  },
+  {
+    name: "media_control",
+    description: "Çalan müziği ya da videoyu kontrol eder.",
+    desktop: true,
+    properties: { value: { type: "string", enum: ["play_pause", "next", "previous", "stop"] } },
+    required: ["value"],
+    run: (i, ctx) => perform(ctx, { type: "media", value: i.value }),
+  },
+  {
+    name: "set_power_plan",
+    description: "Windows güç planını değiştirir.",
+    desktop: true,
+    properties: { value: { type: "string", enum: ["yüksek performans", "dengeli", "tasarruf"] } },
+    required: ["value"],
+    run: (i, ctx) => perform(ctx, { type: "power_plan", value: i.value }),
+  },
+  {
+    name: "system_power",
+    description:
+      "Bilgisayarı kilitler, uyutur, kapatır ya da yeniden başlatır. Kapatma, yeniden başlatma ve uyutma için ekranda kullanıcıdan onay istenir; ayrıca sen sorma.",
+    desktop: true,
+    properties: { value: { type: "string", enum: ["lock", "sleep", "shutdown", "restart", "cancel_shutdown"] } },
+    required: ["value"],
+    run: async (i, ctx) => {
+      const question: Record<string, string> = {
+        shutdown: "Bilgisayar kapatılsın mı?",
+        restart: "Bilgisayar yeniden başlatılsın mı?",
+        sleep: "Bilgisayar uyku moduna geçsin mi?",
+      };
+      const q = question[i.value];
+      if (q && !(await ctx.confirm(q))) return "Kullanıcı onaylamadı; işlem yapılmadı.";
+      return perform(ctx, { type: "system", value: i.value });
+    },
+  },
+  {
+    name: "get_device_status",
+    description: "Pil, işlemci, bellek ve disk durumunu okur.",
+    desktop: true,
+    properties: {},
+    required: [],
+    run: (_i, ctx) => perform(ctx, { type: "status" }),
+  },
+  {
+    name: "run_routine",
+    description: "Kullanıcının kayıtlı komutlarından birini (ör. oyun modu) çalıştırır. 'say' adımları zaten seslendirilir, tekrar etme.",
+    properties: { name: { type: "string" } },
+    required: ["name"],
+    run: async (i, ctx) => {
+      const routine = findRoutine(i.name, ctx.store.state.routines);
+      if (!routine) throw new ToolError(`"${i.name}" adında bir komut yok.`);
+      const { done, failed } = await runRoutine(routine, ctx);
+      return JSON.stringify({ komut: routine.name, yapilan: done, basarisiz: failed });
+    },
+  },
+  {
+    name: "save_routine",
+    description:
+      "Yeni bir sesli komut oluşturur ya da aynı addaki komutu tümüyle değiştirir. Kullanıcı 'X deyince şunları yap' dediğinde kullan. " +
+      "Değiştirirken korunacak eski adımları da yaz. Uygulama adlarını kurulu uygulamalar listesinden seç.",
+    properties: {
+      name: { type: "string", description: "Kısa ad, ör. 'Oyun modu'" },
+      phrases: { type: "array", items: { type: "string" }, description: "Komutu başlatan diğer ifadeler" },
+      steps: { type: "array", items: STEP_SCHEMA },
+    },
+    required: ["name", "steps"],
+    run: async (i, ctx) => {
+      const routine = cleanRoutine(i as { name: string; phrases?: string[]; steps: Step[] }, newId());
+      ctx.store.upsertRoutine(routine);
+      return `"${routine.name}" komutu ${routine.steps.length} adımla kaydedildi.`;
+    },
+  },
+  {
+    name: "delete_routine",
+    description: "Kayıtlı bir komutu siler. Yalnızca kullanıcı silmeyi istediğinde kullan.",
+    properties: { name: { type: "string" } },
+    required: ["name"],
+    run: async (i, ctx) => {
+      const routine = findRoutine(i.name, ctx.store.state.routines);
+      if (!routine) throw new ToolError(`"${i.name}" adında bir komut yok.`);
+      ctx.store.removeRoutine(routine.id);
+      return `"${routine.name}" silindi.`;
+    },
+  },
+  {
+    name: "remember",
+    description:
+      "Kullanıcı hakkında ileride işe yarayacak kalıcı bir bilgiyi hafızana yazar (tercihler, alışkanlıklar, kişiler, tarihler). " +
+      "Kullanıcı istediğinde ya da açıkça kalıcı bir bilgi verdiğinde kullan. Şifre, kart ve kimlik numarası kaydetme.",
+    properties: { text: { type: "string", description: "Tek cümlelik, kendi başına anlaşılır bilgi" } },
+    required: ["text"],
+    run: async (i, ctx) => {
+      ctx.store.remember(i.text);
+      return "Hafızaya kaydedildi.";
+    },
+  },
+  {
+    name: "forget",
+    description: "Hafızandaki bir kaydı siler.",
+    properties: { id: { type: "string", description: "Hafıza listesindeki kimlik" } },
+    required: ["id"],
+    run: async (i, ctx) => {
+      if (!ctx.store.forget(i.id)) throw new ToolError("Bu kimlikte bir kayıt yok.");
+      return "Hafızadan silindi.";
+    },
+  },
+  {
+    name: "list_memory",
+    description: "Hafızadaki kayıtları güncel kimlikleriyle listeler. Bir kaydı silmeden önce kimliğini bulmak için kullan.",
+    properties: {},
+    required: [],
+    run: async (_i, ctx) => JSON.stringify(ctx.store.state.memory),
+  },
+  {
+    name: "update_settings",
+    description:
+      "Kendi ayarlarını değiştirir: adını, kullanıcıya hitabını, dilini, sesini, konuşma hızını. Kullanıcı 'artık adın Friday', 'Almanca konuş', 'daha yavaş konuş' gibi bir şey istediğinde kullan. Değişiklik hemen geçerli olur.",
+    properties: {
+      assistantName: { type: "string", description: "Yeni adın; uyandırma kelimesi de bu olur" },
+      userName: { type: "string", description: "Kullanıcının adı" },
+      honorific: { type: "string", description: "Hitap, ör. efendim, patron" },
+      lang: { type: "string", enum: ["tr", "de", "en"] },
+      voice: { type: "string", enum: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"], description: "M erkek, F kadın" },
+      speechRate: { type: "number", description: "0.7 yavaş, 1 normal, 1.5 hızlı" },
+      volume: { type: "number", description: "Kendi sesinin düzeyi, 0-1" },
+      effort: { type: "string", enum: ["low", "medium", "high"], description: "Düşünme derinliği" },
+      wakeWord: { type: "boolean", description: "Adı söylenince uyanma açık mı" },
+      speakReplies: { type: "boolean", description: "Cevaplar sesli okunsun mu" },
+      jarvisEffect: { type: "boolean", description: "Ses efekti" },
+    } satisfies Partial<Record<keyof Settings, Schema>>,
+    required: [],
+    run: async (i, ctx) => {
+      if (!Object.keys(i).length) throw new ToolError("Değiştirilecek ayar belirtilmedi.");
+      ctx.store.patchSettings(i);
+      const now = ctx.store.state.settings as unknown as Record<string, unknown>;
+      return `Güncellendi: ${JSON.stringify(Object.fromEntries(Object.keys(i).map((k) => [k, now[k]])))}`;
+    },
+  },
+  {
+    name: "set_timer",
+    description: "Zamanlayıcı ya da kısa süreli hatırlatıcı kurar; süre dolunca sesli haber verirsin. Uygulama açık kalmalıdır. En fazla 24 saat.",
+    properties: {
+      seconds: { type: "integer" },
+      label: { type: "string", description: "Süre dolunca söylenecek kısa hatırlatma" },
+    },
+    required: ["seconds", "label"],
+    run: async (i, ctx) => {
+      if (i.seconds < 1 || i.seconds > 86400) throw new ToolError("Süre 1 saniye ile 24 saat arasında olmalı.");
+      ctx.setTimer(i.seconds, i.label);
+      return `${i.seconds} saniyelik zamanlayıcı kuruldu.`;
+    },
+  },
+];
+
+const byName = new Map(TOOLS.map((t) => [t.name, t]));
+
+/** Araç listesi bir konuşma boyunca sabit kalmalıdır; bu yüzden konuşma başında bir kez üretilir. */
+export function toolDefinitions(kind: "desktop" | "web", webSearch: boolean): ToolUnion[] {
+  const own: ToolUnion[] = TOOLS.filter((t) => kind === "desktop" || !t.desktop).map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: { type: "object", properties: t.properties, required: t.required, additionalProperties: false },
+  }));
+  if (webSearch) {
+    // "direct": arama sonuçlarını kodla süzme adımını atlar; sesli sohbette daha hızlı cevap verir.
+    own.push({ type: "web_search_20260318", name: "web_search", max_uses: 4, allowed_callers: ["direct"] });
+  }
+  return own;
+}
+
+export async function runTool(name: string, input: unknown, ctx: ToolContext): Promise<{ text: string; isError: boolean }> {
+  try {
+    const tool = byName.get(name);
+    if (!tool || (tool.desktop && ctx.store.kind !== "desktop")) throw new ToolError(`"${name}" adında bir araç yok.`);
+    validate(input, { type: "object", properties: tool.properties, required: tool.required });
+    return { text: await tool.run(input, ctx), isError: false };
+  } catch (e) {
+    return { text: e instanceof Error ? e.message : String(e), isError: true };
+  }
+}

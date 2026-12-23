@@ -1,0 +1,25 @@
+import type { ActionResult, DeviceAction } from "../core/types";
+import type { StreamFn } from "../core/brain";
+import type { Bridge } from "../../electron/preload";
+import { desktopPlatform } from "./desktop";
+import { webPlatform } from "./web";
+
+declare global {
+  interface Window {
+    jarvis?: Bridge;
+  }
+}
+
+export interface Platform {
+  kind: "desktop" | "web";
+  hasKey(): Promise<boolean>;
+  /** Anahtarı doğrulayıp saklar; sorun varsa açıklamasını döndürür. Boş metin anahtarı siler. */
+  setKey(key: string): Promise<string | null>;
+  stream: StreamFn;
+  act(action: DeviceAction): Promise<ActionResult>;
+  appNames(): Promise<string[]>;
+  /** Onay gibi durumlarda pencereyi öne getirir. */
+  show(): Promise<void>;
+}
+
+export const platform: Platform = window.jarvis ? desktopPlatform(window.jarvis) : webPlatform();

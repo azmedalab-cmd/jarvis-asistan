@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>JARVIS</title>
+    <meta name="description" content="Claude Opus 5.6 destekli kişisel sesli asistan" />
+    <meta name="theme-color" content="#070c13" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="JARVIS" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-256.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1 id="name">Jarvis</h1>
+      <div class="bar-actions">
+        <button id="new-chat" class="ghost" type="button">Yeni sohbet</button>
+        <button id="open-settings" class="ghost" type="button">Ayarlar</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="stage" aria-label="Ses">
+        <button id="orb" type="button" aria-label="Konuş"><canvas id="reactor" aria-hidden="true"></canvas></button>
+        <p id="status" role="status"></p>
+        <div class="stage-actions">
+          <button id="mic" class="toggle" type="button" aria-pressed="false">Mikrofon kapalı</button>
+          <button id="voice" class="toggle" type="button" aria-pressed="true">Sesli cevap açık</button>
+        </div>
+      </section>
+
+      <section class="talk" aria-label="Sohbet">
+        <div id="log" tabindex="0" aria-live="polite"></div>
+        <form id="composer">
+          <label class="sr" for="text">Mesaj</label>
+          <textarea id="text" rows="1" placeholder="Yazın ya da adımı söyleyin" autocomplete="off" enterkeyhint="send"></textarea>
+          <button type="submit">Gönder</button>
+        </form>
+      </section>
+    </main>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <div class="sheet-head">
+        <h2 id="settings-title">Ayarlar</h2>
+        <button id="close-settings" class="ghost" type="button">Kapat</button>
+      </div>
+      <nav id="tabs" role="tablist"></nav>
+      <div id="panel" role="tabpanel"></div>
+    </dialog>
+
+    <dialog id="confirm" aria-labelledby="confirm-text">
+      <p id="confirm-text"></p>
+      <div class="row end">
+        <button id="confirm-no" class="ghost" type="button">Vazgeç</button>
+        <button id="confirm-yes" type="button">Evet</button>
+      </div>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,276 @@
+import "./styles.css";
+import { Assistant, type Phase } from "./assistant";
+import type { Reply } from "./core/brain";
+import { safeUrl } from "./core/actions";
+import { Store } from "./core/store";
+import type { LogEntry } from "./core/types";
+import { $, h } from "./dom";
+import { platform } from "./platform";
+import { pendingLink } from "./platform/web";
+import { startReactor } from "./reactor";
+import { setupSettings } from "./settings";
+import { loadVoice, setWasListening, sttSize, voiceDownloaded, wasListening } from "./voice-setup";
+
+const store = new Store(platform.kind, localStorage);
+const log = $("log");
+const status = $("status");
+const mic = $<HTMLButtonElement>("mic");
+const voice = $<HTMLButtonElement>("voice");
+const input = $<HTMLTextAreaElement>("text");
+const s = () => store.state.settings;
+
+// ---- Sohbet ----
+
+function append(el: HTMLElement): void {
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  log.append(el);
+  while (log.children.length > 200) log.firstElementChild!.remove();
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+const message = (who: LogEntry["who"], text: string) => h("p", { className: `msg ${who}` }, text);
+
+let live: HTMLElement | undefined;
+
+function sourcesOf(reply: Reply): HTMLElement | null {
+  const links = reply.sources.flatMap(({ title, url }) => {
+    const safe = safeUrl(url);
+    return safe ? [h("a", { href: safe, target: "_blank", rel: "noopener noreferrer" }, title)] : [];
+  });
+  if (!links.length) return null;
+  return h("span", { className: "sources" }, "Kaynaklar: ", ...links.flatMap((a, i) => (i ? [", ", a] : [a])));
+}
+
+// ---- Durum ----
+
+let busyNote = "";
+function showPhase(phase: Phase): void {
+  const name = s().assistantName;
+  const texts: Record<Phase, string> = {
+    off: "Mikrofon kapalı. Konuşmak için reaktöre dokunun ya da yazın.",
+    waiting: `“${name}” demenizi bekliyorum.`,
+    hearing: "Sizi dinliyorum.",
+    thinking: "Düşünüyorum. Durdurmak için reaktöre dokunun.",
+    speaking: "Konuşuyorum. Susturmak için reaktöre dokunun.",
+  };
+  status.textContent = busyNote || texts[phase];
+  $("orb").setAttribute("aria-label", phase === "thinking" || phase === "speaking" ? "Durdur" : "Konuş");
+  mic.setAttribute("aria-pressed", String(assistant.isListening));
+  mic.textContent = assistant.isListening ? "Mikrofon açık" : "Mikrofon kapalı";
+}
+
+function showSettings(): void {
+  $("name").textContent = s().assistantName;
+  document.title = s().assistantName;
+  voice.setAttribute("aria-pressed", String(s().speakReplies));
+  voice.textContent = s().speakReplies ? "Sesli cevap açık" : "Sesli cevap kapalı";
+  showPhase(assistant.phase());
+}
+
+const confirmDialog = $<HTMLDialogElement>("confirm");
+function askConfirm(question: string): Promise<boolean> {
+  $("confirm-text").textContent = question;
+  confirmDialog.returnValue = "";
+  confirmDialog.showModal();
+  return new Promise((resolve) => confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "yes"), { once: true }));
+}
+$("confirm-yes").addEventListener("click", () => confirmDialog.close("yes"));
+$("confirm-no").addEventListener("click", () => confirmDialog.close(""));
+
+const assistant: Assistant = new Assistant(store, platform, {
+  phase: showPhase,
+  user: (text) => {
+    live = undefined;
+    append(message("user", text));
+    log.scrollTop = log.scrollHeight;
+  },
+  delta: (text) => {
+    if (!live) {
+      live = message("assistant", "");
+      live.classList.add("live");
+      append(live);
+    }
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    live.append(text);
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  },
+  done: (reply) => {
+    live?.classList.remove("live");
+    const sources = reply && sourcesOf(reply);
+    if (sources) live?.append(sources);
+    live = undefined;
+  },
+  info: (text) => append(message("info", text)),
+  error: (text, kind) => {
+    append(message("error", text));
+    if (kind === "auth") void refreshSetup();
+  },
+  confirm: askConfirm,
+});
+
+const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
+
+// ---- Mikrofon ve konuşma ----
+
+async function withProgress(work: (onProgress: (r: number) => void) => Promise<void>): Promise<boolean> {
+  try {
+    busyNote = "Ses tanıma hazırlanıyor.";
+    showPhase(assistant.phase());
+    await work((r) => {
+      busyNote = r < 1 ? `Ses tanıma indiriliyor: %${Math.floor(r * 100)}` : "Ses tanıma hazırlanıyor.";
+      showPhase(assistant.phase());
+    });
+    return true;
+  } catch (e) {
+    append(message("error", e instanceof Error ? e.message : String(e)));
+    return false;
+  } finally {
+    busyNote = "";
+    showPhase(assistant.phase());
+  }
+}
+
+let starting = false;
+async function talk(): Promise<void> {
+  if (starting) return;
+  assistant.speaker.unlock();
+  // Cevap sırasında dokunmak yalnızca durdurur.
+  if (assistant.phase() === "thinking" || assistant.phase() === "speaking") return assistant.interrupt();
+  starting = true;
+  if (await withProgress((p) => assistant.talk(p))) setWasListening(true);
+  starting = false;
+  void refreshSetup();
+}
+
+$("orb").addEventListener("click", () => void talk());
+mic.addEventListener("click", async () => {
+  if (starting) return;
+  assistant.speaker.unlock();
+  if (assistant.isListening) {
+    assistant.stopListening();
+    setWasListening(false);
+    return;
+  }
+  starting = true;
+  if (await withProgress((p) => assistant.startListening(p))) setWasListening(true);
+  starting = false;
+  void refreshSetup();
+});
+voice.addEventListener("click", () => {
+  store.patchSettings({ speakReplies: !s().speakReplies });
+  if (!s().speakReplies) assistant.speaker.stop();
+});
+
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  assistant.speaker.unlock();
+  input.value = "";
+  void assistant.submit(text);
+});
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $<HTMLFormElement>("composer").requestSubmit();
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !document.querySelector("dialog[open]")) assistant.interrupt();
+});
+$("open-settings").addEventListener("click", () => void settings.open());
+$("new-chat").addEventListener("click", () => {
+  assistant.interrupt();
+  assistant.brain.reset();
+  store.state.log = [];
+  store.save();
+  log.replaceChildren();
+  void refreshSetup();
+  input.focus();
+});
+window.jarvis?.onTalk(() => void talk());
+
+pendingLink.addEventListener("link", (e) => {
+  const url = (e as CustomEvent<string>).detail;
+  append(h("p", { className: "msg" }, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, "Bağlantıyı aç")));
+});
+
+// ---- İlk kurulum ----
+
+let setupCard: HTMLElement | undefined;
+let installPrompt: { prompt(): Promise<void> } | undefined;
+const installed = () => matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone === true;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+
+async function refreshSetup(): Promise<void> {
+  if (store.state.onboarded) {
+    setupCard?.remove();
+    // Kurulumdan sonra anahtar silindiyse yalnızca onu iste.
+    if (await platform.hasKey()) return;
+  }
+  const hasKey = await platform.hasKey();
+  const web = platform.kind === "web";
+  const voiceOk = s().ttsEngine === "system" || assistant.speaker.jarvisReady;
+  const micOk = assistant.isListening;
+
+  const step = (ok: boolean, title: string, text: string, control: Node | false) =>
+    h("li", { className: ok ? "ok" : "" }, h("h3", {}, title), !ok && h("p", {}, text), !ok && control);
+
+  const card = h("section", { className: "setup", "aria-label": "Kurulum" },
+    h("h2", {}, `Merhaba, ben ${s().assistantName}`),
+    h("p", {}, "Hazır olmam için şunlar gerekiyor. Yazışmak için ilk adım yeterli."),
+    h("ol", {},
+      step(hasKey, "Claude'a bağlan", "Cevapları Claude Opus 5.6 verir. Bunun için kendi API anahtarınız gerekir; kullandıkça ücretlenir.",
+        settings.keyField(false, () => void refreshSetup())),
+      !web && step(voiceOk, "Jarvis sesi", "Türkçe, Almanca ve İngilizce konuşan ses bu cihazda çalışır.", settings.downloadVoice(() => void refreshSetup())),
+      step(micOk, "Mikrofon", sttSize(store) ? `Sizi duyması için. Ses tanıma ilk seferde indirilir (${sttSize(store)}).` : "Sizi duyması için izin verin. Mikrofonsuz, yazarak da kullanabilirsiniz.",
+        h("button", { type: "button", onclick: () => mic.click() }, "Mikrofonu aç")),
+      web && step(installed(), "Ana ekrana ekle",
+        ios ? "Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun." : "Tarayıcı menüsünden “Uygulamayı yükle”yi seçin.",
+        !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, "Yükle"))),
+    h("div", { className: "row", style: "margin-top:16px" },
+      hasKey && h("button", { type: "button", className: "ghost", onclick: () => {
+        store.state.onboarded = true;
+        store.save();
+        setupCard?.remove();
+        setupCard = undefined;
+        input.focus();
+      } }, "Kurulumu bitir")));
+
+  if (setupCard?.isConnected) setupCard.replaceWith(card);
+  else log.prepend(card);
+  setupCard = card;
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e as unknown as { prompt(): Promise<void> };
+  void refreshSetup();
+});
+
+// ---- Başlangıç ----
+
+store.onChange(showSettings);
+startReactor($<HTMLCanvasElement>("reactor"), () => ({
+  phase: assistant.phase(),
+  level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
+}));
+showSettings();
+for (const e of store.state.log) append(message(e.who, e.text));
+log.scrollTop = log.scrollHeight;
+
+async function boot(): Promise<void> {
+  await refreshSetup();
+  void assistant.loadApps();
+  if (s().ttsEngine === "jarvis" && voiceDownloaded()) {
+    await loadVoice(assistant, () => {}).catch((e) => append(message("error", `Jarvis sesi yüklenemedi: ${e.message}`)));
+    void refreshSetup();
+  }
+  // Masaüstünde son durum neyse öyle başla; telefonda mikrofon için dokunmak gerekir.
+  if (platform.kind === "desktop" && wasListening()) await withProgress((p) => assistant.startListening(p));
+}
+void boot();
+
+if (platform.kind === "web" && import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("./sw.js");
+}
+window.speechSynthesis?.getVoices();

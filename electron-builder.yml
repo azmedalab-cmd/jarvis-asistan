@@ -1,0 +1,23 @@
+appId: com.jarvis.asistan
+productName: JARVIS
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+  # Arayüz ve ana süreç zaten tek dosyada toplandı; node_modules gerekmez.
+  - "!node_modules/**"
+asarUnpack:
+  - dist-electron/agent.ps1
+electronLanguages: [tr, de, en-US]
+win:
+  target: nsis
+  icon: build/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  shortcutName: JARVIS
+  artifactName: JARVIS-Kurulum.${ext}

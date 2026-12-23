@@ -1,0 +1,287 @@
+import type { AppState, Lang, LogEntry, Routine, Settings } from "./types";
+import { STEP_ACTIONS } from "./types";
+import { fold } from "./text";
+
+/**
+ * Her dilin JARVIS üslubu. Filmdeki oyuncuların sesi kopyalanmaz; hitap, tempo ve
+ * ses tonu o dildeki dublajın havasını (sakin, kibar, hafif alaycı) verecek şekilde ayarlanır.
+ */
+export const LANG_PROFILES: Record<
+  Lang,
+  { label: string; locale: string; whisper: string; honorific: string; voice: string; rate: number; ready: string; style: string }
+> = {
+  tr: {
+    label: "Türkçe",
+    locale: "tr-TR",
+    whisper: "turkish",
+    honorific: "efendim",
+    voice: "M1",
+    rate: 1,
+    ready: "Buyurun",
+    style:
+      "Akıcı, doğal İstanbul Türkçesi kullan; her zaman 'siz' diye hitap et. Çeviri kokan kalıplardan kaçın. Türkçe dublajdaki gibi ağırbaşlı, hizmete hazır ve ince bir mizahla konuş.",
+  },
+  de: {
+    label: "Deutsch",
+    locale: "de-DE",
+    whisper: "german",
+    honorific: "Sir",
+    voice: "M1",
+    rate: 1,
+    ready: "Zu Diensten",
+    style:
+      "Sprich gepflegtes, natürliches Hochdeutsch und sieze den Nutzer immer. Klinge wie in der deutschen Synchronfassung: ruhig, höflich, trocken-ironisch.",
+  },
+  en: {
+    label: "English",
+    locale: "en-GB",
+    whisper: "english",
+    honorific: "sir",
+    voice: "M1",
+    rate: 1,
+    ready: "At your service",
+    style: "Speak polished British English: calm, courteous, with dry understated wit.",
+  },
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  assistantName: "Jarvis",
+  userName: "",
+  honorific: LANG_PROFILES.tr.honorific,
+  persona: "",
+  lang: "tr",
+  effort: "low",
+  webSearch: true,
+  wakeWord: true,
+  followUpSeconds: 8,
+  speakReplies: true,
+  sttEngine: "whisper-base",
+  ttsEngine: "jarvis",
+  voice: LANG_PROFILES.tr.voice,
+  systemVoice: "",
+  speechRate: 1,
+  volume: 0.9,
+  jarvisEffect: true,
+  inputDevice: "",
+  outputDevice: "",
+};
+
+export function newId(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+export function defaultRoutines(kind: "desktop" | "web"): Routine[] {
+  if (kind === "web") {
+    return [
+      {
+        id: newId(),
+        name: "Müzik modu",
+        phrases: ["müziği aç"],
+        steps: [
+          { action: "say", value: "Müzik hazır, efendim." },
+          { action: "open_url", value: "https://open.spotify.com" },
+        ],
+      },
+    ];
+  }
+  return [
+    {
+      id: newId(),
+      name: "Oyun modu",
+      phrases: ["oyun zamanı"],
+      steps: [
+        { action: "say", value: "Oyun modu etkinleştiriliyor. İyi oyunlar, efendim." },
+        { action: "power_plan", value: "yüksek performans" },
+        { action: "volume", value: "60" },
+        { action: "open_app", value: "Discord" },
+        { action: "open_app", value: "Steam" },
+      ],
+    },
+    {
+      id: newId(),
+      name: "Çalışma modu",
+      phrases: ["çalışma zamanı"],
+      steps: [
+        { action: "say", value: "Çalışma modu hazır, efendim." },
+        { action: "power_plan", value: "dengeli" },
+        { action: "volume", value: "25" },
+        { action: "open_app", value: "Visual Studio Code" },
+      ],
+    },
+  ];
+}
+
+export function initialState(kind: "desktop" | "web"): AppState {
+  return {
+    version: 1,
+    onboarded: false,
+    settings:
+      kind === "web"
+        ? { ...DEFAULT_SETTINGS, sttEngine: "browser", ttsEngine: "system", wakeWord: false }
+        : { ...DEFAULT_SETTINGS },
+    routines: defaultRoutines(kind),
+    memory: [],
+    log: [],
+  };
+}
+
+const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
+  lang: ["tr", "de", "en"],
+  effort: ["low", "medium", "high"],
+  sttEngine: ["whisper-base", "whisper-small", "browser"],
+  ttsEngine: ["jarvis", "system"],
+  voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
+};
+
+const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
+  followUpSeconds: [0, 60],
+  speechRate: [0.7, 1.5],
+  volume: [0, 1],
+};
+
+/** Yalnızca bilinen alanları, doğru türde ve sınırlar içinde kabul eder. */
+export function mergeSettings(current: Settings, patch: Record<string, unknown>): Settings {
+  const next: Record<string, unknown> = { ...current };
+  for (const [key, value] of Object.entries(patch)) {
+    const k = key as keyof Settings;
+    if (!(k in DEFAULT_SETTINGS) || typeof value !== typeof DEFAULT_SETTINGS[k]) continue;
+    if (ENUMS[k] && !ENUMS[k]!.includes(value as string)) continue;
+    if (RANGES[k]) {
+      const [min, max] = RANGES[k]!;
+      if (!Number.isFinite(value)) continue;
+      next[k] = Math.min(max, Math.max(min, value as number));
+      continue;
+    }
+    if (k === "assistantName" && !fold(value as string)) continue;
+    next[k] = typeof value === "string" ? value.slice(0, 2000) : value;
+  }
+  // Dil değişince hitap da değişsin; kullanıcı kendi hitabını yazdıysa ona dokunma.
+  const merged = next as unknown as Settings;
+  const usedDefault = Object.values(LANG_PROFILES).some((p) => p.honorific === current.honorific);
+  if (merged.lang !== current.lang && !("honorific" in patch) && usedDefault) {
+    merged.honorific = LANG_PROFILES[merged.lang].honorific;
+  }
+  return merged;
+}
+
+/** Diskten ya da yedek dosyasından gelen veriyi doğrular; bozuk kısımlar varsayılana döner. */
+export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
+  const base = initialState(kind);
+  if (!raw || typeof raw !== "object") return base;
+  const r = raw as Partial<AppState>;
+  const text = (v: unknown): v is string => typeof v === "string";
+  return {
+    version: 1,
+    onboarded: r.onboarded === true,
+    settings: mergeSettings(base.settings, {
+      honorific: base.settings.honorific,
+      ...((r.settings ?? {}) as unknown as Record<string, unknown>),
+    }),
+    routines: Array.isArray(r.routines)
+      ? r.routines
+          .filter((x) => x && text(x.name) && Array.isArray(x.steps))
+          .map((x) => ({
+            id: text(x.id) ? x.id : newId(),
+            name: x.name,
+            phrases: Array.isArray(x.phrases) ? x.phrases.filter(text) : [],
+            steps: x.steps.filter((s) => s && STEP_ACTIONS.includes(s.action) && text(s.value)),
+          }))
+      : base.routines,
+    memory: Array.isArray(r.memory)
+      ? r.memory.filter((m) => m && text(m.text)).map((m) => ({ id: text(m.id) ? m.id : newId(), text: m.text, at: text(m.at) ? m.at : "" }))
+      : [],
+    log: Array.isArray(r.log) ? r.log.filter((e) => e && text(e.text) && text(e.who)).slice(-LOG_LIMIT) : [],
+  };
+}
+
+export const LOG_LIMIT = 60;
+const KEY = "jarvis.state";
+
+export class Store {
+  state: AppState;
+  private listeners = new Set<() => void>();
+
+  constructor(
+    readonly kind: "desktop" | "web",
+    private storage: Pick<Storage, "getItem" | "setItem">,
+  ) {
+    let raw: unknown = null;
+    try {
+      raw = JSON.parse(storage.getItem(KEY) ?? "null");
+    } catch {
+      // Bozuk kayıt: varsayılanlarla devam et.
+    }
+    this.state = reviveState(raw, kind);
+  }
+
+  onChange(fn: () => void): void {
+    this.listeners.add(fn);
+  }
+
+  save(): void {
+    this.storage.setItem(KEY, JSON.stringify(this.state));
+    this.listeners.forEach((fn) => fn());
+  }
+
+  patchSettings(patch: Record<string, unknown>): void {
+    this.state.settings = mergeSettings(this.state.settings, patch);
+    this.save();
+  }
+
+  upsertRoutine(routine: Routine): void {
+    const key = fold(routine.name);
+    const i = this.state.routines.findIndex((r) => r.id === routine.id || fold(r.name) === key);
+    if (i >= 0) this.state.routines[i] = { ...routine, id: this.state.routines[i]!.id };
+    else this.state.routines.push(routine);
+    this.save();
+  }
+
+  removeRoutine(id: string): void {
+    this.state.routines = this.state.routines.filter((r) => r.id !== id);
+    this.save();
+  }
+
+  remember(text: string): void {
+    const clean = text.trim();
+    if (!clean || this.state.memory.some((m) => fold(m.text) === fold(clean))) return;
+    this.state.memory.push({ id: newId(), text: clean, at: new Date().toISOString().slice(0, 10) });
+    this.save();
+  }
+
+  forget(id: string): boolean {
+    const before = this.state.memory.length;
+    this.state.memory = this.state.memory.filter((m) => m.id !== id);
+    this.save();
+    return this.state.memory.length < before;
+  }
+
+  log(who: LogEntry["who"], text: string): void {
+    this.state.log = [...this.state.log, { who, text, at: new Date().toISOString() }].slice(-LOG_LIMIT);
+    this.save();
+  }
+
+  /** API anahtarı bu dosyada hiç bulunmaz; ayrı saklanır. */
+  exportJson(): string {
+    const { settings, routines, memory } = this.state;
+    return JSON.stringify({ app: "jarvis-asistan", version: 1, settings, routines, memory }, null, 2);
+  }
+
+  importJson(json: string): void {
+    const raw = JSON.parse(json) as Record<string, unknown>;
+    if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
+    const own = this.state.settings;
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, log: this.state.log }, this.kind);
+    // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
+    next.settings = {
+      ...next.settings,
+      inputDevice: own.inputDevice,
+      outputDevice: own.outputDevice,
+      systemVoice: own.systemVoice,
+      sttEngine: own.sttEngine,
+      ttsEngine: own.ttsEngine,
+      wakeWord: own.wakeWord,
+    };
+    this.state = next;
+    this.save();
+  }
+}
