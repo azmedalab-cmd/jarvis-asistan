@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { Setup } from "../src/core/devices";
 import type { DeviceAction, Display } from "../src/core/types";
+import type { HandMove } from "./devices";
 
 const bridge = {
   hasKey: (): Promise<boolean> => ipcRenderer.invoke("key:has"),
@@ -12,6 +14,8 @@ const bridge = {
   saveRecords: (json: string): Promise<void> => ipcRenderer.invoke("records:save", json),
   act: (action: DeviceAction) => ipcRenderer.invoke("device:act", action),
   apps: () => ipcRenderer.invoke("device:apps"),
+  setup: (): Promise<Setup> => ipcRenderer.invoke("device:setup"),
+  hand: (move: HandMove): Promise<number> => ipcRenderer.invoke("device:hand", move),
   get: (url: string): Promise<string> => ipcRenderer.invoke("world:get", url),
   displays: (): Promise<Display[]> => ipcRenderer.invoke("screens:list"),
   identify: (labels: { id: string; text: string }[]): Promise<void> => ipcRenderer.invoke("screens:identify", labels),

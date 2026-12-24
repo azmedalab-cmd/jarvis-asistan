@@ -1,11 +1,12 @@
 import type { Assistant } from "./assistant";
 import { $, h } from "./dom";
 import { isBrowser } from "./core/apps";
+import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
 import { cleanRoutine } from "./core/routines";
 import { screenTitle } from "./core/screens";
 import { findPlaces } from "./core/world";
 import { LANG_PROFILES, newId, type Store } from "./core/store";
-import { STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
+import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
 import { browserSpeechAvailable } from "./voice/listener";
 import { systemVoices } from "./voice/speaker";
@@ -20,17 +21,20 @@ const STEP_LABEL: Record<StepAction, string> = {
   power_plan: "Güç planı",
   wait: "Bekle (saniye)",
   say: "Jarvis söylesin",
+  ...DEVICE_LABEL,
 };
 const STEP_HINT: Partial<Record<StepAction, string>> = {
   open_url: "youtube.com",
   volume: "0-100, +10, -10 ya da kapat",
   wait: "3",
   say: "Söylenecek cümle",
+  brightness: "0-100, +10 ya da -10",
 };
 /** Sabit seçenekli adımlar; uygulama adımları kurulu uygulamaları listeler. */
 const STEP_CHOICES: Partial<Record<StepAction, [string, string][]>> = {
   media: [["play_pause", "Oynat ya da duraklat"], ["next", "Sonraki"], ["previous", "Önceki"], ["stop", "Durdur"]],
   power_plan: [["yüksek performans", "Yüksek performans"], ["dengeli", "Dengeli"], ["tasarruf", "Pil tasarrufu"]],
+  ...DEVICE_CHOICES,
 };
 const VOICES: [string, string][] = [
   ["M1", "Erkek 1"], ["M2", "Erkek 2"], ["M3", "Erkek 3"], ["M4", "Erkek 4"], ["M5", "Erkek 5"],
@@ -49,6 +53,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   const s = () => store.state.settings;
   const desktop = platform.kind === "desktop";
   let apps: string[] = [];
+  let outputs: SoundOutput[] = [];
   let editing: Routine | null = null;
 
   const set = (patch: Partial<Settings>) => store.patchSettings(patch);
@@ -73,7 +78,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -313,12 +318,15 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   const describe = (x: Step): string => {
     const site = x.url ? ` (${x.url.replace(/^https?:\/\/(www\.)?|\/$/g, "")})` : "";
     const on = x.screen ? `, ${x.screen}. ekranda` : "";
-    return `${STEP_LABEL[x.action]}: ${x.value}${site}${on}`;
+    if (x.action === "lock") return STEP_LABEL.lock;
+    const value = DEVICE_CHOICES[x.action]?.find(([v]) => v === x.value)?.[1].toLocaleLowerCase("tr").replace("hdmi", "HDMI") ?? x.value;
+    return `${STEP_LABEL[x.action]}: ${value}${site}${on}`;
   };
 
   async function editor(r: Routine): Promise<Node[]> {
     const screens = desktop ? await assistant.loadScreens() : [];
     if (desktop && !apps.length) apps = await assistant.loadApps();
+    if (desktop) outputs = (await platform.setup().catch(() => ({ outputs: [] as SoundOutput[] }))).outputs;
     const name = h("input", { value: r.name, placeholder: "Oyun modu", maxLength: 60 });
     const phrases = h("input", { value: r.phrases.join(", "), placeholder: "oyun zamanı, oynayalım" });
     const steps = h("div", {});
@@ -332,7 +340,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       action.value = allowed.includes(step.action) ? step.action : allowed[0]!;
       const control = (current: string): HTMLInputElement | HTMLSelectElement => {
         const a = action.value as StepAction;
-        const choices = a.endsWith("_app") ? sorted.map((x): [string, string] => [x, x]) : STEP_CHOICES[a];
+        const choices = a.endsWith("_app") ? sorted.map((x): [string, string] => [x, x])
+          : a === "audio_output" ? outputs.map((o): [string, string] => [outputTitle(o.name), `${outputTitle(o.name)}${o.connected ? "" : " (şu an kapalı)"}`])
+          : STEP_CHOICES[a];
         if (!choices) return h("input", { value: current, placeholder: STEP_HINT[a] ?? "", "aria-label": "Değer" });
         // Kaldırılmış ya da adı elle yazılmış uygulama listede yoksa kaybolmasın.
         const known = !current || choices.some(([v]) => v === current);
@@ -351,10 +361,11 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           ? h("input", { value: url, placeholder: "Açılacak site: youtube.com", "aria-label": "Tarayıcıda açılacak site (isteğe bağlı)" })
           : undefined;
         entry.screen = undefined;
-        if ((a === "open_app" || a === "open_url") && (screens.length > 1 || screen)) {
+        const opens = a === "open_app" || a === "open_url";
+        if (SCREEN_ACTIONS.includes(a) && (screens.length > 1 || screen)) {
           const known = !screen || screens.some((x) => String(x.number) === screen);
-          entry.screen = h("select", { "aria-label": "Hangi ekranda açılsın" },
-            h("option", { value: "" }, "Ekran fark etmez"),
+          entry.screen = h("select", { "aria-label": opens ? "Hangi ekranda açılsın" : "Hangi ekran" },
+            h("option", { value: "" }, opens ? "Ekran fark etmez" : a === "brightness" ? "Bütün ekranlar" : "Harici monitör"),
             ...(known ? [] : [h("option", { value: screen }, `${screen}. ekran`)]),
             ...screens.map((x) => h("option", { value: String(x.number) }, x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`)));
           entry.screen.value = screen;
@@ -451,6 +462,51 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return at.length < 2 || new Set(at).size < 2 ? "" : x.x === Math.min(...at) ? "solda" : x.x === Math.max(...at) ? "sağda" : "ortada";
   }
 
+  // ---- Kamera ----
+
+  let stopPreview = () => {};
+  async function cameraTab(): Promise<Node[]> {
+    const camera = assistant.camera!;
+    const [cameras, screens] = await Promise.all([devices("videoinput"), assistant.loadScreens()]);
+    stopPreview();
+    const video = h("video", { className: "preview", muted: true, autoplay: true, playsInline: true, "aria-label": "Kameranın gördüğü" });
+    const button = h("button", { type: "button", onclick: () => {
+      if (camera.wanted) return camera.close();
+      void camera.act("on").then((r) => !r.ok && (note.textContent = r.message));
+    } });
+    const note = h("p", { className: "hint", role: "status" });
+    const show = () => {
+      button.textContent = camera.wanted ? "Kamerayı kapat" : "Kamerayı aç";
+      note.textContent = camera.text || "Kamera kapalı. İlk açılışta tanıma dosyaları bir kez indirilir (19 MB).";
+      video.hidden = !camera.stream;
+      if (video.srcObject !== (camera.stream ?? null)) video.srcObject = camera.stream ?? null;
+    };
+    show();
+    const off = camera.onChange(show);
+    stopPreview = () => {
+      off();
+      video.srcObject = null;
+    };
+    const move = (what: string, does: string) => h("li", {}, h("b", {}, what), `: ${does}`);
+    return [
+      h("p", { className: "hint" }, "Kamera siz açana kadar kapalıdır. Görüntü yalnızca bu bilgisayarda işlenir, kaydedilmez ve hiçbir yere gönderilmez."),
+      h("div", {}, button), note, video,
+      select("cameraDevice", "Hangi kamera", [["", "Kendiliğinden seç (önce takılı kamera)"], ...cameras.slice(1)], undefined, () => void camera.plugged()),
+      check("handControl", "Elimle yönet", "Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar."),
+      ...(screens.length > 1 ? [select("handScreen", "Elim hangi ekranı yönetsin", [["", "Windows'un ana ekranı"], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`])])] : []),
+      h("div", { className: "field" }, h("span", { className: "label" }, "El hareketleri"),
+        h("ul", { className: "moves" },
+          move("İşaret parmağı", "imleci gezdirir"),
+          move("İşaret ve başparmağı birleştirmek", "tıklar; birleşik tutarsanız sürükler"),
+          move("İki parmak (işaret ve orta)", "yukarı ya da aşağı kaydırır"),
+          move("Açık eli bir saniye tutmak", "müziği durdurur ya da sürdürür"),
+          move("Açık eli yana savurmak", "sonraki ya da önceki şarkı"),
+          move("Başparmak yukarı ya da aşağı", "sesi artırır ya da azaltır (aşağıyı her zaman göremeyebilirim)"),
+          move("Yumruk", "hiçbir şey yapmaz; eliniz dinlenir"))),
+      h("p", { className: "hint" }, `“${s().assistantName}, nasıl görünüyorum?”, “odayı tara” ve “odaya göz kulak ol” da diyebilirsiniz.`),
+    ];
+  }
+
   // ---- Hakkımda: kullanıcının yazdıkları ve konuşurken öğrenilenler ----
 
   async function memory(): Promise<Node[]> {
@@ -494,13 +550,14 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     ["general", "Genel", general],
     ["sound", "Ses", sound],
     ["commands", "Modlar", commands],
-    ...(desktop ? [["screens", "Ekranlar", screensTab] as [string, string, () => Promise<Node[]>]] : []),
+    ...(desktop ? [["screens", "Ekranlar", screensTab], ["camera", "Kamera", cameraTab]] as [string, string, () => Promise<Node[]>][] : []),
     ["memory", "Hakkımda", memory],
   ];
   let current = "general";
 
   async function render(): Promise<void> {
     const tab = TABS.find(([id]) => id === current)!;
+    stopPreview();
     for (const b of tabs.children) b.setAttribute("aria-selected", String((b as HTMLElement).dataset.tab === current));
     const nodes = await tab[2]();
     if (tab[0] !== current) return;
@@ -519,6 +576,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return b;
   }));
   $("close-settings").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => stopPreview());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
 
   // Asistan kendi ayarını sesle değiştirirse açık paneli tazele; kullanıcı o sırada yazıyorsa dokunma.

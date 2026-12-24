@@ -1,3 +1,4 @@
+import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
 import { L, runLocal } from "./core/local";
@@ -51,6 +52,8 @@ export class Assistant {
   private apps: string[] = [];
   private talkState = newTalk();
   micLevel = 0;
+  /** Yalnızca masaüstünde */
+  camera?: Camera;
 
   constructor(
     private store: Store,
@@ -66,6 +69,11 @@ export class Assistant {
     const tools: ToolContext = {
       store,
       act: async (a) => {
+        if (a.type === "camera") {
+          if (!this.camera) return { ok: false, message: "Kamera yalnızca bilgisayardaki uygulamada çalışır." };
+          if (a.value === "hands_on" || a.value === "hands_off") store.patchSettings({ handControl: a.value === "hands_on" });
+          return this.camera.act(a.value);
+        }
         if ("screen" in a && a.screen) await this.loadScreens();
         const known = resolveScreen(a, this.screens);
         return typeof known === "string" ? { ok: false, message: known } : platform.act(known);
@@ -295,7 +303,7 @@ export class Assistant {
     this.update();
   }
 
-  private say(text: string, sources: Source[] = []): void {
+  say(text: string, sources: Source[] = []): void {
     this.ui.delta(text);
     this.ui.done({ text, sources });
     this.store.log("assistant", text);

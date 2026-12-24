@@ -12,14 +12,29 @@ export const STEP_ACTIONS = [
   "power_plan",
   "wait",
   "say",
+  "brightness",
+  "screens",
+  "screen_input",
+  "audio_output",
+  "mic",
+  "obs",
+  "mouse_light",
+  "camera",
+  "lock",
 ] as const;
 export type StepAction = (typeof STEP_ACTIONS)[number];
+
+/** Fiziksel cihaz adımları; anlamları `src/core/devices.ts` içinde. */
+export const DEVICE_ACTIONS = ["brightness", "screens", "screen_input", "audio_output", "mic", "obs", "mouse_light", "camera"] as const satisfies readonly StepAction[];
+export type DeviceStep = (typeof DEVICE_ACTIONS)[number];
+/** Ekran seçilebilen adımlar */
+export const SCREEN_ACTIONS: readonly StepAction[] = ["open_app", "open_url", "brightness", "screen_input"];
 
 /** Bir komutun tek adımı. `value` her zaman metindir; anlamı `action`a göre değişir. */
 export interface Step {
   action: StepAction;
   value: string;
-  /** open_app ve open_url: hangi ekranda açılsın ("2"). */
+  /** open_app ve open_url: hangi ekranda açılsın ("2"). brightness ve screen_input: hangi ekran. */
   screen?: string;
   /** open_app: tarayıcıysa gideceği site. */
   url?: string;
@@ -66,6 +81,12 @@ export interface Settings {
   jarvisEffect: boolean;
   inputDevice: string;
   outputDevice: string;
+  /** Boşsa takılı kamera, yoksa laptopunki. */
+  cameraDevice: string;
+  /** Kameraya yapılan el hareketleri imleci ve müziği yönetsin mi. */
+  handControl: boolean;
+  /** El hangi ekranın imlecini yönetsin ("2"); boşsa ana ekran. */
+  handScreen: string;
 }
 
 /** Hava, güneş saatleri ve yerel haberler için seçilen yer. */
@@ -149,6 +170,8 @@ export interface AppState {
   /** Mikrofon en son açık mı bırakıldı; açılışta aynı durumdan sürer. */
   listening: boolean;
   onboarded: boolean;
+  /** Cihazlara göre hazırlanan modlar bir kez eklenir; kullanıcı silerse geri gelmez. */
+  modesAdded: boolean;
   settings: Settings;
   routines: Routine[];
   memory: MemoryItem[];
@@ -193,6 +216,7 @@ export type DeviceAction =
   | { type: "snapshot" }
   | { type: "restore_power"; plan: string; overlay: string }
   | { type: "close_windows"; hwnds: string[] }
+  | ({ type: DeviceStep; value: string } & OnScreen)
   | { type: "system"; value: "lock" | "sleep" | "shutdown" | "restart" | "cancel_shutdown" }
   | { type: "status" };
 

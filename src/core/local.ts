@@ -2,6 +2,7 @@ import type { Lang, Place, Routine, ScreenInfo, Step } from "./types";
 import { recall, span } from "./about";
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
+import { parseDevice } from "./devices";
 import type { Source } from "./brain";
 import { complete, type Known } from "./follow";
 import { corrected, correction, findFix, type Effect, type Hearing } from "./repair";
@@ -202,6 +203,8 @@ function siteIn(tokens: string[]): string | undefined {
 
 /** Cümleyi mod adımına çevirir; mod oluştururken de tek başına komutta da kullanılır. */
 export function parseStep(text: string, apps: string[], screens: ScreenInfo[] = []): Step | null {
+  const device = parseDevice(text, screens);
+  if (device) return device;
   const on = takeScreen(text, screens);
   if (on) {
     const step = on.screen ? parseStep(on.rest, apps) : null;
@@ -468,6 +471,12 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   }
   const sum = calculate(text);
   if (sum !== null) return sir(sum.toLocaleString(LOCALE[lang], { maximumFractionDigits: 4 }));
+
+  const device = store.kind === "desktop" ? parseDevice(text, ctx.screens) : null;
+  if (device) {
+    const result = await ctx.tools.act(toAction(device)!);
+    return result.ok ? sir(result.message) : result.message;
+  }
 
   if (store.kind === "desktop") {
     if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {
@@ -753,7 +762,7 @@ async function alone(
 
 export const HELP =
   "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, saati, tarihi ve pili söyler, " +
-  "havayı ve haberleri okur, sayaç ve hatırlatıcı kurar, hesap yapar, not alır, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
+  "ekran parlaklığını, ses çıkışını ve fare ışığını değiştirir, kamerayla el hareketlerinizi izler, havayı ve haberleri okur, sayaç ve hatırlatıcı kurar, hesap yapar, not alır, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
 export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {

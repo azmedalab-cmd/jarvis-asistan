@@ -40,6 +40,7 @@ export function webPlatform(): Platform {
       return { ok: true, message: "Bağlantı ekranda düğme olarak gösterildi; kullanıcının dokunması gerekiyor." };
     },
     appNames: async () => [],
+    setup: async () => ({ outputs: [], light: false }),
     async get(url) {
       const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
       if (!res.ok) throw new Error(`Kaynak cevap vermedi (${res.status}).`);

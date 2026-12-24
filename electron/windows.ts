@@ -23,7 +23,7 @@ interface Browser {
 }
 
 /** Arka planda açık duran tek bir PowerShell yardımcısı; her komutta yeniden başlatmaktan çok daha hızlıdır. */
-class Agent {
+export class Agent {
   private child?: ChildProcessWithoutNullStreams;
   private nextId = 1;
   private waiting = new Map<number, { resolve(v: any): void; reject(e: Error): void }>();
@@ -78,6 +78,11 @@ class Agent {
 
   stop(): void {
     this.child?.kill();
+  }
+
+  /** Öldürmek yerine girişini kapatır; yardımcı kendi işini toparlayıp çıkar. */
+  finish(): void {
+    this.child?.stdin.end();
   }
 }
 
@@ -229,6 +234,8 @@ export class WindowsActions {
         return this.system(a.value);
       case "status":
         return ok(await this.status());
+      default:
+        return no("Bilinmeyen komut.");
     }
   }
 

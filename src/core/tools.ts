@@ -1,5 +1,5 @@
 import type { ActionResult, DeviceAction, Settings, Step } from "./types";
-import { STEP_ACTIONS } from "./types";
+import { DEVICE_ACTIONS, STEP_ACTIONS } from "./types";
 import type { ToolUnion } from "./claude";
 import type { Store } from "./store";
 import { newId } from "./store";
@@ -72,6 +72,11 @@ export function validate(value: unknown, schema: Schema, path = "girdi"): void {
   }
 }
 
+const DEVICE_VALUES =
+  "brightness: 0-100, +10 ya da -10. screens: off, on (bütün ekranlar). screen_input: hdmi1, hdmi2, dp1, dp2, usbc. audio_output: çıkışın adı, ör. JBL, kulaklık, monitör, laptop. " +
+  "mic: mute, unmute (Windows genelinde). obs: start, stop (ekran kaydı). mouse_light: mavi, turkuaz, kirmizi, yesil, mor, pembe, turuncu, sari, beyaz, kapat ya da #rrggbb. " +
+  "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı).";
+
 const STEP_SCHEMA: Schema = {
   type: "object",
   properties: {
@@ -80,9 +85,10 @@ const STEP_SCHEMA: Schema = {
       type: "string",
       description:
         "open_app/close_app: uygulamanın listedeki tam adı. open_url: https adresi. volume: 0-100, +10, -10, mute ya da unmute. " +
-        "media: play_pause, next, previous, stop. power_plan: yüksek performans, dengeli ya da tasarruf. wait: saniye. say: söylenecek cümle.",
+        "media: play_pause, next, previous, stop. power_plan: yüksek performans, dengeli ya da tasarruf. wait: saniye. say: söylenecek cümle. lock: now. " +
+        DEVICE_VALUES,
     },
-    screen: { type: "string", description: "Yalnızca open_app ve open_url: ekranın numarası, ör. \"2\"" },
+    screen: { type: "string", description: "Yalnızca open_app, open_url, brightness ve screen_input: ekranın numarası, ör. \"2\"" },
     url: { type: "string", description: "Yalnızca open_app ile tarayıcı açarken: gideceği https adresi" },
   },
   required: ["action", "value"],
@@ -193,6 +199,18 @@ const TOOLS: Tool[] = [
     properties: { value: { type: "string", enum: ["yüksek performans", "dengeli", "tasarruf"] } },
     required: ["value"],
     run: (i, ctx) => perform(ctx, { type: "power_plan", value: i.value }),
+  },
+  {
+    name: "control_device",
+    description: "Masadaki cihazları yönetir: ekran parlaklığı, ekranları kapatma, monitör girişi, ses çıkışı, mikrofon, OBS kaydı, fare ışığı ve kamera. Kamera sonuçlarını tahminle süsleme; yüz ifadesinden duygu çıkarma.",
+    desktop: true,
+    properties: {
+      device: { type: "string", enum: DEVICE_ACTIONS },
+      value: { type: "string", description: DEVICE_VALUES },
+      screen: { type: "string", description: "İsteğe bağlı, yalnızca brightness ve screen_input: ekranın numarası ya da adı" },
+    },
+    required: ["device", "value"],
+    run: (i, ctx) => perform(ctx, { type: i.device, value: i.value, screen: i.screen }),
   },
   {
     name: "system_power",

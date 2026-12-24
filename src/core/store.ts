@@ -65,6 +65,9 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisEffect: true,
   inputDevice: "",
   outputDevice: "",
+  cameraDevice: "",
+  handControl: true,
+  handScreen: "",
 };
 
 export function newId(): string {
@@ -118,6 +121,7 @@ export function initialState(kind: "desktop" | "web"): AppState {
     savedAt: 0,
     listening: false,
     onboarded: false,
+    modesAdded: false,
     settings:
       kind === "web"
         ? { ...DEFAULT_SETTINGS, sttEngine: "browser", ttsEngine: "system", wakeWord: false }
@@ -184,6 +188,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     savedAt: Number(r.savedAt) || 0,
     listening: r.listening === true,
     onboarded: r.onboarded === true,
+    modesAdded: r.modesAdded === true,
     settings: mergeSettings(base.settings, {
       honorific: base.settings.honorific,
       ...((r.settings ?? {}) as unknown as Record<string, unknown>),
@@ -326,6 +331,13 @@ export class Store {
     this.save();
   }
 
+  /** Aynı adlı mod varsa kullanıcınınki kalır. */
+  addModes(modes: Routine[]): void {
+    this.state.routines.push(...modes.filter((m) => !this.state.routines.some((r) => fold(r.name) === fold(m.name))));
+    this.state.modesAdded = true;
+    this.save();
+  }
+
   setListening(on: boolean): void {
     this.state.listening = on;
     this.save();
@@ -365,12 +377,14 @@ export class Store {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, active: this.state.active }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, active: this.state.active }, this.kind);
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
     next.settings = {
       ...next.settings,
       inputDevice: own.inputDevice,
       outputDevice: own.outputDevice,
+      cameraDevice: own.cameraDevice,
+      handScreen: own.handScreen,
       systemVoice: own.systemVoice,
       sttEngine: own.sttEngine,
       ttsEngine: own.ttsEngine,

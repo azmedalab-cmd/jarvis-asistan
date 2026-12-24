@@ -1,5 +1,5 @@
 import type { ActionResult, DeviceAction, Lang, Routine, Step } from "./types";
-import { STEP_ACTIONS } from "./types";
+import { DEVICE_ACTIONS, SCREEN_ACTIONS, STEP_ACTIONS, type DeviceStep } from "./types";
 import { toSite } from "./actions";
 import { isBrowser } from "./apps";
 import { distance, words } from "./text";
@@ -101,7 +101,10 @@ export function toAction(step: Step): DeviceAction | null {
     case "media":
     case "power_plan":
       return { type: step.action, value: step.value };
+    case "lock":
+      return { type: "system", value: "lock" };
     default:
+      if (DEVICE_ACTIONS.includes(step.action as DeviceStep)) return { type: step.action as DeviceStep, value: step.value, ...(step.screen && { screen: step.screen }) };
       return null;
   }
 }
@@ -145,7 +148,7 @@ function cleanStep({ action, value, screen, url }: Step): Step {
     return found;
   };
   const step: Step = { action, value: action === "open_url" ? site(value) : value };
-  if (screen?.trim() && (action === "open_app" || action === "open_url")) step.screen = screen.trim();
+  if (screen?.trim() && SCREEN_ACTIONS.includes(action)) step.screen = screen.trim();
   if (url?.trim() && action === "open_app" && isBrowser(value)) step.url = site(url);
   return step;
 }

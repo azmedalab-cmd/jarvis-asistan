@@ -86,7 +86,7 @@ describe("yanlış duyulan sözü düzeltme", () => {
   });
 
   it.each([
-    "bana araba al", "kapıyı aç", "Fenerbahçe maçı kaç kaç", "annem nerede", "okula gidiyorum", "bugün okulda çok yoruldum", "yazıcıyı aç", "kamerayı kapat", "ekranı kapat", "servis", "Ahmet'i ara",
+    "bana araba al", "kapıyı aç", "Fenerbahçe maçı kaç kaç", "annem nerede", "okula gidiyorum", "bugün okulda çok yoruldum", "yazıcıyı aç", "perdeyi kapat", "buzdolabını kapat", "servis", "Ahmet'i ara",
     "bilim modunu etkinleştir", "uyku modunu etkinleştir", "ders modunu etkinleştir", "müzik modunu aç", "okul modunu etkinleştir",
   ])("ilgisiz söz hiçbir şey çalıştırmaz: %s", async (text) => {
     const x = setup();

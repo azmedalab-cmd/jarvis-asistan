@@ -12,6 +12,7 @@ export function desktopPlatform(bridge: Bridge): Platform {
     hasKey: bridge.hasKey,
     setKey: bridge.setKey,
     act: bridge.act,
+    setup: bridge.setup,
     show: bridge.show,
     get: bridge.get,
     displays: bridge.displays,

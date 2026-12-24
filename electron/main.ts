@@ -8,7 +8,8 @@ import { keyProblem, streamMessage, toClaudeError, type Params } from "../src/co
 import { safeUrl } from "../src/core/actions";
 import type { DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
-import { WindowsActions } from "./windows";
+import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
+import { Agent, WindowsActions } from "./windows";
 
 const ORIGIN = "app://jarvis";
 const HOTKEY = "Control+Alt+J";
@@ -26,8 +27,11 @@ let win: BrowserWindow | undefined;
 let tray: Tray | undefined;
 let quitting = false;
 // Paketli uygulamada .ps1 dosyası asar arşivinin dışında durmalıdır; PowerShell arşivin içini okuyamaz.
-const agentScript = path.join(__dirname, "agent.ps1").replace("app.asar" + path.sep, "app.asar.unpacked" + path.sep);
-const windows = new WindowsActions(agentScript, (url) => shell.openExternal(url), middleOf);
+const script = (name: string) => path.join(__dirname, name).replace("app.asar" + path.sep, "app.asar.unpacked" + path.sep);
+const windows = new WindowsActions(script("agent.ps1"), (url) => shell.openExternal(url), middleOf);
+// Ayrı yardımcı: monitör yavaş cevap verirken uygulama açma ve ses komutları beklemesin.
+const deviceAgent = new Agent(script("devices.ps1"));
+const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"));
 
 const CSP = [
   "default-src 'self'",
@@ -36,7 +40,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "media-src 'self' blob:",
-  "connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co",
+  // storage.googleapis.com yalnızca kamera modellerini indirmek için; görüntü hiçbir yere gönderilmez.
+  "connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com/mediapipe-models/",
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
@@ -179,6 +184,46 @@ function middleOf(id: string): { x: number; y: number } | null {
   return { x: Math.round(p.x), y: Math.round(p.y) };
 }
 
+function panels(): Panel[] {
+  return screen.getAllDisplays().flatMap((d) => {
+    const at = middleOf(String(d.id));
+    return at ? [{ id: String(d.id), internal: d.internal, ...at }] : [];
+  });
+}
+
+/** Ekranın içindeki yeri (0-1) gerçek piksele çevirir; ekran verilmezse ana ekran. */
+function pointOn(id: string | undefined, x: number, y: number): { x: number; y: number } | null {
+  const { bounds: b } = screen.getAllDisplays().find((d) => String(d.id) === id) ?? screen.getPrimaryDisplay();
+  const p = screen.dipToScreenPoint({ x: Math.round(b.x + x * (b.width - 1)), y: Math.round(b.y + y * (b.height - 1)) });
+  return { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
+/** Kendi parlaklığını değiştirtmeyen ekranın üstüne, tıklamaları geçiren koyu bir örtü serer. */
+const covers = new Map<string, BrowserWindow>();
+function dim(id: string, level: number): void {
+  const display = screen.getAllDisplays().find((d) => String(d.id) === id);
+  const old = covers.get(id);
+  if (level >= 100 || !display) {
+    covers.delete(id);
+    old?.destroy();
+    return;
+  }
+  const w =
+    old ??
+    new BrowserWindow({
+      ...display.bounds, frame: false, show: false, focusable: false, skipTaskbar: true, resizable: false, movable: false, hasShadow: false,
+      enableLargerThanScreen: true, backgroundColor: "#000000", webPreferences: { sandbox: true, javascript: false },
+    });
+  // Tümüyle karanlık olmasın: ekran her zaman okunabilsin.
+  w.setOpacity(0.85 * (1 - level / 100));
+  if (old) return;
+  covers.set(id, w);
+  w.setIgnoreMouseEvents(true);
+  w.setAlwaysOnTop(true, "screen-saver");
+  w.setBounds(display.bounds);
+  w.showInactive();
+}
+
 /** Ayarlarda "Göster" denince her ekranda numarası görünür. */
 function identify(labels: { id: string; text: string }[]): void {
   for (const d of displays()) {
@@ -267,7 +312,9 @@ function registerIpc(): void {
   handle("claude:abort", (id: string) => running.get(id)?.abort());
   handle("records:load", () => readFile(recordsFile(), "utf8").catch(() => null));
   handle("records:save", saveRecords);
-  handle("device:act", (action: DeviceAction) => windows.act(action));
+  handle("device:act", (action: DeviceAction) => (isDevice(action) ? devices.act(action) : windows.act(action)));
+  handle("device:setup", () => devices.setup());
+  handle("device:hand", (move: HandMove) => devices.hand(move));
   handle("device:apps", () => windows.listApps());
   handle("world:get", readWorld);
   handle("screens:list", displays);
@@ -286,6 +333,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
     windows.stop();
+    deviceAgent.finish();
   });
   app.on("window-all-closed", () => {});
 
@@ -299,6 +347,9 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     createWindow();
     createTray();
+    // Ekran çıkarılınca ya da çözünürlüğü değişince örtü yanlış yerde kalmasın.
+    screen.on("display-removed", (_e, d) => dim(String(d.id), 100));
+    screen.on("display-metrics-changed", (_e, d) => covers.get(String(d.id))?.setBounds(d.bounds));
     globalShortcut.register(HOTKEY, () => win?.webContents.send("talk"));
   });
 }
