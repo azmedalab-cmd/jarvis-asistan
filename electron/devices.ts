@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { INPUTS, findOutput, outputTitle, parseColor, parseInput, parseLevel, type Setup, type SoundOutput } from "../src/core/devices";
-import type { ActionResult, DeviceAction, DeviceStep } from "../src/core/types";
+import type { ActionResult, DeviceAction, DeviceState, DeviceStep } from "../src/core/types";
 import { recording } from "./obs";
 import type { Agent } from "./windows";
 
@@ -28,14 +28,15 @@ const HANDS_REST_MS = 1500;
 const KEYS: Record<string, number> = { play_pause: 0xb3, next: 0xb0, previous: 0xb1, volume_up: 0xaf, volume_down: 0xae };
 
 type Device = Extract<DeviceAction, { type: DeviceStep }>;
+type AskState = Extract<DeviceAction, { type: "device_state" }>;
 
 const ok = (message: string): ActionResult => ({ ok: true, message });
 const no = (message: string): ActionResult => ({ ok: false, message });
 /** PowerShell tek elemanlı listeyi liste olmadan, boş listeyi `null` olarak gönderir. */
 const list = <T>(x: T | T[] | null | undefined): T[] => (Array.isArray(x) ? x : x === null || x === undefined ? [] : [x]);
 
-export function isDevice(a: DeviceAction): a is Device {
-  return ["brightness", "screens", "screen_input", "audio_output", "mic", "obs", "mouse_light"].includes(a.type);
+export function isDevice(a: DeviceAction): a is Device | AskState {
+  return ["device_state", "brightness", "screens", "screen_input", "audio_output", "mic", "obs", "mouse_light"].includes(a.type);
 }
 
 export class DeviceActions {
@@ -54,8 +55,9 @@ export class DeviceActions {
     private appData: string,
   ) {}
 
-  async act(a: Device): Promise<ActionResult> {
+  async act(a: Device | AskState): Promise<ActionResult> {
     try {
+      if (a.type === "device_state") return ok(JSON.stringify(await this.state(a.of)));
       return await this.run(a);
     } catch (e) {
       return no(e instanceof Error ? e.message : String(e));
@@ -84,6 +86,28 @@ export class DeviceActions {
 
   private async outputs(): Promise<SoundOutput[]> {
     return list(await this.agent.call<SoundOutput[]>({ cmd: "outputs" }));
+  }
+
+  /** "Modu bitir" için şu anki değerler; okunamayan cihaz atlanır. */
+  private async state(of: DeviceStep[]): Promise<DeviceState> {
+    const read = <T>(step: DeviceStep, get: () => Promise<T>) => (of.includes(step) ? get().catch(() => undefined) : undefined);
+    const [levels, outputs, mic] = await Promise.all([
+      read("brightness", () => this.turn.then(() => this.agent.call<{ id: string; level?: number }>({ cmd: "brightness", screens: this.panels() })).then(list)),
+      read("audio_output", () => this.outputs()),
+      read("mic", () => this.agent.call<{ mute: boolean }>({ cmd: "mic" })),
+    ]);
+    const output = outputs?.find((o) => o.current)?.name;
+    return {
+      ...(levels && {
+        brightness: this.panels().flatMap(({ id }) => {
+          // Görüntüyü Jarvis karartıyorsa ekranın kendi değeri değil, karartma geçerlidir. Hiç okunamıyorsa ekran tam parlaktır.
+          const level = this.dimmed.get(id) ?? levels.find((x) => x.id === id)?.level ?? 100;
+          return [{ screen: id, level }];
+        }),
+      }),
+      ...(output && { output }),
+      ...(mic && { mic: mic.mute }),
+    };
   }
 
   private async run(a: Device): Promise<ActionResult> {

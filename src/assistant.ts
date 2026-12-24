@@ -1,7 +1,7 @@
 import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
-import { L, runLocal } from "./core/local";
+import { L, answersNow, runLocal } from "./core/local";
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
@@ -76,7 +76,10 @@ export class Assistant {
         }
         if ("screen" in a && a.screen) await this.loadScreens();
         const known = resolveScreen(a, this.screens);
-        return typeof known === "string" ? { ok: false, message: known } : platform.act(known);
+        if (typeof known === "string") return { ok: false, message: known };
+        const result = await platform.act(known);
+        if (a.type === "mouse_light" && result.ok) store.setLight(a.value);
+        return result;
       },
       get: (url) => platform.get(url),
       confirm: async (q) => {
@@ -341,8 +344,9 @@ export class Assistant {
         return await this.start(routine);
       }
       const connected = await this.platform.hasKey();
-      if (!this.apps.length) await this.loadApps();
       await this.loadScreens();
+      // Uygulama listesi açılışta geç gelir; "saat kaç" gibi ona ihtiyacı olmayan sözler beklemez.
+      if (!this.apps.length && !(await answersNow(text, { tools: this.tools, apps: [], screens: this.screens, alone: !connected, talk: this.talkState }))) await this.loadApps();
       // Beklerken yeni bir söz geldiyse eskisi artık çalışmaz; yoksa ikisi birbirine karışır.
       if (abort.signal.aborted) return;
       const sources: Source[] = [];

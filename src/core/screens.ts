@@ -96,7 +96,8 @@ export function takeScreen(text: string, screens: ScreenInfo[]): { screen: Scree
 /** Sözle verilen ekranı Windows'un tanıdığı kimliğe çevirir; öyle bir ekran yoksa açıklamasını döndürür. */
 export function resolveScreen(action: DeviceAction, screens: ScreenInfo[]): DeviceAction | string {
   if (!("screen" in action) || !action.screen) return action;
-  const hit = findScreen(action.screen, screens);
+  // "Modu bitir" ekranı kimliğiyle söyler; kullanıcı numarasıyla ya da adıyla.
+  const hit = screens.find((s) => s.id === action.screen) ?? findScreen(action.screen, screens);
   if (!hit) return `"${action.screen}" diye bir ekran yok. Ekranlar: ${screens.map(screenTitle).join(", ") || "bulunamadı"}.`;
   return { ...action, screen: hit.id, screenName: screenTitle(hit) };
 }

@@ -26,7 +26,10 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | Türkçeye özel ses tanıma, sözü kesmeme, uygulama adlarını düzeltme (yapay sesle denendi) | Ses | bitti |
 | Yanlış duyulan sözü düzeltme ve öğrenme (yapay sesle denendi) | Beyin, Ses | bitti |
 | "Modu bitir", sayaç iptali, kronometre | Beyin, Masaüstü | bitti |
-| Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe` kullanıcının bilgisayarına kurulu |
+| Masadaki cihazlar: parlaklık, ses çıkışı, mikrofon, OBS, fare ışığı; "modu bitir" bunları da geri alır | Masaüstü | bitti; parlaklık gerçek ekranlarda denendi, ses çıkışı ve mikrofonun geri alınması yalnızca testte |
+| Kamera ve el kontrolü | Kamera | örnek videoyla denendi; gerçek kamerayla bekliyor |
+| Jarvis'in sesi bilgisayar yoğunken takılıyor: 4,5 sn'de 10-29 kesinti ölçüldü, 0,1 sn'lik tamponla 1-5 (`speaker.ts`, `latencyHint`); büyük tamponda saat tutarsız, kulakla dinlenmedi | Ses | bekliyor |
+| Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe`, kullanıcının bilgisayarında kurulu sürüm 1.1.0 |
 | Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
 | GitHub deposu, yayınlama, Türkçe kurulum rehberi (README) | Yayın | bitti; herkese açık: `azmedalab-cmd/jarvis-asistan`, telefon sitesi `azmedalab-cmd.github.io/jarvis-asistan`, ilk sürüm `v1.0.0`. Yeni sürüm: `package.json` sürümünü artır, `v*` etiketi gönder |
 
@@ -76,6 +79,11 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Claude yokken anlama sırası** (`runLocal`): "… dedim" düzeltmesi, önceki soruyla tamamlama (`follow.ts`), kalıplar, kibar ekleri atılmış hali, yazım düzeltmesi, yanlış duyulanı düzeltme (`repair.ts`), Vikipedi/döviz, benzetme (`guess.ts`). Bilgisayarı değiştiren benzetme hep sorulur.
 - **Yanlış duyulan söz yalnızca anlaşılmayınca düzeltilir** (`repair.ts`, `sound.ts`): anlaşılmış cümleye dokunulmaz. Aynı sese ikinci bakış (`Kulak.alternatives`) mod adlarını öne çekebilir, çünkü ilk duyulan hiçbir şeye uymamıştır. Aday sözler `effectOf` ile yapılmadan denenir; bilgisayarı değiştiren yalnızca çok emin olunca sorulmadan yapılır. Emin olunmadan öğrenilen düzeltme ilk seferde sorulur.
 - **"Modu bitir"** (`session.ts`): mod başlamadan önceki ses, güç ve pencereler kayda yazılır (`active`). Moddan önce açık olan pencere kapatılmaz. Üst üste modlarda ilk modun öncesine dönülür. Açık tarayıcıya sekme eklenmesin diye modun ilk sitesi kendi penceresinde açılır.
+- **"Modu bitir" cihazları da geri alır** (`devicesBefore`, `restoreDevices`): yalnızca modun değiştirdikleri okunur (`device_state`). Önce ses çıkışı, sonra ses düzeyi döner; düzey seçili çıkışa aittir. Farenin rengi okunamaz, Jarvis'in son verdiği renk kayıttadır (`light`).
+- **Uygulama listesi gelmeden** ona ihtiyacı olmayan söz hemen cevaplanır (`answersNow`): söz yapılmadan denenir, listeye bakarsa beklenir.
+- **Jarvis meşgulken söylenen söz atılmaz** (`answerWaiting`): son söz, iş bitince cevaplanır.
+- **Konuşma algılama modeli önceki parçanın son 64 örneğini de ister** (`VadInput`); verilmezse kısık ve kısa sözleri kaçırır.
+- **Kamera görüntüsü bilgisayardan çıkmaz** ve kaydedilmez. Kullanıcı açana kadar kamera kapalıdır.
 - **Sayaçlar kayıtta durur** (`timers`), çalan sayaç listeden okunur; iptal, listeden silmektir.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.

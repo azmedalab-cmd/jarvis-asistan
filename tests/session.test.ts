@@ -12,7 +12,7 @@ const win = (hwnd: string, process: string, title = process): Win => ({ hwnd, ti
 function pc(open: Win[], level = 40, mute = false) {
   const data = new Map<string, string>();
   const make = () => new Store("desktop", { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
-  const x = { store: make(), windows: [...open], level, mute, plan: "denge", overlay: "yok", next: 100, said: [] as string[], acts: [] as DeviceAction[] };
+  const x = { store: make(), windows: [...open], level, mute, plan: "denge", overlay: "yok", next: 100, said: [] as string[], acts: [] as DeviceAction[], bright: { a: 70, b: 40 } as Record<string, number>, output: "Lautsprecher (Realtek(R) Audio)", mic: false, light: "", gone: "" };
   const act = async (a: DeviceAction) => {
     x.acts.push(a);
     const add = (p: string) => void x.windows.push(win(String(x.next++), p));
@@ -29,6 +29,16 @@ function pc(open: Win[], level = 40, mute = false) {
     } else if (a.type === "close_windows") x.windows = x.windows.filter((w) => !a.hwnds.includes(w.hwnd));
     else if (a.type === "volume") a.value === "mute" ? (x.mute = true) : ((x.level = Number(a.value)), (x.mute = false));
     else if (a.type === "power_plan") x.plan = a.value;
+    else if (a.type === "device_state") {
+      return ok(JSON.stringify({ ...(a.of.includes("brightness") && { brightness: Object.entries(x.bright).map(([screen, l]) => ({ screen, level: l })) }), ...(a.of.includes("audio_output") && { output: x.output }), ...(a.of.includes("mic") && { mic: x.mic }) }));
+    } else if (a.type === "brightness") {
+      const ids: Record<string, string> = { "1": "a", "2": "b" };
+      for (const id of a.screen ? [ids[a.screen] ?? a.screen] : Object.keys(x.bright)) x.bright[id] = Number(a.value);
+    } else if (a.type === "audio_output") {
+      if (a.value === x.gone) return { ok: false, message: "bağlı değil" };
+      x.output = a.value;
+    } else if (a.type === "mic") x.mic = a.value === "mute";
+    else if (a.type === "mouse_light") (x.light = a.value), x.store.setLight(a.value);
     else if (a.type === "restore_power") (x.plan = a.plan), (x.overlay = a.overlay);
     return ok();
   };
@@ -156,5 +166,55 @@ describe("sayaç, kronometre ve saat", () => {
     expect(await x.ask("kronometre kaç oldu")).toMatch(/^2 dakika( 5 saniye)? oldu/);
     expect(await x.ask("kronometreyi durdur")).toContain("Kronometre durdu: 2 dakika");
     expect(await x.ask("kronometreyi durdur")).toContain("çalışmıyor");
+  });
+});
+
+describe("modu bitir: masadaki cihazlar", () => {
+  const mode = (name: string, ...steps: Routine["steps"]): Routine => ({ id: name, name, phrases: [], steps });
+  const NIGHT = mode("Gece Modu", { action: "brightness", value: "10" }, { action: "audio_output", value: "JBL" }, { action: "volume", value: "15" }, { action: "mic", value: "mute" }, { action: "mouse_light", value: "kapat" });
+
+  it("parlaklık, ses çıkışı, mikrofon ve fare ışığı eski hâline döner", async () => {
+    const x = pc([]);
+    x.store.setLight("mavi");
+    await x.start(NIGHT);
+    expect([x.bright, x.output, x.level, x.mic, x.light]).toEqual([{ a: 10, b: 10 }, "JBL", 15, true, "kapat"]);
+    x.reopen();
+    const reply = await x.ask("Modu bitir");
+    expect([x.bright, x.output, x.level, x.mic, x.light]).toEqual([{ a: 70, b: 40 }, "Lautsprecher (Realtek(R) Audio)", 40, false, "mavi"]);
+    expect(reply).toContain("Ses 40 oldu, ses çıkışı, ekran parlaklığı, mikrofon ve fare ışığı eski hâline döndü.");
+    // Ses düzeyi seçili çıkışa aittir: önce çıkış, sonra düzey.
+    const last = x.acts.map((a) => a.type);
+    expect(last.lastIndexOf("audio_output")).toBeLessThan(last.lastIndexOf("volume"));
+  });
+
+  it("yalnızca modun dokunduğu ekranı geri alır, dokunmadığını okumaz", async () => {
+    const x = pc([]);
+    x.store.setScreens([{ id: "a", label: "", name: "" }, { id: "b", label: "", name: "" }]);
+    await x.start(mode("Film Modu", { action: "brightness", value: "5", screen: "2" }));
+    expect(x.acts.find((a) => a.type === "device_state")).toEqual({ type: "device_state", of: ["brightness"] });
+    x.bright.a = 90;
+    await x.ask("Modu bitir");
+    expect(x.bright).toEqual({ a: 90, b: 40 });
+    const y = pc([]);
+    await y.start(mode("Müzik Modu", { action: "volume", value: "50" }));
+    expect(y.acts.some((a) => a.type === "device_state")).toBe(false);
+  });
+
+  it("üst üste modlarda ilkinin öncesine döner", async () => {
+    const x = pc([]);
+    await x.start(mode("Film Modu", { action: "brightness", value: "5" }));
+    await x.start(mode("Oyun Modu", { action: "brightness", value: "100" }, { action: "mic", value: "mute" }));
+    await x.ask("Modu bitir");
+    expect([x.bright, x.mic]).toEqual([{ a: 70, b: 40 }, false]);
+  });
+
+  it("geri alınamayanı ve bilinmeyen rengi söyler", async () => {
+    const x = pc([]);
+    await x.start(NIGHT);
+    x.gone = "Lautsprecher (Realtek(R) Audio)";
+    const reply = await x.ask("Modu bitir");
+    expect(reply).toContain("ses çıkışı geri alınamadı");
+    expect(reply).toContain("eski rengini bilmediğim için");
+    expect(x.light).toBe("kapat");
   });
 });

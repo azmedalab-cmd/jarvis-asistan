@@ -1,4 +1,4 @@
-import type { ActiveMode, AppState, Countdown, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
+import type { ActiveMode, AppState, Countdown, DeviceState, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
 
@@ -132,6 +132,7 @@ export function initialState(kind: "desktop" | "web"): AppState {
     fixes: [],
     timers: [],
     stopwatch: 0,
+    light: "",
     active: null,
     screens: [],
     log: [],
@@ -216,6 +217,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
       : [],
     timers: Array.isArray(r.timers) ? r.timers.filter((x) => x && Number.isFinite(x.at)).map((x) => ({ label: text(x.label) ? x.label : "", at: x.at })) : [],
     stopwatch: Number(r.stopwatch) || 0,
+    light: text(r.light) ? r.light.slice(0, 40) : "",
     active: reviveMode(r.active),
     screens: Array.isArray(r.screens)
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
@@ -230,7 +232,15 @@ function reviveMode(raw: unknown): ActiveMode | null {
   const ok =
     m && typeof m === "object" && texts(m.names) && texts(m.closed) && texts(m.windows) && Number.isFinite(m.at) && Array.isArray(m.opened) && m.opened.every((o) => o && typeof o.name === "string") &&
     m.before && Number.isFinite(m.before.level) && Array.isArray(m.before.windows) && typeof m.before.plan === "string" && typeof m.before.overlay === "string";
-  return ok ? m : null;
+  if (!ok) return null;
+  const { brightness, output, mic, light } = m.devices ?? {};
+  const devices: DeviceState = {
+    ...(Array.isArray(brightness) && { brightness: brightness.filter((b) => b && typeof b.screen === "string" && Number.isFinite(b.level)) }),
+    ...(typeof output === "string" && { output }),
+    ...(typeof mic === "boolean" && { mic }),
+    ...(typeof light === "string" && { light }),
+  };
+  return { ...m, devices };
 }
 
 const FIX_LIMIT = 200;
@@ -321,6 +331,11 @@ export class Store {
     this.save();
   }
 
+  setLight(color: string): void {
+    this.state.light = color;
+    this.save();
+  }
+
   setActive(active: ActiveMode | null): void {
     this.state.active = active;
     this.save();
@@ -377,7 +392,7 @@ export class Store {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, active: this.state.active }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active }, this.kind);
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
     next.settings = {
       ...next.settings,

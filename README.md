@@ -35,6 +35,8 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Hava ve güneş | "Yarın hava nasıl?", "İstanbul'da hava nasıl?", "Gün batımı ne zaman?" |
 | Haberler | "Günün haberleri", "Uzayla ilgili haberler", "Yerel haberler" |
 | Ses ve müzik | "Sesi 30 yap", "sesi kıs", "sonraki şarkı" |
+| Masadaki cihazlar | "Parlaklığı 40 yap", "2. ekranı karart", "Ekranları kapat", "Sesi JBL'ye ver", "Mikrofonu kapat", "Fare ışığını mavi yap", "Ekranı kaydet" |
+| Kamera | "Kamerayı aç", "El kontrolünü aç", "Odayı tara", "Nasıl görünüyorum?", "Odaya göz kulak ol" |
 | Hatırlatıcı ve sayaç | "10 dakika sonra suyu kapatmayı hatırlat", "5 dakikalık sayaç kur", "Ne kadar kaldı?", "Sayacı iptal et", "Kronometreyi başlat" |
 | Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
@@ -43,9 +45,11 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Öneri ve sohbet | "Bugün ne izlesem?", "Mod yapmak için fikir ver", "Canım sıkılıyor", "Bana bir masal anlat" |
 | Kendini güncelleme | "Artık adın Friday olsun", "Bana patron de", "Almanca konuş" |
 
-"Modu bitir" deyince modun açtığı uygulamalar kapanır, kapattıkları yeniden açılır, ses ve güç modu eski hâline döner. Moddan önce zaten açık olan uygulamalara dokunulmaz.
+"Modu bitir" deyince modun açtığı uygulamalar kapanır, kapattıkları yeniden açılır, ses, güç modu, ekran parlaklığı, ses çıkışı, mikrofon ve fare ışığı eski hâline döner. Moddan önce zaten açık olan uygulamalara dokunulmaz.
 
 Jarvis bir sözü yanlış duyarsa sese en yakın komutu ya da modu bulur; emin değilse "Şunu mu demek istediniz?" diye sorar. "Evet" dediğinizde ya da "Hayır, … dedim" diye düzelttiğinizde bunu aklında tutar. Öğrendikleri Ayarlar, Hakkımda bölümünde görünür ve silinebilir.
+
+Kamera yalnızca bilgisayarda ve siz açınca çalışır. Görüntü bilgisayarınızda işlenir, kaydedilmez ve hiçbir yere gönderilmez; ilk açılışta tanıma dosyaları bir kez iner (19 MB). Elinizle imleci gezdirebilir, tıklayabilir ve müziği yönetebilirsiniz; hareketlerin listesi **Ayarlar, Kamera** bölümündedir. Fare ışığı ışıklı Logitech farelerde, ekran kaydı OBS Studio kuruluysa çalışır.
 
 İstediğiniz kadar mod ekleyebilirsiniz. Ayarlar, Modlar bölümünden de eklenip düzenlenir. Adım olarak Chrome gibi bir tarayıcı seçerseniz altında açılacak siteyi, birden çok ekranınız varsa hangi ekranda açılacağını da seçebilirsiniz.
 
@@ -57,6 +61,7 @@ Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da an
 - **Ses:** mikrofon, hoparlör, Jarvis'in sesi ve hızı.
 - **Modlar:** kendi komutlarınız.
 - **Ekranlar:** hangi ekranın kaç numara olduğu ve adı. **Hangisi hangisi, göster** düğmesi her ekranda numarasını gösterir.
+- **Kamera:** kamera seçimi, el kontrolü ve el hareketleri.
 - **Hakkımda:** sizin hakkınızda bilmesi gerekenler ve konuşurken öğrendikleri.
 
 ## Kayıtlarınız
@@ -94,6 +99,7 @@ npm run dist       # release/JARVIS-Kurulum.exe
 - Ses: [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (kod MIT, model OpenRAIL-M). Hazır bir sestir; hiçbir oyuncunun ya da dublaj sanatçısının sesi kopyalanmamıştır.
 - Türkçe ses tanıma: [ufakzeka-kulak](https://huggingface.co/ufakai/ufakzeka-kulak) (Apache 2.0). Yalnızca Türkçe için eğitilmiştir ve işlemcide çalışır.
 - Almanca ve İngilizce ses tanıma: [Whisper](https://github.com/openai/whisper) (MIT) ve [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) ile.
+- El ve yüz izleme: [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
 - Hava durumu ve yer arama: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Bilgi: [Vikipedi](https://tr.wikipedia.org) (CC BY-SA 4.0). Döviz: [Frankfurter](https://frankfurter.dev).
 
 Bu proje Marvel, Disney ya da Anthropic ile bağlantılı değildir.

@@ -2,7 +2,7 @@ import { isBrowser, windowsOf } from "./apps";
 import { runRoutine } from "./routines";
 import { fold } from "./text";
 import type { ToolContext } from "./tools";
-import type { ActiveMode, PcState, Routine } from "./types";
+import type { ActiveMode, DeviceAction, DeviceState, DeviceStep, PcState, Routine } from "./types";
 
 /**
  * Modu başlatmadan önce bilgisayarın hâlini not alır; "Modu bitir" denince ona geri döner:
@@ -24,6 +24,45 @@ async function snapshot(ctx: ToolContext): Promise<PcState | null> {
   }
 }
 
+/** Modun değiştireceği cihazların şimdiki hâli. Üst üste modlarda ilk modunki geçerlidir: `known` */
+async function devicesBefore(routine: Routine, ctx: ToolContext, known: DeviceState): Promise<DeviceState> {
+  const steps = (action: DeviceStep) => routine.steps.filter((s) => s.action === action);
+  const of = (["brightness", "audio_output", "mic"] as const).filter((a) => steps(a).length && known[FIELD[a]] === undefined);
+  const state: DeviceState = {};
+  if (of.length) {
+    const r = await ctx.act({ type: "device_state", of: [...of] }).catch(() => null);
+    try {
+      if (r?.ok) Object.assign(state, JSON.parse(r.message));
+    } catch {
+      // Okunamayan cihaz geri alınmaz; mod yine de başlar.
+    }
+  }
+  if (state.brightness) {
+    // Yalnızca modun dokunduğu ekranlar; "2" numarası kayıttaki sıradan kimliğe çevrilir.
+    const touched = steps("brightness").map((s) => s.screen && ctx.store.state.screens[Number(s.screen) - 1]?.id);
+    if (touched.every(Boolean)) state.brightness = state.brightness.filter((b) => touched.includes(b.screen));
+  }
+  if (steps("mouse_light").length && known.light === undefined) state.light = ctx.store.state.light;
+  return { ...state, ...known };
+}
+const FIELD = { brightness: "brightness", audio_output: "output", mic: "mic" } as const;
+
+/** Cihazları moddan önceki hâline döndürür; dönenleri ve dönemeyenleri söyler. */
+async function restoreDevices(d: DeviceState, ctx: ToolContext): Promise<{ back: string[]; failed: string[] }> {
+  const back: string[] = [];
+  const failed: string[] = [];
+  const undo = async (name: string, actions: DeviceAction[]) => {
+    if (!actions.length) return;
+    const results = await Promise.all(actions.map((a) => ctx.act(a).catch(() => ({ ok: false }))));
+    (results.every((r) => r.ok) ? back : failed).push(name);
+  };
+  if (d.output !== undefined) await undo("ses çıkışı", [{ type: "audio_output", value: d.output }]);
+  await undo("ekran parlaklığı", (d.brightness ?? []).map((b) => ({ type: "brightness", value: String(b.level), screen: b.screen })));
+  if (d.mic !== undefined) await undo("mikrofon", [{ type: "mic", value: d.mic ? "mute" : "unmute" }]);
+  if (d.light) await undo("fare ışığı", [{ type: "mouse_light", value: d.light }]);
+  return { back, failed };
+}
+
 export interface ModeRun {
   done: string[];
   failed: string[];
@@ -33,7 +72,9 @@ export interface ModeRun {
 
 export async function startMode(routine: Routine, ctx: ToolContext): Promise<ModeRun> {
   const { store } = ctx;
-  const before = store.kind === "desktop" ? await snapshot(ctx) : null;
+  const now = Date.now();
+  const old = store.state.active && now - store.state.active.at < STALE_MS ? store.state.active : null;
+  const [before, devices] = store.kind === "desktop" ? await Promise.all([snapshot(ctx), devicesBefore(routine, ctx, old?.devices ?? {})]) : [null, {}];
   if (!before) return { ...(await runRoutine(routine, ctx)), settled: Promise.resolve() };
 
   // Modun ilk sitesi kendi penceresinde açılır; yoksa kullanıcının açık penceresine sekme olarak eklenir ve geri alınamaz.
@@ -49,8 +90,6 @@ export async function startMode(routine: Routine, ctx: ToolContext): Promise<Mod
     },
   });
 
-  const now = Date.now();
-  const old = store.state.active && now - store.state.active.at < STALE_MS ? store.state.active : null;
   const wasOpen = (name: string) => windowsOf(name, before.windows).length > 0;
   const uses = (action: string) => routine.steps.filter((s) => s.action === action).map((s) => s.value);
   const active: ActiveMode = {
@@ -63,6 +102,7 @@ export async function startMode(routine: Routine, ctx: ToolContext): Promise<Mod
     windows: old?.windows ?? [],
     volume: !!old?.volume || uses("volume").length > 0,
     power: !!old?.power || uses("power_plan").length > 0,
+    devices,
   };
   store.setActive(active);
 
@@ -122,6 +162,9 @@ export async function endMode(ctx: ToolContext): Promise<string | null> {
   }
   if (back.length) said.push(`${list(back)} yeniden açıldı`);
 
+  // Ses düzeyi o an seçili çıkışa aittir; bu yüzden önce çıkış geri alınır.
+  const devices = await restoreDevices(active.devices ?? {}, ctx);
+
   if (active.volume) {
     await ctx.act({ type: "volume", value: String(before.level) });
     if (before.mute) await ctx.act({ type: "volume", value: "mute" });
@@ -129,14 +172,17 @@ export async function endMode(ctx: ToolContext): Promise<string | null> {
   }
   if (active.power && before.plan) {
     const r = await ctx.act({ type: "restore_power", plan: before.plan, overlay: before.overlay });
-    if (r.ok) said.push("güç modu eski hâline döndü");
+    if (r.ok) devices.back.unshift("güç modu");
   }
+  if (devices.back.length) said.push(`${list(devices.back)} eski hâline döndü`);
+  if (devices.failed.length) said.push(`${list(devices.failed)} geri alınamadı`);
   const kept = active.opened.filter((o) => o.was && windowsOf(o.name, now.windows).some((w) => old.has(w.hwnd))).map((o) => o.name);
   const text = said.join(", ");
   const { honorific } = store.state.settings;
   return [
     `${list(active.names)} bitti${honorific ? `, ${honorific}` : ""}.`,
     text && `${text.charAt(0).toLocaleUpperCase("tr")}${text.slice(1)}.`,
+    active.devices?.light === "" && "Farenin eski rengini bilmediğim için ışığına dokunmadım.",
     kept.length && `${list(kept)} moddan önce de açıktı, ${kept.length > 1 ? "onlara" : "ona"} dokunmadım.`,
   ]
     .filter(Boolean)

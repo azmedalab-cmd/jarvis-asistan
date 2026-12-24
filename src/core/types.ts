@@ -151,6 +151,19 @@ export interface ActiveMode {
   /** Mod sesi ya da güç modunu değiştirdi mi; değiştirmediyse geri alınmaz */
   volume: boolean;
   power: boolean;
+  /** Modun değiştirdiği cihazların önceki hâli */
+  devices?: DeviceState;
+}
+
+/** Masadaki cihazların moddan önceki hâli; yalnızca modun değiştirdikleri */
+export interface DeviceState {
+  brightness?: { screen: string; level: number }[];
+  /** Ses çıkışının Windows'taki adı */
+  output?: string;
+  /** Mikrofon kapalı mıydı */
+  mic?: boolean;
+  /** Farenin rengi; bilinmiyorsa "" */
+  light?: string;
 }
 
 /** Bilgisayarın moddan önceki hâli */
@@ -182,6 +195,8 @@ export interface AppState {
   timers: Countdown[];
   /** Kronometrenin başladığı an (ms); çalışmıyorsa 0 */
   stopwatch: number;
+  /** Jarvis'in fareye son verdiği renk; fareden okunamadığı için burada tutulur */
+  light: string;
   /** Açık mod ve bitince geri dönülecek durum */
   active: ActiveMode | null;
   screens: SavedScreen[];
@@ -214,6 +229,8 @@ export type DeviceAction =
   | { type: "power_plan"; value: string }
   /** Ses, güç modu ve açık pencereler; cevabın `message` alanı JSON'dur (`PcState`). */
   | { type: "snapshot" }
+  /** Cihazların şu anki hâli; cevabın `message` alanı JSON'dur (`DeviceState`). */
+  | { type: "device_state"; of: DeviceStep[] }
   | { type: "restore_power"; plan: string; overlay: string }
   | { type: "close_windows"; hwnds: string[] }
   | ({ type: DeviceStep; value: string } & OnScreen)

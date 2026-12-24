@@ -5,15 +5,17 @@ vi.hoisted(() => {
 });
 
 import { Assistant, type AssistantUi } from "../src/assistant";
+import { answersNow } from "../src/core/local";
 import { Store } from "../src/core/store";
+import { newTalk } from "../src/core/talk";
 import type { Platform } from "../src/platform";
 
 type Heard = (raw: string, again: () => Promise<never[]>) => Promise<void>;
 
 /** Uygulama listesi geç gelen, yani açılışta bir süre meşgul olan Jarvis */
-function slow(wakeWord = false) {
+function slow(wakeWord = false, kind: "web" | "desktop" = "web") {
   const data = new Map<string, string>();
-  const store = new Store("web", { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
+  const store = new Store(kind, { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
   store.patchSettings({ lang: "tr", speakReplies: false, wakeWord, followUpSeconds: 8 });
   const said: string[] = [];
   const asked: string[] = [];
@@ -21,7 +23,7 @@ function slow(wakeWord = false) {
   const ui = { phase: nothing, user: (t: string) => asked.push(t), delta: nothing, done: (r: { text: string } | null) => r && said.push(r.text), info: nothing, error: nothing, confirm: async () => false } as unknown as AssistantUi;
   let ready: (names: string[]) => void = nothing;
   const platform = {
-    kind: "web",
+    kind,
     hasKey: async () => false,
     appNames: () => new Promise<string[]>((r) => (ready = r)),
     displays: async () => [],
@@ -39,22 +41,22 @@ describe("meşgulken söylenen söz", () => {
   it("kaybolmaz: iş bitince son söz cevaplanır", async () => {
     const x = slow();
     (x.jarvis as unknown as { openHearing(ms: number): void }).openHearing(5000);
-    const first = x.hear("5 artı 5 kaç?");
+    const first = x.hear("Discord'u aç");
     await wait(20);
     await x.hear("3 artı 4 kaç?");
     await x.hear("20 artı 1 kaç?");
-    expect(x.asked).toEqual(["5 artı 5 kaç?"]);
+    expect(x.asked).toEqual(["Discord'u aç"]);
     x.ready();
     await first;
     await wait(500);
-    expect(x.asked).toEqual(["5 artı 5 kaç?", "20 artı 1 kaç?"]);
+    expect(x.asked).toEqual(["Discord'u aç", "20 artı 1 kaç?"]);
     expect(x.said).toHaveLength(2);
     expect(x.said[1]).toContain("21");
   });
 
   it("Jarvis'e söylenmeyen söz bekletilmez, 'dur' bekleyeni de siler", async () => {
     const x = slow(true);
-    const first = x.hear("Jarvis, 5 artı 5 kaç?");
+    const first = x.hear("Jarvis, Discord'u aç");
     await wait(20);
     await x.hear("akşama ne yiyelim");
     x.ready();
@@ -64,7 +66,7 @@ describe("meşgulken söylenen söz", () => {
 
     const y = slow();
     (y.jarvis as unknown as { openHearing(ms: number): void }).openHearing(5000);
-    const other = y.hear("5 artı 5 kaç?");
+    const other = y.hear("Discord'u aç");
     await wait(20);
     await y.hear("3 artı 4 kaç?");
     await y.hear("dur");
@@ -73,5 +75,24 @@ describe("meşgulken söylenen söz", () => {
     await wait(500);
     expect(y.asked).toHaveLength(1);
     expect(y.said).toHaveLength(0);
+  });
+});
+
+describe("uygulama listesi gelmeden", () => {
+  it("listeye ihtiyacı olmayan söz hemen cevaplanır", async () => {
+    const x = slow(false, "desktop");
+    await x.jarvis.submit("saat kaç");
+    expect(x.said[0]).toMatch(/^Saat \d\d:\d\d/);
+  });
+
+  it.each([
+    ["saat kaç", true], ["odayı tara", true], ["5 artı 5 kaç", true], ["3 dakikalık sayaç kur", true], ["modu bitir", true], ["mikrofonu kapat", true], ["parlaklığı 40 yap", true], ["bugün günlerden ne", true],
+    ["Discord'u aç", false], ["Spotify'ı kapat", false], ["kırmızı balık", false],
+  ])("%s → %s", async (text, now) => {
+    const x = slow(false, "desktop");
+    const { tools } = x.jarvis as unknown as { tools: Parameters<typeof answersNow>[1]["tools"] };
+    const acted = vi.spyOn(tools, "act");
+    expect(await answersNow(text, { tools, apps: [], screens: [], alone: true, talk: newTalk() })).toBe(now);
+    expect(acted).not.toHaveBeenCalled();
   });
 });

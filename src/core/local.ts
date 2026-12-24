@@ -400,6 +400,14 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
   return reply === null ? "no" : acts ? "act" : "answer";
 }
 
+/** Uygulama listesi gelmeden cevaplanabilir mi? Söz yapılmadan denenir; listeye bakılırsa ya da anlaşılmazsa beklemek gerekir. */
+export async function answersNow(text: string, ctx: LocalContext): Promise<boolean> {
+  let looked = false;
+  const apps = new Proxy<string[]>([], { get: (list, key) => ((looked = true), Reflect.get(list, key)) });
+  const effect = await effectOf(text, { ...ctx, apps });
+  return effect !== "no" && !looked;
+}
+
 const notesOf = ({ settings, memory }: ToolContext["store"]["state"]): string[] =>
   [...settings.about.split(/\n+|(?<=[.!?])\s+/), ...memory.map((m) => m.text)].map((n) => n.trim()).filter(Boolean);
 
