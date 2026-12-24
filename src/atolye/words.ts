@@ -141,8 +141,11 @@ interface WikiPage {
   langlinks?: { title: string }[];
 }
 
-/** Türkçe sözün İngilizce madde adı. Önce tam o başlık, sonra başı uyan ya da yazımı yakın olan aranır. */
-async function byWikipedia(what: string, lang: Lang, get: Fetcher): Promise<string | null> {
+/**
+ * Türkçe sözün İngilizce madde adı. Önce tam o başlık, sonra başı uyan ya da yazımı yakın olan aranır. `cut`: madde, sözün
+ * son kelimesi atılınca bulundu.
+ */
+async function byWikipedia(what: string, lang: Lang, get: Fetcher): Promise<{ title: string; cut: boolean } | null> {
   const ask = async (more: Record<string, string>) => {
     const q = new URLSearchParams({ action: "query", format: "json", formatversion: "2", redirects: "1", prop: "langlinks|pageprops", ppprop: "disambiguation", lllang: "en", lllimit: "20", origin: "*", ...more });
     const data = JSON.parse(await get(`https://${lang}.wikipedia.org/w/api.php?${q}`))?.query;
@@ -160,7 +163,7 @@ async function byWikipedia(what: string, lang: Lang, get: Fetcher): Promise<stri
     let at = t;
     for (const { from, to } of [...exact.moved, ...exact.moved]) if (from === at) at = to;
     const hit = english(exact.pages.find((p) => p.title === at));
-    if (hit) return hit;
+    if (hit) return { title: hit, cut: !!short && fold(t) === fold(short) };
   }
   const want = fold(bare);
   const like = await ask({ generator: "prefixsearch", gpssearch: bare, gpslimit: "5", gpsprofile: "fuzzy" });
@@ -168,7 +171,8 @@ async function byWikipedia(what: string, lang: Lang, get: Fetcher): Promise<stri
     const title = fold(tidy(p.title));
     return english(p) && (title === want || title.startsWith(`${want} `) || (want.length >= 5 && distance(title, want) <= (want.length > 8 ? 2 : 1)));
   });
-  return english(page);
+  const title = english(page);
+  return title ? { title, cut: false } : null;
 }
 
 /** "motoru", "uçağı", "Eyfel Kulesini" → "motor", "uçak", "Eyfel Kulesi". "Kedi" ve "gemi" olduğu gibi kalır. */
@@ -192,8 +196,10 @@ export async function toEnglish(what: string, lang: Lang, get: Fetcher): Promise
   const word = lang === "tr" ? byDictionary(what) : null;
   if (word?.all) return { queries: [...new Set(word.queries)], ...nearOf(what, word.queries) };
   // İnternet yoksa kayıtlı modeller olduğu gibi aranır.
-  const title = await byWikipedia(what, lang, get).catch(() => null);
-  const queries = [...new Set([title, ...(word?.queries ?? []), what].filter((x): x is string => !!x).flatMap((q) => [q, ...joined(q)]))];
+  const wiki = await byWikipedia(what, lang, get).catch(() => null);
+  const said = word?.queries ?? [];
+  // "Minecraft kılıcı" için bulunan "Minecraft" maddesi kılıcı anlatmaz: önce sözün tamamı aranır.
+  const queries = [...new Set([...(wiki?.cut ? [...said, wiki.title] : [wiki?.title, ...said]), what].filter((x): x is string => !!x).flatMap((q) => [q, ...joined(q)]))];
   return { queries: queries.slice(0, 5), ...nearOf(what, queries) };
 }
 

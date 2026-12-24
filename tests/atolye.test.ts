@@ -433,6 +433,12 @@ describe("Atölye'de yazılan sözler", () => {
     expect(await first("kulesi pisa", wiki([], [page("Bambaşka", "Other")]))).toBe("tower pisa");
   });
 
+  it("son kelimesi atılınca bulunan maddeden önce sözün tamamını arar", async () => {
+    const wiki = async (url: string) => JSON.stringify({ query: { pages: /titles=/.test(url) ? [{ title: "Minecraft", langlinks: [{ title: "Minecraft" }] }] : [] } });
+    expect((await toEnglish("Minecraft kılıcı", "tr", wiki)).queries.slice(0, 2)).toEqual(["minecraft sword", "Minecraft"]);
+    expect((await toEnglish("Minecraft", "tr", wiki)).queries[0]).toBe("Minecraft");
+  });
+
   it("anlatılacak maddeyi modelin İngilizcesiyle doğrular", async () => {
     const say = `Uzunca bir ilk cümle burada durur ve konuyu tanıtır. İkinci cümle de biraz ayrıntı verir. ${"Dinlenmeyecek kadar uzun ".repeat(9)}bir cümle. Üçüncü cümle parçalardan sonra söylenir.`;
     const get = async (url: string) => {
