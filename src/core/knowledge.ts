@@ -1,5 +1,5 @@
 import { ageOf, dateIn, type FactDate } from "./about";
-import { fold } from "./text";
+import { distance, fold } from "./text";
 import type { Lang } from "./types";
 import type { Fetcher } from "./world";
 
@@ -11,7 +11,8 @@ const NOT_A_TOPIC =
 /** "Kuantum fiziği nedir?", "Atatürk kimdir", "Bana kara delikleri anlat" → aranacak konu */
 export function topicOf(text: string): string | null {
   const topic = askedTopic(text);
-  return topic && !NOT_A_TOPIC.test(fold(topic)) ? topic : null;
+  // "Su nedir?" içilen sudur, "şu nedir?" değil.
+  return topic && (/^su$/i.test(topic) || !NOT_A_TOPIC.test(fold(topic))) ? topic : null;
 }
 
 function askedTopic(text: string): string | null {
@@ -46,7 +47,7 @@ export interface Article {
   url: string;
 }
 
-interface Page {
+export interface Page {
   title: string;
   extract?: string;
   index?: number;
@@ -54,20 +55,24 @@ interface Page {
 }
 
 /** Parantez içi okunuş ve kaynak artıklarını atar, ilk iki üç cümleyi bırakır. */
-function brief(extract: string, limit: number): string {
+export function brief(extract: string, limit: number): string {
+  let out = "";
+  for (const s of sentencesOf(extract)) {
+    if (out && (out + s).length > limit) break;
+    out += s;
+  }
+  return out.trim();
+}
+
+/** Parantez içleri atılmış metnin cümleleri */
+export function sentencesOf(extract: string): string[] {
   let t = extract;
   for (let prev = ""; prev !== t; ) {
     prev = t;
     t = t.replace(/\s*[([][^()[\]]*[)\]]/g, "");
   }
   t = t.replace(/\s+([,.;])/g, "$1").replace(/\s+/g, " ").trim();
-  const sentences = t.match(/.+?(?:(?<!\b(?:d|ö|M|Dr|St|bkz|yy|\p{Lu}|\d{1,4}))[.!?](?=\s|$)|$)/gsu) ?? [t];
-  let out = "";
-  for (const s of sentences) {
-    if (out && (out + s).length > limit) break;
-    out += s;
-  }
-  return out.trim();
+  return t.match(/.+?(?:(?<!\b(?:d|ö|M|Dr|St|bkz|yy|\p{Lu}|\d{1,4}))[.!?](?=\s|$)|$)/gsu) ?? [t];
 }
 
 /** `more`: ilk cevapta söylenenden sonrası */
@@ -79,20 +84,23 @@ export async function lookUp(topic: string, lang: Lang, get: Fetcher, more = fal
   return { title: page.title, text, url: pageUrl(page, lang) };
 }
 
-const pageUrl = (page: Page, lang: Lang) => `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`;
+export const pageUrl = (page: Page, lang: Lang) => `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`;
+
+/** Aramaya uyan maddeler, girişlerinin ilk cümleleriyle */
+export async function pagesFor(generator: Record<string, string>, lang: Lang, get: Fetcher, sentences: number): Promise<Page[]> {
+  const q = new URLSearchParams({
+    action: "query", format: "json", formatversion: "2", origin: "*", redirects: "1",
+    prop: "extracts|pageprops", ppprop: "disambiguation", exintro: "1", explaintext: "1", exsentences: String(sentences), exlimit: "5",
+    ...generator,
+  });
+  const pages = JSON.parse(await get(`https://${lang}.wikipedia.org/w/api.php?${q}`))?.query?.pages;
+  return (Array.isArray(pages) ? (pages as Page[]) : [])
+    .filter((p) => typeof p?.title === "string" && typeof p.extract === "string" && p.extract.length > 40 && !p.pageprops)
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+}
 
 async function findPage(topic: string, lang: Lang, get: Fetcher, sentences: number): Promise<Page | null> {
-  const read = async (generator: Record<string, string>): Promise<Page[]> => {
-    const q = new URLSearchParams({
-      action: "query", format: "json", formatversion: "2", origin: "*", redirects: "1",
-      prop: "extracts|pageprops", ppprop: "disambiguation", exintro: "1", explaintext: "1", exsentences: String(sentences), exlimit: "5",
-      ...generator,
-    });
-    const pages = JSON.parse(await get(`https://${lang}.wikipedia.org/w/api.php?${q}`))?.query?.pages;
-    return (Array.isArray(pages) ? (pages as Page[]) : [])
-      .filter((p) => typeof p?.title === "string" && typeof p.extract === "string" && p.extract.length > 40 && !p.pageprops)
-      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-  };
+  const read = (generator: Record<string, string>) => pagesFor(generator, lang, get, sentences);
   // Önce tam başlık ("atatürk" doğru maddeye yönlenir), olmazsa metin araması.
   let page = (await read({ generator: "prefixsearch", gpssearch: topic, gpslimit: "1" }))[0];
   if (!page) {
@@ -101,6 +109,11 @@ async function findPage(topic: string, lang: Lang, get: Fetcher, sentences: numb
       const about = fold(`${p.title} ${p.extract!.slice(0, 200)}`);
       return key.length > 0 && key.every((k) => about.includes(k));
     });
+  }
+  // Yazım hatası: "fotosntez". Yalnızca başlığı söylenene çok yakın olan kabul edilir.
+  if (!page && topic.length >= 5) {
+    const said = fold(topic);
+    page = (await read({ generator: "prefixsearch", gpssearch: topic, gpslimit: "5", gpsprofile: "fuzzy" })).find((p) => distance(fold(p.title), said) <= (said.length >= 9 ? 2 : 1));
   }
   return page ?? null;
 }

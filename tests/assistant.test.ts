@@ -5,6 +5,7 @@ vi.hoisted(() => {
 });
 
 import { Assistant, type AssistantUi } from "../src/assistant";
+import { CLOSED, spoken, type View, type Wish } from "../src/atolye/words";
 import { answersNow } from "../src/core/local";
 import { Store } from "../src/core/store";
 import { newTalk } from "../src/core/talk";
@@ -149,5 +150,72 @@ describe("telefonda", () => {
     x.ready();
     await all;
     expect(x.said.at(-1)).toMatch(/^(5 dakika|4 dakika 59 saniye)\D* kaldı, efendim\.$/);
+  });
+});
+
+describe("Atölye'ye söylenenler", () => {
+  function studio() {
+    const x = slow(false, "desktop");
+    Object.assign(x.jarvis, { apps: ["Discord"] });
+    const ran: Wish[][] = [];
+    let view: View = CLOSED;
+    const hush = vi.fn();
+    x.jarvis.studio = { read: (t) => spoken(t, view), run: async (w) => void ran.push(w), about: (t) => t.replace(/^bunu/, "Eyfel Kulesi"), hush };
+    return { ...x, ran, hush, open: () => (view = { open: true, choosing: false, shown: ["motor"], parts: [] }) };
+  }
+
+  it("anlaşılan söz Atölye'de yapılır, öbürleri Jarvis'e kalır", async () => {
+    const x = studio();
+    await x.jarvis.submit("Jarvis, bana bir motor göster");
+    expect(x.ran).toEqual([[{ do: "show", what: "motor", fresh: false }]]);
+    expect(x.said).toEqual([]);
+    x.open();
+    await x.jarvis.submit("parçalarına ayır");
+    expect(x.ran.at(-1)).toEqual([{ do: "split" }]);
+    await x.jarvis.submit("20 artı 1 kaç?");
+    expect(x.said.at(-1)).toContain("21");
+    expect(x.ran).toHaveLength(2);
+  });
+
+  it("tanımadığı şeyi önce sorar, 'evet' denince arar", async () => {
+    const x = studio();
+    await x.jarvis.submit("zorblax göster");
+    expect(x.ran).toEqual([]);
+    expect(x.said[0]).toContain("3D model arayayım mı");
+    await x.jarvis.submit("evet");
+    expect(x.ran).toEqual([[{ do: "show", what: "zorblax", fresh: false }]]);
+  });
+
+  it("yanlış duyulan söz düzeltilince de Atölye'de yapılır", async () => {
+    const x = studio();
+    x.open();
+    await x.jarvis.submit("parça larda ayar", async () => [{ text: "parçalarına ayır", sound: 0 }]);
+    if (!x.ran.length) {
+      expect(x.said.at(-1)).toContain("parçalarına ayır");
+      await x.jarvis.submit("evet");
+    }
+    expect(x.ran).toEqual([[{ do: "split" }]]);
+  });
+
+  it("Atölye kapalıyken düzeltme Atölye'ye gitmez", async () => {
+    const x = studio();
+    await x.jarvis.submit("parça larda ayar", async () => [{ text: "parçalarına ayır", sound: 0 }]);
+    expect(x.ran).toEqual([]);
+    expect(x.said.at(-1)).not.toContain("parçalarına ayır");
+  });
+
+  it("aynı cümlede başka bir iş varsa ikisi de yapılır", async () => {
+    const x = studio();
+    x.open();
+    await x.jarvis.submit("müziği durdur ve parçalarına ayır");
+    expect(x.ran).toEqual([[{ do: "split" }]]);
+  });
+
+  it("'dur' ve başka bir soru anlatımı keser", async () => {
+    const x = studio();
+    await x.jarvis.submit("dur");
+    expect(x.hush).toHaveBeenCalledTimes(1);
+    await x.jarvis.submit("20 artı 1 kaç?");
+    expect(x.hush.mock.calls.length).toBeGreaterThan(1);
   });
 });

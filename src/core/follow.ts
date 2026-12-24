@@ -1,6 +1,9 @@
 import { askedPerson, whoIn } from "./about";
+import { clockAsked, factAsked } from "./ask";
 import { exchangeOf, lifeAsked, topicOf } from "./knowledge";
+import { numberAt } from "./numbers";
 import { fold } from "./text";
+import type { Step } from "./types";
 import { askedAbout } from "./world";
 
 /**
@@ -17,9 +20,11 @@ export interface Known {
   app(text: string): string | undefined;
   /** Cümle bir hatırlatıcı kuruyorsa */
   timer(text: string): boolean;
+  /** Cümlenin bilgisayarda yapacağı iş */
+  step?(text: string): Step | null;
 }
 
-const OPENER = /^(peki|ya|e|ee|tamam|iyi|hmm)$/;
+const OPENER = /^(peki|ya|e|ee|tamam|iyi|hmm|hayir|aslinda)$/;
 const FILLER = /^(yani|acaba|hani|iste|sey|lutfen|jarvis|efendim|tam|simdi)$/;
 const UNIT = "saniye|dakika|saat|gun|hafta|ay";
 const SPELLED: Record<string, string> = { gun: "gün" };
@@ -62,6 +67,9 @@ export function complete(text: string, history: string[], known: Known): string 
   }
   if (!raw.length || raw.length > 7) return null;
   const last = history[0]!;
+
+  const again = lastAct(raw, last, known);
+  if (again) return again;
 
   // "Onu kapat", "2. ekrana al onu"
   const app = known.app(last);
@@ -109,6 +117,14 @@ export function complete(text: string, history: string[], known: Known): string 
     return null;
   }
 
+  // "Tokyo'da saat kaç?" → "peki New York'ta?"
+  if (clockAsked(last) && raw.length <= 3 && /[dt][ae]$/.test(t) && !raw.some((x) => NOT_A_NAME.test(fold(x)) || /\d/.test(x))) return `${said} saat kaç`;
+  // "Hangi yıl doğdu?" → "nerede?"
+  if (/^nere(de|li)( dogdu)?$/.test(t)) {
+    const life = lifeAsked(last);
+    if (life && !life.died) return `${life.who} nerede doğdu`;
+  }
+
   // Yalnızca kişi: "Peki Zeynep?", "Ya ablamın?"
   const who = whoIn(said, known.notes);
   if (who && (fold(who) === t || /^(ben|benimki)$/.test(t))) {
@@ -116,6 +132,13 @@ export function complete(text: string, history: string[], known: Known): string 
     if (before) return `${who} ${before.rest}`;
     return null;
   }
+
+  // Bilgi sorusunun devamı: "Peki Almanya'nın?", "Nerede?", "Nüfusu kaç?"
+  const fact = factAsked(last);
+  if (fact && opened && raw.length <= 3 && !raw.some((x) => NOT_A_NAME.test(fold(x)) || /\d/.test(x)) && !factAsked(said)) return `${said} ${fact.rest}`;
+  const about = fact?.names[0] ?? topicOf(last) ?? lifeAsked(last)?.who;
+  const probe = about && factAsked(`Konu ${said}`);
+  if (probe && probe.names[0] === "Konu" && fold(probe.rest) === t) return `${about} ${said}`;
 
   // Gün ve yer: "Peki yarın?", "Ya İstanbul'da?", "Yarın Berlin'de?"
   const day = DAYS.find(([re]) => re.test(t));
@@ -169,6 +192,53 @@ export function complete(text: string, history: string[], known: Known): string 
   return null;
 }
 
+/** Son yapılan işin devamı: "biraz daha", "geri al", "40 yap", "discord'u da", "iptal et", "10 dakika yap" */
+function lastAct(raw: string[], last: string, known: Known): string | null {
+  const w = raw.map(fold);
+  const t = w.join(" ");
+  if (known.timer(last)) {
+    // "Yok ya, 25 olsun": birim öncekinden alınır.
+    const other = /^(?:(?:yok|ya|hayir|pardon|dur|aslinda) )*(\d+) (?:olsun|yap)$/.exec(t);
+    const unit = other && /\b(saniye|dakika|saat)/.exec(fold(last))?.[1];
+    if (unit) return `Süreyi ${other[1]} ${unit} yap`;
+    if (/^(?:(?:vazgectim|bosver|neyse|yok|hayir|aslinda) )?(?:onu |bunu |sunu )?(?:iptal(?: et| edelim)?|vazgectim|vazgec|sil|durdur|gerek yok|gerek kalmadi)$/.test(t)) return "Sayacı iptal et";
+    const to = /^(?:onu |sureyi )?(.+ (?:saniye|dakika|dk|saat)) ?(daha uzat|uzat|daha ekle|ekle|daha|kisalt|yap|olsun|olarak degistir)$/.exec(t);
+    const n = to && numberAt(to[1]!.split(" "), 0);
+    if (to && n && n.size === to[1]!.split(" ").length - 1) return `Süreyi ${to[1]} ${/uzat|ekle|daha/.test(to[2]!) ? "uzat" : to[2] === "kisalt" ? "kisalt" : "yap"}`;
+  }
+  const step = known.step?.(last);
+  if (!step) return null;
+  if (step.action === "open_app" || step.action === "close_app") {
+    const open = step.action === "open_app";
+    if (t === (open ? "kapat" : "ac")) return `${step.value} ${open ? "kapat" : "aç"}`;
+    // "Discord'u da", "bir de Discord'u"
+    const also = /^(?:bir de )?(.+?)(?: (?:da|de))?(?: (ac|kapat))?$/.exec(t);
+    if (also && (/^bir de /.test(t) || / (da|de)( ac| kapat)?$/.test(t))) {
+      const from = /^bir de /.test(t) ? 2 : 0;
+      const say = `${raw.slice(from, from + also[1]!.split(" ").length).join(" ")} ${(also[2] ?? (open ? "ac" : "kapat")) === "ac" ? "aç" : "kapat"}`;
+      return known.app(say) ? say : null;
+    }
+    return null;
+  }
+  if (step.action === "media" && step.value === "play_pause" && /^(durdur|duraklat|kapat|sustur|devam( et)?|devam ettir|oynat)$/.test(t)) return `müziği ${/^(devam|oynat)/.test(t) ? "başlat" : "durdur"}`;
+  if (step.action === "volume" && /^(un)?mute$/.test(step.value) && /^(ac|kapat)$/.test(t)) return `sesi ${t === "ac" ? "aç" : "kapat"}`;
+  if (step.action === "media" && step.value !== "play_pause") return /^(bir daha|tekrar|yine|bunu da( gec)?|gec|bir tane daha)$/.test(t) ? last : null;
+  const what = step.action === "volume" ? "sesi" : (step.action as string) === "brightness" ? "parlaklığı" : undefined;
+  if (!what) return null;
+  const way = step.value.startsWith("+") || step.value === "unmute" ? 1 : step.value.startsWith("-") ? -1 : 0;
+  const move = (up: boolean) => `${what} ${up ? "artır" : "azalt"}`;
+  const n = numberAt(w[0] === "yuzde" ? w.slice(1) : w, 0);
+  const rest = n && w.slice((w[0] === "yuzde" ? 1 : 0) + n.size).join(" ");
+  if (n && /^(yap|olsun|e getir|a getir|)$/.test(rest!) && n.value >= 0 && n.value <= 100 && Number.isInteger(n.value)) return `${what} ${n.value} yap`;
+  if (/^(biraz |bi tik |bir tik )?(daha )?(kis|azalt|dusur|yukselt|artir|arttir|ac)$/.test(t) && /\b(daha|biraz|tik)\b/.test(t)) return move(/(yukselt|artir|arttir|ac)$/.test(t));
+  const back = /^(?:(?:yok|ya|hayir|yo|aa|dur) )*(?:biraz |cok )?(?:cok|fazla)(?: oldu| geldi| actin| kistin)? (azalt|kis|dusur|artir|yukselt|ac)$/.exec(t);
+  if (back) return move(/^(artir|yukselt|ac)$/.test(back[1]!));
+  if (!way) return null;
+  if (/^((biraz|bir|az) )?daha( da| fazla| cok)?$|^(yine|tekrar)$|^(az oldu|yetmez|yetmedi|az geldi)( biraz daha)?$/.test(t)) return move(way > 0);
+  if (/^(cok|fazla|cok fazla|biraz fazla)( oldu| geldi| kistin| actin)( geri al| duzelt)?$|^(geri al|eski haline getir|eskisi gibi (olsun|yap)|bunu geri al|onu geri al)$/.test(t)) return move(way < 0);
+  return null;
+}
+
 /** Önceki sonuca uygulanan işlem; sonucu `sum` yeniden hesaplayabilsin diye cümle olarak döner. */
 function nextSum(raw: string[], value: number, known: Known): string | null {
   const w = raw.map(fold).filter((x) => !/^(bunu|onu|sunu|bunun|onun|buna|ona|bundan|ondan|sonucu|sonuca|sonuctan|da|de)$/.test(x));
@@ -178,7 +248,7 @@ function nextSum(raw: string[], value: number, known: Known): string | null {
   if (/^yarisi( kac| ne)?$|^ikiye bol$/.test(t)) return tryIt(`${v} bölü 2`);
   if (/^(iki kati|2 kati)( kac| ne)?$/.test(t)) return tryIt(`${v} çarpı 2`);
   if (/^karesi( kac| ne)?$/.test(t)) return tryIt(`${v} çarpı ${v}`);
-  if (/^(arti|eksi|carpi|bolu)\b/.test(t)) return tryIt(`${v} ${t}`);
+  if (/^(arti|eksi|carpi|bolu|karekoku|kupu|yuzde|\S+ kati)\b/.test(t)) return tryIt(`${v} ${t}`);
   const m = /^(.+?)(?: (?:ile|la|le))? (carp|bol|ekle|cikar|topla)(?: kac eder)?$/.exec(t);
   if (!m) return null;
   const op = { carp: "çarpı", bol: "bölü", ekle: "artı", topla: "artı", cikar: "eksi" }[m[2]!]!;

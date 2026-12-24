@@ -11,9 +11,12 @@ import { computer, motor, reading, type SamplePart } from "./samples";
 import { Stage } from "./stage";
 import { narrator, type Narrate } from "./tell";
 import type { FileKind, Found, ModelData, PartData, WorkerAnswer, WorkerAsk } from "./types";
-import { readWish, toEnglish, type Wish } from "./words";
+import { partInfo } from "./parts";
+import { forJarvis, readWish, spoken, toEnglish, type View, type Wish } from "./words";
 
 export interface AtolyeDeps {
+  /** Yazı kutusuna yazılan soru ya da istek Jarvis'e gider: "hava nasıl" */
+  ask(text: string): void;
   camera: Camera;
   models: Pick<Bridge, "findModels" | "loadModel" | "glass" | "isLaptop">;
   lang(): Lang;
@@ -55,7 +58,7 @@ interface Mark {
  * Atölye ekranı: 3D modelleri kamera görüntüsünün üstünde elle ya da fareyle incelemek için. `main.ts` yalnızca açılırken
  * yükler; `close` her şeyi bellekten çıkarır.
  *
- * Dışarıdan kullanım: `command("bana bir motor göster")` yazılmış gibi çalışır. Ayrı ayrı: `show`, `split`, `join`,
+ * Dışarıdan kullanım: `hear` söylenen sözün işlerini yapar ve sonucu sesli söyler; `command("bana bir motor göster")` yazılmış gibi çalışır. Ayrı ayrı: `show`, `split`, `join`,
  * `reset`, `showPc`, `present`, `partName`.
  */
 export class Atolye {
@@ -78,7 +81,7 @@ export class Atolye {
   private cursors: { el: HTMLElement; x: number; y: number; id: number }[] = [];
   private hover?: Mark;
   private labels: Mark[] = [];
-  private choices: { found: Found[]; asked: string }[] = [];
+  private choices: { found: Found[]; asked: string; words: string }[] = [];
   /** Yeni istek gelince eskisi sonuç verse de kullanılmaz. */
   private turn = 0;
   private showing = 0;
@@ -328,7 +331,10 @@ export class Atolye {
     const text = this.input.value.trim();
     if (!text) return;
     this.input.value = "";
-    void this.command(text);
+    const said = spoken(text, this.view);
+    if (said?.sure) void this.run(said.wishes);
+    else if (!this.view.choosing && forJarvis(text)) this.deps.ask(text);
+    else void this.command(text);
   }
 
   /** Yazılan ya da söylenen sözü yapar; Atölye'yle ilgisi yoksa `false`. */
@@ -337,6 +343,54 @@ export class Atolye {
     if (!wish) return false;
     await this.act(wish);
     return true;
+  }
+
+  /** Ekranda ne olduğu; söylenen sözün kime söylendiği buna bakılarak anlaşılır. */
+  get view(): View {
+    const m = this.stage.focus;
+    return { open: !this.closed, choosing: !this.cards.hidden, shown: m ? [m.info.title, m.info.asked ?? "", ...(m.info.kind === "motor" ? ["motor"] : m.info.kind === "pc" ? ["bilgisayarım", "bilgisayar"] : [])].filter(Boolean) : [], parts: m?.parts.map((p) => p.name) ?? [] };
+  }
+
+  /** Söylenen işleri sırayla yapar; sonuç da sesli söylenir. */
+  async hear(wishes: Wish[]): Promise<void> {
+    this.aloud++;
+    try {
+      await this.run(wishes);
+    } finally {
+      this.aloud--;
+    }
+  }
+  /** Konuşarak istenen kaç iş sürüyor */
+  private aloud = 0;
+  /** Arkasından başka iş gelecekse seçenek sorulmaz, en uygunu getirilir. */
+  private quick = false;
+
+  private async run(wishes: Wish[]): Promise<void> {
+    for (const [i, wish] of wishes.entries()) {
+      const before = this.stage.focus;
+      this.quick = i < wishes.length - 1;
+      await this.act(wish).finally(() => (this.quick = false));
+      // Model gelmediyse "parçalarına ayır" eskisine yapılmasın.
+      if (this.closed || (wish.do === "show" && this.stage.focus === before)) return;
+    }
+  }
+
+  /** Konuşarak istenmişse sonucu söyler, her durumda yazar. */
+  private answer(text: string, ms?: number): void {
+    this.tell(text, ms);
+    if (this.aloud && !this.closed) this.deps.say(text);
+  }
+
+  /** "Bunu kim yaptı?" → "Eyfel Kulesi kim yaptı?": soru, ekrandaki modele sorulmuştur. */
+  about(text: string): string {
+    const { info } = this.stage.focus ?? {};
+    const name = info?.kind === "web" ? info.asked : info?.kind === "motor" ? "motor" : undefined;
+    if (!name) return text;
+    if (/^(biraz )?(daha )?(fazla|detaylı|ayrıntılı)( bilgi)?( (ver|anlat|söyle))?[.!?]*$|^daha (çok )?anlat[.!]*$/i.test(text.trim())) return `${name} hakkında daha fazla bilgi ver`;
+    const m = /^(?:peki )?(?:bunu|bunun|onu|onun|bu|o) (?=.*(?:kim|ne|nere|hangi|kaç|nasıl|neden|m[ıiuü])(?:\p{L}|\b))/iu.exec(text.trim());
+    if (!m) return text;
+    const of = /(?:bun|on)un $/i.test(m[0]);
+    return `${name}${of ? possessive(name) : ""} ${text.trim().slice(m[0].length)}`;
   }
 
   async act(wish: Wish): Promise<void> {
@@ -351,11 +405,24 @@ export class Atolye {
     if (wish.do === "motor") return this.showMotor();
     if (wish.do === "file") return this.picker.click();
     if (wish.do === "present") return this.present();
+    if (wish.do === "open") return this.answer("Atölye açık. Ne görmek istersiniz?");
+    if (wish.do === "part") return this.showPart(wish.name);
+    const m = this.stage.focus;
+    if (wish.do === "remove" || wish.do === "zoom" || wish.do === "turn") {
+      if (!m) return this.answer("Ekranda model yok. Görmek istediğinizi söyleyin.");
+      m.stop();
+      if (wish.do === "turn") m.turn(wish.side * Math.PI, wish.up * Math.PI, 0, 0);
+      else if (wish.do === "zoom") m.zoom(wish.by);
+      else return this.drop(m);
+      return this.stage.wake();
+    }
     this.stopPresenting("Durdum.");
     this.deps.silence();
   }
 
-  private tell(text: string, ms = 9000): void {
+  /** Ekrana kısa süre yazar. Sunum sürerken altyazı zaten yazar. */
+  tell(text: string, ms = 9000): void {
+    if (this.presenting && !this.caption.hidden && text === this.caption.textContent) return;
     clearTimeout(this.noteTimer);
     if (this.note.textContent !== text) {
       this.note.textContent = text;
@@ -389,13 +456,33 @@ export class Atolye {
 
   split(): void {
     const m = this.stage.focus;
-    if (!m) return this.tell("Ekranda model yok. Görmek istediğinizi yazın.");
-    if (!m.splits) return this.stage.whole(m.id);
+    if (!m) return this.answer("Ekranda model yok. Görmek istediğinizi söyleyin ya da yazın.");
+    if (!m.splits) return this.aloud ? this.answer("Bu model tek parça, ayrılmıyor. Parçalı bir model isterseniz “örnek motor” deyin.") : this.stage.whole(m.id);
     m.stop();
     this.stage.spread(m.id, 1);
   }
   join(): void {
     if (this.stage.focus) this.stage.spread(this.stage.focus.id, 0);
+  }
+
+  private lit?: ReturnType<typeof setTimeout>;
+
+  /** Adı söylenen ya da elin altındaki parçayı öne çıkarır ve ne işe yaradığını söyler. */
+  showPart(name?: string): void {
+    const model = name === undefined && this.hover ? this.hover.model : this.stage.focus;
+    if (!model) return this.answer("Ekranda model yok. Görmek istediğinizi söyleyin.");
+    const at = name === undefined ? this.hover?.part : model.parts.findIndex((p) => p.name === name);
+    const p = at === undefined ? undefined : model.parts[at];
+    if (!p) {
+      const title = model.info.asked ?? model.info.title;
+      return this.answer(`Bu, ${title}. ${model.splits ? "Bir parçayı sormak için elinizi ya da fareyi üstüne getirin." : "Tek parça bir model."}`);
+    }
+    this.answer(p.known ? `${p.name}. ${p.note || "Ne işe yaradığını bilmiyorum."}` : /^Parça \d+$/.test(p.name) ? "Bu parçanın adı dosyada yazmıyor." : `Dosyada adı “${p.name}” olarak geçiyor; ne işe yaradığını bilmiyorum.`);
+    // Farenin altındaki başka parçanın adı ekranda kalmasın.
+    if (name !== undefined) this.setHover({ model, part: at });
+    this.spotlight(model, at, false);
+    clearTimeout(this.lit);
+    this.lit = setTimeout(() => this.closed || this.presenting || !this.stage.models.includes(model) || this.spotlight(model), 6000);
   }
 
   // ---- Modeller ----
@@ -435,33 +522,57 @@ export class Atolye {
   /** `what`: kullanıcının sözüyle aranacak şey */
   async show(what: string, fresh = false): Promise<void> {
     const turn = this.begin();
+    const { aloud, quick } = this;
     this.tell(`“${what}” aranıyor.`, 60_000);
     this.busy();
     try {
-      const words = await toEnglish(what, this.deps.lang(), this.deps.get);
+      const { queries, near: wider } = await toEnglish(what, this.deps.lang(), this.deps.get);
       if (turn !== this.turn) return;
       const slow = setTimeout(() => turn === this.turn && this.tell(`“${what}” aranıyor. İlk aramada model listesi de iniyor (20 MB), biraz sürebilir.`, 120_000), 4500);
-      const { found, near } = await this.deps.models.findModels(words, fresh).finally(() => clearTimeout(slow));
-      if (turn !== this.turn) return;
-      if (found.length === 1) return await this.load(found[0]!, what, words, turn);
+      let words = queries[0]!;
+      let found: Found[] = [];
+      let near: Found[] = [];
+      try {
+        // İlk uyan söz yeter; yakın sonuçlar yalnızca hiçbiri uymazsa sorulur.
+        for (const q of queries) {
+          const got = await this.deps.models.findModels(q, fresh);
+          if (turn !== this.turn) return;
+          found = got.found;
+          if (found.length || !near.length) words = q;
+          if (found.length) break;
+          if (!near.length) near = got.near;
+        }
+        if (!found.length && wider) {
+          const got = await this.deps.models.findModels(wider, false);
+          if (turn !== this.turn) return;
+          if (got.found.length) [near, words] = [got.found, wider];
+        }
+      } finally {
+        clearTimeout(slow);
+      }
+      if (found.length === 1 || (found.length && quick)) return await this.load(found[0]!, what, words, turn);
       if (found.length) {
-        this.tell("Hangisini getireyim?", 60_000);
+        this.answer(aloud ? `${found.length === 2 ? "İki" : "Üç"} model buldum. Hangisini getireyim?` : "Hangisini getireyim?", 60_000);
         return this.choose(found, what, words);
       }
-      if (!near.length) return this.tell(`“${what}” için 3D model bulamadım. Daha genel bir söz deneyin${what === words ? "" : ` (İngilizcesiyle aradım: ${words})`}.`, 15_000);
-      this.tell(`“${what}” modelini bulamadım. Bunlar yakın olabilir.`, 60_000);
+      if (!near.length) return this.answer(`“${what}” için 3D model bulamadım. Daha genel bir söz deneyin${what === words || aloud ? "" : ` (İngilizcesiyle aradım: ${words})`}.`, 15_000);
+      this.answer(`“${what}” modelini bulamadım. Bunlar yakın olabilir.`, 60_000);
       this.choose(near, what, words);
     } catch (e) {
       if (turn !== this.turn) return;
       console.error(e);
-      this.tell(`Model kaynağına ulaşamadım. İnternetinizi kontrol edip yeniden deneyin.${/motor/i.test(what) ? " İnternetsiz “örnek motor” açılır." : ""}`, 15_000);
+      if (/^(?:araba )?motor/i.test(what)) {
+        this.showMotor();
+        return this.answer("Model kaynağına ulaşamadım, kendi örnek motorumu getirdim.", 15_000);
+      }
+      this.answer(`Model kaynağına ulaşamadım. İnternetinizi kontrol edip yeniden deneyin.`, 15_000);
     } finally {
       if (turn === this.turn) delete this.root.dataset.busy;
     }
   }
 
   private choose(found: Found[], asked: string, words = ""): void {
-    this.choices = found.length ? [{ found, asked }] : [];
+    this.choices = found.length ? [{ found, asked, words }] : [];
     this.cards.hidden = !found.length;
     this.cards.replaceChildren(...found.map((f) =>
       h("button", { type: "button", onclick: () => void this.load(f, asked, words, this.begin()) },
@@ -471,9 +582,10 @@ export class Atolye {
   }
 
   private async pick(n: number): Promise<void> {
-    const f = this.choices[0]?.found[n];
-    if (!f) return this.tell("O sırada bir seçenek yok.");
-    (this.cards.children[n] as HTMLElement).click();
+    const { found, asked, words } = this.choices[0] ?? {};
+    const f = found?.[n];
+    if (!f) return this.answer("O sırada bir seçenek yok.");
+    return this.load(f, asked!, words!, this.begin());
   }
 
   private async load(f: Found, asked: string, words: string, turn: number): Promise<void> {
@@ -486,10 +598,13 @@ export class Atolye {
       const data = await this.parse("glb", bytes.slice().buffer as ArrayBuffer);
       if (turn !== this.turn) return;
       this.tell("");
-      this.put3d({ title: f.name, credit, asked, kind: "web" }, data.parts);
+      // Bilinen parça adları Türkçe yazılır.
+      const parts = this.deps.lang() === "tr" ? data.parts.map((p) => ({ ...p, ...partInfo(p.name) })) : data.parts;
+      this.put3d({ title: f.name, credit, asked, words, kind: "web" }, parts);
+      if (this.aloud && !this.quick) this.answer(`İşte burada${parts.length > 1 ? `; ${parts.length} parçalı` : ""}.`);
       if (!f.saved && data.parts.length === 1) this.tell("Bu model tek parça; çevirebilir ve büyütebilirsiniz ama parçalarına ayrılmaz.");
     } catch (e) {
-      if (turn === this.turn) this.tell(messageOf(e), 15_000);
+      if (turn === this.turn) this.answer(messageOf(e), 15_000);
     } finally {
       if (turn === this.turn) delete this.root.dataset.busy;
     }
@@ -613,7 +728,7 @@ export class Atolye {
   /** Model yavaşça döner, parçaları sırayla öne çıkar ve anlatılır. */
   async present(): Promise<void> {
     const model = this.stage.focus;
-    if (!model) return this.tell("Önce bir model getirin, sonra sunumu başlatayım.");
+    if (!model) return this.answer("Önce bir model getirin, sonra anlatayım. Örneğin “bana bir motor göster” deyin.");
     this.stopPresenting();
     const run = (this.presenting = ++this.showing);
     const on = () => this.presenting === run && !this.closed;
@@ -622,7 +737,7 @@ export class Atolye {
     this.stage.spinning = model;
     model.presented = true;
     this.stage.wake();
-    const lines = await (this.deps.narrate ?? narrator(this.deps.lang, this.deps.get))(model);
+    const lines = await (this.deps.narrate ?? narrator(this.deps.lang, this.deps.get))(model, this.pc);
     for (const line of lines) {
       if (!on()) return;
       this.spotlight(model, line.part);
@@ -638,14 +753,14 @@ export class Atolye {
     if (on()) this.stopPresenting();
   }
 
-  private spotlight(model: Hologram, part?: number): void {
+  private spotlight(model: Hologram, part?: number, bring = true): void {
     if (part !== undefined && model.splits && model.spread < 1) this.stage.spread(model.id, 1);
     model.parts.forEach((p, i) => {
       p.glow.to = i === part ? 1 : 0;
       p.fade.to = part === undefined || i === part ? 1 : 0.35;
       p.hold.set(0, 0, 0);
     });
-    this.stage.front = part;
+    if (bring) this.stage.front = part;
     this.stage.wake();
   }
 
@@ -671,6 +786,13 @@ export class Atolye {
     const { stage } = this;
     return { models: stage.models, triangles: stage.triangles, stats: stage.stats, quality: stage.quality, pc: this.pc };
   }
+}
+
+/** "Eyfel Kulesi" → "'nin": son ünlüye uyar */
+function possessive(name: string): string {
+  const vowel = [...name.toLocaleLowerCase("tr")].filter((c) => "aeıioöuü".includes(c)).at(-1) ?? "e";
+  const close = { a: "ı", ı: "ı", e: "i", i: "i", o: "u", u: "u", ö: "ü", ü: "ü" }[vowel]!;
+  return `'${/[aeıioöuü]$/i.test(name) ? "n" : ""}${close}n`;
 }
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "") : String(e));

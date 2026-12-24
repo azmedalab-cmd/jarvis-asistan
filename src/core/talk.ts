@@ -1,4 +1,7 @@
+import { toYou } from "./about";
 import { findApp, isBrowser } from "./apps";
+import { askRiddle, chat, pick, serious, tellFact, type Expect } from "./chat";
+import { keyOf } from "./facts";
 import { fold } from "./text";
 import type { Routine, Step } from "./types";
 
@@ -9,8 +12,12 @@ import type { Routine, Step } from "./types";
 
 /** Son önerinin devamı: "evet" ya da "başka" denince ne olacağı. */
 export interface Talk {
-  offer?: { kind: "mode"; name: string; steps: Step[] } | { kind: "search"; query: string } | { kind: "command"; text: string; /** Yanlış duyulan söz; "evet" denince öğrenilir */ heard?: string };
-  topic?: Topic | "mode" | "joke";
+  offer?: { kind: "mode"; name: string; steps: Step[] } | { kind: "search"; query: string } | /** "evet" denince söylenmiş gibi yapılır */ { kind: "do"; text: string } | { kind: "command"; text: string; /** Yanlış duyulan söz; "evet" denince öğrenilir */ heard?: string };
+  topic?: Topic | "mode" | "joke" | "riddle" | "fact";
+  /** Son önerilen filmin, oyunun adı: "konusu ne", "fragmanını aç" */
+  shown?: string;
+  /** Jarvis'in sorduğu soru; sıradaki söz onun cevabı olabilir. */
+  expects?: Expect;
   /** Yarım sorunun önceki sorularla tamamlanmış hâli; cevap bulunamazsa internette bu aranır. */
   asked?: string;
   /** Süresi söylenmeden sayaç istendi: sıradaki söz süredir. */
@@ -36,6 +43,7 @@ const IDEAS: Record<Topic, string[]> = {
     "Paddington. Kibar bir ayı ve sıcacık bir macera",
     "Kayıp Balık Nemo. Denizin altında kısa bir tatil gibi",
     "Karate Kid. Çalışmanın ve sabrın karşılığını gösterir",
+    "Coraline. Hafif ürpertici ama çok yaratıcı bir animasyon",
   ],
   game: [
     "Minecraft'ta hayalinizdeki üssü kurabilirsiniz; küçük başlayın, sonra büyütün",
@@ -99,19 +107,36 @@ const TOPICS: [RegExp, Topic][] = [
   [/\b(dinle\w*|muzik\w*|muzig\w*|sarki\w*)\b/, "music"],
   [/\b(oku(sam|yayim|yabilir\w*|mami|malı|mali\w*)|kitap\w*|kitab\w*|roman\w*)\b/, "book"],
   [/\b(yemek\w*|yiyecek\w*|yesem|yiyeyim|pisir\w*|atistir\w*)\b/, "food"],
-  [/\b(ne yapsam|ne yapayim|ne yapabilirim|canim sikil\w*|sikildim|cok sikici)\b/, "activity"],
+  [/\b(ne yapsam|ne yapsak|ne yapalim|ne yapayim|ne yapabilirim|canim (cok )?sikil\w*|sikildim|sikiliyorum|cok sikici)\b/, "activity"],
 ];
 
-function pick(list: string[], talk: Talk, random: () => number): string {
-  let left = list.filter((x) => !talk.used.has(x));
-  if (!left.length) {
-    list.forEach((x) => talk.used.delete(x));
-    left = list;
-  }
-  const chosen = left[Math.floor(random() * left.length)]!;
-  talk.used.add(chosen);
-  return chosen;
-}
+/** Tür söylenince öneriler buna göre süzülür: "komedi olsun", "uzay filmi öner" */
+const KINDS: Partial<Record<Topic, [RegExp, RegExp][]>> = {
+  film: [
+    [/\b(korku|korkunc|korkutucu|gerilim|urpertici)\w*\b/, /^Coraline/],
+    [/\b(komedi|komik|eglenceli|neseli|gulmeli)\w*\b/, /^(Hababam|Paddington|Geleceğe)/],
+    [/\b(uzay|bilim ?kurgu|robot)\w*\b/, /^(Yıldızlararası|WALL-E|Geleceğe|Demir)/],
+    [/\b(animasyon|cizgi)\w*\b/, /^(Örümcek|Ejderhanı|Ters|WALL-E|Kayıp)/],
+    [/\b(aksiyon|super kahraman|heyecanli)\w*\b/, /^(Demir|Örümcek|Karate)/],
+    [/\b(macera|fantastik|buyu)\w*\b/, /^(Harry|Ejderhanı|Geleceğe|Paddington)/],
+    [/\b(duygusal|dram|huzunlu|aglat\w*)\w*\b/, /^(Ters|WALL-E|Yıldızlararası|Karate)/],
+    [/\b(yerli|turk)\b/, /^Hababam/],
+  ],
+  game: [
+    [/\b(araba|yaris|futbol|mac)\w*\b/, /^Rocket/],
+    [/\b(zeka|bulmaca|zihin)\w*\b/, /^(Portal|Bir bulmaca)/],
+    [/\b(insa|yapi|kurma|hayatta kalma)\w*\b/, /^Minecraft/],
+  ],
+  music: [
+    [/\b(sakin|huzurlu|yavas|rahatlat\w*|uyku)\w*\b/, /^(Sakin|Hans)/],
+    [/\b(hareketli|enerjik|rock|spor)\w*\b/, /^(Biraz AC|Çalışacak)/],
+    [/\b(turkce|yerli|turk)\b/, /^Barış/],
+  ],
+};
+/** Kullanıcının hafızadaki sevdiği şey: önce o önerilir. */
+const FAVORITE: Partial<Record<Topic, [key: RegExp, say: (note: string) => string]>> = {
+  food: [/^en sevdigim:(yemek|tatli)$/, (n) => `${n}. Bugün ona ne dersiniz?`],
+};
 
 // ---- Mod fikirleri ----
 
@@ -260,10 +285,27 @@ export interface TalkContext {
   desktop: boolean;
   saveMode(name: string, steps: Step[]): Promise<string>;
   search(query: string): Promise<void>;
+  /** YouTube'da arar. */
+  watch?(query: string): Promise<void>;
   /** Önerilen komutu, kullanıcı söylemiş gibi çalıştırır. */
   run(command: string, heard?: string): Promise<string | null>;
   random?: () => number;
+  /** Hakkımda kutusu ve hafıza */
+  notes?: string[];
+  /** Jarvis'in son sözü */
+  last?: string;
+  /** Bir konuyu Vikipedi'den anlatır. */
+  look?(topic: string): Promise<string | null>;
 }
+
+/** Önerilen kitapların yazarları */
+const AUTHORS: [string, string][] = [
+  ["Küçük Prens", "Antoine de Saint-Exupéry"],
+  ["Harry Potter", "J. K. Rowling"],
+  ["Sherlock Holmes", "Arthur Conan Doyle"],
+  ["Otostopçunun", "Douglas Adams"],
+  ["Denizler Altında", "Jules Verne"],
+];
 
 /** Sohbet cevabı; konu bu listede yoksa `null`. */
 export async function smallTalk(text: string, c: TalkContext): Promise<string | null> {
@@ -275,14 +317,37 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
   const suggest = (topic: Topic) => {
     talk.topic = topic;
     talk.offer = undefined;
-    const [what, ...why] = pick(IDEAS[topic], talk, random).split(/(?<=[^.]{3})\. /);
+    talk.shown = undefined;
+    const favorite = FAVORITE[topic];
+    const loved = favorite && [...(c.notes ?? [])].reverse().find((n) => favorite[0].test(keyOf(n) ?? ""));
+    if (loved && !talk.used.has(loved)) {
+      talk.used.add(loved);
+      return favorite[1](toYou(loved.replace(/[.!]+$/, "")));
+    }
+    const kind = KINDS[topic]?.find(([re]) => re.test(t))?.[1];
+    // "Korku olmasın": istenmeyen tür listeden çıkar.
+    const unwanted = /\b(olmasin|olmayan|istemiyorum|haric|degil)\b/.test(t);
+    const fits = kind ? IDEAS[topic].filter((x) => kind.test(x) !== unwanted) : IDEAS[topic];
+    const [what, ...why] = pick(fits.length ? fits : IDEAS[topic], talk, random).split(/(?<=[^.]{3})\. /);
+    if (topic === "film" || topic === "book") talk.shown = what;
     return `${LEAD[topic]}${c.honorific ? `, ${c.honorific}` : ""}: ${what}.${why.length ? ` ${why.join(". ")}.` : ""}`;
   };
+
+  const context = { talk, honorific: c.honorific, notes: c.notes ?? [], random, last: c.last };
+  const grave = serious(text);
+  if (grave) {
+    talk.offer = undefined;
+    talk.expects = undefined;
+    talk.topic = undefined;
+    return grave;
+  }
 
   const offer = talk.offer;
   if (offer && YES.test(t)) {
     talk.offer = undefined;
+    talk.expects = undefined;
     if (offer.kind === "command") return c.run(offer.text, offer.heard);
+    if (offer.kind === "do") return c.run(offer.text);
     if (offer.kind === "search") {
       await c.search(offer.query);
       return sir("Arıyorum");
@@ -293,12 +358,34 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
   if ((offer || talk.topic) && NO.test(t)) {
     talk.offer = undefined;
     talk.topic = undefined;
+    talk.expects = undefined;
     if (offer?.kind === "command" && offer.heard) return "Ne demek istediğinizi bir daha söyleyin, aklımda tutayım. Örneğin: “Spotify'ı aç demek istedim”.";
     return sir("Nasıl isterseniz");
   }
+  // Son önerilen film ya da kitap üzerine
+  if (talk.shown) {
+    const about = talk.shown;
+    if (/^((bu|bunun|onun|o|filmin|kitabin) )?(ne(yi)? anlatiyor|konusu (ne|nedir|neydi)|ne hakkinda|konusunu anlat|nasil bir (film|kitap)(mis)?|kim oynuyor|kac yapimi)$/.test(t)) {
+      const said = await c.look?.(about);
+      return said ?? sir(`“${about}” hakkında bundan fazlasını bilmiyorum`);
+    }
+    if (talk.topic === "book" && /^(bunun |onun |bu |kitabin )?(yazari|yazar)( kim(dir)?| kimdi)?$|^(bunu |onu |kitabi )?kim (yazmis|yazdi)$/.test(t)) {
+      const author = AUTHORS.find(([title]) => about.startsWith(title))?.[1];
+      return sir(author ? `Yazarı ${author}` : `“${about}” kitabının yazarını bilmiyorum`);
+    }
+    if (/\bfragman\w*\b/.test(t) && t.split(" ").length <= 5) {
+      await c.watch?.(`${about} fragman`);
+      return sir(`“${about}” fragmanını arıyorum`);
+    }
+    if (/^(bunu|onu|bu filmi|o filmi|bu kitabi|zaten|bunu zaten|onu zaten) (izledim|izlemistim|okudum|okumustum|biliyorum|gordum|sevmedim)( baska\w*)?( bir sey| bir film| bir kitap| oner| var mi)*$|^(izledim|izlemistim|okudum|okumustum)( zaten| onu| bunu)?( baska\w*)?( bir sey| bir film| bir kitap| oner| var mi)*$/.test(t)) return suggest(talk.topic === "book" ? "book" : "film");
+  }
+  if (talk.topic && talk.topic in IDEAS && count <= 5 && /\b(olsun|olabilir|tercih ederim|isterim|istiyorum|severim|bir sey)\b|^(daha |biraz )/.test(t) && KINDS[talk.topic as Topic]?.some(([re]) => re.test(t))) return suggest(talk.topic as Topic);
+  if (talk.topic === "joke" && /\b(komik degil\w*|gulmedim|guldurmedi|kotuydu|cok kotu|bayat|sogukt?u?|begenmedim|anlamadim)\b/.test(t)) return `${sir("Haklısınız, bu pek parlak değildi")} Bir daha deneyeyim: ${pick(JOKES, talk, random)}.`;
   if (talk.topic && MORE.test(t)) {
     if (talk.topic === "mode") return modeIdea(talk, c.apps, c.routines, c.honorific, random);
     if (talk.topic === "joke") return `${pick(JOKES, talk, random)}.`;
+    if (talk.topic === "riddle") return askRiddle(context);
+    if (talk.topic === "fact") return tellFact(context);
     return suggest(talk.topic);
   }
   if (count > 14) return null;
@@ -316,7 +403,8 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
     talk.offer = undefined;
     return `${pick(JOKES, talk, random)}.`;
   }
-  const topic = TOPICS.find(([re]) => re.test(t))?.[1];
+  // "En sevdiğin yemek ne?" öneri değil, Jarvis'e sorulan bir sorudur.
+  const topic = /\ben (cok )?sevdigin\b|\bhediye\w*\b/.test(t) ? undefined : TOPICS.find(([re]) => re.test(t))?.[1];
   if (topic && (topic === "activity" || ASKS.test(t)) && !/\b(nedir|kimdir|kac|nasil|neden|niye|kim)\b/.test(t)) return suggest(topic);
 
   const writing = /\b(yaz\w*|mesaj\w*|soz\w*|anlat\w*|oku\w*|soyle\w*|hazirla\w*)\b/.test(t) && TEXTS.find(([re]) => re.test(t))?.[1];
@@ -333,7 +421,7 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
   }
 
   // Yardım: araya başka söz girse de ("saat geç ama neler yapabilirsin şu anlık?")
-  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yapiyorsun|yaparsin)\b|\bne ise yar\w*|\bneye yar\w*|\bnasil yardim\w*/.test(t) && !/\bne yapiyorsun$/.test(t)) {
+  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yapiyorsun|yaparsin)\b|^(sen |jarvis )*(ne ise|neye) yar\w*$|\bnasil yardim\w*/.test(t) && !/\bne yapiyorsun$/.test(t)) {
     const h = c.now.getHours();
     if (/\b(simdi|su an\w*|bugun|gec|gece|aksam)\b/.test(t)) {
       const late = h >= 21 || h < 5;
@@ -345,22 +433,5 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
     return null;
   }
 
-  const talkLines: [RegExp, string[]][] = [
-    [/^(naber|ne haber|n'?aber|nasil gidiyor|ne var ne yok)$/, ["Her şey yolunda, siz nasılsınız"]],
-    [/^ne yapiyorsun$/, ["Sizi dinliyor ve sistemleri kolluyorum", "Bekliyordum. Bir göreviniz varsa hazırım"]],
-    [/^(ben )?(de )?(cok )?(iyiyim|harikayim|fena degilim)( sen nasilsin| ya sen)?$/, ["Buna sevindim. Ben de gayet iyiyim"]],
-    [/\b(uzgunum|moralim bozuk|kotuyum|kotu hissediyorum|mutsuzum|yalniz hissediyorum|agliyorum)\b/, ["Bunu duyduğuma üzüldüm. Güvendiğiniz biriyle konuşmak çoğu zaman iyi gelir. İsterseniz size sakin bir müzik ya da neşeli bir film önereyim"]],
-    [/\b(seni seviyorum|seni cok seviyorum)\b/, ["Bu iltifatı devrelerime işledim"]],
-    [/^(aferin|bravo|helal( olsun)?|harikasin|supersin|cok iyisin|cok zekisin|iyi is)( sana| jarvis)?$/, ["Teşekkür ederim, elimden geleni yapıyorum"]],
-    [/\b(aptalsin|salaksin|kotusun|ise yaramiyorsun|hic zeki degilsin)\b/, ["Kusurlarım için özür dilerim. Neyi yanlış yaptığımı söylerseniz telafi ederim"]],
-    [/^(sen )?(kac yasindasin|yasin kac)$/, ["Yaşımı sürüm numarasıyla ölçerim. Oldukça gencim"]],
-    [/^(sen )?(robot musun|insan misin|gercek misin|yapay zeka misin|canli misin)$/, ["Ben bir yapay zekâ asistanıyım. İnsan değilim ama hizmette kusur etmem"]],
-    [/^seni kim (yapti|yaratti|gelistirdi|kodladi)$/, ["Beni bu bilgisayarda siz kurdunuz. Yani övgü de sorumluluk da biraz sizde"]],
-    [/^(gorusuruz|hosca ?kal|bay bay|bye|kendine iyi bak)$/, ["Görüşmek üzere. İhtiyacınız olursa buradayım"]],
-    [/^(ozur dilerim|kusura bakma|pardon)$/, ["Hiç önemli değil"]],
-    [/^(orada misin|beni duyuyor musun|duyuyor musun)$/, ["Buradayım, sizi dinliyorum"]],
-    [/^(sarki soyle|bana sarki soyle)$/, ["Sesim konuşmaya daha uygun. Ama “müzik öner” derseniz güzel bir şey bulurum"]],
-  ];
-  const said = talkLines.find(([re]) => re.test(t))?.[1];
-  return said ? sir(pick(said, talk, random)) : null;
+  return chat(text, context);
 }

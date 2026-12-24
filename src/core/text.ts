@@ -65,8 +65,21 @@ export const VOCABULARY = (
   "oner onerir onerirsin tavsiye fikir fikri verebilir misin izlesem izlememi izlemeliyim oynasam oynamami dinlesem okusam okumami film dizi kitap yemek nedir kimdir yasinda yasindayim dogum anlat"
 ).split(" ").filter((w) => w.length >= 4);
 const KNOWN = new Set(VOCABULARY);
+/** Komut kelimesine benzeyen ama kendisi de doğru olan sözler: "demek" yemek sanılmasın. */
+const CORRECT = new Set(
+  "seyi seyin seyler gunum gunumu gunume zamanim demek yemekte derecede nerede neresi neler neden saatte saatin sesin sesini sesimi haberin haberim yarim yarisi kadar zamanda ayarla ekrani dakikada baslar kapatma hasta hava filmi filmin dizide anlam anlami yardim dogru doktor kanal kasim gecen gelecek bende sende onlar karar ankara hayat".split(" "),
+);
+const ENDING = /^(?:n?[iu]n|l[ae]r\w{0,4}|[dt][ae]n?|[yns]?[iuae]|l[iu]k?|m[iu]z?|c[ae])$/;
+/** Bilinen kelimenin doğru ek almış hali: "derece-de", "bilgisayar-ın" */
+const inflected = (w: string) => CORRECT.has(w) || VOCABULARY.some((v) => v.length >= 4 && w.startsWith(v) && ENDING.test(w.slice(v.length)));
 /** Bitişik yazılmış soru eki: "yağacakmı", "açarmısın" */
-const ASKING_SUFFIX = /^(.{2,}(?:[aeiu]r|yor|c[ae]k|d[iu]|t[iu]|var))(m[iu](?:s[iu]n(?:iz)?)?)$/;
+const ASKING_SUFFIX = /^(.{2,}(?:[aeiu]r|yor|c[ae]k|d[iu]|t[iu])|var|yok|\w*var)(m[iu](?:s[iu]n(?:iz)?)?)$/;
+
+/** Mesajlaşırken kullanılan kısaltmalar */
+const SHORTHAND: Record<string, string> = {
+  mrb: "merhaba", mrhb: "merhaba", slm: "selam", nbr: "naber", nslsn: "nasılsın", nslsin: "nasılsın", hva: "hava", nasl: "nasıl", nsl: "nasıl", tmm: "tamam", tsk: "teşekkürler", tskler: "teşekkürler", bi: "bir", yrn: "yarın", yrin: "yarın",
+  bgn: "bugün", grsrz: "görüşürüz", gorusrz: "görüşürüz", lutfn: "lütfen", bilmyrm: "bilmiyorum", naptin: "ne yaptın", cnm: "canım", kib: "kendine iyi bak", bn: "ben", bide: "bir de",
+};
 
 /**
  * Hızlı ve hatalı yazılmış komutu düzeltir: "hava nasl olcak", "haberlri oku".
@@ -78,12 +91,14 @@ export function mend(text: string): string {
     .split(/\s+/)
     .flatMap((token) => {
       const w = fold(token);
+      const short = Object.hasOwn(SHORTHAND, w) ? SHORTHAND[w] : undefined;
+      if (short) return short.split(" ");
       const split = ASKING_SUFFIX.exec(w);
       return split && !KNOWN.has(w) ? [split[1]!, split[2]!] : [token];
     })
     .map((token) => {
       const w = fold(token);
-      if (w.length < 4 || w.includes("'") || KNOWN.has(w)) return token;
+      if (w.length < 4 || w.includes("'") || KNOWN.has(w) || inflected(w)) return token;
       const allowed = w.length >= 8 ? 2 : 1;
       const near = VOCABULARY.map((v) => [distance(w, v), v] as const).filter(([d, v]) => d <= allowed && (d < 2 || v.slice(0, 2) === w.slice(0, 2))).sort((a, b) => a[0] - b[0]);
       const tie = near.length > 1 && near[0]![0] === near[1]![0] && near[0]![1].slice(0, 4) !== near[1]![1].slice(0, 4);
@@ -239,12 +254,55 @@ export function forSpeech(text: string): string {
 const VERBS =
   "ac kapat baslat calistir etkinlestir aktiflestir yap ayarla durdur duraklat devam oynat cal gec artir arttir yukselt kis azalt dusur alcalt sustur " +
   "kilitle uyut tasi al gotur gecir gonder koy goster oku soyle say listele kaydet sil ekle olustur hazirla ara arastir bul hatirlat hatirla kur degistir anlat oner ver git gir konus";
+const COMMAND = new Set(VERBS.split(" "));
 /** Kibar ve dolaylı istek ekleri: aç-abilir, aç-sana, aç-manı (istiyorum), aç-ar, aç-ıver, aç-ın */
 const VERB_FORM = new RegExp(
   `^(${VERBS.split(" ").sort((a, b) => b.length - a.length).join("|")})` +
     "(?:y?[ae]bil(?:ir|iyor|ecek)(?:sen|seniz)?|s[ae]n[ae]|s[ae]n(?:iz)?|y?[iu]ver(?:ir|sene)?|m[ae]n(?:iz)?[iu]?|[aeiu]?r(?:s[ae]n(?:iz)?)?|r|y?[iu]n(?:iz)?|[iu]yor|y?[ae]r)$",
 );
 const AFTER_VERB = /^(misin|misiniz|musun|musunuz|mi|istiyorum|isterim|istesem|rica|ederim|lutfen|sevinirim|lazim|gerek|gerekiyor|gerekli|mumkun|iyi|olur|bakalim|hemen|artik|benim|icin|bana)$/;
+
+/** Söze anlam katmayan hitap ve dolgular */
+const FILLER = /^(ya+|yaw|be|oh+|of+|uf+|ay|aa+|ee+|hmm*|kanka|kankam|kanki|kral|kralim|hocam|abi|reis|moruk|dostum|valla|vallahi|bakalim|acaba|iste|hele|yav|lan|canim benim)$/;
+const PAST_ASK: Record<string, string> = {
+  kimdi: "kimdir", neydi: "ne", hangisiydi: "hangisi", neresiydi: "neresi", nerde: "nerede", nerdeydi: "nerede", neredeydi: "nerede", kacti: "kaç", zamandi: "zaman", yildaydi: "yılda", nasildi: "nasıl",
+  dimi: "değil mi", bisey: "bir şey", bisi: "bir şey", birsey: "bir şey", napiyim: "ne yapayım", napsam: "ne yapsam", napcam: "ne yapacağım", niye: "neden", simdik: "şimdi",
+};
+
+/**
+ * Günlük ağzı yazı diline yaklaştırır: "sen de uyuyo musun ya" → "sen uyuyor musun", "einstein kimdi ya" → "einstein kimdir".
+ * Asıl söz anlaşılmayınca denenir.
+ */
+export function casual(text: string): string {
+  let tokens = text.trim().replace(/[.!?…]+$/, "").split(/\s+/).filter((x) => fold(x));
+  const asking = tokens.some((x) => /^(ne|kim|kac|nerede|nerde|hangi|neden|nasil|zaman|yilda|yasinda)$/.test(fold(x)));
+  // "Bana yarın kar yağacak mı söyle" → "yarın kar yağacak mı"
+  if (tokens.length > 3 && /^(soyle|soyler|bakiver|bak)$/.test(fold(tokens.at(-1)!)) && tokens.some((x) => /^(mi|mu|ne|neler|kac|nasil|kim|var)$/.test(fold(x)))) {
+    tokens = tokens.slice(0, -1);
+    if (/^(bir|bi)$/.test(fold(tokens.at(-1)!))) tokens = tokens.slice(0, -1);
+    if (fold(tokens[0]!) === "bana") tokens = tokens.slice(1);
+  }
+  // "Google'da ara en iyi kulaklık" → "Google'da en iyi kulaklık ara"
+  const w = tokens.map(fold);
+  const at = w.indexOf("ara");
+  if (at > 0 && at < w.length - 1 && /^(g[o]{1,2}gle|google|youtube|yutub)/.test(w[0]!) && w.slice(1, at).every((x) => /^[dt][ae]$/.test(x))) {
+    tokens = [`${w[0]!.startsWith("g") ? "Google'da" : "YouTube'da"}`, ...tokens.slice(at + 1), "ara"];
+  }
+  while (tokens.length > 1 && /^(artik|simdi|hemen|hadi|ama|iste|peki)$/.test(fold(tokens.at(-1)!))) tokens = tokens.slice(0, -1);
+  tokens = tokens.filter((x) => !FILLER.test(fold(x)) && !/^(de|da)$/.test(fold(x)));
+  const last = tokens.length - 1;
+  const out = tokens.map((x, i) => {
+      const f = fold(x);
+      if (Object.hasOwn(PAST_ASK, f)) return PAST_ASK[f]!;
+      // "Kim çizmiş" → "kim çizdi", "nerede doğmuştu" → "nerede doğdu"
+      const told = asking && i === last ? /^(.{2,}?)m([ıiuü])\2?ş(?:t[ıiuü])?$/iu.exec(x) : null;
+      if (told) return `${told[1]}${/[fstkçşhp]$/i.test(told[1]!) ? "t" : "d"}${told[2]}`;
+      // "biliyosun" → "biliyorsun", "uyuyo" → "uyuyor", "yapıyom" → "yapıyorum"
+      const m = /^(.*[ıiuü]yo)(sun|sunuz|m|z|lar|du|dum|dun|dunuz|)$/iu.exec(x);
+      return m ? `${m[1]}r${{ m: "um", z: "uz" }[m[2]!] ?? m[2]}` : x;
+    });
+  return out.length ? out.join(" ") : text.trim();
+}
 
 /**
  * Kibar isteği yalın komuta çevirir: "Chrome'u kapatabilir misin?" → "Chrome'u kapat".
@@ -254,7 +312,8 @@ export function plainly(text: string): string {
   const tokens = text.trim().replace(/[.!?…]+$/, "").split(/\s+/);
   let end = tokens.length;
   while (end > 1 && AFTER_VERB.test(fold(tokens[end - 1]!))) end--;
-  const verb = VERB_FORM.exec(fold(tokens[end - 1]!))?.[1];
+  const last = fold(tokens[end - 1]!);
+  const verb = VERB_FORM.exec(last)?.[1] ?? (end < tokens.length && end > 1 && COMMAND.has(last) ? tokens[end - 1]! : undefined);
   if (!verb) return text.trim();
   return [...tokens.slice(0, end - 1), verb].join(" ").replace(/^(?:acaba|rica etsem|zahmet olmazsa|mumkunse|mümkünse|lütfen|lutfen|bana bir)[, ]+/i, "");
 }

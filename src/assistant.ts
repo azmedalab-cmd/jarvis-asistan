@@ -1,16 +1,18 @@
+import type { Wish } from "./atolye/words";
 import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
-import { L, answersNow, runLocal } from "./core/local";
+import { L, answersNow, runLocal, unclear, misheard, understands } from "./core/local";
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
 import { alike } from "./core/sound";
 import { startMode } from "./core/session";
+import { manyWishes } from "./core/split";
 import { LANG_PROFILES, type Store } from "./core/store";
 import { SentenceSplitter, afterWakeWord, fold, isNoise, mend, plainly, withoutName } from "./core/text";
 import { tidyHeard } from "./core/hear";
-import { newTalk } from "./core/talk";
+import { newTalk, YES } from "./core/talk";
 import type { ToolContext } from "./core/tools";
 import type { Routine, ScreenInfo } from "./core/types";
 import type { Platform } from "./platform";
@@ -31,6 +33,17 @@ export interface AssistantUi {
   mode?(routine: Routine, step?: number, ok?: boolean): void;
   /** Sayaç çaldı. */
   alarm?(): void;
+}
+
+/** Atölye'ye söylenenler (`main.ts` bağlar) */
+export interface Studio {
+  /** Sözün Atölye'deki işleri; ilgisi yoksa `null`. `sure` değilse önce sorulur. */
+  read(text: string): { wishes: Wish[]; sure: boolean } | null;
+  run(wishes: Wish[]): Promise<void>;
+  /** "Bunu kim yaptı?" sorusunda "bunu" yerine ekrandaki modelin adını koyar. */
+  about(text: string): string;
+  /** Süren anlatımı bırakır. */
+  hush(): void;
 }
 
 const RETRY_MS = 5000;
@@ -61,6 +74,7 @@ export class Assistant {
   micLevel = 0;
   /** Yalnızca masaüstünde */
   camera?: Camera;
+  studio?: Studio;
 
   constructor(
     private store: Store,
@@ -341,6 +355,7 @@ export class Assistant {
 
   interrupt(): void {
     this.waiting = undefined;
+    this.studio?.hush();
     this.busy?.abort();
     this.speaker.stop();
     this.update();
@@ -377,7 +392,7 @@ export class Assistant {
     if (this.busy || this.speaker.active) this.interrupt();
     this.ui.user(text);
 
-    if (STOP_WORDS.has(fold(text))) return;
+    if (STOP_WORDS.has(fold(text))) return this.studio?.hush();
 
     const abort = new AbortController();
     this.busy = abort;
@@ -385,26 +400,29 @@ export class Assistant {
     this.update();
     try {
       const { routines } = this.store.state;
-      const routine = matchRoutine(text, routines) ?? matchRoutine(plainly(mend(text)), routines);
+      // "Oyun modunu başlat ve sesi 80 yap": ikisi de yapılsın diye bölünerek çalıştırılır.
+      const routine = manyWishes(text, routines) ? undefined : matchRoutine(text, routines) ?? matchRoutine(plainly(mend(text)), routines);
       if (routine) {
         // Kayıtlı komutlar Claude'a gitmeden, internetsiz ve anında çalışır.
         this.store.log("user", text);
         return await this.start(routine);
       }
       const connected = await this.platform.hasKey();
+      if (await this.inStudio(text, connected)) return;
       await this.loadScreens();
       // Uygulama listesi açılışta geç gelir; "saat kaç" gibi ona ihtiyacı olmayan sözler beklemez.
       if (!this.apps.length && !(await answersNow(text, { tools: this.tools, apps: [], screens: this.screens, alone: !connected, talk: this.talkState }))) await this.loadApps();
       // Beklerken yeni bir söz geldiyse eskisi artık çalışmaz; yoksa ikisi birbirine karışır.
       if (abort.signal.aborted) return;
       const sources: Source[] = [];
-      const local = await runLocal(text, {
+      const local = await runLocal(this.studio?.about(text) ?? text, {
         tools: this.tools,
         apps: this.apps,
         screens: this.screens,
         sources,
         alone: !connected,
         talk: this.talkState,
+        studio: this.studioLink(),
         others,
         onFix: (heard, say) => this.ui.info(`“${heard}” sözünü “${say}” olarak anladım.`),
         start: (routine) => this.start(routine),
@@ -423,12 +441,47 @@ export class Assistant {
     }
   }
 
+  /** Atölye'ye söylenen sözü orada yapar. */
+  private async inStudio(text: string, connected: boolean): Promise<boolean> {
+    const { offer } = this.talkState;
+    // "Atölye'de göstereyim mi?" sorusuna "evet"
+    const said = offer?.kind === "command" && !offer.heard && YES.test(fold(text)) ? offer.text : text;
+    const seen = this.studio?.read(said);
+    if (!seen) {
+      this.studio?.hush();
+      return false;
+    }
+    if (!seen.sure) {
+      // "Notlarımı göster" gibi sözün başka bir karşılığı varsa Atölye'ye gidilmez; Claude bağlıysa o karar verir.
+      const context = { tools: this.tools, apps: this.apps, screens: this.screens, alone: true, talk: this.talkState, studio: this.studioLink() };
+      // "Geri topa" bir model adı değil, yanlış duyulmuş "geri topla"dır.
+      if (connected || (await understands(text, context)) || (await misheard(text, context))) return false;
+      const wish = seen.wishes[0]!;
+      if (wish.do !== "show") return false;
+      this.store.log("user", text);
+      this.propose(`“${wish.what}” için Atölye'de 3D model arayayım mı?`, `${wish.what} 3D modelini göster`);
+      return true;
+    }
+    this.talkState.offer = undefined;
+    this.store.log("user", text);
+    this.runStudio(seen.wishes);
+    return true;
+  }
+
+  /** Düzeltilmiş ya da bölünmüş söz de Atölye'de yapılabilsin. */
+  private studioLink = () => ({ hears: (say: string) => !!this.studio?.read(say)?.sure, run: (say: string) => this.runStudio(this.studio!.read(say)!.wishes) });
+
+  /** Arama sürerken yeni söz söylenebilsin diye beklenmez. */
+  private runStudio(wishes: Wish[]): void {
+    void this.studio!.run(wishes).catch((e) => this.ui.error(`Atölye açılamadı: ${e instanceof Error ? e.message : e}`));
+  }
+
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
   private cannot(text: string): string {
     const { lang, honorific } = this.store.state.settings;
-    if (lang === "tr") this.talkState.offer = { kind: "search", query: this.talkState.asked ?? text };
-    const sorry = { tr: "Bunu henüz bilmiyorum", de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
-    const hint = { tr: "İnternette arayayım mı?", de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
+    if (lang === "tr") return unclear(text, { tools: this.tools, apps: this.apps, alone: true, talk: this.talkState });
+    const sorry = { de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
+    const hint = { de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
     return `${[sorry, honorific].filter(Boolean).join(", ")}. ${hint}`;
   }
 

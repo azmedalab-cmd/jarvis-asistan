@@ -9,9 +9,11 @@ import { Grips, place, type Hand, type Table, type Target } from "../src/atolye/
 import { Hologram } from "../src/atolye/hologram";
 import { readable } from "../src/atolye/names";
 import { computer, motor, reading } from "../src/atolye/samples";
-import { narrator } from "../src/atolye/tell";
-import { readWish, toEnglish } from "../src/atolye/words";
+import { partInfo } from "../src/atolye/parts";
+import { narrator, storyOf } from "../src/atolye/tell";
+import { CLOSED, forJarvis, readWish, spoken, toEnglish, type View } from "../src/atolye/words";
 import type { PcInfo } from "../src/core/types";
+import type { Fetcher } from "../src/core/world";
 
 // ---- GLB ----
 
@@ -412,21 +414,112 @@ describe("Atölye'de yazılan sözler", () => {
 
   it("İngilizceye çevirir: sözlük, Vikipedi, olmazsa olduğu gibi", async () => {
     const none = vi.fn(async () => { throw new Error("internet yok"); });
-    expect(await toEnglish("motor", "tr", none)).toBe("engine");
-    expect(await toEnglish("uçağı", "tr", none)).toBe("airplane");
-    expect(await toEnglish("Kalbi", "tr", none)).toBe("human heart");
-    expect(await toEnglish("arabalar", "tr", none)).toBe("car");
+    const first = async (x: string, get: Fetcher = none) => (await toEnglish(x, "tr", get)).queries[0];
+    for (const [tr, en] of [["motor", "engine"], ["uçağı", "airplane"], ["Kalbi", "human heart"], ["arabalar", "car"], ["burnu", "nose"], ["köpek balığını", "shark"], ["kırmızı spor arabasını", "sports car"], ["mavi balina", "blue whale"], ["v8 motoru", "v8 engine"], ["kedi iskeleti", "cat skeleton"], ["timsah", "crocodile"], ["ayı", "bear"], ["ay", "moon"]]) expect(await first(tr!)).toBe(en);
     expect(none).not.toHaveBeenCalled();
-    expect(await toEnglish("Porsche 911", "tr", none)).toBe("Porsche 911");
-    const wiki = async () => JSON.stringify({ query: { pages: [{ title: "Merkür", langlinks: [{ lang: "en", title: "Mercury (planet)" }] }] } });
-    expect(await toEnglish("merkür", "tr", wiki)).toBe("Mercury");
-    expect(await toEnglish("engine", "en", none)).toBe("engine");
+    expect(await first("Porsche 911")).toBe("Porsche 911");
+    expect((await toEnglish("engine", "en", none)).queries).toEqual(["engine"]);
+    expect(await toEnglish("tesla motoru", "tr", none)).toMatchObject({ queries: ["tesla engine", "tesla motoru"], near: "engine" });
   });
 
-  it("sunum: adı belli parçalar anlatılır, adsızlar geçilir", async () => {
-    const parts = motor().slice(0, 3).map((p, i) => ({ ...p, name: i ? `Parça ${i + 1}` : "Crankshaft" }));
+  it("Vikipedi'de önce tam başlığa, sonra benzerine bakar; anlam ayrımı sayfasını almaz", async () => {
+    const page = (title: string, en: string, more = {}) => ({ title, langlinks: [{ title: en }], ...more });
+    const wiki = (exact: object[], like: object[] = []) => async (url: string) => JSON.stringify({ query: { pages: /titles=/.test(url) ? exact : like } });
+    const first = async (x: string, get: Fetcher) => (await toEnglish(x, "tr", get)).queries[0];
+    expect(await first("merkezkaç", wiki([page("Merkezkaç", "Centrifugal (force)")]))).toBe("Centrifugal");
+    expect(await first("zurna", wiki([page("Zurna", "Zurna", { pageprops: { disambiguation: "" } })], [page("Zurna (çalgı)", "Sorna")]))).toBe("Sorna");
+    // Başı uymayan ilk sonuç eskiden doğru sanılıyordu.
+    expect(await first("zurna", wiki([], [page("Zurnacı Mehmet", "Mehmet")]))).toBe("zurna");
+    expect(await first("kulesi pisa", wiki([], [page("Bambaşka", "Other")]))).toBe("tower pisa");
+  });
+
+  it("anlatılacak maddeyi modelin İngilizcesiyle doğrular", async () => {
+    const say = `Uzunca bir ilk cümle burada durur ve konuyu tanıtır. İkinci cümle de biraz ayrıntı verir. ${"Dinlenmeyecek kadar uzun ".repeat(9)}bir cümle. Üçüncü cümle parçalardan sonra söylenir.`;
+    const get = async (url: string) => {
+      const u = new URL(url);
+      const titles = u.searchParams.get("titles")!;
+      const pages = u.host.startsWith("en") ? [{ title: "Eagle", langlinks: [{ title: "Kartal (kuş)" }] }] : /kuş/.test(titles) ? [{ title: "Kartal (kuş)", extract: say, langlinks: [{ title: "Eagle" }] }] : [{ title: "Kartal", extract: "Kartal, İstanbul'un bir ilçesidir ve Anadolu yakasında yer alan bir yerleşimdir.", langlinks: [{ title: "Kartal, Istanbul" }] }];
+      return JSON.stringify({ query: { pages } });
+    };
+    const story = await storyOf("kartal", "eagle", "tr", get);
+    expect(story).toMatchObject({ title: "Kartal (kuş)", rest: ["Üçüncü cümle parçalardan sonra söylenir."] });
+    expect(story!.first).toHaveLength(2);
+  });
+
+  it("sunum: bilinen parçalar Türkçe anlatılır, bilinmeyene anlam uydurulmaz", async () => {
+    const offline: Fetcher = async () => { throw new Error("internet yok"); };
+    const tell = narrator(() => "tr", offline);
+    const named = (names: string[]) => motor().slice(0, names.length).map((p, i) => { const { note: _, ...rest } = p; return { ...rest, name: names[i]! }; });
+    const web = await tell(new Hologram(1, { title: "V8 Engine", kind: "web", asked: "motor", words: "engine" }, named(["Crankshaft", "Parça 2", "Zorb Fender LP", "Piston", "Piston"])));
+    const text = web.map((l) => l.text).join(" ");
+    expect(text).toMatch(/Vikipedi'ye şu an ulaşamadım/);
+    expect(text).toMatch(/Krank mili\. Pistonların gidip gelmesini/);
+    expect(text).not.toMatch(/Zorb|Parça 2/);
+    expect(web.filter((l) => l.text.startsWith("Piston."))).toHaveLength(1);
+    expect((await tell(new Hologram(2, { title: "X", kind: "web", asked: "x" }, named(["Parça 1", "Parça 2"])))).at(-1)!.text).toMatch(/tek tek anlatmıyorum/);
+    const empty = narrator(() => "tr", async () => JSON.stringify({ query: { pages: [] } }));
+    expect((await empty(new Hologram(3, { title: "X", kind: "web", asked: "x" }, named(["Parça 1"]))))[0]!.text).toMatch(/güvenilir bir bilgi bulamadım/);
+  });
+
+  it("sunum: örnek motorda pistonlar bir kez anlatılır, bilgisayarda canlı değer söylenir", async () => {
     const tell = narrator(() => "tr", async () => { throw new Error("internet yok"); });
-    expect(await tell(new Hologram(1, { title: "V8 Engine", kind: "web", asked: "motor" }, parts))).toEqual([{ text: "V8 Engine." }, { part: 0, text: "Crankshaft." }]);
-    expect((await tell(new Hologram(2, { title: "Örnek motor", kind: "motor" }, motor()))).length).toBe(motor().length + 1);
+    const engine = await tell(new Hologram(2, { title: "Örnek motor", kind: "motor" }, motor()));
+    expect(engine.filter((l) => /^Piston/.test(l.text))).toHaveLength(1);
+    expect(engine.at(-2)!.text).toMatch(/dört adımda/);
+    const info: PcInfo = { ...PC, cpu: 40 };
+    const pc = await tell(new Hologram(3, { title: "Bilgisayarınız", kind: "pc" }, computer(info, true)), info);
+    expect(pc.map((l) => l.text).join(" ")).toMatch(/İşlemci\. .* Şu an yüzde 40 çalışıyor\./);
+  });
+
+  it("parça adını Türkçeye çevirir; yarısını bildiği adı çevirmez", () => {
+    expect(partInfo("Front Left Wheel")).toEqual({ name: "Ön sol tekerlek", note: "" });
+    expect(partInfo("Cylinder Heads")!.name).toBe("Silindir kapağı");
+    expect(partInfo("Zorb Wheel")).toBeNull();
+    expect(partInfo("Parça 3")).toBeNull();
+  });
+});
+
+describe("Atölye'ye konuşma", () => {
+  const OPEN: View = { open: true, choosing: false, shown: ["V8 Engine", "motor"], parts: ["Motor bloğu", "1. piston", "Krank mili", "Volan"] };
+  const show = (what: string) => ({ do: "show", what, fresh: false });
+  const jobs = (text: string, view: View) => spoken(text, view)?.wishes ?? null;
+
+  it.each<[string, object[]]>([
+    ["atölyeyi aç", [{ do: "open" }]], ["bana bir motor göster", [show("motor")]], ["bana bi motor göstersene ya", [show("motor")]],
+    ["bana eyfel kulesinin 3d modelini göster", [show("eyfel kulesi")]], ["uçağı gösterir misin", [show("uçak")]], ["kediyi göster", [show("kedi")]],
+    ["ekran kartını göster", [show("ekran kartı")]], ["bilgisayarımı göster", [{ do: "pc" }]], ["kalbi sunum modunda anlat", [show("kalp"), { do: "present" }]],
+    ["motoru parçalarına ayır", [show("motor"), { do: "split" }]], ["motor göster ve parçalarına ayır", [show("motor"), { do: "split" }]],
+  ])("kapalıyken: %s", (text, wishes) => expect(spoken(text, CLOSED)).toEqual({ wishes, sure: true }));
+
+  it("kapalıyken model olmayan şeyi açmaz, tanımadığını sorar", () => {
+    for (const t of ["haberleri göster", "hava durumunu göster", "saati göster", "masaüstünü göster", "notlarımı göster", "bana kedi resmi göster", "spotify aç", "kapıyı aç", "hepsini sıfırla", "bunu anlat", "parçalarına ayır", "kapat", "kalbi anlat", "bilgisayarımın durumu"]) expect(jobs(t, CLOSED), t).toBeNull();
+    expect(spoken("zorblax göster", CLOSED)).toEqual({ wishes: [show("zorblax")], sure: false });
+  });
+
+  it.each<[string, object]>([
+    ["parçalarına ayırır mısın", { do: "split" }], ["motoru parçalarına ayır", { do: "split" }], ["geri topla", { do: "join" }], ["hepsini sıfırla", { do: "reset" }],
+    ["ekranı temizler misin", { do: "reset" }], ["bunu anlat", { do: "present" }], ["bana bunu güzelce anlatır mısın", { do: "present" }], ["motoru anlat", { do: "present" }],
+    ["bu parça ne", { do: "part" }], ["bu ne işe yarıyor", { do: "part" }], ["pistonu göster", { do: "part", name: "1. piston" }], ["krank mili nerede", { do: "part", name: "Krank mili" }],
+    ["biraz büyüt", { do: "zoom", by: 1.25 }], ["arkasını göster", { do: "turn", side: 1, up: 0 }], ["bunu kaldır", { do: "remove" }], ["kapat", { do: "close" }], ["eyfel kulesi", show("eyfel kulesi")],
+  ])("açıkken: %s", (text, wish) => expect(jobs(text, OPEN)).toEqual([wish]));
+
+  it.each<[string, object[]]>([
+    ["çok küçük kaldı, yaklaştır", [{ do: "zoom", by: 1.6 }]], ["patlat motoru, her şey ayrılsın", [{ do: "split" }]], ["parçaları topla, biraz da büyüt", [{ do: "join" }, { do: "zoom", by: 1.25 }]],
+    ["motoru parçalara ayır sonra da anlat", [{ do: "split" }, { do: "present" }]], ["birinci pistonu anlat", [{ do: "part", name: "1. piston" }]], ["bu motor nasıl çalışıyor anlatsana", [{ do: "present" }]],
+    ["tuttuğum şey ne işe yarıyor", [{ do: "part" }]], ["çevir de arkasını görelim", [{ do: "turn", side: 1, up: 0 }]], ["parçaları yerine tak", [{ do: "join" }]],
+  ])("günlük ağızla: %s", (text, wishes) => expect(spoken(text, OPEN)).toEqual({ wishes, sure: true }));
+
+  it("istekle karışık başka bir iş varsa hiçbirini yapmaz", () => {
+    expect(jobs("müziği kapat, geri topla", OPEN)).toBeNull();
+  });
+
+  it("açıkken de başka işleri Jarvis'e bırakır", () => {
+    for (const t of ["hava nasıl", "saat kaç", "spotify'ı aç", "sesi aç", "müziği kapat", "kalbi anlat", "bunu kim icat etti", "10 dakika sayaç kur", "teşekkürler", "evet", "çok güzelmiş"]) expect(jobs(t, OPEN), t).toBeNull();
+    expect(forJarvis("bunu kim icat etti")).toBe(true);
+    expect(forJarvis("Eyfel Kulesi")).toBe(false);
+  });
+
+  it("seçenekler dururken sırasını söylemek yeter", () => {
+    for (const [t, n] of [["ikincisini getir", 2], ["soldaki", 1], ["sağdakini aç", 3], ["sonuncuyu getir", 3], ["iki", 2]] as const) expect(jobs(t, { ...OPEN, choosing: true }), t).toEqual([{ do: "pick", n }]);
   });
 });
