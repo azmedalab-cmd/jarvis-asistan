@@ -2,38 +2,50 @@ import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Group, LineSegments,
 import type { SamplePart } from "./samples";
 import type { Credit, PartData } from "./types";
 
-/** Resim ve ışık hesabı yoktur: renk, yüzeyin bakışa göre eğiminden çıkar. Zayıf ekran kartında da hızlıdır. */
+/**
+ * Hologram ışığı. Resim, gölge ve parlama katmanı yoktur; renk, yüzeyin bakışa göre eğiminden çıkar:
+ * - Gövde koyu mavi camdır: arkadaki görüntü aydınlık da olsa parlak kenar okunur.
+ * - Kenara doğru ışık artar, üstünden ince tarama çizgileri geçer.
+ * - İçte kalan kenarlar çok hafif seçilir (`inner`); çok ayrıntılı modelde karışıklık yapmasın diye çizilmez.
+ * - Gövde karıştırılmadan yazılır (`transparent` kapalı): her noktada yalnızca en öndeki yüzey kalır, saydamlığı kamera
+ *   görüntüsüne karşıdır. Hem üst üste binen üçgenler görünmez hem de ekran kartı daha az çalışır.
+ */
 const VERTEX = `
-varying vec3 vN; varying vec3 vV; varying float vY;
+varying vec3 vN; varying vec3 vV;
 void main() {
   vec4 p = modelViewMatrix * vec4(position, 1.0);
-  vN = normalMatrix * normal; vV = -p.xyz; vY = p.y;
+  vN = normalMatrix * normal; vV = -p.xyz;
   gl_Position = projectionMatrix * p;
+}`;
+/** 0: mavi, 0,5: turuncu, 1: kırmızı */
+const HEAT = `
+vec3 heated(vec3 cool, float heat) {
+  return mix(mix(cool, vec3(1.0, 0.66, 0.2), min(1.0, heat * 2.0)), vec3(1.0, 0.22, 0.14), max(0.0, heat * 2.0 - 1.0));
 }`;
 const FRAGMENT = `
 precision mediump float;
 uniform float uGlow; uniform float uHeat; uniform float uFade;
-varying vec3 vN; varying vec3 vV; varying float vY;
+varying vec3 vN; varying vec3 vV;
+${HEAT}
 void main() {
   vec3 n = normalize(vN);
   float facing = abs(dot(n, normalize(vV)));
-  float rim = pow(1.0 - facing, 2.2);
-  float shade = 0.35 + 0.4 * facing + 0.25 * n.y;
-  vec3 light = mix(vec3(0.24, 0.72, 0.95), vec3(0.75, 0.95, 1.0), uGlow);
-  light = mix(mix(light, vec3(1.0, 0.68, 0.24), min(1.0, uHeat * 2.0)), vec3(1.0, 0.24, 0.16), max(0.0, uHeat * 2.0 - 1.0));
-  vec3 body = light * (0.12 + 0.34 * shade + 0.28 * uGlow + 0.25 * uHeat);
-  float alpha = (0.74 + 0.2 * rim) * uFade;
-  gl_FragColor = vec4((body + light * rim * 0.85) * alpha, alpha);
+  float rim = (1.0 - facing) * (1.0 - facing);
+  float scan = 0.86 + 0.14 * sin(gl_FragCoord.y * 1.5708);
+  vec3 light = heated(mix(vec3(0.2, 0.74, 1.0), vec3(0.72, 0.95, 1.0), uGlow * 0.7), uHeat);
+  float lit = (0.2 + 0.09 * n.y + 0.34 * uGlow + 0.42 * uHeat) * scan + 0.9 * rim;
+  float alpha = min(0.96, 0.68 + 0.26 * rim + 0.12 * uGlow + 0.2 * uHeat) * uFade;
+  gl_FragColor = vec4((vec3(0.01, 0.07, 0.13) + light * lit) * alpha, alpha);
 }`;
 const LINE_VERTEX = `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z -= 0.0004 * gl_Position.w; }`;
 const LINE_FRAGMENT = `
 precision mediump float;
-uniform float uGlow; uniform float uHeat; uniform float uFade;
+uniform float uGlow; uniform float uHeat; uniform float uFade; uniform float uInner;
+${HEAT}
 void main() {
-  float a = (0.5 + 0.4 * uGlow) * uFade;
-  gl_FragColor = vec4(mix(mix(vec3(0.55, 0.9, 1.0), vec3(1.0, 0.8, 0.45), min(1.0, uHeat * 2.0)), vec3(1.0, 0.45, 0.35), max(0.0, uHeat * 2.0 - 1.0)) * a, a);
+  float a = mix(0.8 + 0.2 * uGlow, 0.17, uInner) * uFade;
+  gl_FragColor = vec4(mix(heated(vec3(0.5, 0.92, 1.0), uHeat), vec3(1.0), 0.25 + 0.35 * uGlow) * a, a);
 }`;
-
 /** Değeri hedefine yumuşakça yaklaşan sayı */
 class Ease {
   now: number;
@@ -73,6 +85,8 @@ export interface HoloInfo {
 }
 
 const EPS = 0.0008;
+/** İçteki kenarlar bundan az kenarlı modellerde çizilir. */
+const INNER_EDGES = 12_000;
 /** Dağılan model en çok bu yarıçapa çıkar; ekrandan taşmasın diye açıldıkça küçülür. */
 const OPEN_RADIUS = 0.8;
 /**
@@ -93,6 +107,7 @@ export class Hologram {
   scale = 1;
   private spreadEase = new Ease(0);
   private fit: number;
+  private inner: boolean;
   /** Bırakınca kısa süre dönmeyi sürdürür. */
   private momentum = new Vector3();
   private turnedAt = 0;
@@ -100,6 +115,7 @@ export class Hologram {
 
   constructor(readonly id: number, readonly info: HoloInfo, data: (PartData | SamplePart)[]) {
     this.triangles = data.reduce((n, p) => n + p.index.length / 3, 0);
+    this.inner = data.reduce((n, p) => n + p.edges.length / 6, 0) < INNER_EDGES;
     this.parts = data.map((p, i) => this.build(p, i));
     this.fit = Math.min(1, OPEN_RADIUS / Math.max(...this.parts.map((p) => p.home.clone().add(p.away).length() + p.box.max.length() * 0.6)));
     this.root.scale.set(0.001, 0.001, 0.001);
@@ -111,9 +127,13 @@ export class Hologram {
       .setAttribute("normal", new BufferAttribute(p.normals, 3))
       .setIndex(new BufferAttribute(p.positions.length / 3 < 65536 ? Uint16Array.from(p.index) : p.index, 1));
     const uniforms = { uGlow: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 1 } };
-    const common = { uniforms, transparent: true, premultipliedAlpha: true };
-    const mesh = new Mesh(geometry, new ShaderMaterial({ ...common, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide }));
-    if (p.edges.length) mesh.add(new LineSegments(new BufferGeometry().setAttribute("position", new BufferAttribute(p.edges, 3)), new ShaderMaterial({ ...common, vertexShader: LINE_VERTEX, fragmentShader: LINE_FRAGMENT, depthWrite: false })));
+    const mesh = new Mesh(geometry, new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide }));
+    if (p.edges.length) {
+      const edges = new BufferGeometry().setAttribute("position", new BufferAttribute(p.edges, 3));
+      const lines = (inner: boolean) => new LineSegments(edges, new ShaderMaterial({ transparent: true, premultipliedAlpha: true, uniforms: { ...uniforms, uInner: { value: inner ? 1 : 0 } }, vertexShader: LINE_VERTEX, fragmentShader: LINE_FRAGMENT, depthWrite: false, depthTest: !inner }));
+      mesh.add(lines(false));
+      if (this.inner) mesh.add(lines(true));
+    }
     const home = new Vector3(...p.center);
     const half = new Vector3(...p.half);
     mesh.position.copy(home);
