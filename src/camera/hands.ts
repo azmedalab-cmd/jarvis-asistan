@@ -140,8 +140,9 @@ export function poseOf(hand: Point[], aspect: number, now: Pose = "rest"): Pose 
   if (touch < (now === "ok" ? 0.65 : 0.5) && others === 3) return pointing ? "pinch" : "ok";
   if (open[0] && !others) return "point";
   if (open[0] && open[1] && !open[2] && !open[3]) return "scroll";
-  // Yüzük parmağını tek başına kaldırmak zordur; yerine serçe de olur.
-  if (open[0] && open[1] && ((open[2] && shut[3]) || (shut[2] && open[3]))) return "volume";
+  // Yüzük parmağını tek başına kaldırmak zordur: serçe de yarıya kadar kalkar (açık elde yüzükten bu kadar geride kalmaz).
+  // Yüzük yerine serçe de olur.
+  if (open[0] && open[1] && ((open[2] && (shut[3] || (pinky < 1.18 && ring - pinky > 0.2))) || (shut[2] && open[3]))) return "volume";
   if (open[0] && others === 3) return "palm";
   if (open[0] && shut[1] && shut[2] && open[3]) return "rock";
   if (shut[0] && shut[1] && shut[2] && open[3] && gap(h[4]!, h[9]!) / size > 0.8 && gap(h[4]!, h[17]!) / size > 1.1) return "call";
@@ -297,7 +298,8 @@ export class Hands {
     this.size = seenSize(hand, f.aspect);
     // Uzaklıklar görüntünün boyuyla ölçülür; yatay ve dikey aynı birimde olsun.
     const at = { x: (1 - palm.x) * f.aspect, y: palm.y, at: f.at };
-    let seen = poseOf(hand, f.aspect, this.pose);
+    // Bir kare açıkça görülen sağ tıklama, ikinci karede parmaklar biraz oynasa da sürer.
+    let seen = poseOf(hand, f.aspect, this.next.pose === "right" && this.pose === "point" ? "right" : this.pose);
     // Tıkladıktan sonra açılan başparmak da, açık elden işarete geçerken kapanan parmaklar da bir an sağ tıklamaya benzer.
     if (seen === "pinch") this.pinchedAt = f.at;
     else if (seen === "right" && this.pose !== "right" && f.at - Math.max(this.pinchedAt, this.pointedAt) < PASS_MS) seen = "point";
@@ -433,7 +435,8 @@ export class Hands {
         return { key: push > 0 ? "volume_up" : "volume_down" };
       }
       case "palm":
-        if (this.spent || now - this.still.at < PALM_MS) return null;
+        // Masada ya da kucakta dinlenen el görüntünün altındadır (gerçek elde 0,82; bilerek tutulan el 0,63'ü geçmez).
+        if (this.spent || at.y > 0.76 || now - this.still.at < PALM_MS) return null;
         this.spent = true;
         return { gesture: "palm" };
       case "thumb": {

@@ -71,6 +71,9 @@ describe("el duruşları", () => {
     expect(seen({ thumb: "index", half: 0, tip: -1.3 })).toBe("pinch");
     expect(seen({ thumb: "index", half: 0, tip: -1.18 }, "pinch")).toBe("pinch");
     expect(seen({ thumb: "index", half: 0, tip: -1.1 })).toBe("rest");
+    // Yüzük parmağı kalkınca serçe de yarıya kadar kalkar (oranı 1,11); tam açık serçe açık eldir.
+    const three = (tip: number): Fingers => ({ open: [0, 1, 2], half: 3, tip });
+    expect([seen(three(-1.55), "rest"), seen(three(-1.62), "rest"), seen(three(-1.9), "rest")]).toEqual(["volume", "volume", "palm"]);
     // Başparmağı kapalı orta parmağın üstünde duran el imleci gösterir; orta parmak öne uzanınca sağ tıklar.
     const middle = (tip: number): Fingers => ({ thumb: "middle", open: [0], half: 1, tip });
     expect([seen(middle(-1.0)), seen(middle(-1.09)), seen(middle(-1.2)), seen(middle(-1.0), "right")]).toEqual(["point", "right", "right", "right"]);
@@ -276,6 +279,11 @@ describe("el kontrolü", () => {
     const hands = new Hands();
     const seen = path.map(([ms, x, y]) => hands.update({ hands: x === undefined ? [] : [hand(1 - x, y!, PALM)], aspect: ASPECT, at: 5000 + ms!, quiet: 60_000, blocked: [] }).event?.gesture);
     expect(seen.filter(Boolean)).toEqual([want]);
+  });
+  it("masada dinlenen açık el müziği durdurmaz", () => {
+    const p = player();
+    p.play(80, () => [hand(0.5, 0.83, PALM)]);
+    expect(p.of("gesture")).toEqual([]);
   });
   it("alçaktan kaldırılan el yukarı savrulmuş sayılmaz", () => {
     const p = player();
