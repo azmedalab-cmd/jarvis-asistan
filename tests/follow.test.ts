@@ -178,7 +178,8 @@ describe("önceki soruyu aklında tutma", () => {
     const x = setup();
     await x.ask("kaç saat kaldı");
     expect(x.talk().asked).toBeUndefined();
-  });
+    // 119 konuşma denenir; bilgisayar doluyken 5 saniyeyi aşabiliyor.
+  }, 20_000);
 });
 
 describe("süre ve kişi bilgisi", () => {

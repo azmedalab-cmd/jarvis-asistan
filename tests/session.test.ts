@@ -208,13 +208,13 @@ describe("modu bitir: masadaki cihazlar", () => {
     expect([x.bright, x.mic]).toEqual([{ a: 70, b: 40 }, false]);
   });
 
-  it("geri alınamayanı ve bilinmeyen rengi söyler", async () => {
+  it("geri alınamayanı söyler, renk verilmemiş fareyi kendi rengine bırakır", async () => {
     const x = pc([]);
     await x.start(NIGHT);
     x.gone = "Lautsprecher (Realtek(R) Audio)";
     const reply = await x.ask("Modu bitir");
     expect(reply).toContain("ses çıkışı geri alınamadı");
-    expect(reply).toContain("eski rengini bilmediğim için");
-    expect(x.light).toBe("kapat");
+    expect(reply).toContain("fare ışığı eski hâline döndü");
+    expect(x.light).toBe("normal");
   });
 });

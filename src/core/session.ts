@@ -59,7 +59,8 @@ async function restoreDevices(d: DeviceState, ctx: ToolContext): Promise<{ back:
   if (d.output !== undefined) await undo("ses çıkışı", [{ type: "audio_output", value: d.output }]);
   await undo("ekran parlaklığı", (d.brightness ?? []).map((b) => ({ type: "brightness", value: String(b.level), screen: b.screen })));
   if (d.mic !== undefined) await undo("mikrofon", [{ type: "mic", value: d.mic ? "mute" : "unmute" }]);
-  if (d.light) await undo("fare ışığı", [{ type: "mouse_light", value: d.light }]);
+  // Jarvis'in verdiği bir renk yoksa ışık, farenin kendi rengine bırakılır.
+  if (d.light !== undefined) await undo("fare ışığı", [{ type: "mouse_light", value: d.light || "normal" }]);
   return { back, failed };
 }
 
@@ -184,7 +185,6 @@ export async function endMode(ctx: ToolContext): Promise<string | null> {
   return [
     `${list(active.names)} bitti${honorific ? `, ${honorific}` : ""}.`,
     text && `${text.charAt(0).toLocaleUpperCase("tr")}${text.slice(1)}.`,
-    active.devices?.light === "" && "Farenin eski rengini bilmediğim için ışığına dokunmadım.",
     kept.length && `${list(kept)} moddan önce de açıktı, ${kept.length > 1 ? "onlara" : "ona"} dokunmadım.`,
   ]
     .filter(Boolean)
