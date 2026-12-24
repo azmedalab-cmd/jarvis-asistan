@@ -1,4 +1,5 @@
 import type { ActionResult, DeviceAction, Display } from "../core/types";
+import type { Setup } from "../core/devices";
 import type { StreamFn } from "../core/brain";
 import type { Bridge } from "../../electron/preload";
 import { desktopPlatform } from "./desktop";
@@ -18,6 +19,8 @@ export interface Platform {
   stream: StreamFn;
   act(action: DeviceAction): Promise<ActionResult>;
   appNames(): Promise<string[]>;
+  /** Ses çıkışları ve ışığı değişebilen cihazlar */
+  setup(): Promise<Setup>;
   /** Hava ve haber kaynaklarından metin okur. */
   get(url: string): Promise<string>;
   displays(): Promise<Display[]>;

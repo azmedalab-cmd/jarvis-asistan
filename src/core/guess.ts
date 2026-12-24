@@ -35,6 +35,9 @@ const INTENTS: Intent[] = [
   { say: "sesi kıs", acts: true, like: ["ses çok yüksek", "çok gürültülü", "biraz sessiz olsun", "sesi biraz düşürsek"] },
   { say: "sesi yükselt", acts: true, like: ["hiçbir şey duymuyorum", "ses çok az geliyor", "biraz daha yüksek olsun", "ses çok kısık"] },
   { say: "sonraki şarkı", acts: true, like: ["bu şarkıyı sevmedim", "başka şarkı çalsın", "bu şarkı kötü"] },
+  { say: "parlaklığı azalt", acts: true, like: ["ekran çok parlak", "gözlerim yoruldu ekran parlak", "ekran gözümü alıyor"] },
+  { say: "parlaklığı artır", acts: true, like: ["ekran çok karanlık", "ekranı göremiyorum çok koyu"] },
+  { say: "odayı tara", like: ["odamda hangi mobilyalar var", "etrafımda hangi eşyalar var", "odama bakıp eşyaları say"] },
   { say: "müziği durdur", acts: true, like: ["müzik sussun", "şarkıyı kes"] },
 ];
 

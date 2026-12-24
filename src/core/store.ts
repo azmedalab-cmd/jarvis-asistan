@@ -65,6 +65,9 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisEffect: true,
   inputDevice: "",
   outputDevice: "",
+  cameraDevice: "",
+  handControl: true,
+  handScreen: "",
 };
 
 export function newId(): string {
@@ -320,6 +323,8 @@ export class Store {
       ...next.settings,
       inputDevice: own.inputDevice,
       outputDevice: own.outputDevice,
+      cameraDevice: own.cameraDevice,
+      handScreen: own.handScreen,
       systemVoice: own.systemVoice,
       sttEngine: own.sttEngine,
       ttsEngine: own.ttsEngine,

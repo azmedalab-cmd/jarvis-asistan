@@ -1,11 +1,12 @@
 import type { Assistant } from "./assistant";
 import { $, h } from "./dom";
 import { isBrowser } from "./core/apps";
+import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
 import { cleanRoutine } from "./core/routines";
 import { screenTitle } from "./core/screens";
 import { findPlaces } from "./core/world";
 import { LANG_PROFILES, newId, type Store } from "./core/store";
-import { STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
+import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
 import { browserSpeechAvailable } from "./voice/listener";
 import { systemVoices } from "./voice/speaker";
@@ -20,17 +21,20 @@ const STEP_LABEL: Record<StepAction, string> = {
   power_plan: "Güç planı",
   wait: "Bekle (saniye)",
   say: "Jarvis söylesin",
+  ...DEVICE_LABEL,
 };
 const STEP_HINT: Partial<Record<StepAction, string>> = {
   open_url: "youtube.com",
   volume: "0-100, +10, -10 ya da kapat",
   wait: "3",
   say: "Söylenecek cümle",
+  brightness: "0-100, +10 ya da -10",
 };
 /** Sabit seçenekli adımlar; uygulama adımları kurulu uygulamaları listeler. */
 const STEP_CHOICES: Partial<Record<StepAction, [string, string][]>> = {
   media: [["play_pause", "Oynat ya da duraklat"], ["next", "Sonraki"], ["previous", "Önceki"], ["stop", "Durdur"]],
   power_plan: [["yüksek performans", "Yüksek performans"], ["dengeli", "Dengeli"], ["tasarruf", "Pil tasarrufu"]],
+  ...DEVICE_CHOICES,
 };
 const VOICES: [string, string][] = [
   ["M1", "Erkek 1"], ["M2", "Erkek 2"], ["M3", "Erkek 3"], ["M4", "Erkek 4"], ["M5", "Erkek 5"],
@@ -49,6 +53,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   const s = () => store.state.settings;
   const desktop = platform.kind === "desktop";
   let apps: string[] = [];
+  let outputs: SoundOutput[] = [];
   let editing: Routine | null = null;
 
   const set = (patch: Partial<Settings>) => store.patchSettings(patch);
@@ -313,12 +318,15 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   const describe = (x: Step): string => {
     const site = x.url ? ` (${x.url.replace(/^https?:\/\/(www\.)?|\/$/g, "")})` : "";
     const on = x.screen ? `, ${x.screen}. ekranda` : "";
-    return `${STEP_LABEL[x.action]}: ${x.value}${site}${on}`;
+    if (x.action === "lock") return STEP_LABEL.lock;
+    const value = DEVICE_CHOICES[x.action]?.find(([v]) => v === x.value)?.[1].toLocaleLowerCase("tr").replace("hdmi", "HDMI") ?? x.value;
+    return `${STEP_LABEL[x.action]}: ${value}${site}${on}`;
   };
 
   async function editor(r: Routine): Promise<Node[]> {
     const screens = desktop ? await assistant.loadScreens() : [];
     if (desktop && !apps.length) apps = await assistant.loadApps();
+    if (desktop) outputs = (await platform.setup().catch(() => ({ outputs: [] as SoundOutput[] }))).outputs;
     const name = h("input", { value: r.name, placeholder: "Oyun modu", maxLength: 60 });
     const phrases = h("input", { value: r.phrases.join(", "), placeholder: "oyun zamanı, oynayalım" });
     const steps = h("div", {});
@@ -332,7 +340,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       action.value = allowed.includes(step.action) ? step.action : allowed[0]!;
       const control = (current: string): HTMLInputElement | HTMLSelectElement => {
         const a = action.value as StepAction;
-        const choices = a.endsWith("_app") ? sorted.map((x): [string, string] => [x, x]) : STEP_CHOICES[a];
+        const choices = a.endsWith("_app") ? sorted.map((x): [string, string] => [x, x])
+          : a === "audio_output" ? outputs.map((o): [string, string] => [outputTitle(o.name), `${outputTitle(o.name)}${o.connected ? "" : " (şu an kapalı)"}`])
+          : STEP_CHOICES[a];
         if (!choices) return h("input", { value: current, placeholder: STEP_HINT[a] ?? "", "aria-label": "Değer" });
         // Kaldırılmış ya da adı elle yazılmış uygulama listede yoksa kaybolmasın.
         const known = !current || choices.some(([v]) => v === current);
@@ -351,10 +361,11 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           ? h("input", { value: url, placeholder: "Açılacak site: youtube.com", "aria-label": "Tarayıcıda açılacak site (isteğe bağlı)" })
           : undefined;
         entry.screen = undefined;
-        if ((a === "open_app" || a === "open_url") && (screens.length > 1 || screen)) {
+        const opens = a === "open_app" || a === "open_url";
+        if (SCREEN_ACTIONS.includes(a) && (screens.length > 1 || screen)) {
           const known = !screen || screens.some((x) => String(x.number) === screen);
-          entry.screen = h("select", { "aria-label": "Hangi ekranda açılsın" },
-            h("option", { value: "" }, "Ekran fark etmez"),
+          entry.screen = h("select", { "aria-label": opens ? "Hangi ekranda açılsın" : "Hangi ekran" },
+            h("option", { value: "" }, opens ? "Ekran fark etmez" : a === "brightness" ? "Bütün ekranlar" : "Harici monitör"),
             ...(known ? [] : [h("option", { value: screen }, `${screen}. ekran`)]),
             ...screens.map((x) => h("option", { value: String(x.number) }, x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`)));
           entry.screen.value = screen;

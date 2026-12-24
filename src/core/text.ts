@@ -60,6 +60,7 @@ const VOCABULARY = (
   "haber haberler haberleri hakkinda ilgili gunun dakika saniye saat sonra zamanlayici alarm bilgisayari yeniden kilitle tasi " +
   "konumum yasiyorum oturuyorum modu modunu modlar komutlar hangi neler yapabilirsin yapabiliyorsun hatirliyorsun biliyorsun unutma " +
   "merhaba selam tesekkurler tesekkur ederim nasilsin gunaydin geceler aksamlar gunlerden sarj internette arastir konus yavas hizli " +
+  "parlakligi parlakligini ekranlari monitoru mikrofonu kamera kamerayi isigini kirmizi kulakliga hoparlore kaydini " +
   "turkce almanca ingilizce carpi bolu arti eksi sesi chrome firefox tarayicida youtube google " +
   "oner onerir onerirsin tavsiye fikir fikri verebilir misin izlesem izlememi izlemeliyim oynasam oynamami dinlesem okusam okumami film dizi kitap yemek nedir kimdir yasinda yasindayim dogum anlat"
 ).split(" ").filter((w) => w.length >= 4);
