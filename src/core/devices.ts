@@ -109,7 +109,7 @@ export const DEVICE_CHOICES: Partial<Record<StepAction, [string, string][]>> = {
   screen_input: INPUTS.map(([id, label]) => [id, label]),
   mic: [["mute", "Kapat"], ["unmute", "Aç"]],
   obs: [["start", "Kaydı başlat"], ["stop", "Kaydı durdur"]],
-  mouse_light: COLORS.map(([id, label]) => [id, label]),
+  mouse_light: [...COLORS.map(([id, label]): [string, string] => [id, label]), ["normal", "Farenin kendi rengi"]],
   camera: [["on", "Aç"], ["off", "Kapat"], ["hands_on", "El kontrolünü aç"], ["hands_off", "El kontrolünü kapat"], ["guard_on", "Nöbet tut"], ["guard_off", "Nöbeti bitir"]],
   lock: [["now", "Şimdi kilitle"]],
 };
@@ -200,6 +200,7 @@ export function parseDevice(text: string, screens: ScreenInfo[] = []): Step | nu
   if (/^(?:obs )?(?:ekran |video )?(?:kaydi|kaydini|kayit|aufnahme|recording) (?:durdur|bitir|kapat|kes|sonlandir|stoppen)$|^stop recording$/.test(t)) return step("obs", "stop");
 
   if (/^(?:fare\w*|mouse\w*|maus\w*)(?:'\w+)? /.test(t) && /\b(isi[gk]\w*|reng\w*|renk\w*|led\w*|farbe|light|colou?r)\b/.test(t)) {
+    if (/\b(normal\w*|eski\w*|kendi\w*|varsayilan\w*|geri al|zuruck|default|reset)\b/.test(t)) return step("mouse_light", "normal");
     const color = parseColor(t.replace(/^\S+ /, ""));
     if (color) return step("mouse_light", COLORS.find(([, , rgb]) => rgb === color.rgb)![0]);
   }
@@ -216,7 +217,8 @@ const CAMERA: [RegExp, string][] = [
   [/^(?:nobeti (?:bitir|birak|durdur|kapat)|(?:odayi|odami) izlemeyi birak)$/, "guard_off"],
   [/^(?:(?:odayi|odami|mobilyalari|esyalari|mobilyalarimi|esyalarimi|etrafi)(?: \S+)? (?:tara|incele)|(?:odada|odamda|etrafta|kamerada)(?: hangi)? (?:ne|neler|esyalar|mobilyalar)(?: \S+)? (?:var|goruyorsun|gorunuyor)|(?:ne|neler) goruyorsun)$/, "scan"],
   [/^(?:nasil gorunuyorum|yuzum nasil(?: gorunuyor)?|(?:mimigim|yuz ifadem|suratim) nasil|(?:yuzume|mimigime|suratima) bak|gulumsuyor muyum)$/, "face"],
-  [/^(?:beni gor(?:uyor|ebiliyor) musun|(?:odada )?kimse var mi|odada (?:biri|birisi|hareket) var mi)$/, "who"],
+  [/^(?:(?:hangi|ne|tum|butun) )?(?:el )(?:hareket|isaret)(?:leri|lerini|lerin|ler)? (?:neler|nelerdir|ne|var|say|anlat|goster|listele)$|^(?:hangi|ne tur|tum) el (?:hareket|isaret)(?:leri|lerini|ler|i)? (?:var|taniyorsun|biliyorsun|anliyorsun|yapabilirim)$/, "moves"],
+  [/^(?:beni gor(?:uyor|ebiliyor) musun|(?:(?:odada|kamerada) )?kimse var mi|(?:odada|kamerada) (?:kim var|(?:biri|birisi|hareket) var mi))$/, "who"],
 ];
 
 function camera(t: string): Step | null {

@@ -73,6 +73,7 @@ export interface ModeRun {
 export async function startMode(routine: Routine, ctx: ToolContext): Promise<ModeRun> {
   const { store } = ctx;
   const now = Date.now();
+  if (store.state.lastMode !== routine.id) store.setLastMode(routine.id);
   const old = store.state.active && now - store.state.active.at < STALE_MS ? store.state.active : null;
   const [before, devices] = store.kind === "desktop" ? await Promise.all([snapshot(ctx), devicesBefore(routine, ctx, old?.devices ?? {})]) : [null, {}];
   if (!before) return { ...(await runRoutine(routine, ctx)), settled: Promise.resolve() };
@@ -82,6 +83,7 @@ export async function startMode(routine: Routine, ctx: ToolContext): Promise<Mod
   const result = await runRoutine(routine, {
     say: ctx.say,
     sleep: ctx.sleep,
+    showMode: ctx.showMode,
     act: (a) => {
       const site = a.type === "open_url" || (a.type === "open_app" && a.url);
       const first = site && !own;

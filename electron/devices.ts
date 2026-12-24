@@ -18,14 +18,22 @@ export interface HandMove {
   screen?: string;
   x?: number;
   y?: number;
-  button?: "down" | "up";
+  button?: "down" | "up" | "right";
   wheel?: number;
-  key?: "play_pause" | "next" | "previous" | "volume_up" | "volume_down";
+  /** 1 yakınlaştırır, -1 uzaklaştırır (Ctrl + tekerlek) */
+  zoom?: number;
+  /** KEYS içindeki ad */
+  key?: string;
 }
 
 /** Gerçek fare ya da klavye kullanıldıktan sonra elin beklediği süre */
 const HANDS_REST_MS = 1500;
-const KEYS: Record<string, number> = { play_pause: 0xb3, next: 0xb0, previous: 0xb1, volume_up: 0xaf, volume_down: 0xae };
+/** El hareketlerinin basabildiği tuşlar ve kısayollar; bu listede olmayan hiçbir tuşa basılmaz. */
+const KEYS: Record<string, number[]> = {
+  play_pause: [0xb3], next: [0xb0], previous: [0xb1], volume_up: [0xaf], volume_down: [0xae], mute: [0xad],
+  switch_window: [0x12, 0x09], task_view: [0x5b, 0x09], desktop: [0x5b, 0x44], screenshot: [0x5b, 0x2c],
+  back: [0xa6], forward: [0xa7], slide_next: [0x27], slide_previous: [0x25], fullscreen: [0x7a], escape: [0x1b],
+};
 
 type Device = Extract<DeviceAction, { type: DeviceStep }>;
 type AskState = Extract<DeviceAction, { type: "device_state" }>;
@@ -39,11 +47,14 @@ export function isDevice(a: DeviceAction): a is Device | AskState {
   return ["device_state", "brightness", "screens", "screen_input", "audio_output", "mic", "obs", "mouse_light"].includes(a.type);
 }
 
+const HOLD_MS = 10_000;
+
 export class DeviceActions {
   /** Kendi parlaklığını değiştirtmeyen ekranlar: görüntüyü Jarvis karartır. */
   private dimmed = new Map<string, number>();
   /** Parlaklık istekleri sırayla uygulanır; ekranlar yavaş cevap verir. */
   private turn: Promise<unknown> = Promise.resolve();
+  private holding?: ReturnType<typeof setInterval>;
 
   constructor(
     private agent: Agent,
@@ -78,9 +89,10 @@ export class DeviceActions {
       cmd: "pointer",
       rest: HANDS_REST_MS,
       ...(at ?? {}),
-      ...((m.button === "down" || m.button === "up") && { button: m.button }),
+      ...((m.button === "down" || m.button === "up" || m.button === "right") && { button: m.button }),
       ...(wheel && { wheel }),
-      ...(m.key && KEYS[m.key] && { vk: KEYS[m.key] }),
+      ...((m.zoom === 1 || m.zoom === -1) && { zoom: m.zoom }),
+      ...(m.key && Object.hasOwn(KEYS, m.key) && { vk: KEYS[m.key] }),
     });
   }
 
@@ -143,15 +155,27 @@ export class DeviceActions {
       case "obs":
         return this.obs(a.value === "stop");
       case "mouse_light": {
+        clearInterval(this.holding);
+        if (a.value === "normal") return (await this.agent.call<boolean>({ cmd: "freelight" })) ? ok("Fare ışığı kendi rengine döndü.") : no("Işığı değişebilen bir Logitech fare bulamadım.");
         const color = parseColor(a.value);
         if (!color) return no(`Bu rengi bilmiyorum: ${a.value}`);
         const [r, g, b] = color.rgb;
         if (!(await this.agent.call<number>({ cmd: "light", r, g, b }))) return no("Işığı değişebilen bir Logitech fare bulamadım.");
+        this.hold();
         return ok(r + g + b ? `Fare ışığı ${color.name}.` : "Fare ışığı kapalı.");
       }
       case "camera":
         return no("Kamera yalnızca Jarvis'in penceresinden yönetilir.");
     }
+  }
+
+  /** Fare bir süre sonra eski rengine dönebiliyor; seçilen renk ara sıra kontrol edilir. */
+  private hold(): void {
+    clearInterval(this.holding);
+    const timer = setInterval(() => {
+      void this.agent.call<boolean>({ cmd: "holdlight" }).then((on) => !on && clearInterval(timer), () => {});
+    }, HOLD_MS);
+    this.holding = timer;
   }
 
   private async brightness(a: Device): Promise<ActionResult> {

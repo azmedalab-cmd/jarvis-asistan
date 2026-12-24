@@ -227,6 +227,52 @@ public static class Light {
     }
   }
 
+  // What every zone shows now: zone, effect and its 10 settings (function 14 only reads).
+  static string Look(FileStream s, byte feature) {
+    string all = "";
+    int zones = Ask(s, feature, 0)[4];
+    for (byte z = 0; z < zones; z++) all += (z > 0 ? "-" : "") + BitConverter.ToString(Ask(s, feature, 14, z), 4, 12);
+    return all;
+  }
+  static string before, wanted;
+  static int[] color;
+
+  // The mouse can fall back to its old colour by itself. Writes ours again then, but leaves any new colour the person picked elsewhere.
+  // Returns false when there is nothing left to hold.
+  public static bool Hold() {
+    if (color == null) return false;
+    string now;
+    using (FileStream s = Open()) {
+      if (s == null) return true;
+      now = Look(s, Ask(s, 0, 0, 0x80, 0x70)[4]);
+    }
+    if (now == wanted) return true;
+    // It already had this colour when we began (Jarvis was restarted), so the first other colour is the old one.
+    if (before == wanted) before = now;
+    if (now != before) { color = null; return false; }
+    Set(color[0], color[1], color[2]);
+    return true;
+  }
+
+  // Puts back what the mouse showed before the first change. Without that (Jarvis was restarted meanwhile), function 8 makes
+  // the mouse show its own stored colour. Returns false when there is no such mouse.
+  public static bool Release() {
+    using (FileStream s = Open()) {
+      if (s == null) return false;
+      byte feature = Ask(s, 0, 0, 0x80, 0x70)[4];
+      if (feature == 0) return false;
+      if (color == null) { Ask(s, feature, 8, 0); return true; }
+      string[] old = before.Split('-');
+      for (int at = 0; at < old.Length; at += 12) {
+        var data = new byte[13];
+        for (int i = 0; i < 12; i++) data[i] = Convert.ToByte(old[at + i], 16);
+        Ask(s, feature, 3, data);
+      }
+      color = null;
+      return true;
+    }
+  }
+
   // Returns the number of lit zones, 0 when there is no such mouse. "off" and "fixed" effects have ids 0 and 1.
   public static int Set(int r, int g, int b) {
     using (FileStream s = Open()) {
@@ -234,6 +280,7 @@ public static class Light {
       byte feature = Ask(s, 0, 0, 0x80, 0x70)[4];
       if (feature == 0) return 0;
       int zones = Ask(s, feature, 0)[4], done = 0;
+      try { if (color == null) before = Look(s, feature); } catch (Exception) { before = null; }
       bool off = r + g + b == 0;
       for (byte z = 0; z < zones; z++) {
         int effects = Ask(s, feature, 1, z)[7];
@@ -245,6 +292,8 @@ public static class Light {
           break;
         }
       }
+      // Older mice cannot tell their colour; there is nothing to hold then.
+      try { wanted = Look(s, feature); color = done > 0 && before != null ? new int[] { r, g, b } : null; } catch (Exception) { color = null; }
       return done;
     }
   }
@@ -305,7 +354,18 @@ public static class Pointer {
   public static void Wake() { Send1(1); Send1(-1); Mark(); }
   static void Send1(int dx) { var i = new INPUT[1]; i[0].m.dx = dx; i[0].m.flags = 0x0001; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
   public static void Wheel(int amount) { Send(0x0800, unchecked((uint)amount)); Mark(); }
-  public static void Key(byte vk) { keybd_event(vk, 0, 1, UIntPtr.Zero); keybd_event(vk, 0, 3, UIntPtr.Zero); Mark(); }
+  public static void Right() { Send(0x0008, 0); Send(0x0010, 0); Mark(); }
+  // Arrows, Print Screen, the Windows key and media keys are "extended"; an extended Alt would be AltGr.
+  static uint Kind(byte vk) { return (vk >= 0x21 && vk <= 0x2e) || vk == 0x5b || vk >= 0xa6 ? 1u : 0u; }
+  public static void Keys(byte[] vks) {
+    foreach (byte vk in vks) keybd_event(vk, 0, Kind(vk), UIntPtr.Zero);
+    for (int i = vks.Length - 1; i >= 0; i--) keybd_event(vks[i], 0, Kind(vks[i]) | 2, UIntPtr.Zero);
+    Mark();
+  }
+  public static void Zoom(int steps) {
+    keybd_event(0x11, 0, 0, UIntPtr.Zero); Send(0x0800, unchecked((uint)(120 * steps))); keybd_event(0x11, 0, 2, UIntPtr.Zero);
+    Mark();
+  }
 }
 '@
 
@@ -370,6 +430,8 @@ function Invoke-Request($r) {
     }
     'lights' { return [Light]::Zones() }
     'light' { return [Light]::Set([int]$r.r, [int]$r.g, [int]$r.b) }
+    'holdlight' { return [Light]::Hold() }
+    'freelight' { return [Light]::Release() }
     'obs' {
       $dir = foreach ($k in 'HKLM:\SOFTWARE\OBS Studio', 'HKLM:\SOFTWARE\WOW6432Node\OBS Studio') { if (Test-Path $k) { (Get-Item $k).GetValue('') } }
       $exe = @($dir) + "$env:ProgramFiles\obs-studio" | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'bin\64bit\obs64.exe' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -382,7 +444,9 @@ function Invoke-Request($r) {
         if ($null -ne $r.x) { [Pointer]::Move([int]$r.x, [int]$r.y) }
         if ($r.button -eq 'down') { [Pointer]::Button($true) }
         if ($r.wheel) { [Pointer]::Wheel([int]$r.wheel) }
-        if ($r.vk) { [Pointer]::Key([byte]$r.vk) }
+        if ($r.button -eq 'right') { [Pointer]::Right() }
+        if ($r.zoom) { [Pointer]::Zoom([int]$r.zoom) }
+        if ($r.vk) { [Pointer]::Keys([byte[]]@($r.vk)) }
       }
       if ($r.button -eq 'up' -or $quiet -lt [int]$r.rest) { [Pointer]::Button($false) }
       return $quiet

@@ -2,42 +2,266 @@
 
 // ---- Yüz ifadesi ----
 
-export type Expression = "smile" | "surprise" | "frown" | "sad" | "closed" | "wink" | "open" | "calm";
+export type Expression =
+  | "smile" | "laugh" | "surprise" | "frown" | "sad" | "closed" | "wink" | "yawn" | "open" | "kiss" | "brows" | "brow" | "squint" | "press" | "side" | "calm";
 
 /** Ekranda gösterilen kısa ad. Yalnızca yüzün biçimini anlatır, ne hissedildiğini değil. */
 export const EXPRESSION: Record<Expression, { short: string; said: string }> = {
   smile: { short: "gülümseme", said: "Gülümsüyorsunuz" },
+  laugh: { short: "kahkaha", said: "Ağzınız açık, kocaman gülüyorsunuz" },
   surprise: { short: "şaşkın ifade", said: "Kaşlarınız kalkık, ağzınız açık; şaşırmış gibi görünüyorsunuz" },
   frown: { short: "çatık kaşlar", said: "Kaşlarınız çatık" },
-  sad: { short: "asık yüz", said: "Yüzünüz biraz asık görünüyor" },
+  sad: { short: "asık yüz", said: "Dudaklarınızın kenarları aşağıda, yüzünüz biraz asık görünüyor" },
   closed: { short: "gözler kapalı", said: "Gözleriniz kapalı" },
   wink: { short: "göz kırpma", said: "Göz kırpıyorsunuz" },
+  yawn: { short: "esneme", said: "Esniyorsunuz" },
   open: { short: "ağız açık", said: "Ağzınız açık" },
+  kiss: { short: "öpücük", said: "Dudaklarınızı büzdünüz, öpücük gönderir gibisiniz" },
+  brows: { short: "kaşlar yukarıda", said: "Kaşlarınız yukarıda" },
+  brow: { short: "tek kaş yukarıda", said: "Tek kaşınız yukarıda" },
+  squint: { short: "kısık gözler", said: "Gözlerinizi kısmışsınız" },
+  press: { short: "sıkılı dudaklar", said: "Dudaklarınız sıkılı" },
+  side: { short: "ağız yana kaymış", said: "Ağzınızı yana kaydırmışsınız" },
   calm: { short: "sakin ifade", said: "Yüzünüz sakin görünüyor" },
 };
 
-/** MediaPipe'ın yüz kası puanlarını (0-1) ifadeye çevirir. */
+/** MediaPipe'ın yüz kası puanlarını (0-1) ifadeye çevirir. En belirgin olandan başlanır. */
 export function expressionOf(score: (name: string) => number): Expression {
-  const both = (name: string) => (score(`${name}Left`) + score(`${name}Right`)) / 2;
   const [left, right] = [score("eyeBlinkLeft"), score("eyeBlinkRight")];
-  if (both("mouthSmile") > 0.45) return "smile";
+  const pair = (name: string): [number, number] => [score(`${name}Left`), score(`${name}Right`)];
+  const both = (name: string) => (pair(name)[0] + pair(name)[1]) / 2;
+  const jaw = score("jawOpen");
+  const brow = pair("browOuterUp");
+  if (both("mouthSmile") > 0.45) return jaw > 0.3 ? "laugh" : "smile";
+  // Esneyen kişinin gözleri de kapanır; ağız önce gelir.
+  if (jaw > 0.6 && left > 0.35 && right > 0.35) return "yawn";
   if (left > 0.55 && right > 0.55) return "closed";
   if (Math.abs(left - right) > 0.35 && Math.max(left, right) > 0.5) return "wink";
-  if (score("jawOpen") > 0.3 && (score("browInnerUp") > 0.35 || both("eyeWide") > 0.3)) return "surprise";
-  if (score("jawOpen") > 0.45) return "open";
+  if (jaw > 0.3 && (score("browInnerUp") > 0.35 || both("eyeWide") > 0.3)) return "surprise";
+  if (jaw > 0.45) return "open";
+  if (score("mouthPucker") > 0.6) return "kiss";
+  if (Math.max(score("mouthLeft"), score("mouthRight")) > 0.4) return "side";
+  if (Math.abs(brow[0] - brow[1]) > 0.3 && Math.max(...brow) > 0.45) return "brow";
   if (both("browDown") > 0.45) return "frown";
+  if (score("browInnerUp") > 0.5 || both("browOuterUp") > 0.5) return "brows";
+  if (both("mouthPress") > 0.5 || (score("mouthRollLower") > 0.45 && score("mouthRollUpper") > 0.3)) return "press";
   if (both("mouthFrown") > 0.35) return "sad";
+  if (both("eyeSquint") > 0.65) return "squint";
   return "calm";
 }
 
-/** Tek karelik değişimleri göstermez: ifade iki kez üst üste görülmelidir. */
+/** Başın yönü (derece). yaw: kişinin kendi soluna artı · pitch: aşağı artı · roll: kendi sol omzuna artı */
+export interface Head {
+  yaw: number;
+  pitch: number;
+  roll: number;
+}
+export interface FaceReading extends Head {
+  shapes: Record<string, number>;
+  box: { x: number; y: number; width: number; height: number };
+}
+
+/** Yüz noktalarından başın yönü ve yüzün yeri. 234 ve 454 yanaklar, 10 alın, 152 çene. */
+export function headOf(p: { x: number; y: number; z: number }[], aspect: number): Head & Pick<FaceReading, "box"> {
+  const at = (i: number) => ({ x: p[i]!.x * aspect, y: p[i]!.y, z: p[i]!.z * aspect });
+  const [a, b, top, chin] = [at(234), at(454), at(10), at(152)];
+  const deg = (n: number) => (n * 180) / Math.PI;
+  const xs = p.map((q) => q.x);
+  const ys = p.map((q) => q.y);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return {
+    // 234, görüntünün solunda kalan yanaktır (kişinin sağı). Kişi soluna dönünce sağ yanağı kameraya yaklaşır (z küçülür).
+    yaw: deg(Math.atan2(b.z - a.z, b.x - a.x)),
+    pitch: deg(Math.atan2(chin.z - top.z, chin.y - top.y)),
+    roll: deg(Math.atan2(b.y - a.y, b.x - a.x)),
+    box: { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y },
+  };
+}
+
+/** Başın belirgin duruşu; düz bakıyorsa boş */
+export function headText({ yaw, pitch, roll }: Head): string {
+  if (Math.abs(yaw) > 25) return `başınız ${yaw > 0 ? "sola" : "sağa"} dönük`;
+  if (Math.abs(roll) > 15) return `başınız ${roll > 0 ? "sola" : "sağa"} yatık`;
+  if (pitch > 24) return "başınız öne eğik";
+  if (pitch < -20) return "başınız yukarıda";
+  return "";
+}
+
+/** Bu kadar süre hiç değişmeyen ifade, kişinin normal yüzüdür (doğuştan çatık kaş gibi). */
+const RESTING_MS = 25_000;
+const YAWN_MS = 1200;
+
+/**
+ * Yüzü izler. Herkesin sakin yüzü farklıdır: sakin haldeki puanlar öğrenilip çıkarılır.
+ * Tek okumalık değişim gösterilmez: ifade iki kez üst üste görülmelidir.
+ */
 export class Face {
   current: Expression | null = null;
+  head: Head | null = null;
+  /** Şu anki ifadenin başladığı an */
+  since = 0;
   private next: Expression | null = null;
-  update(seen: Expression | null): Expression | null {
-    if (seen === this.next) this.current = seen;
-    this.next = seen;
+  private nextAt = 0;
+  private base: Record<string, number> = {};
+
+  update(seen: Pick<FaceReading, "shapes" | "yaw" | "pitch" | "roll"> | null, at: number): Expression | null {
+    this.head = seen && { yaw: seen.yaw, pitch: seen.pitch, roll: seen.roll };
+    const now = seen && this.read(seen.shapes, at);
+    if (now !== this.next) {
+      this.next = now;
+      this.nextAt = at;
+    } else if (now !== this.current) {
+      // Esneme uzun sürer; şarkı söyleyen ya da konuşan ağız esneme değildir.
+      if (now === "yawn" && at - this.nextAt < YAWN_MS) return this.current;
+      this.current = now;
+      this.since = this.nextAt;
+    }
     return this.current;
+  }
+
+  private read(shapes: Record<string, number>, at: number): Expression {
+    const own = (name: string) => this.base[name] ?? 0;
+    const now = expressionOf((name) => Math.max(0, ((shapes[name] ?? 0) - own(name)) / (1 - own(name))));
+    if (now === "calm" || (now === this.current && at - this.since > RESTING_MS)) {
+      for (const [name, score] of Object.entries(shapes)) this.base[name] = own(name) + 0.08 * (Math.min(score, 0.4) - own(name));
+    }
+    return now;
+  }
+}
+
+/** Baş sallama: iki kez öne eğmek "evet", iki yana çevirmek "hayır". Tek hareket cevap sayılmaz. */
+export class Nod {
+  private seen: { yaw: number; pitch: number; at: number }[] = [];
+
+  update(head: Head | null, at: number): "yes" | "no" | null {
+    if (!head) {
+      this.seen = [];
+      return null;
+    }
+    this.seen = [...this.seen.filter((s) => at - s.at < 2000), { yaw: head.yaw, pitch: head.pitch, at }];
+    const [yaw, pitch] = [this.seen.map((s) => s.yaw), this.seen.map((s) => s.pitch)];
+    const range = (l: number[]) => Math.max(...l) - Math.min(...l);
+    const answer = swings(pitch, 5) >= 3 && range(yaw) < range(pitch) * 0.8 ? "yes" : swings(yaw, 9) >= 3 && range(pitch) < range(yaw) * 0.8 ? "no" : null;
+    if (answer) this.seen = [];
+    return answer;
+  }
+}
+
+/** En az `size` derecelik gidiş ve gelişlerin sayısı */
+function swings(list: number[], size: number): number {
+  let count = 0;
+  let way = 0;
+  /** Şu anki yönde ulaşılan en uç değer */
+  let edge = list[0]!;
+  for (const n of list) {
+    if ((n - edge) * way > 0) edge = n;
+    else if (Math.abs(n - edge) >= size) {
+      count++;
+      way = Math.sign(n - edge);
+      edge = n;
+    }
+  }
+  return count;
+}
+
+// ---- Masadan kalkma ----
+
+export const AWAY_MS = 60_000;
+
+/** Yüz, hareket ve klavye-fare bir dakika boyunca hiç yoksa kişi kalkmıştır. */
+export class Presence {
+  away = false;
+  private awayAt = 0;
+  private lastAt: number;
+  constructor(now: number) {
+    this.lastAt = now;
+  }
+  /** Kişinin orada olduğunu gösteren bir şey görüldü. Dönüşse `true`. */
+  sign(now: number): boolean {
+    // Kapanan ekranların ışığı görüntüyü değiştirir; bu, dönüş değildir.
+    if (this.away && now - this.awayAt < 6000) return false;
+    this.lastAt = now;
+    const back = this.away;
+    this.away = false;
+    return back;
+  }
+  /** Klavye ve farenin boş durma süresini sormaya değer mi? */
+  doubtful(now: number): boolean {
+    return !this.away && now - this.lastAt > AWAY_MS;
+  }
+  /** Kalktıysa bir kez `true`. `quiet`: klavye ve farenin boş durduğu süre */
+  check(now: number, quiet: number): boolean {
+    if (!this.doubtful(now)) return false;
+    if (quiet < AWAY_MS) {
+      this.lastAt = now - quiet;
+      return false;
+    }
+    this.awayAt = now;
+    return (this.away = true);
+  }
+}
+
+/** Yüz, el, klavye ve fare bu kadar süre yoksa kişinin orada olup olmadığına ayrıca bakılır. */
+const DOUBT_MS = 15_000;
+/** İki bakışta da kimse yoksa kalkmıştır. */
+const LOOK_AGAIN_MS = 4000;
+/** Kişi orada ama yüzü görünmüyorsa (yan ekrana bakıyor) bu aralıkla yeniden bakılır. */
+const STILL_HERE_MS = 25_000;
+/** Kalkan kişi mutlaka kıpırdar. Hareket olmadan görünmez olduysa (ışık söndü) uzun süre beklenir. */
+const DARK_MS = 180_000;
+
+/**
+ * Kişi masada mı? Yüz, el, klavye ve fare orada olduğunu gösterir. Hiçbiri yoksa hemen karar verilmez: başını çeviren ya da
+ * yan ekrana bakan kişi kalkmış değildir. Önce görüntüde bir insan aranır (`person`).
+ */
+export class Seat {
+  /** Kamera açıldığında henüz bilinmez. */
+  here?: boolean;
+  private lastAt: number;
+  private movedAt = -Infinity;
+  /** Bir sonraki insan araması bundan önce yapılmaz. */
+  private nextAt = -Infinity;
+  private missed = 0;
+  private faces = 0;
+  constructor(now: number) {
+    this.lastAt = now;
+  }
+  /** Kişinin orada olduğu kesin. Boş masaya geldiyse `true`. */
+  sign(at: number): boolean {
+    this.lastAt = Math.max(this.lastAt, at);
+    this.missed = 0;
+    const came = this.here === false;
+    this.here = true;
+    return came;
+  }
+  /** Yüz okundu. Tek okumalık yüz (duvardaki resim, geçen biri) geliş sayılmaz. */
+  face(seen: boolean, at: number): boolean {
+    this.faces = seen ? this.faces + 1 : 0;
+    return seen && (this.here !== false || this.faces >= 2) && this.sign(at);
+  }
+  moved(at: number): void {
+    this.movedAt = at;
+  }
+  /** Klavye ve farenin durumunu sormaya, ardından görüntüde insan aramaya değer mi? */
+  doubtful(at: number): boolean {
+    return this.here !== false && at - this.lastAt > DOUBT_MS && at >= this.nextAt;
+  }
+  /** Aramanın sonucu. Kalktıysa bir kez `true`. */
+  person(found: boolean, at: number): boolean {
+    if (!this.doubtful(at)) return false;
+    const left = this.movedAt > this.lastAt - 5000;
+    this.nextAt = at + (found || !left ? STILL_HERE_MS : LOOK_AGAIN_MS);
+    if (found) {
+      this.missed = 0;
+      this.lastAt = at;
+      this.here = true;
+      return false;
+    }
+    if (++this.missed < 2 || (!left && at - this.lastAt < DARK_MS)) return false;
+    const gone = this.here === true;
+    this.here = false;
+    this.faces = 0;
+    return gone;
   }
 }
 

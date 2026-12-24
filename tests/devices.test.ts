@@ -64,6 +64,8 @@ describe("cihaz komutları", () => {
     ["fare ışığını mavi yap", "mouse_light mavi"],
     ["Farenin rengini kırmızı yap", "mouse_light kirmizi"],
     ["mouse ışığını kapat", "mouse_light kapat"],
+    ["fare ışığını normale döndür", "mouse_light normal"],
+    ["farenin rengini eski haline getir", "mouse_light normal"],
     ["kamerayı aç", "camera on"],
     ["Kamerayı kapat", "camera off"],
     ["el kontrolünü kapat", "camera hands_off"],
@@ -73,6 +75,9 @@ describe("cihaz komutları", () => {
     ["odamda neler var", "camera scan"],
     ["nasıl görünüyorum", "camera face"],
     ["beni görüyor musun", "camera who"],
+    ["kamerada kim var", "camera who"],
+    ["odada kimse var mı", "camera who"],
+    ["el hareketlerini say", "camera moves"],
   ])("%s", (text, want) => expect(said(text)).toBe(want));
 
   // Başka anlamı olan cümleler cihaz komutu sanılmaz.

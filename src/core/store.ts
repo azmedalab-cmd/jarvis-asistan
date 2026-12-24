@@ -1,4 +1,5 @@
 import type { ActiveMode, AppState, Countdown, DeviceState, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
+import { cleanGestures } from "../camera/gestures";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
 
@@ -63,11 +64,19 @@ export const DEFAULT_SETTINGS: Settings = {
   speechRate: 1,
   volume: 0.9,
   jarvisEffect: true,
+  uiSounds: true,
+  uiVolume: 0.6,
   inputDevice: "",
   outputDevice: "",
   cameraDevice: "",
   handControl: true,
   handScreen: "",
+  gestures: {},
+  awayAction: "",
+  awayMinutes: 1,
+  greet: false,
+  lightMode: true,
+  gameSummary: true,
 };
 
 export function newId(): string {
@@ -134,6 +143,7 @@ export function initialState(kind: "desktop" | "web"): AppState {
     stopwatch: 0,
     light: "",
     active: null,
+    lastMode: "",
     screens: [],
     log: [],
   };
@@ -145,12 +155,15 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   sttEngine: ["whisper-base", "whisper-small", "browser"],
   ttsEngine: ["jarvis", "system"],
   voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
+  awayAction: ["", "screens", "lock"],
 };
 
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   followUpSeconds: [0, 60],
   speechRate: [0.7, 1.5],
   volume: [0, 1],
+  uiVolume: [0, 1],
+  awayMinutes: [1, 60],
 };
 
 /** Yalnızca bilinen alanları, doğru türde ve sınırlar içinde kabul eder. */
@@ -164,6 +177,10 @@ export function mergeSettings(current: Settings, patch: Record<string, unknown>)
       const [min, max] = RANGES[k]!;
       if (!Number.isFinite(value)) continue;
       next[k] = Math.min(max, Math.max(min, value as number));
+      continue;
+    }
+    if (k === "gestures") {
+      next[k] = cleanGestures(value);
       continue;
     }
     if (k === "assistantName" && !fold(value as string)) continue;
@@ -219,6 +236,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     stopwatch: Number(r.stopwatch) || 0,
     light: text(r.light) ? r.light.slice(0, 40) : "",
     active: reviveMode(r.active),
+    lastMode: text(r.lastMode) ? r.lastMode : "",
     screens: Array.isArray(r.screens)
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
       : [],
@@ -341,6 +359,11 @@ export class Store {
     this.save();
   }
 
+  setLastMode(id: string): void {
+    this.state.lastMode = id;
+    this.save();
+  }
+
   setScreens(screens: SavedScreen[]): void {
     this.state.screens = screens.map(({ id, label, name }) => ({ id, label, name }));
     this.save();
@@ -392,7 +415,7 @@ export class Store {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
     next.settings = {
       ...next.settings,
@@ -400,6 +423,9 @@ export class Store {
       outputDevice: own.outputDevice,
       cameraDevice: own.cameraDevice,
       handScreen: own.handScreen,
+      awayAction: own.awayAction,
+      awayMinutes: own.awayMinutes,
+      greet: own.greet,
       systemVoice: own.systemVoice,
       sttEngine: own.sttEngine,
       ttsEngine: own.ttsEngine,

@@ -17,7 +17,7 @@ import { exchange, exchangeOf, lifeAsked, lifeOf, lookUp, topicOf } from "./know
 import { findRoutine, matchRoutine, toAction } from "./routines";
 import { screenTitle, takeScreen } from "./screens";
 import { guess } from "./guess";
-import { newTalk, smallTalk, type Talk } from "./talk";
+import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { asideOff, borrowed, clauses, isGreeting, manyWishes, runOn, wishLike } from "./split";
 import { casual, distance, fold, mend, plainly } from "./text";
@@ -282,6 +282,12 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  */
 export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
   if (!ctx.alone) {
+    // Jarvis'in kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
+    const { offer } = ctx.talk ?? {};
+    if (offer?.kind === "command" && YES.test(fold(text))) {
+      ctx.talk!.offer = undefined;
+      return run(offer.text, ctx);
+    }
     // Claude bağlıyken yalnızca tamamı burada anlaşılan çoklu istek burada yapılır.
     if (!manyWishes(text, ctx.tools.store.state.routines)) return understand(text, ctx);
     const list = await wishes(text, ctx);
@@ -729,6 +735,10 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
       [/^bilgisayari (uyut|uyku moduna al)$/, "sleep"],
       [/^(bilgisayari|ekrani) kilitle$|^sperre den computer$|^lock the computer$/, "lock"],
     ];
+    if (/^(?:son )?(?:obs |ekran |oyun )?kayit(?:lar)?(?:in|im|imin|larin|larimin)? klasor\w* (?:ac|goster)$|^(?:obs )?kayitlar(?:i|imi|ini) (?:ac|goster)$/.test(t)) {
+      const { ok, message } = await ctx.tools.act({ type: "recordings" });
+      return ok ? sir(message) : message;
+    }
     const hit = power.find(([re]) => re.test(t));
     if (hit) return tool("system_power", { value: hit[1] });
   }

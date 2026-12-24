@@ -1,0 +1,133 @@
+import type { Assistant, Phase } from "./assistant";
+import type { Store } from "./core/store";
+import type { Lang, Routine } from "./core/types";
+import { $, h, icon } from "./dom";
+import { stepIcon, stepParts } from "./settings";
+
+/** Durum yazısı: ilk cümle büyük, devamı küçük. Sayfanın ışığı da (`--live`) duruma göre değişir. */
+export function showStatus(text: string, phase: Phase): void {
+  document.body.dataset.phase = phase;
+  const el = $("status");
+  if (el.dataset.text === text) return;
+  el.dataset.text = text;
+  const [, head = text, rest = ""] = /^(.+?\.) (.+)$/s.exec(text) ?? [];
+  el.replaceChildren(h("strong", {}, head), ...(rest ? [h("span", {}, rest)] : []));
+}
+
+const ASKS: Record<Lang, (place: boolean) => string[]> = {
+  tr: (place) => [place ? "Yarın hava nasıl?" : "Saat kaç?", "Günün haberleri", "10 dakikalık sayaç kur", "Neler yapabilirsin?"],
+  de: (place) => [place ? "Wie wird das Wetter morgen?" : "Wie spät ist es?", "Was kannst du?"],
+  en: (place) => [place ? "What is the weather tomorrow?" : "What time is it?", "What can you do?"],
+};
+/** Mod adı, adımları bittikten sonra ekranda bu kadar kalır (ms). */
+const STAY = { start: 3200, end: 3200 };
+
+export interface Look {
+  /** Mod başlarken yalnızca `routine` ile, sonra biten her adım için `step` ile çağrılır. */
+  mode(routine: Routine, step?: number, ok?: boolean): void;
+}
+
+/** Boş sohbet ekranı, açık mod etiketi ve mod anı */
+export function setupLook(store: Store, assistant: Assistant): Look {
+  const send = (text: string) => {
+    assistant.speaker.unlock();
+    void assistant.submit(text);
+  };
+
+  // ---- Boş sohbet ----
+
+  const welcome = $("welcome");
+  let drawn = "";
+  function drawWelcome(): void {
+    const { routines, place, settings } = store.state;
+    const hour = new Date().getHours();
+    const hello = hour < 5 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar";
+    const modes = routines.slice(0, 6);
+    const key = JSON.stringify([hello, modes, !!place, settings.lang, settings.honorific]);
+    if (key === drawn) return;
+    drawn = key;
+    welcome.replaceChildren(
+      h("div", {}, h("h2", {}, `${[hello, settings.honorific].filter(Boolean).join(", ")}.`), h("p", {}, "Sizin için ne yapabilirim?")),
+      ...(modes.length ? [h("div", {}, h("h3", {}, "Modlarınız"), h("div", { className: "modes" }, ...modes.map((r) =>
+        h("button", { type: "button", "aria-label": `${r.name}, başlat`, onclick: () => send(r.name) },
+          h("span", { className: "name" }, r.name),
+          h("span", { className: "icons" }, ...[...new Set(r.steps.map((s) => stepIcon(s.action)))].slice(0, 5).map(icon))))))] : []),
+      h("div", {}, h("h3", {}, "Deneyin"), h("div", { className: "asks" }, ...ASKS[settings.lang](!!place).map((text) =>
+        h("button", { type: "button", onclick: () => send(text) }, text)))),
+    );
+  }
+
+  // ---- Mod anı ----
+
+  const moment = $("moment");
+  let rows: HTMLElement[] = [];
+  let hide: ReturnType<typeof setTimeout> | undefined;
+  const close = () => {
+    clearTimeout(hide);
+    moment.hidden = true;
+  };
+  const closeAfter = (ms: number) => {
+    clearTimeout(hide);
+    hide = setTimeout(close, ms);
+  };
+  moment.addEventListener("click", close);
+
+  const state = h("p", { className: "state" });
+  function open(kind: "start" | "end", name: string, text: string, ...more: HTMLElement[]): void {
+    moment.dataset.state = kind;
+    state.textContent = text;
+    moment.replaceChildren(h("div", {}, h("h2", {}, name), state), ...more);
+    moment.hidden = false;
+  }
+
+  function mode(routine: Routine, step?: number, ok = true): void {
+    if (step === undefined) {
+      rows = routine.steps.map((x) => {
+        const [what, value] = stepParts(x);
+        return h("li", {}, icon(stepIcon(x.action)), h("span", { className: "what" }, x.action === "say" ? `“${value}”` : [what, value].filter(Boolean).join(": ")), h("span", { className: "icon mark" }));
+      });
+      clearTimeout(hide);
+      open("start", routine.name, "Başlıyor", h("ol", {}, ...rows));
+    } else {
+      const row = rows[step];
+      if (!row) return;
+      row.dataset.state = ok ? "ok" : "bad";
+      row.lastElementChild!.setAttribute("style", `--icon: var(--i-${ok ? "check" : "alert"})`);
+    }
+    const next = rows[step === undefined ? 0 : step + 1];
+    if (next) {
+      next.dataset.state = "now";
+      next.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const failed = rows.filter((r) => r.dataset.state === "bad").length;
+    state.textContent = failed ? `Hazır, ${failed} adım yapılamadı` : "Hazır";
+    closeAfter(STAY.start);
+  }
+
+  // ---- Açık mod ----
+
+  const chip = $("mode-chip");
+  let names = "";
+  function drawChip(): void {
+    const now = store.state.active?.names.join(", ") ?? "";
+    if (now === names) return;
+    if (!now) {
+      open("end", names, "Bitti");
+      closeAfter(STAY.end);
+    }
+    names = now;
+    chip.hidden = !now;
+    chip.setAttribute("aria-label", `${now} açık. Bitir`);
+    chip.replaceChildren(h("span", { className: "name" }, now), h("span", { className: "end" }, "Bitir"));
+  }
+  chip.addEventListener("click", () => send("Modu bitir"));
+
+  const draw = () => {
+    drawWelcome();
+    drawChip();
+  };
+  store.onChange(draw);
+  draw();
+  return { mode };
+}

@@ -1,12 +1,17 @@
 import "./styles.css";
-import { Assistant, type Phase } from "./assistant";
+import "./atolye/atolye.css";
+import { Assistant, UNUSED_MS, type Phase } from "./assistant";
+import type { Atolye } from "./atolye/atolye";
 import { Camera } from "./camera/camera";
 import type { Reply } from "./core/brain";
 import { safeUrl } from "./core/actions";
+import { OPEN_RECORDINGS, summary, type Pace } from "./core/activity";
+import { Desk } from "./core/desk";
 import { setupModes } from "./core/devices";
 import { newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import type { LogEntry } from "./core/types";
 import { $, h } from "./dom";
+import { setupLook, showStatus } from "./look";
 import { setupMotion } from "./motion";
 import { platform } from "./platform";
 import { pendingLink } from "./platform/web";
@@ -28,7 +33,6 @@ if (window.jarvis) {
   });
 }
 const log = $("log");
-const status = $("status");
 const mic = $<HTMLButtonElement>("mic");
 const voice = $<HTMLButtonElement>("voice");
 const input = $<HTMLTextAreaElement>("text");
@@ -68,7 +72,7 @@ function showPhase(phase: Phase): void {
     thinking: "Düşünüyorum. Durdurmak için reaktöre dokunun.",
     speaking: "Konuşuyorum. Susturmak için reaktöre dokunun.",
   };
-  status.textContent = busyNote || texts[phase];
+  showStatus(busyNote || texts[phase], phase);
   $("orb").setAttribute("aria-label", phase === "thinking" || phase === "speaking" ? "Durdur" : "Konuş");
   mic.setAttribute("aria-pressed", String(assistant.isListening));
   mic.textContent = assistant.isListening ? "Mikrofon açık" : "Mikrofon kapalı";
@@ -117,14 +121,25 @@ const assistant: Assistant = new Assistant(store, platform, {
   },
   info: (text) => append(message("info", text)),
   error: (text, kind) => {
+    reactor.alert();
     append(message("error", text));
     if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
   },
   confirm: askConfirm,
+  mode: (routine, step, ok) => look.mode(routine, step, ok),
+  alarm: () => sounds.alarm(),
 });
 
 // ---- Kamera (yalnızca masaüstü; kullanıcı açana kadar kapalı) ----
 
+let activityPace: Pace = "full";
+const desk = new Desk({
+  state: () => store.state,
+  act: (action) => void platform.act(action),
+  say: (text) => assistant.say(text),
+  offer: (text, command) => assistant.propose(text, command),
+  pace: () => activityPace,
+});
 const cameraButton = $<HTMLButtonElement>("camera");
 const cameraNote = $("camera-note");
 function showCamera(): void {
@@ -142,8 +157,46 @@ if (window.jarvis) {
     hand: bridge.hand,
     screen: (number) => assistant.screens.find((x) => String(x.number) === number && x.connected)?.id,
     say: (text) => assistant.say(text),
+    modes: () => store.state.routines,
+    startMode: (id) => {
+      const mode = store.state.routines.find((r) => r.id === id);
+      if (mode) void assistant.submit(mode.name);
+    },
+    listen: () => void talk(),
+    speaking: () => assistant.speaker.active,
+    silence: () => assistant.interrupt(),
+    question: () => assistant.question,
+    answer: (yes) => void assistant.submit(yes ? "evet" : "hayır"),
+    away: (gone) => desk.presence(!gone),
   });
-  assistant.camera.onChange(showCamera);
+  assistant.camera.onChange(() => {
+    showCamera();
+    if (!assistant.camera!.wanted) desk.forget();
+  });
+
+  // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
+
+  let watched: boolean | undefined;
+  const showPace = () => {
+    const pace = s().lightMode ? activityPace : "full";
+    document.body.dataset.pace = pace;
+    assistant.camera!.pace = pace;
+    // İkisi de kapalıysa öndeki pencereye hiç bakılmaz.
+    const watch = s().lightMode || s().gameSummary;
+    if (watch === watched) return;
+    void bridge.watchActivity((watched = watch));
+    if (!watch) activityPace = "full";
+  };
+  bridge.onActivity(({ pace, played, recorded }) => {
+    activityPace = pace;
+    showPace();
+    if (!played || !s().gameSummary) return;
+    const text = summary(played, !!recorded, s().honorific);
+    if (recorded) assistant.propose(text, OPEN_RECORDINGS);
+    else assistant.say(text);
+  });
+  store.onChange(showPace);
+  showPace();
 }
 showCamera();
 cameraButton.addEventListener("click", async () => {
@@ -155,9 +208,35 @@ cameraButton.addEventListener("click", async () => {
   if (!result.ok) append(message("error", result.message));
 });
 
+// ---- Atölye: 3D modeller; kodu ve Three.js yalnızca açılınca yüklenir ----
+
+let atolye: Atolye | undefined;
+const atolyeButton = $<HTMLButtonElement>("atolye-open");
+atolyeButton.hidden = !window.jarvis;
+async function openAtolye(): Promise<Atolye> {
+  const [{ Atolye }] = await Promise.all([import("./atolye/atolye"), assistant.loadScreens()]);
+  return (atolye ??= new Atolye({
+    camera: assistant.camera!,
+    models: window.jarvis!,
+    lang: () => s().lang,
+    get: platform.get,
+    watchPc: platform.watchPc,
+    say: (text) => assistant.say(text),
+    speaking: () => assistant.speaker.active,
+    silence: () => assistant.speaker.stop(),
+    closed: () => {
+      atolye = undefined;
+      reactor.wake();
+      atolyeButton.focus();
+    },
+  }));
+}
+atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", `Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
+
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
+const look = setupLook(store, assistant);
 setupMotion();
-setupUiSounds(store);
+const sounds = setupUiSounds(store, assistant);
 
 // ---- Mikrofon ve konuşma ----
 
@@ -240,6 +319,7 @@ $("new-chat").addEventListener("click", () => {
 let windowVisible = true;
 window.jarvis?.onVisible((on) => {
   windowVisible = on;
+  atolye?.visible(on);
   if (on) reactor.wake();
 });
 window.jarvis?.onTalk(() => void talk());
@@ -305,10 +385,28 @@ window.addEventListener("beforeinstallprompt", (e) => {
 // ---- Başlangıç ----
 
 store.onChange(showSettings);
+
+/** Sesli cevap kapalıyken Jarvis'in sesi bellekte durmaz; yeniden açılınca ya da bir söz söylenince geri gelir. */
+let parking: ReturnType<typeof setTimeout> | undefined;
+function parkVoice(): void {
+  const mute = !s().speakReplies || s().ttsEngine !== "jarvis" || !s().volume;
+  if (!mute) {
+    clearTimeout(parking);
+    parking = undefined;
+    if (assistant.speaker.jarvisReady) void assistant.speaker.loadJarvis(() => {}).catch(() => {});
+  } else {
+    parking ??= setTimeout(() => {
+      parking = undefined;
+      assistant.speaker.park();
+    }, UNUSED_MS);
+  }
+}
+store.onChange(parkVoice);
 const reactor = startReactor($<HTMLCanvasElement>("reactor"), () => ({
   phase: assistant.phase(),
   level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
-  hidden: !windowVisible,
+  hidden: !windowVisible || !!atolye,
+  light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
 }));
 showSettings();
 for (const e of store.state.log) append(message(e.who, e.text));
@@ -327,7 +425,7 @@ async function boot(): Promise<void> {
     void refreshSetup();
   }
 }
-void boot();
+void boot().then(parkVoice);
 
 if (platform.kind === "web" && import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("./sw.js");

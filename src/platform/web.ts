@@ -48,6 +48,7 @@ export function webPlatform(): Platform {
     },
     displays: async () => [],
     identify: async () => {},
+    watchPc: () => () => {},
     show: async () => {},
   };
 }

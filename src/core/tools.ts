@@ -1,4 +1,4 @@
-import type { ActionResult, DeviceAction, Settings, Step } from "./types";
+import type { ActionResult, DeviceAction, Routine, Settings, Step } from "./types";
 import { DEVICE_ACTIONS, STEP_ACTIONS } from "./types";
 import type { ToolUnion } from "./claude";
 import type { Store } from "./store";
@@ -14,6 +14,8 @@ export interface ToolContext {
   confirm(question: string): Promise<boolean>;
   say(text: string): void;
   sleep(ms: number): Promise<void>;
+  /** Mod başlarken bir kez, sonra biten her adım için çağrılır; ekran modu gösterir. */
+  showMode?(routine: Routine, step?: number, ok?: boolean): void;
   /** Hava ve haber kaynaklarından metin okur. */
   get: Fetcher;
 }
@@ -74,8 +76,8 @@ export function validate(value: unknown, schema: Schema, path = "girdi"): void {
 
 const DEVICE_VALUES =
   "brightness: 0-100, +10 ya da -10. screens: off, on (bütün ekranlar). screen_input: hdmi1, hdmi2, dp1, dp2, usbc. audio_output: çıkışın adı, ör. JBL, kulaklık, monitör, laptop. " +
-  "mic: mute, unmute (Windows genelinde). obs: start, stop (ekran kaydı). mouse_light: mavi, turkuaz, kirmizi, yesil, mor, pembe, turuncu, sari, beyaz, kapat ya da #rrggbb. " +
-  "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı).";
+  "mic: mute, unmute (Windows genelinde). obs: start, stop (ekran kaydı). mouse_light: mavi, turkuaz, kirmizi, yesil, mor, pembe, turuncu, sari, beyaz, kapat, normal (farenin kendi rengi) ya da #rrggbb. " +
+  "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı), moves (tanınan el hareketleri).";
 
 const STEP_SCHEMA: Schema = {
   type: "object",
@@ -331,6 +333,11 @@ const TOOLS: Tool[] = [
       wakeWord: { type: "boolean", description: "Adı söylenince uyanma açık mı" },
       speakReplies: { type: "boolean", description: "Cevaplar sesli okunsun mu" },
       jarvisEffect: { type: "boolean", description: "Ses efekti" },
+      greet: { type: "boolean", description: "Masaya dönünce karşılasın ve son modu önersin (kamera açıkken)" },
+      awayMinutes: { type: "number", description: "Masadan kalkınca ekranların kapanması için beklenecek dakika (1-60)" },
+      lightMode: { type: "boolean", description: "Oyun ya da tam ekran uygulama açıkken hafif çalışsın" },
+      gameSummary: { type: "boolean", description: "Oyun kapanınca ne kadar oynandığını söylesin" },
+      uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
     } satisfies Partial<Record<keyof Settings, Schema>>,
     required: [],
     run: async (i, ctx) => {

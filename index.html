@@ -17,9 +17,10 @@
   <body>
     <header class="bar">
       <h1 id="name">Jarvis</h1>
+      <button id="mode-chip" type="button" hidden></button>
       <div class="bar-actions">
-        <button id="new-chat" class="ghost" type="button">Yeni sohbet</button>
-        <button id="open-settings" class="ghost" type="button">Ayarlar</button>
+        <button id="new-chat" class="ghost" type="button"><span class="icon" style="--icon: var(--i-new)"></span><span class="label">Yeni sohbet</span></button>
+        <button id="open-settings" class="ghost" type="button"><span class="icon" style="--icon: var(--i-settings)"></span><span class="label">Ayarlar</span></button>
       </div>
     </header>
 
@@ -31,16 +32,20 @@
           <button id="mic" class="toggle" type="button" aria-pressed="false">Mikrofon kapalı</button>
           <button id="voice" class="toggle" type="button" aria-pressed="true">Sesli cevap açık</button>
           <button id="camera" class="toggle" type="button" aria-pressed="false" hidden>Kamera kapalı</button>
+          <button id="atolye-open" class="toggle" type="button" hidden>Atölye</button>
         </div>
         <p id="camera-note"></p>
       </section>
 
+      <section id="moment" role="status" hidden></section>
+
       <section class="talk" aria-label="Sohbet">
         <div id="log" tabindex="0" aria-live="polite"></div>
+        <div id="welcome"></div>
         <form id="composer">
           <label class="sr" for="text">Mesaj</label>
           <textarea id="text" rows="1" placeholder="Yazın ya da adımı söyleyin" autocomplete="off" enterkeyhint="send"></textarea>
-          <button type="submit">Gönder</button>
+          <button type="submit" title="Gönder"><span class="icon" style="--icon: var(--i-send)"></span><span class="sr">Gönder</span></button>
         </form>
       </section>
     </main>
@@ -48,9 +53,10 @@
     <dialog id="settings" aria-labelledby="settings-title">
       <div class="sheet-head">
         <h2 id="settings-title">Ayarlar</h2>
-        <button id="close-settings" class="ghost" type="button">Kapat</button>
+        <h3 id="panel-title"></h3>
+        <button id="close-settings" class="ghost" type="button" title="Kapat"><span class="icon" style="--icon: var(--i-close)"></span><span class="sr">Kapat</span></button>
       </div>
-      <nav id="tabs" role="tablist"></nav>
+      <nav id="tabs" role="tablist" aria-label="Ayar bölümleri"></nav>
       <div id="panel" role="tabpanel"></div>
     </dialog>
 

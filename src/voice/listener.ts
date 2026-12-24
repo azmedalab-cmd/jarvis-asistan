@@ -1,3 +1,5 @@
+import { pickMic } from "./mics";
+import { onDevices } from "./output";
 import { Chunker, Resampler } from "./resample";
 import { CHUNK, SAMPLE_RATE } from "./vad";
 import type { Hearing } from "../core/repair";
@@ -34,6 +36,8 @@ export class MicError extends Error {
 }
 
 export interface Listener {
+  /** Dinlenen mikrofonun adı; bilinmiyorsa boş */
+  readonly device: string;
   start(): Promise<void>;
   stop(): void;
   /** Asistan konuşurken kendi sesini duymasın diye. */
@@ -50,6 +54,8 @@ const micMessage = (e: unknown): string => {
   if (name === "NotReadableError") return "Mikrofon başka bir uygulama tarafından kullanılıyor.";
   return `Mikrofon açılamadı: ${e instanceof Error ? e.message : String(e)}`;
 };
+
+const devices = async () => (await navigator.mediaDevices.enumerateDevices().catch(() => [])) ?? [];
 
 export const baseUrl = () => new URL("./", document.baseURI).href;
 
@@ -81,12 +87,23 @@ export class WhisperEngine {
     return this.loading;
   }
 
+  /** Modeli bellekten çıkarır; sıradaki `load` onu bu cihazdaki kopyadan yeniden yükler. */
+  unload(): void {
+    this.worker?.terminate();
+    this.worker = this.loading = undefined;
+    this.model = "";
+  }
+
   send(m: SttIn, transfer: Transferable[] = []): void {
     this.worker?.postMessage(m, transfer);
   }
 }
 
 const SILENT_STREAM_MS = 12_000;
+/** Bu kadar parça (~20 sn) boyunca tek bir ses kırıntısı bile gelmezse mikrofon kapalı ya da sessizdedir. */
+const DEAD_CHUNKS = 625;
+/** Jarvis susar susmaz söylenen sözün başı: kapalıyken gelen son ~160 ms, açılınca işlenir. */
+const HELD_CHUNKS = 5;
 
 interface TrackReader {
   read(): Promise<{ done: boolean; value?: AudioData }>;
@@ -137,6 +154,11 @@ function quietContext(): AudioContext {
 }
 
 export class WhisperListener implements Listener {
+  device = "";
+  private micId = "";
+  private dead = 0;
+  private held: Float32Array[] = [];
+  private offDevices?: () => void;
   private lastChunk = 0;
   private watchdog?: ReturnType<typeof setInterval>;
   private stopReading?: () => void;
@@ -150,29 +172,7 @@ export class WhisperListener implements Listener {
   ) {}
 
   async start(): Promise<void> {
-    try {
-      const audio = (deviceId?: string): MediaStreamConstraints => ({
-        audio: {
-          deviceId: deviceId ? { exact: deviceId } : undefined,
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      this.stream = await navigator.mediaDevices.getUserMedia(audio(this.deviceId)).catch((e) => {
-        // Seçili mikrofon çıkarılmışsa varsayılana dön.
-        if (this.deviceId && e instanceof DOMException && e.name !== "NotAllowedError") return navigator.mediaDevices.getUserMedia(audio());
-        throw e;
-      });
-    } catch (e) {
-      throw new MicError(micMessage(e), !(e instanceof DOMException && e.name === "NotAllowedError"));
-    }
-    const track = this.stream.getAudioTracks()[0]!;
-    track.onended = () => {
-      this.events.onLost("Mikrofon bağlantısı kesildi.", true);
-    };
-
+    await this.open();
     this.engine.onMessage = (m) => {
       if (m.type === "text") this.events.onText(m.text, (expected) => this.again(m.of, expected));
       else if (m.type === "again") this.waiting.get(m.of)?.(m.list);
@@ -185,14 +185,66 @@ export class WhisperListener implements Listener {
     this.watchdog = setInterval(() => {
       if (Date.now() - this.lastChunk > SILENT_STREAM_MS) this.events.onLost("Mikrofondan ses gelmiyor.", true);
     }, 5000);
+    this.offDevices = onDevices(() => void this.follow());
+  }
+
+  /** Seçili mikrofon geri takılınca ya da Windows'un varsayılanı değişince ona geçer. */
+  private async follow(): Promise<void> {
+    const best = pickMic(this.deviceId, await devices());
+    if (!this.stream || !best.label || (best.id === this.micId && best.label === this.device)) return;
+    this.closeStream();
+    await this.open().catch((e: Error) => this.offDevices && this.events.onLost(e.message, true));
+    // Geçiş sürerken kullanıcı mikrofonu kapattıysa yenisi de açık kalmasın.
+    if (!this.offDevices) this.closeStream();
+  }
+
+  private async open(): Promise<void> {
+    const mic = pickMic(this.deviceId, await devices());
+    try {
+      const audio = (deviceId?: string): MediaStreamConstraints => ({
+        audio: {
+          deviceId: deviceId ? { exact: deviceId } : undefined,
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      this.stream = await navigator.mediaDevices.getUserMedia(audio(mic.id)).catch((e) => {
+        // Seçilen mikrofon açılamıyorsa varsayılana dön.
+        if (mic.id && e instanceof DOMException && e.name !== "NotAllowedError") return navigator.mediaDevices.getUserMedia(audio());
+        throw e;
+      });
+    } catch (e) {
+      throw new MicError(micMessage(e), !(e instanceof DOMException && e.name === "NotAllowedError"));
+    }
+    const track = this.stream.getAudioTracks()[0]!;
+    track.onended = () => {
+      this.events.onLost("Mikrofon bağlantısı kesildi.", true);
+    };
+    this.micId = mic.id;
+    this.device = mic.label && track.label.endsWith(mic.label) ? mic.label : track.label;
+    this.dead = 0;
     const onChunk = (chunk: Float32Array) => {
       this.lastChunk = Date.now();
       let sum = 0;
       for (let i = 0; i < CHUNK; i++) sum += chunk[i]! * chunk[i]!;
       this.events.onLevel(this.muted ? 0 : Math.min(1, Math.sqrt(sum / CHUNK) * 6));
-      if (!this.muted) this.engine.send({ type: "audio", chunk }, [chunk.buffer]);
+      this.dead = sum ? 0 : this.dead + 1;
+      if (this.dead === DEAD_CHUNKS) this.warnDead();
+      if (!this.muted) return this.engine.send({ type: "audio", chunk }, [chunk.buffer]);
+      this.held.push(chunk);
+      if (this.held.length > HELD_CHUNKS) this.held.shift();
     };
     this.stopReading = readTrack(track, onChunk) ?? (await this.readByContext(this.stream, onChunk));
+  }
+
+  private static warned = new Set<string>();
+  private warnDead(): void {
+    const name = this.device || "Mikrofon";
+    if (WhisperListener.warned.has(name)) return;
+    WhisperListener.warned.add(name);
+    this.events.onError(`${name}: hiç ses gelmiyor. Kapalı ya da sessizde olabilir; başka bir mikrofonu Ayarlar, Ses bölümünden seçebilirsiniz.`);
   }
 
   private async readByContext(stream: MediaStream, onChunk: (chunk: Float32Array) => void): Promise<() => void> {
@@ -219,6 +271,13 @@ export class WhisperListener implements Listener {
 
   stop(): void {
     clearInterval(this.watchdog);
+    this.offDevices?.();
+    this.offDevices = undefined;
+    this.closeStream();
+    this.events.onLevel(0);
+  }
+
+  private closeStream(): void {
     this.stream?.getTracks().forEach((t) => {
       t.onended = null;
       t.stop();
@@ -226,12 +285,12 @@ export class WhisperListener implements Listener {
     this.stopReading?.();
     this.stopReading = undefined;
     this.stream = undefined;
-    this.events.onLevel(0);
   }
 
   setMuted(muted: boolean): void {
     if (muted && !this.muted) this.engine.send({ type: "reset" });
     this.muted = muted;
+    for (const chunk of this.held.splice(0)) if (!muted) this.engine.send({ type: "audio", chunk }, [chunk.buffer]);
   }
 
   setLanguage(lang: { whisper: string }): void {
@@ -262,6 +321,7 @@ export const browserSpeechAvailable = () => !!recognitionClass();
 
 /** Telefonda tarayıcının kendi ses tanıması: indirme gerektirmez, Türkçesi iyidir. */
 export class BrowserListener implements Listener {
+  readonly device = "";
   private rec?: SpeechRecognitionLike;
   private active = false;
   private muted = false;

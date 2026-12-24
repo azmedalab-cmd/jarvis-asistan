@@ -79,6 +79,9 @@ export interface Settings {
   speechRate: number;
   volume: number;
   jarvisEffect: boolean;
+  /** Düğme, pencere, mod ve uyarı sesleri */
+  uiSounds: boolean;
+  uiVolume: number;
   inputDevice: string;
   outputDevice: string;
   /** Boşsa takılı kamera, yoksa laptopunki. */
@@ -87,6 +90,18 @@ export interface Settings {
   handControl: boolean;
   /** El hangi ekranın imlecini yönetsin ("2"); boşsa ana ekran. */
   handScreen: string;
+  /** Kullanıcının değiştirdiği hareketler: hareket → iş (`src/camera/gestures.ts`). */
+  gestures: Record<string, string>;
+  /** Kişi masadan kalkınca: "" hiçbir şey, "screens" ekranlar kapansın, "lock" bilgisayar kilitlensin. */
+  awayAction: "" | "screens" | "lock";
+  /** Kalktıktan kaç dakika sonra yapılsın */
+  awayMinutes: number;
+  /** Masaya dönünce selam verip son modu önersin mi (kamera açıkken). */
+  greet: boolean;
+  /** Oyun ya da tam ekran uygulama açıkken kamera ve animasyonlar kısılsın mı. */
+  lightMode: boolean;
+  /** Oyun kapanınca süresini söylesin mi. */
+  gameSummary: boolean;
 }
 
 /** Hava, güneş saatleri ve yerel haberler için seçilen yer. */
@@ -199,6 +214,8 @@ export interface AppState {
   light: string;
   /** Açık mod ve bitince geri dönülecek durum */
   active: ActiveMode | null;
+  /** En son başlatılan modun kimliği */
+  lastMode: string;
   screens: SavedScreen[];
   log: LogEntry[];
 }
@@ -235,7 +252,21 @@ export type DeviceAction =
   | { type: "close_windows"; hwnds: string[] }
   | ({ type: DeviceStep; value: string } & OnScreen)
   | { type: "system"; value: "lock" | "sleep" | "shutdown" | "restart" | "cancel_shutdown" }
-  | { type: "status" };
+  | { type: "status" }
+  /** OBS'in kayıtları koyduğu klasörü açar. */
+  | { type: "recordings" };
+
+/** Bilgisayarın o anki hâli; okunamayan değer yoktur, uydurulmaz. */
+export interface PcInfo {
+  /** İşlemci kullanımı (0-100) */
+  cpu: number;
+  /** Bayt */
+  memory: { used: number; total: number };
+  /** Takılı sabit diskler; `name`: "C:" */
+  disks: { name: string; used: number; total: number }[];
+  /** Santigrat; bu bilgisayar vermiyorsa `null` */
+  temperature: number | null;
+}
 
 export interface ActionResult {
   ok: boolean;

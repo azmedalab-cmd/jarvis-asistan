@@ -22,6 +22,61 @@ export class VadInput {
   }
 }
 
+/** Odanın kendi gürültüsünden bu kadar gür olan ses konuşma olabilir (yaklaşık 3,5 desibel). */
+const RISE = 1.5;
+/** Bundan kısık ses (-70 dB) hiçbir mikrofonda konuşma değildir. */
+const HUSH = 0.0003;
+/** Gürültü ölçüsü kısılan sese hızlı, artan sese yavaş uyar: uzun bir söz gürültü sanılmasın. */
+const FALL = 0.3;
+const CLIMB = 1.004;
+/** Modelin "konuşma değil" dediği sese uyma hızı */
+const LEARN = 0.05;
+/** Bu olasılığın altı kesinlikle konuşma değildir. */
+const NOTHING = 0.1;
+/** Ses kesilince algılama bu kadar parça (~0,6 sn) daha sürer. */
+const LINGER = 20;
+
+/**
+ * Oda sessizken konuşma algılama modelini dinlendirir; Jarvis günün çoğunda sessizliği dinler. Kararı model verir, bu yalnızca
+ * "sorulmaya değer mi" der. Sessizken gelen son parçalar tutulur ve ses yükselince önce onlar verilir: sözün başı kaybolmaz.
+ */
+export class Gate {
+  private floor = 0;
+  private open = 0;
+  private held: Float32Array[] = [];
+
+  reset(): void {
+    this.held = [];
+    this.open = 0;
+  }
+
+  /** Modele verilecek parçalar; boşsa oda sessizdir. `busy`: söz sürüyor, her parça gerekir. */
+  next(chunk: Float32Array, busy: boolean): Float32Array[] {
+    const level = loudness(chunk);
+    const loud = level > Math.max(HUSH, this.floor * RISE);
+    this.floor = level < this.floor ? this.floor + (level - this.floor) * FALL : Math.max(this.floor, HUSH / RISE) * CLIMB;
+    if (loud || busy) this.open = LINGER;
+    this.held.push(chunk);
+    if (this.open <= 0) {
+      if (this.held.length > PRE_ROLL) this.held.shift();
+      return [];
+    }
+    this.open--;
+    return this.held.splice(0);
+  }
+
+  /** Modelin bu parça için verdiği olasılık; konuşma değilse odanın gürültüsü odur. */
+  heard(chunk: Float32Array, probability: number): void {
+    if (probability < NOTHING) this.floor += Math.max(0, loudness(chunk) - this.floor) * LEARN;
+  }
+}
+
+function loudness(chunk: Float32Array): number {
+  let sum = 0;
+  for (const x of chunk) sum += x * x;
+  return Math.sqrt(sum / chunk.length);
+}
+
 const START = 0.4;
 const KEEP = 0.2;
 /** Bu kadar sessizlikten sonra cümle bitmiş mi diye bakılabilir (~450 ms). */
@@ -40,6 +95,10 @@ export class Segmenter {
   private limit = SILENCE.unsure;
 
   constructor(private onStart: () => void = () => {}) {}
+
+  get active(): boolean {
+    return this.speaking;
+  }
 
   reset(): void {
     this.chunks = [];
