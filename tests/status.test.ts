@@ -20,3 +20,17 @@ describe("bilgisayar durumu cümleyle söylenir", () => {
     expect(await ask("sistem durumu", laptop)).toBe("Pil yüzde 80, prize takılı. İşlemci yüzde 34 çalışıyor, belleğin 10,6 GB'ından 6,9 GB'ı dolu, C diskinde 19,6 GB boş yer var, efendim."));
   it("İngilizce", async () => expect(await ask("system status", laptop, "en")).toMatch(/^The battery is at 80 percent, plugged in\. The processor is at 34 percent/));
 });
+
+describe("not alma ve notları okuma", () => {
+  const talk = async (...said: string[]) => {
+    const mem = new Map<string, string>();
+    const store = new Store("desktop", { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) } as unknown as Storage);
+    const tools = { store, act: async () => ({ ok: true, message: "" }), confirm: async () => true, get: async () => "{}" } as unknown as Parameters<typeof runLocal>[1]["tools"];
+    let reply: string | null = null;
+    for (const text of said) reply = await runLocal(text, { tools, apps: [], screens: [], alone: true, talk: newTalk() });
+    return { reply, notes: store.state.memory.map((m) => m.text) };
+  };
+  it.each(["bunu hatırla: anahtar çekmecede", "şunu not et, anahtar çekmecede", "bunu unutma anahtar çekmecede", "not al anahtar çekmecede"])("%s", async (said) =>
+    expect((await talk(said)).notes).toEqual([expect.stringMatching(/^anahtar çekmecede$/i)]));
+  it.each(["notlarım neler", "notlarımı oku", "neleri hatırlıyorsun", "hafızanda ne var"])("%s", async (said) => expect((await talk("şunu hatırla anahtar çekmecede", said)).reply).toMatch(/^Hatırladıklarım: anahtar çekmecede/i));
+});

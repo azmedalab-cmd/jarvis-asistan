@@ -483,7 +483,7 @@ interface Wishes {
   missed: string[];
 }
 
-const ONE_WISH = /^(unutma|sunu unutma|aklinda tut|aklinda olsun|aklinda bulunsun|haberin olsun|sunu hatirla|hafizana kaydet|sunu not al|not al|not et|bana (bir )?(hikaye|masal|siir|mesaj)) |\bdogumu ve (gun )?batimi\b/;
+const ONE_WISH = /^([sb]unu (?:unutma|hatirla|not al|not et|aklinda tut)|unutma|aklinda tut|aklinda olsun|aklinda bulunsun|haberin olsun|hafizana kaydet|not al|not et|bana (bir )?(hikaye|masal|siir|mesaj)) |\bdogumu ve (gun )?batimi\b/;
 
 /** Cümleyi, her parçası anlaşılacak biçimde böler; bölünmüyorsa `null`. Parçalar yapılmadan denenir. */
 async function wishes(raw: string, ctx: LocalContext): Promise<Wishes | null> {
@@ -1009,7 +1009,7 @@ async function alone(
     return sir(await tool("delete_routine", { name: target.name }));
   }
 
-  const note = /^(unutma|sunu unutma|aklinda tut|aklinda olsun|aklinda bulunsun|haberin olsun|sunu hatirla|hafizana kaydet|sunu not al|not al|merk dir|remember that|remember) /.exec(t + " ");
+  const note = /^([sb]unu (?:unutma|hatirla|not al|not et|aklinda tut)|unutma|aklinda tut|aklinda olsun|aklinda bulunsun|haberin olsun|hafizana kaydet|not al|not et|merk dir|remember that|remember) /.exec(t + " ");
   if (note && tokens.length > note[1]!.split(" ").length) {
     const said = tokens.slice(note[1]!.split(" ").length).join(" ");
     // "Yarın sınavım var" yarın da doğru kalsın diye tarihiyle yazılır.
@@ -1025,7 +1025,7 @@ async function alone(
   }
   const forget = settings.lang === "tr" ? forgets(text) : null;
   if (forget) return forgetting(forget, ctx, sir);
-  if (/^(hafizanda ne var|neler hatirliyorsun|ne hatirliyorsun|(benim )?hakkimda ne biliyorsun)$/.test(t)) {
+  if (/^(hafizanda ne(?:ler)? var|neler(?:i)? hatirliyorsun|ne hatirliyorsun|(?:notlarim|notlar)(?: ne(?:ler)?| var mi)?|notlar\w* (?:goster|oku|listele|soyle)|(benim )?hakkimda ne biliyorsun)$/.test(t)) {
     return notes.length ? `Hatırladıklarım: ${notes.map((n) => n.replace(/[.!]+$/, "")).join(". ")}.` : sir("Hafızamda henüz bir şey yok");
   }
   const news = settings.lang === "tr" ? learned(text, now) : null;
