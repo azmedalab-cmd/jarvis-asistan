@@ -55,33 +55,65 @@ async function load(looks: Look[]): Promise<void> {
     });
     // Her model kendi örneğini kurar; aynı modül iki kez içe aktarılamadığı için adresi farklı olmalı.
     const wasm = { wasmLoaderPath: `${loader}?${files++}`, wasmBinaryPath: binary };
-    const base = { baseOptions: { modelAssetBuffer: bytes, delegate: "CPU" as const }, runningMode: "VIDEO" as const };
-    if (look === "hands") hands = await HandLandmarker.createFromOptions(wasm, { ...base, numHands: 2, minHandDetectionConfidence: 0.6, minTrackingConfidence: 0.55 });
-    else if (look === "face") face = await FaceLandmarker.createFromOptions(wasm, { ...base, numFaces: 1, outputFaceBlendshapes: true });
-    else things = await ObjectDetector.createFromOptions(wasm, { ...base, scoreThreshold: 0.3, maxResults: 25 });
+    const base = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetBuffer: bytes, delegate }, runningMode: "VIDEO" as const });
+    // İki el aranır: biri faredeyken havadaki öbür el de bulunabilsin.
+    if (look === "hands") hands = await fastest((d) => HandLandmarker.createFromOptions(wasm, { ...base(d), numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }));
+    else if (look === "face") face = await fastest((d) => FaceLandmarker.createFromOptions(wasm, { ...base(d), numFaces: 1, outputFaceBlendshapes: true }));
+    else {
+      things = await ObjectDetector.createFromOptions(wasm, { ...base("CPU"), scoreThreshold: 0.3, maxResults: 25 });
+      things.detectForVideo(blank(), 1);
+    }
   }
 }
 
-const SMALL = { width: 80, height: 45 };
-const small = new OffscreenCanvas(SMALL.width, SMALL.height).getContext("2d", { willReadFrequently: true })!;
-let before: Uint8Array | undefined;
+const blank = () => {
+  const canvas = new OffscreenCanvas(64, 64);
+  canvas.getContext("2d");
+  return canvas;
+};
 
-function motion(frame: VideoFrame): number {
-  small.drawImage(frame, 0, 0, SMALL.width, SMALL.height);
-  const { data } = small.getImageData(0, 0, SMALL.width, SMALL.height);
+/** Ekran kartı bu laptopta işlemciden 2-4 kat hızlıdır. İlk kare hazırlık istediğinden boş bir resimle burada ısıtılır. */
+async function fastest<T extends { detectForVideo(image: OffscreenCanvas, at: number): unknown }>(make: (delegate: "GPU" | "CPU") => Promise<T>): Promise<T> {
+  for (const delegate of ["GPU", "CPU"] as const) {
+    try {
+      const task = await make(delegate);
+      task.detectForVideo(blank(), 1);
+      return task;
+    } catch (e) {
+      if (delegate === "CPU") throw e;
+    }
+  }
+  throw new Error("Kamera modeli başlatılamadı.");
+}
+
+const SMALL = { width: 80, height: 45 };
+let before: Uint8Array | undefined;
+let raw = new Uint8Array(0);
+
+/** Karenin parlaklık katmanı doğrudan okunur; tuvale çizip geri okumak bunun yüzlerce katı sürüyor. */
+async function motion(frame: VideoFrame): Promise<number> {
+  const size = frame.allocationSize();
+  if (raw.length !== size) raw = new Uint8Array(size);
+  const [plane] = await frame.copyTo(raw);
+  // Kameralar parlaklığı ayrı katmanda verir (I420, NV12); renkli biçimlerde yeşil kanal yeterlidir.
+  const step = /^(RGB|BGR)/.test(frame.format ?? "") ? 4 : 1;
+  const { width, height } = frame.visibleRect!;
   const now = new Uint8Array(SMALL.width * SMALL.height);
-  for (let i = 0; i < now.length; i++) now[i] = (data[i * 4]! * 77 + data[i * 4 + 1]! * 150 + data[i * 4 + 2]! * 29) >> 8;
+  for (let y = 0, i = 0; y < SMALL.height; y++) {
+    const row = plane!.offset + Math.floor(((y + 0.5) * height) / SMALL.height) * plane!.stride;
+    for (let x = 0; x < SMALL.width; x++) now[i++] = raw[row + Math.floor(((x + 0.5) * width) / SMALL.width) * step + (step > 1 ? 1 : 0)]!;
+  }
   const moved = before ? motionBetween(before, now) : 0;
   before = now;
   return moved;
 }
 
-function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>): Sight {
+async function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>): Promise<Sight> {
   const started = performance.now();
   const width = frame.displayWidth;
   const height = frame.displayHeight;
   const sight: Sight = { type: "sight", at, aspect: width / height, took: 0 };
-  if (looks.includes("motion")) sight.motion = motion(frame);
+  if (looks.includes("motion")) sight.motion = await motion(frame);
   if (looks.includes("hands") && hands) sight.hands = hands.detectForVideo(frame, at).landmarks.map((h) => h.map(({ x, y, z }) => ({ x, y, z })));
   if (looks.includes("face") && face) {
     const shapes = face.detectForVideo(frame, at).faceBlendshapes[0]?.categories;
@@ -106,11 +138,5 @@ self.onmessage = ({ data }: MessageEvent<ToVision>) => {
     loading = loading.then(() => load(data.looks)).then(() => post({ type: "loaded" }), problem);
     return;
   }
-  try {
-    post(look(data));
-  } catch (e) {
-    problem(e);
-  } finally {
-    data.frame.close();
-  }
+  void look(data).then(post, problem).finally(() => data.frame.close());
 };

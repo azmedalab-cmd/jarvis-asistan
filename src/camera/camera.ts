@@ -1,5 +1,5 @@
 import type { ActionResult, Settings } from "../core/types";
-import { Hands, type Box, type HandEvent, type HandState, type Point } from "./hands";
+import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { describeRoom, EXPRESSION, Face, Guard, MOVING, pickCamera, type Expression, type Found } from "./see";
 import type { FromVision, Look, Sight, ToVision } from "./vision.worker";
 
@@ -20,9 +20,11 @@ const HAND_TEXT: Record<HandState, string> = {
 };
 
 const LEAVE_MS = 20_000;
-const SCAN_FRAMES = 6;
+const SCAN_FRAMES = 3;
 /** Klavye ve farenin yeri bu aralıkla yeniden aranır (yalnızca el görünürken). */
 const DESK_MS = 20_000;
+/** Görüntüde bu kadarlık bir kıpırtı bile yoksa el aranmaz. */
+const STIR = 0.003;
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
 const ok = (message: string): ActionResult => ({ ok: true, message });
@@ -40,6 +42,8 @@ export class Camera {
   private worker?: Worker;
   private loaded = false;
   private busy = false;
+  /** İşçi meşgulken gelen son kare; işi bitince beklemeden ona geçer. */
+  private held?: VideoFrame;
   private run = 0;
   private listeners = new Set<() => void>();
 
@@ -54,6 +58,7 @@ export class Camera {
   private motion = 0;
   private motionAt = -Infinity;
   private movedAt = -Infinity;
+  private stirredAt = -Infinity;
   private desk: Box[] = [];
   private deskAt = -Infinity;
   private handSentAt = -Infinity;
@@ -146,7 +151,6 @@ export class Camera {
         resolve(r);
       };
       this.scan = { frames: [], done: finish };
-      this.send({ type: "load", looks: ["things"] });
     });
   }
 
@@ -186,6 +190,8 @@ export class Camera {
     this.stream = undefined;
     this.label = "";
     this.busy = false;
+    this.held?.close();
+    this.held = undefined;
     this.handState = "none";
     this.expression = null;
     this.face = new Face();
@@ -265,7 +271,7 @@ export class Camera {
           resolve();
         }
       };
-      this.send({ type: "load", looks: ["hands", "face"] });
+      this.send({ type: "load", looks: ["hands", "face", "things"] });
     });
   }
 
@@ -281,38 +287,52 @@ export class Camera {
     for (;;) {
       const { done, value: frame } = await reader.read().catch(() => ({ done: true, value: undefined }));
       if (done || !frame) return;
-      const looks = this.stream === stream && !this.busy ? this.due(performance.now()) : [];
-      if (!looks.length) {
+      if (this.stream !== stream) {
         frame.close();
-        if (this.stream !== stream) return void reader.cancel().catch(() => {});
-        continue;
+        return void reader.cancel().catch(() => {});
       }
-      this.busy = true;
-      this.send({ type: "frame", frame, looks, at: performance.now() }, [frame]);
+      this.held?.close();
+      this.held = frame;
+      this.pass();
     }
   }
 
-  /** Bu karede neye bakılacağı. El görünmüyorken seyrek bakılır; laptop boşuna ısınmasın. */
+  private pass(): void {
+    const frame = this.held;
+    if (this.busy || !frame) return;
+    this.held = undefined;
+    const now = performance.now();
+    const looks = this.due(now);
+    if (!looks.length) return frame.close();
+    this.busy = true;
+    this.send({ type: "frame", frame, looks, at: now }, [frame]);
+  }
+
+  /**
+   * Bu karede neye bakılacağı. El tanıma ağırdır: görüntü kıpırdamıyorken ya da kullanıcı fare ve klavyedeyken
+   * hiç yapılmaz; oyun oynarken bilgisayar yavaşlamasın.
+   */
   private due(now: number): Look[] {
-    const looks: Look[] = [];
-    const near = now - this.handAt < 3000;
     if (this.scan) return ["things"];
-    if (this.deps.settings().handControl) {
-      if (now - this.handSentAt >= (near ? 45 : 140)) {
+    const looks: Look[] = [];
+    const near = now - this.handAt < 1500;
+    const stirred = now - this.stirredAt < 1500;
+    if (this.deps.settings().handControl && (near || stirred)) {
+      if (now - this.quietAt > 600) void this.ask({});
+      if (this.quiet >= REST_MS && now - this.handSentAt >= (near ? 30 : 140)) {
         looks.push("hands");
         this.handSentAt = now;
-      }
-      if (near && now - this.deskAt > DESK_MS) {
-        this.deskAt = now;
-        this.send({ type: "load", looks: ["things"] });
-        looks.push("things");
+        if (near && now - this.deskAt > DESK_MS) {
+          this.deskAt = now;
+          looks.push("things");
+        }
       }
     }
-    if (now - this.faceAt > 700) {
+    if (now - this.faceAt > (near ? 2500 : stirred ? 800 : 3000)) {
       looks.push("face");
       this.faceAt = now;
     }
-    if (now - this.motionAt > 300) {
+    if (now - this.motionAt > (near ? 600 : 200)) {
       looks.push("motion");
       this.motionAt = now;
     }
@@ -324,6 +344,7 @@ export class Camera {
       this.busy = false;
       this.took = data.took;
       void this.use(data);
+      this.pass();
     } else if (data.type === "error") {
       this.busy = false;
       this.scan?.done(no(data.message));
@@ -335,6 +356,7 @@ export class Camera {
     const before = this.text;
     if (s.motion !== undefined) {
       this.motion = s.motion;
+      if (this.motion > STIR) this.stirredAt = s.at;
       if (this.motion > MOVING) this.movedAt = s.at;
       if (this.guard?.update(this.motion, Date.now())) this.deps.say("Odada hareket algıladım.");
     }
@@ -353,9 +375,7 @@ export class Camera {
   private async follow(hands: Point[][], s: Sight): Promise<void> {
     if (!this.deps.settings().handControl) return;
     if (hands.length) this.handAt = s.at;
-    // Eski bilgiyle karar verme: el yeni göründüyse önce gerçek farenin boş durduğundan emin ol.
-    if (hands.length && s.at - this.quietAt > 400) await this.ask({});
-    const { state, event } = this.hands.update({ hands, aspect: s.aspect, at: s.at, quiet: hands.length ? this.quiet : Infinity, blocked: this.desk });
+    const { state, event } = this.hands.update({ hands, aspect: s.aspect, at: s.at, quiet: this.quiet, blocked: this.desk });
     this.handState = state;
     if (event || hands.length) await this.ask(event ?? {});
   }
@@ -364,5 +384,9 @@ export class Camera {
     const screen = this.deps.screen(this.deps.settings().handScreen);
     this.quiet = await this.deps.hand({ ...event, ...(screen && { screen }) }).catch(() => 0);
     this.quietAt = performance.now();
+    if (this.quiet >= REST_MS) return;
+    // Yardımcı düğmeyi zaten bıraktı; el, fare ve klavye boş kalınca baştan başlar.
+    this.hands.reset();
+    if (this.handState !== "none") this.handState = "busy";
   }
 }

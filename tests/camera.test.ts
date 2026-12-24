@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Hands, poseOf, raised, type Box, type HandEvent, type Point } from "../src/camera/hands";
+import { Hands, poseOf, raised, thumbDown, type Box, type HandEvent, type Point } from "../src/camera/hands";
 import { describeRoom, expressionOf, Face, Guard, motionBetween, pickCamera } from "../src/camera/see";
 
 const ASPECT = 4 / 3;
@@ -49,8 +49,15 @@ function player() {
 describe("el duruşları", () => {
   it.each([
     [POINT, "point"], [PINCH, "pinch"], [SCROLL, "scroll"], [PALM, "palm"],
-    [{ thumb: "up" }, "up"], [{ thumb: "down" }, "down"], [{}, "rest"], [{ open: [0, 3] }, "rest"],
+    [{ thumb: "up" }, "up"], [{ thumb: "down" }, "rest"], [{}, "rest"], [{ open: [0, 3] }, "rest"],
   ] as [Fingers, string][])("%o → %s", (fingers, want) => expect(poseOf(hand(0.5, 0.5, fingers), ASPECT)).toBe(want));
+  it("başparmak aşağı yalnızca yukarıda, belirgin yapılınca sayılır", () => {
+    // Bilek yukarıda, yumruk ortada, başparmak en altta
+    const down = hand(0.5, 0.4, { thumb: "up" }, true);
+    expect([raised(down, ASPECT), thumbDown(down, ASPECT), poseOf(down, ASPECT)]).toEqual([false, true, "down"]);
+    expect(thumbDown(hand(0.5, 0.75, { thumb: "up" }, true), ASPECT)).toBe(false);
+    for (const f of [POINT, PALM, {}, { thumb: "side" }] as Fingers[]) expect(thumbDown(hand(0.5, 0.4, f, true), ASPECT)).toBe(false);
+  });
   it("klavyedeki el havada sayılmaz", () => {
     expect(raised(hand(0.5, 0.5, POINT), ASPECT)).toBe(true);
     expect(raised(hand(0.5, 0.5, POINT, true), ASPECT)).toBe(false);

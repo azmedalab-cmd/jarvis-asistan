@@ -59,6 +59,17 @@ export function raised(hand: Point[], aspect: number): boolean {
   return size > 0.07 && (h[0]!.y - h[9]!.y) / size > 0.35 && h[9]!.y < 0.92;
 }
 
+/**
+ * Başparmak aşağı: bilek yukarıda kaldığından `raised` sayılmaz. Faredeki ya da masada duran elle karışmasın diye
+ * başparmak elin açıkça en alt noktası olmalı, dört parmak kapalı durmalı ve el görüntünün üst yarısında olmalıdır.
+ */
+export function thumbDown(hand: Point[], aspect: number): boolean {
+  const h = hand.map((p) => flat(p, aspect));
+  const size = sizeOf(h);
+  const lowest = Math.max(...h.slice(5).map((p) => p.y), h[0]!.y);
+  return size > 0.07 && h[9]!.y < 0.6 && (h[4]!.y - lowest) / size > 0.25 && [8, 12, 16, 20].every((tip) => gap(h[tip]!, h[0]!) < gap(h[tip - 2]!, h[0]!) * 1.12);
+}
+
 export function poseOf(hand: Point[], aspect: number, pinching = false): Pose {
   const h = hand.map((p) => flat(p, aspect));
   const size = sizeOf(h);
@@ -73,8 +84,8 @@ export function poseOf(hand: Point[], aspect: number, pinching = false): Pose {
   if (index && middle && !ring && !pinky) return "scroll";
   if (index && others === 3) return "palm";
   if (!index && !others) {
-    const lift = (h[5]!.y - h[4]!.y) / size;
-    if (gap(h[4]!, h[9]!) / size > 0.55) return lift > 0.45 ? "up" : lift < -0.75 ? "down" : "rest";
+    if (thumbDown(hand, aspect)) return "down";
+    if (gap(h[4]!, h[9]!) / size > 0.55 && (h[5]!.y - h[4]!.y) / size > 0.45) return "up";
   }
   return "rest";
 }
@@ -157,7 +168,7 @@ export class Hands {
   }
 
   private choose(f: HandFrame): Point[] | undefined {
-    const free = f.hands.filter((h) => h.length === 21 && raised(h, f.aspect) && !f.blocked.some((b) => covered(h[9]!, b)));
+    const free = f.hands.filter((h) => h.length === 21 && (raised(h, f.aspect) || thumbDown(h, f.aspect)) && !f.blocked.some((b) => covered(h[9]!, b)));
     const last = this.last;
     return free.sort((a, b) => (last ? Math.hypot(a[9]!.x - last.x, a[9]!.y - last.y) - Math.hypot(b[9]!.x - last.x, b[9]!.y - last.y) : a[9]!.y - b[9]!.y))[0];
   }

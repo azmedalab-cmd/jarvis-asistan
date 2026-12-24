@@ -477,7 +477,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const note = h("p", { className: "hint", role: "status" });
     const show = () => {
       button.textContent = camera.wanted ? "Kamerayı kapat" : "Kamerayı aç";
-      note.textContent = camera.text || "Kamera kapalı. İlk açılışta tanıma dosyaları bir kez indirilir (12 MB).";
+      note.textContent = camera.text || "Kamera kapalı. İlk açılışta tanıma dosyaları bir kez indirilir (19 MB).";
       video.hidden = !camera.stream;
       if (video.srcObject !== (camera.stream ?? null)) video.srcObject = camera.stream ?? null;
     };
@@ -501,7 +501,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           move("İki parmak (işaret ve orta)", "yukarı ya da aşağı kaydırır"),
           move("Açık eli bir saniye tutmak", "müziği durdurur ya da sürdürür"),
           move("Açık eli yana savurmak", "sonraki ya da önceki şarkı"),
-          move("Başparmak yukarı ya da aşağı", "sesi artırır ya da azaltır"),
+          move("Başparmak yukarı ya da aşağı", "sesi artırır ya da azaltır (aşağıyı her zaman göremeyebilirim)"),
           move("Yumruk", "hiçbir şey yapmaz; eliniz dinlenir"))),
       h("p", { className: "hint" }, `“${s().assistantName}, nasıl görünüyorum?”, “odayı tara” ve “odaya göz kulak ol” da diyebilirsiniz.`),
     ];
