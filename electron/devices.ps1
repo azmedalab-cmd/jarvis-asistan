@@ -309,6 +309,7 @@ public static class Pointer {
 }
 '@
 
+$caps = @{}
 $loaded = $false
 function Import-Native {
   if (-not $script:loaded) { Add-Type -TypeDefinition $script:source; $script:loaded = $true }
@@ -348,7 +349,10 @@ function Invoke-Request($r) {
     'wake' { [Pointer]::Wake(); return $true }
     'screensoff' { [Screens]::Off(); return $true }
     'input' {
-      $caps = [Screens]::Capabilities([int]$r.x, [int]$r.y)
+      # Reading what a monitor supports takes seconds; it only changes with the monitor.
+      $key = '{0},{1}' -f $r.x, $r.y
+      if (-not $script:caps[$key]) { $script:caps[$key] = [Screens]::Capabilities([int]$r.x, [int]$r.y) }
+      $caps = $script:caps[$key]
       $codes = @()
       if ($caps -match '\b60\s*\(([0-9A-Fa-f ]+)\)') { $codes = @($Matches[1].Trim() -split '\s+' | ForEach-Object { [Convert]::ToInt32($_, 16) }) }
       if ($null -ne $r.code) {

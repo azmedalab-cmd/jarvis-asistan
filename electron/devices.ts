@@ -41,6 +41,8 @@ export function isDevice(a: DeviceAction): a is Device {
 export class DeviceActions {
   /** Kendi parlaklığını değiştirtmeyen ekranlar: görüntüyü Jarvis karartır. */
   private dimmed = new Map<string, number>();
+  /** Parlaklık istekleri sırayla uygulanır; ekranlar yavaş cevap verir. */
+  private turn: Promise<unknown> = Promise.resolve();
 
   constructor(
     private agent: Agent,
@@ -133,7 +135,9 @@ export class DeviceActions {
     if (!v) return no(`Parlaklık anlaşılamadı: ${a.value}`);
     const screens = this.panels().filter((p) => !a.screen || p.id === a.screen);
     if (!screens.length) return no(`${a.screenName ?? "Bu ekran"} bağlı değil.`);
-    const results = await Promise.all(screens.map((p) => this.level(p, v)));
+    const work = this.turn.then(() => Promise.all(screens.map((p) => this.level(p, v))));
+    this.turn = work.catch(() => {});
+    const results = await work;
     const same = results.every((x) => x === results[0]);
     return ok(same ? `Parlaklık %${results[0]}.` : `Parlaklıklar: ${results.map((x) => `%${x}`).join(", ")}.`);
   }

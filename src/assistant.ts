@@ -1,3 +1,4 @@
+import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
 import { runLocal } from "./core/local";
@@ -43,6 +44,8 @@ export class Assistant {
   private apps: string[] = [];
   private talkState = newTalk();
   micLevel = 0;
+  /** Yalnızca masaüstünde */
+  camera?: Camera;
 
   constructor(
     private store: Store,
@@ -58,6 +61,11 @@ export class Assistant {
     const tools: ToolContext = {
       store,
       act: async (a) => {
+        if (a.type === "camera") {
+          if (!this.camera) return { ok: false, message: "Kamera yalnızca bilgisayardaki uygulamada çalışır." };
+          if (a.value === "hands_on" || a.value === "hands_off") store.patchSettings({ handControl: a.value === "hands_on" });
+          return this.camera.act(a.value);
+        }
         if ("screen" in a && a.screen) await this.loadScreens();
         const known = resolveScreen(a, this.screens);
         return typeof known === "string" ? { ok: false, message: known } : platform.act(known);
@@ -254,7 +262,7 @@ export class Assistant {
     this.update();
   }
 
-  private say(text: string, sources: Source[] = []): void {
+  say(text: string, sources: Source[] = []): void {
     this.ui.delta(text);
     this.ui.done({ text, sources });
     this.store.log("assistant", text);
@@ -289,6 +297,8 @@ export class Assistant {
       const connected = await this.platform.hasKey();
       if (!this.apps.length) await this.loadApps();
       await this.loadScreens();
+      // Beklerken yeni komut geldiyse eskisi sonradan çalışıp onu bozmasın.
+      if (abort.signal.aborted) return;
       const sources: Source[] = [];
       const local = await runLocal(text, { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: !connected, talk: this.talkState });
       if (abort.signal.aborted) return;

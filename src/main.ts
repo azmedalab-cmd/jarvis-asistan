@@ -1,8 +1,10 @@
 import "./styles.css";
 import { Assistant, type Phase } from "./assistant";
+import { Camera } from "./camera/camera";
 import type { Reply } from "./core/brain";
 import { safeUrl } from "./core/actions";
-import { newerRecord, STATE_KEY, Store } from "./core/store";
+import { setupModes } from "./core/devices";
+import { newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import type { LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { platform } from "./platform";
@@ -117,6 +119,38 @@ const assistant: Assistant = new Assistant(store, platform, {
     if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
   },
   confirm: askConfirm,
+});
+
+// ---- Kamera (yalnızca masaüstü; kullanıcı açana kadar kapalı) ----
+
+const cameraButton = $<HTMLButtonElement>("camera");
+const cameraNote = $("camera-note");
+function showCamera(): void {
+  const camera = assistant.camera;
+  cameraButton.hidden = !camera;
+  if (!camera) return;
+  cameraButton.setAttribute("aria-pressed", String(camera.wanted));
+  cameraButton.textContent = camera.wanted ? "Kamera açık" : "Kamera kapalı";
+  if (cameraNote.textContent !== camera.text) cameraNote.textContent = camera.text;
+}
+if (window.jarvis) {
+  const bridge = window.jarvis;
+  assistant.camera = new Camera({
+    settings: s,
+    hand: bridge.hand,
+    screen: (number) => assistant.screens.find((x) => String(x.number) === number && x.connected)?.id,
+    say: (text) => assistant.say(text),
+  });
+  assistant.camera.onChange(showCamera);
+}
+showCamera();
+cameraButton.addEventListener("click", async () => {
+  const camera = assistant.camera;
+  if (!camera) return;
+  if (camera.wanted) return camera.close();
+  await assistant.loadScreens();
+  const result = await camera.act("on");
+  if (!result.ok) append(message("error", result.message));
 });
 
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
@@ -279,6 +313,8 @@ log.scrollTop = log.scrollHeight;
 async function boot(): Promise<void> {
   await refreshSetup();
   void assistant.loadApps();
+  // Cihaz yardımcısı ilk çağrıda birkaç saniyede hazırlanır; ilk komut beklemesin diye açılışta uyandırılır.
+  if (platform.kind === "desktop") void platform.setup().then((setup) => store.state.modesAdded || store.addModes(setupModes(setup, newId))).catch(console.error);
   // Masaüstünde son durum neyse öyle başla; telefonda mikrofon için dokunmak gerekir.
   if (platform.kind === "desktop" && store.state.listening) await withProgress((p) => assistant.startListening(p));
   void refreshSetup();

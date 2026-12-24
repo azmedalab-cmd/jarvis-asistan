@@ -78,7 +78,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -462,6 +462,51 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return at.length < 2 || new Set(at).size < 2 ? "" : x.x === Math.min(...at) ? "solda" : x.x === Math.max(...at) ? "sağda" : "ortada";
   }
 
+  // ---- Kamera ----
+
+  let stopPreview = () => {};
+  async function cameraTab(): Promise<Node[]> {
+    const camera = assistant.camera!;
+    const [cameras, screens] = await Promise.all([devices("videoinput"), assistant.loadScreens()]);
+    stopPreview();
+    const video = h("video", { className: "preview", muted: true, autoplay: true, playsInline: true, "aria-label": "Kameranın gördüğü" });
+    const button = h("button", { type: "button", onclick: () => {
+      if (camera.wanted) return camera.close();
+      void camera.act("on").then((r) => !r.ok && (note.textContent = r.message));
+    } });
+    const note = h("p", { className: "hint", role: "status" });
+    const show = () => {
+      button.textContent = camera.wanted ? "Kamerayı kapat" : "Kamerayı aç";
+      note.textContent = camera.text || "Kamera kapalı. İlk açılışta tanıma dosyaları bir kez indirilir (12 MB).";
+      video.hidden = !camera.stream;
+      if (video.srcObject !== (camera.stream ?? null)) video.srcObject = camera.stream ?? null;
+    };
+    show();
+    const off = camera.onChange(show);
+    stopPreview = () => {
+      off();
+      video.srcObject = null;
+    };
+    const move = (what: string, does: string) => h("li", {}, h("b", {}, what), `: ${does}`);
+    return [
+      h("p", { className: "hint" }, "Kamera siz açana kadar kapalıdır. Görüntü yalnızca bu bilgisayarda işlenir, kaydedilmez ve hiçbir yere gönderilmez."),
+      h("div", {}, button), note, video,
+      select("cameraDevice", "Hangi kamera", [["", "Kendiliğinden seç (önce takılı kamera)"], ...cameras.slice(1)], undefined, () => void camera.plugged()),
+      check("handControl", "Elimle yönet", "Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar."),
+      ...(screens.length > 1 ? [select("handScreen", "Elim hangi ekranı yönetsin", [["", "Windows'un ana ekranı"], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`])])] : []),
+      h("div", { className: "field" }, h("span", { className: "label" }, "El hareketleri"),
+        h("ul", { className: "moves" },
+          move("İşaret parmağı", "imleci gezdirir"),
+          move("İşaret ve başparmağı birleştirmek", "tıklar; birleşik tutarsanız sürükler"),
+          move("İki parmak (işaret ve orta)", "yukarı ya da aşağı kaydırır"),
+          move("Açık eli bir saniye tutmak", "müziği durdurur ya da sürdürür"),
+          move("Açık eli yana savurmak", "sonraki ya da önceki şarkı"),
+          move("Başparmak yukarı ya da aşağı", "sesi artırır ya da azaltır"),
+          move("Yumruk", "hiçbir şey yapmaz; eliniz dinlenir"))),
+      h("p", { className: "hint" }, `“${s().assistantName}, nasıl görünüyorum?”, “odayı tara” ve “odaya göz kulak ol” da diyebilirsiniz.`),
+    ];
+  }
+
   // ---- Hakkımda: kullanıcının yazdıkları ve konuşurken öğrenilenler ----
 
   async function memory(): Promise<Node[]> {
@@ -496,13 +541,14 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     ["general", "Genel", general],
     ["sound", "Ses", sound],
     ["commands", "Modlar", commands],
-    ...(desktop ? [["screens", "Ekranlar", screensTab] as [string, string, () => Promise<Node[]>]] : []),
+    ...(desktop ? [["screens", "Ekranlar", screensTab], ["camera", "Kamera", cameraTab]] as [string, string, () => Promise<Node[]>][] : []),
     ["memory", "Hakkımda", memory],
   ];
   let current = "general";
 
   async function render(): Promise<void> {
     const tab = TABS.find(([id]) => id === current)!;
+    stopPreview();
     for (const b of tabs.children) b.setAttribute("aria-selected", String((b as HTMLElement).dataset.tab === current));
     const nodes = await tab[2]();
     if (tab[0] !== current) return;
@@ -521,6 +567,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return b;
   }));
   $("close-settings").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => stopPreview());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
 
   // Asistan kendi ayarını sesle değiştirirse açık paneli tazele; kullanıcı o sırada yazıyorsa dokunma.

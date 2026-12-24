@@ -132,6 +132,8 @@ export interface AppState {
   /** Mikrofon en son açık mı bırakıldı; açılışta aynı durumdan sürer. */
   listening: boolean;
   onboarded: boolean;
+  /** Cihazlara göre hazırlanan modlar bir kez eklenir; kullanıcı silerse geri gelmez. */
+  modesAdded: boolean;
   settings: Settings;
   routines: Routine[];
   memory: MemoryItem[];
