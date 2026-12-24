@@ -29,7 +29,7 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | Yanlış duyulan sözü düzeltme ve öğrenme (yapay sesle denendi) | Beyin, Ses | bitti |
 | "Modu bitir", sayaç iptali, kronometre | Beyin, Masaüstü | bitti |
 | Masadaki cihazlar: parlaklık, ses çıkışı, mikrofon, OBS, fare ışığı; "modu bitir" bunları da geri alır | Masaüstü | bitti; parlaklık gerçek ekranlarda denendi, ses çıkışı ve mikrofonun geri alınması yalnızca testte |
-| Kamera ve el kontrolü | Kamera | örnek videoyla denendi; gerçek kamerayla bekliyor |
+| Kamera ve el kontrolü | Kamera | bitti; gerçek kamerayla ve kullanıcının eliyle denendi |
 | Jarvis'in sesi bilgisayar yoğunken takılıyor: 4,5 sn'de 10-29 kesinti ölçüldü, 0,1 sn'lik tamponla 1-5 (`speaker.ts`, `latencyHint`); büyük tamponda saat tutarsız, kulakla dinlenmedi | Ses | bekliyor |
 | Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe`, kullanıcının bilgisayarında kurulu sürüm 1.4.0 |
 | Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
