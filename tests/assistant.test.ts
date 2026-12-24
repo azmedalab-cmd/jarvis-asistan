@@ -123,7 +123,7 @@ describe("telefonda", () => {
 describe("Atölye'ye söylenenler", () => {
   function studio() {
     const x = slow(false, "desktop");
-    x.ready();
+    Object.assign(x.jarvis, { apps: ["Discord"] });
     const ran: Wish[][] = [];
     let view: View = CLOSED;
     const hush = vi.fn();
@@ -151,6 +151,31 @@ describe("Atölye'ye söylenenler", () => {
     expect(x.said[0]).toContain("3D model arayayım mı");
     await x.jarvis.submit("evet");
     expect(x.ran).toEqual([[{ do: "show", what: "zorblax", fresh: false }]]);
+  });
+
+  it("yanlış duyulan söz düzeltilince de Atölye'de yapılır", async () => {
+    const x = studio();
+    x.open();
+    await x.jarvis.submit("parça larda ayar", async () => [{ text: "parçalarına ayır", sound: 0 }]);
+    if (!x.ran.length) {
+      expect(x.said.at(-1)).toContain("parçalarına ayır");
+      await x.jarvis.submit("evet");
+    }
+    expect(x.ran).toEqual([[{ do: "split" }]]);
+  });
+
+  it("Atölye kapalıyken düzeltme Atölye'ye gitmez", async () => {
+    const x = studio();
+    await x.jarvis.submit("parça larda ayar", async () => [{ text: "parçalarına ayır", sound: 0 }]);
+    expect(x.ran).toEqual([]);
+    expect(x.said.at(-1)).not.toContain("parçalarına ayır");
+  });
+
+  it("aynı cümlede başka bir iş varsa ikisi de yapılır", async () => {
+    const x = studio();
+    x.open();
+    await x.jarvis.submit("müziği durdur ve parçalarına ayır");
+    expect(x.ran).toEqual([[{ do: "split" }]]);
   });
 
   it("'dur' ve başka bir soru anlatımı keser", async () => {

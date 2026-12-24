@@ -407,6 +407,7 @@ export class Assistant {
         sources,
         alone: !connected,
         talk: this.talkState,
+        studio: { hears: (say) => !!this.studio?.read(say)?.sure, run: (say) => this.runStudio(this.studio!.read(say)!.wishes) },
         others,
         onFix: (heard, say) => this.ui.info(`“${heard}” sözünü “${say}” olarak anladım.`),
         start: (routine) => this.start(routine),
@@ -429,7 +430,7 @@ export class Assistant {
   private async inStudio(text: string, connected: boolean): Promise<boolean> {
     const { offer } = this.talkState;
     // "Atölye'de göstereyim mi?" sorusuna "evet"
-    const said = offer?.kind === "command" && YES.test(fold(text)) ? offer.text : text;
+    const said = offer?.kind === "command" && !offer.heard && YES.test(fold(text)) ? offer.text : text;
     const seen = this.studio?.read(said);
     if (!seen) {
       this.studio?.hush();
@@ -447,9 +448,13 @@ export class Assistant {
     }
     this.talkState.offer = undefined;
     this.store.log("user", text);
-    // Arama sürerken yeni söz söylenebilsin diye beklenmez.
-    void this.studio!.run(seen.wishes).catch((e) => this.ui.error(`Atölye açılamadı: ${e instanceof Error ? e.message : e}`));
+    this.runStudio(seen.wishes);
     return true;
+  }
+
+  /** Arama sürerken yeni söz söylenebilsin diye beklenmez. */
+  private runStudio(wishes: Wish[]): void {
+    void this.studio!.run(wishes).catch((e) => this.ui.error(`Atölye açılamadı: ${e instanceof Error ? e.message : e}`));
   }
 
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */

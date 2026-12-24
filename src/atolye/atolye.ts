@@ -14,6 +14,8 @@ import { partInfo } from "./parts";
 import { forJarvis, readWish, spoken, toEnglish, type View, type Wish } from "./words";
 
 export interface AtolyeDeps {
+  /** Yazı kutusuna yazılan soru ya da istek Jarvis'e gider: "hava nasıl" */
+  ask(text: string): void;
   camera: Camera;
   models: Pick<Bridge, "findModels" | "loadModel" | "glass" | "isLaptop">;
   lang(): Lang;
@@ -23,8 +25,6 @@ export interface AtolyeDeps {
   say(text: string): void;
   speaking(): boolean;
   silence(): void;
-  /** Yazı kutusuna yazılan soru ya da istek Jarvis'e gider: "hava nasıl" */
-  ask(text: string): void;
   /** Sunumda söylenecekler; verilmezse parça adları ve Vikipedi kullanılır. */
   narrate?: Narrate;
   /** Ekran kapandı; bellek boşaldı. */

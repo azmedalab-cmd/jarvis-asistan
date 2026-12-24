@@ -101,6 +101,8 @@ const assistant: Assistant = new Assistant(store, platform, {
   phase: showPhase,
   user: (text) => {
     live = undefined;
+    // Sohbet, Atölye'nin arkasında kalır; ne duyulduğu orada da görünsün.
+    atolye?.tell(`“${text}”`, 4000);
     append(message("user", text));
     log.scrollTop = log.scrollHeight;
   },
@@ -122,7 +124,10 @@ const assistant: Assistant = new Assistant(store, platform, {
     if (sources) live?.append(sources);
     live = undefined;
   },
-  info: (text) => append(message("info", text)),
+  info: (text) => {
+    atolye?.tell(text);
+    append(message("info", text));
+  },
   error: (text, kind) => {
     reactor.alert();
     atolye?.tell(text);

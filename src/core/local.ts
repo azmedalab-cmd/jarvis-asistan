@@ -49,6 +49,8 @@ export interface LocalContext {
   earlier?: string[];
   /** Söz öncekilere bakılmadan, tek başına anlaşılsın. */
   fresh?: boolean;
+  /** Atölye: düzeltilmiş ya da bölünmüş söz de orada yapılabilsin. */
+  studio?: { hears(text: string): boolean; run(text: string): void };
 }
 
 // ---- Uygulama ve siteler ----
@@ -604,7 +606,7 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     sleep: async () => {},
     get: async () => Promise.reject(new Error("deneme")),
   };
-  const dry: LocalContext = { ...ctx, tools, sources: [], talk: { ...(ctx.talk ?? newTalk()), used: new Set(ctx.talk?.used) } };
+  const dry: LocalContext = { ...ctx, ...(ctx.studio && { studio: { hears: ctx.studio.hears, run: touched } }), tools, sources: [], talk: { ...(ctx.talk ?? newTalk()), used: new Set(ctx.talk?.used) } };
   const reply = await understand(completed(text, dry) ?? text, dry);
   return reply === null ? "no" : acts ? "act" : "answer";
 }
@@ -683,6 +685,7 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   const t = tidy(text);
   const now = ctx.now ?? new Date();
 
+  if (ctx.studio?.hears(text)) return ctx.studio.run(text), "";
   if (/^(?:su an(?:da)? |simdi )?(?:saat(?:in)? kac(?:ti|tir)?(?: oldu| olmus| su an| simdi)?|saati (?:soyle\w*|ogren\w*)|saate bak\w*|saat ne|saat)$|^wie spat ist es$|^wieviel uhr ist es$|^what time is it$|^what's the time$/.test(t)) {
     return sir(`${L[lang].time} ${now.toLocaleTimeString(LOCALE[lang], { hour: "2-digit", minute: "2-digit" })}`);
   }
