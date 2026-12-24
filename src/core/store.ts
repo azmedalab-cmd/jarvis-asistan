@@ -1,4 +1,5 @@
 import type { ActiveMode, AppState, Countdown, DeviceState, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
+import { cleanGestures } from "../camera/gestures";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
 
@@ -68,6 +69,8 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraDevice: "",
   handControl: true,
   handScreen: "",
+  gestures: {},
+  awayAction: "",
 };
 
 export function newId(): string {
@@ -145,6 +148,7 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   sttEngine: ["whisper-base", "whisper-small", "browser"],
   ttsEngine: ["jarvis", "system"],
   voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
+  awayAction: ["", "screens", "lock"],
 };
 
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
@@ -164,6 +168,10 @@ export function mergeSettings(current: Settings, patch: Record<string, unknown>)
       const [min, max] = RANGES[k]!;
       if (!Number.isFinite(value)) continue;
       next[k] = Math.min(max, Math.max(min, value as number));
+      continue;
+    }
+    if (k === "gestures") {
+      next[k] = cleanGestures(value);
       continue;
     }
     if (k === "assistantName" && !fold(value as string)) continue;
@@ -400,6 +408,7 @@ export class Store {
       outputDevice: own.outputDevice,
       cameraDevice: own.cameraDevice,
       handScreen: own.handScreen,
+      awayAction: own.awayAction,
       systemVoice: own.systemVoice,
       sttEngine: own.sttEngine,
       ttsEngine: own.ttsEngine,

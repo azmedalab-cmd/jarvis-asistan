@@ -1,5 +1,5 @@
 /**
- * Kameradaki eli imleç, tıklama, kaydırma ve müzik komutlarına çevirir. Görüntüyle işi yoktur;
+ * Kameradaki eli imleç, tıklama, kaydırma ve komut hareketlerine çevirir. Görüntüyle işi yoktur;
  * yalnızca elin 21 noktasını alır (MediaPipe sırası: 0 bilek, 5 işaret kökü, 8 işaret ucu ...).
  */
 export interface Point {
@@ -14,16 +14,32 @@ export interface Box {
   width: number;
   height: number;
 }
+interface Spot {
+  x: number;
+  y: number;
+}
 
-export type Pose = "point" | "pinch" | "scroll" | "palm" | "up" | "down" | "rest";
-export type HandState = "none" | "busy" | "ready" | Exclude<Pose, "rest">;
+/**
+ * point: imleç · pinch: baş + işaret (tıklama) · right: baş + orta (sağ tıklama) · scroll: iki parmak · volume: üç parmak ·
+ * palm: açık el · thumb: başparmak yukarı · ok: 👌 · rock: işaret + serçe · call: baş + serçe · rest: hiçbiri (yumruk)
+ */
+export type Pose = "point" | "pinch" | "right" | "scroll" | "volume" | "palm" | "thumb" | "ok" | "rock" | "call" | "rest";
+export type HandState = "none" | "busy" | "ready" | "zoom" | Exclude<Pose, "rest">;
+/** İşini kullanıcının seçebildiği hareketler */
+export type HandGesture = "palm" | "swipe_left" | "swipe_right" | "swipe_up" | "swipe_down" | "thumb" | "ok" | "rock" | "call";
 
 export interface HandEvent {
   x?: number;
   y?: number;
-  button?: "down" | "up";
+  /** right: sağ tıklama, tek seferde basılıp bırakılır */
+  button?: "down" | "up" | "right";
   wheel?: number;
-  key?: "play_pause" | "next" | "previous" | "volume_up" | "volume_down";
+  /** Yakınlaştırma basamağı: 1 yakın, -1 uzak */
+  zoom?: number;
+  key?: "volume_up" | "volume_down";
+  gesture?: HandGesture;
+  /** Hareket sürüyor; yalnızca ses gibi üst üste yapılan işlerde kullanılır. */
+  repeat?: boolean;
 }
 
 export interface HandFrame {
@@ -36,6 +52,8 @@ export interface HandFrame {
   quiet: number;
   /** Klavye ve farenin görüntüdeki yerleri */
   blocked: Box[];
+  /** Son görülen yüzün yeri */
+  face?: Box;
 }
 
 /** Gerçek fare ya da klavye kullanıldıktan sonra elin beklediği süre */
@@ -44,13 +62,32 @@ export const REST_MS = 1500;
 const ARM_MS = 350;
 /** Kamera eli kısa süre kaybederse sürükleme kopmasın. */
 const LOST_MS = 250;
+/** İki kare arası bundan uzunsa bilgisayar takılmıştır; aradaki süre "tutma" sayılmaz. */
+const STALL_MS = 200;
 /** Elin gezdiği alan ekranın tamamına yayılır; kolu sonuna kadar uzatmak gerekmez. */
 const REACH = { left: 0.24, right: 0.76, top: 0.28, bottom: 0.78 };
+/** Komut hareketi bu kadar kıpırdamadan durunca sayılır; konuşurken oynayan el komut olmasın. */
+const HOLD_MS = 550;
+/** Savurmadan önce biraz duran el müziği durdurmasın. */
+const PALM_MS = 1100;
+const REPEAT_MS = 180;
+/** Ters yöne savurma, elin geri dönüşüdür. */
+const RETURN_MS = 1200;
+
+/** El bir anda bu orandan çok küçülemez. */
+const SHRINK = 0.72;
 
 const flat = (p: Point, aspect: number): Point => ({ x: p.x * aspect, y: p.y, z: p.z * aspect });
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-
+const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
 const sizeOf = (h: Point[]) => gap(h[0]!, h[9]!);
+/** Elin görüntüdeki boyu, derinlik katılmadan. Yanlış sanılan el derinlikle büyük, görüntüde yarı boyda çıkar. */
+const seenSize = (h: Point[], aspect: number) => far(flat(h[0]!, aspect), flat(h[9]!, aspect));
+
+/** Parmak ucunun bileğe uzaklığı / orta eklemininki: düz parmakta 1,26 ve üstü, kapalıda 1,0'ın altı (yapay elle ölçüldü). */
+const reach = (h: Point[], tip: number) => gap(h[tip]!, h[0]!) / gap(h[tip - 2]!, h[0]!);
+const OPEN = 1.12;
+const SHUT = 1.06;
 
 /** El havada ve kameraya dönük mü? Klavyedeki elde parmaklar bilekten aşağıdadır. */
 export function raised(hand: Point[], aspect: number): boolean {
@@ -60,33 +97,41 @@ export function raised(hand: Point[], aspect: number): boolean {
 }
 
 /**
- * Başparmak aşağı: bilek yukarıda kaldığından `raised` sayılmaz. Faredeki ya da masada duran elle karışmasın diye
- * başparmak elin açıkça en alt noktası olmalı, dört parmak kapalı durmalı ve el görüntünün üst yarısında olmalıdır.
+ * Başparmak yukarı: kol yatay durabildiğinden `raised` sayılmayabilir. Masada duran elle karışmasın diye
+ * başparmak elin açıkça en üst noktası olmalı ve dört parmak kapalı durmalıdır.
  */
-export function thumbDown(hand: Point[], aspect: number): boolean {
+export function thumbUp(hand: Point[], aspect: number): boolean {
   const h = hand.map((p) => flat(p, aspect));
   const size = sizeOf(h);
-  const lowest = Math.max(...h.slice(5).map((p) => p.y), h[0]!.y);
-  return size > 0.07 && h[9]!.y < 0.6 && (h[4]!.y - lowest) / size > 0.25 && [8, 12, 16, 20].every((tip) => gap(h[tip]!, h[0]!) < gap(h[tip - 2]!, h[0]!) * 1.12);
+  const top = Math.min(h[0]!.y, ...h.slice(5).map((p) => p.y));
+  return size > 0.07 && h[9]!.y < 0.8 && (top - h[4]!.y) / size > 0.3 && gap(h[4]!, h[9]!) / size > 0.6 && [8, 12, 16, 20].every((tip) => reach(h, tip) < SHUT);
 }
 
-export function poseOf(hand: Point[], aspect: number, pinching = false): Pose {
+/** `now`: şu anki duruş. Başlamış bir tıklama, parmaklar belirgin açılmadan bitmez. */
+export function poseOf(hand: Point[], aspect: number, now: Pose = "rest"): Pose {
   const h = hand.map((p) => flat(p, aspect));
   const size = sizeOf(h);
-  const wrist = h[0]!;
-  const open = (tip: number) => gap(h[tip]!, wrist) > gap(h[tip - 2]!, wrist) * 1.12;
-  const [index, middle, ring, pinky] = [open(8), open(12), open(16), open(20)];
-  const others = Number(middle) + Number(ring) + Number(pinky);
+  const [index, middle, ring, pinky] = [reach(h, 8), reach(h, 12), reach(h, 16), reach(h, 20)];
+  const open = [index, middle, ring, pinky].map((r) => r > OPEN);
+  const shut = [index, middle, ring, pinky].map((r) => r < SHUT);
+  const others = open.slice(1).filter(Boolean).length;
+  const touch = gap(h[4]!, h[8]!) / size;
+  const touchMiddle = gap(h[4]!, h[12]!) / size;
+  const pointing = now === "point" || now === "pinch" || now === "right";
 
-  // Yumrukta da başparmak işarete yakındır; orada işaret ucu kendi köküne kıvrılmıştır.
-  if (gap(h[4]!, h[8]!) / size < (pinching ? 0.5 : 0.3) && gap(h[8]!, h[5]!) / size > 0.45) return "pinch";
-  if (index && !others) return "point";
-  if (index && middle && !ring && !pinky) return "scroll";
-  if (index && others === 3) return "palm";
-  if (!index && !others) {
-    if (thumbDown(hand, aspect)) return "down";
-    if (gap(h[4]!, h[9]!) / size > 0.55 && (h[5]!.y - h[4]!.y) / size > 0.45) return "up";
-  }
+  // Yumrukta da başparmak işarete yakındır; orada işaret parmağı kıvrılmıştır (oran 1'in altında).
+  if (pointing && index > 1 && touch < (now === "pinch" ? 0.65 : 0.48) && touch <= touchMiddle) return "pinch";
+  // İmleci gösterirken başparmak kapalı orta parmağın üstünde durur; sağ tıklamada orta parmak öne uzanır.
+  if (pointing && open[0] && !open[2] && !open[3] && middle > 0.9 && touchMiddle < (now === "right" ? 0.62 : 0.43)) return "right";
+  // Tıklarken öbür parmaklar da açılabilir; imleci gösteren el için bu yine tıklamadır.
+  if (touch < (now === "ok" ? 0.65 : 0.5) && others === 3) return pointing ? "pinch" : "ok";
+  if (open[0] && !others) return "point";
+  if (open[0] && open[1] && !open[2] && !open[3]) return "scroll";
+  if (open[0] && open[1] && open[2] && shut[3]) return "volume";
+  if (open[0] && others === 3) return "palm";
+  if (open[0] && shut[1] && shut[2] && open[3]) return "rock";
+  if (shut[0] && shut[1] && shut[2] && open[3] && gap(h[4]!, h[9]!) / size > 0.8 && gap(h[4]!, h[17]!) / size > 1.1) return "call";
+  if (thumbUp(hand, aspect)) return "thumb";
   return "rest";
 }
 
@@ -106,27 +151,97 @@ class Smooth {
   }
 }
 
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const covered = (p: { x: number; y: number }, b: Box) => p.x > b.x - 0.03 && p.x < b.x + b.width + 0.03 && p.y > b.y - 0.05 && p.y < b.y + b.height + 0.03;
+const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
+
+/**
+ * Ekrandaki imleç (0-1). Dururken kıpırdamaz; tıklarken sabitlenir ve sabitlik bitince sıçramaz:
+ * aradaki fark, el gezdikçe eriyip gider.
+ */
+class Cursor {
+  /** Bu kadar küçük oynama (1920 pikselde ~7 piksel) titremedir. */
+  private static readonly STILL = 0.0035;
+  private x = new Smooth();
+  private y = new Smooth();
+  private aim?: Spot;
+  private off: Spot = { x: 0, y: 0 };
+  private pin?: { aim: Spot; until: number; slack: number };
+  at?: Spot;
+
+  /** İmleci olduğu yerde tutar; el `slack` kadar uzaklaşınca ya da süre dolunca bırakır. */
+  hold(until: number, slack: number): void {
+    if (this.aim) this.pin = { aim: this.aim, until, slack };
+  }
+  get held(): boolean {
+    return this.pin !== undefined;
+  }
+
+  /** İmleç oynadıysa yeni yeri */
+  follow(knuckle: Point, now: number, dt: number): Spot | null {
+    // Ayna: elin sağa gitmesi imleci sağa götürür.
+    const aim = {
+      x: (1 - this.x.next(knuckle.x, dt) - REACH.left) / (REACH.right - REACH.left),
+      y: (this.y.next(knuckle.y, dt) - REACH.top) / (REACH.bottom - REACH.top),
+    };
+    const moved = this.aim ? far(aim, this.aim) : 0;
+    this.aim = aim;
+    if (!this.at) return (this.at = { x: clamp(aim.x), y: clamp(aim.y) });
+    if (this.pin) {
+      if (now < this.pin.until && far(aim, this.pin.aim) < this.pin.slack) return null;
+      this.pin = undefined;
+      this.off = { x: aim.x - this.at.x, y: aim.y - this.at.y };
+    }
+    const keep = Math.max(0, 1 - moved * 5);
+    this.off = { x: this.off.x * keep, y: this.off.y * keep };
+    const want = { x: clamp(aim.x - this.off.x), y: clamp(aim.y - this.off.y) };
+    const d = far(want, this.at);
+    if (d <= Cursor.STILL) return null;
+    const k = 1 - Cursor.STILL / d;
+    return (this.at = { x: this.at.x + (want.x - this.at.x) * k, y: this.at.y + (want.y - this.at.y) * k });
+  }
+}
+
+const covered = (p: Spot, b: Box) => p.x > b.x - 0.03 && p.x < b.x + b.width + 0.03 && p.y > b.y - 0.05 && p.y < b.y + b.height + 0.03;
 
 export class Hands {
   private since = 0;
   private seenAt = 0;
-  private last?: { x: number; y: number };
+  private frameAt = 0;
+  private last?: Spot;
+  private size = 0;
   private pose: Pose = "rest";
-  private poseAt = 0;
-  private next: Pose = "rest";
-  private down = false;
-  private x = new Smooth();
-  private y = new Smooth();
-  private cursor = { x: 0.5, y: 0.5 };
-  private grab?: { x: number; y: number };
-  private anchor = { x: 0, y: 0 };
-  private trail: { x: number; y: number; at: number }[] = [];
+  private next: { pose: Pose; at: number } = { pose: "rest", at: 0 };
+  /** Duruşun başladığı ya da elin en son belirgin oynadığı an ve yer */
+  private still: { x: number; y: number; at: number } = { x: 0, y: 0, at: 0 };
+  /** Kaydırma ve ses, duruşun başladığı yüksekliğe göre ölçülür. */
+  private anchor = 0;
   private spent = false;
+
+  private cursor = new Cursor();
+  private down = false;
+  private touches: { gap: number; at: number }[] = [];
+
   private wheel = 0;
   private repeatAt = 0;
-  private frameAt = 0;
+  private trail: { x: number; y: number; at: number }[] = [];
+  private steady = false;
+  private swiped?: { gesture: HandGesture; at: number };
+  /** Dikey savurma, el görüntüde durunca sayılır: indirilen el "masaüstünü göster" demek değildir. */
+  private falling?: { gesture: HandGesture; at: number };
+  private zoom?: { since: number; spread: number; base: number };
+
+  /** Yalnızca tek ele bakmak yeter mi? İmleç, kaydırma ve ses tek elle yapılır; açık ele ikinci el katılabilir. */
+  get solo(): boolean {
+    return this.since > 0 && ["point", "pinch", "right", "scroll", "volume"].includes(this.pose);
+  }
+  /** `hand`, izlenen el mi? Tek ele bakan model faredeki öbür ele kayabilir. */
+  same(hand: Point[] | undefined, aspect: number): boolean {
+    return !!hand && !!this.last && far(hand[9]!, this.last) < 0.15 && seenSize(hand, aspect) > this.size * SHRINK;
+  }
+
+  /** Düğme şu an basılı mı? */
+  get dragging(): boolean {
+    return this.down;
+  }
 
   /** Basılı kalan düğmeyi bırakır ve baştan başlar. */
   reset(): HandEvent | null {
@@ -134,19 +249,25 @@ export class Hands {
     this.down = false;
     this.since = 0;
     this.last = undefined;
-    this.pose = this.next = "rest";
-    this.x = new Smooth();
-    this.y = new Smooth();
-    this.grab = undefined;
+    this.pose = "rest";
+    this.next = { pose: "rest", at: 0 };
+    this.cursor = new Cursor();
+    this.touches = [];
+    this.trail = [];
+    this.swiped = this.falling = this.zoom = undefined;
     return held ? { button: "up" } : null;
   }
 
   update(f: HandFrame): { state: HandState; event: HandEvent | null } {
-    const dt = Math.min(0.2, Math.max(0, (f.at - this.frameAt) / 1000));
+    const passed = Math.max(0, f.at - this.frameAt);
+    const dt = Math.min(0.2, passed / 1000);
     this.frameAt = f.at;
+    const stall = passed - STALL_MS;
+    if (stall > 0 && this.since) for (const from of [this.still, this.next]) from.at += stall;
     if (f.quiet < REST_MS) return { event: this.reset(), state: f.hands.length ? "busy" : "none" };
 
-    const hand = this.choose(f);
+    const free = this.free(f);
+    const hand = free[0];
     if (!hand) {
       if (this.since && f.at - this.seenAt < LOST_MS) return { event: null, state: this.shown(f.at) };
       return { event: this.reset(), state: "none" };
@@ -155,107 +276,221 @@ export class Hands {
     this.seenAt = f.at;
     const palm = hand[9]!;
     this.last = { x: palm.x, y: palm.y };
-    // Ayna: elin sağa gitmesi imleci sağa götürür.
-    const at = { x: 1 - palm.x, y: palm.y, at: f.at };
+    this.size = seenSize(hand, f.aspect);
     if (f.at - this.since < ARM_MS) return { event: null, state: "ready" };
 
-    this.settle(poseOf(hand, f.aspect, this.down), f.at, at);
-    return { event: this.play(hand, f.at, dt, at), state: this.shown(f.at) };
+    const zoom = this.both(free, f);
+    if (zoom !== undefined) return { event: zoom ? { zoom } : null, state: "zoom" };
+
+    // Uzaklıklar görüntünün boyuyla ölçülür; yatay ve dikey aynı birimde olsun.
+    const at = { x: (1 - palm.x) * f.aspect, y: palm.y, at: f.at };
+    this.settle(poseOf(hand, f.aspect, this.pose), f.at, at);
+    return { event: this.play(hand, f, dt, at), state: this.shown(f.at) };
   }
 
   private shown(at: number): HandState {
+    if (this.zoom) return "zoom";
     return at - this.since < ARM_MS || this.pose === "rest" ? "ready" : this.pose;
   }
 
-  private choose(f: HandFrame): Point[] | undefined {
-    const free = f.hands.filter((h) => h.length === 21 && (raised(h, f.aspect) || thumbDown(h, f.aspect)) && !f.blocked.some((b) => covered(h[9]!, b)));
+  /** Kullanılabilecek eller; ilki yönetendir. İzlenen el varsa o sürer, yoksa en yukarıdaki seçilir. */
+  private free(f: HandFrame): Point[][] {
+    const sizes = new Map(f.hands.filter((h) => h.length === 21).map((h) => [h, sizeOf(h.map((p) => flat(p, f.aspect)))]));
+    const biggest = Math.max(0, ...sizes.values());
     const last = this.last;
-    return free.sort((a, b) => (last ? Math.hypot(a[9]!.x - last.x, a[9]!.y - last.y) - Math.hypot(b[9]!.x - last.x, b[9]!.y - last.y) : a[9]!.y - b[9]!.y))[0];
+    // Parmaklar kapanıp açılırken model, elin üstünde yarı boyda bir el daha sanabiliyor; bir an yalnız onu da görebiliyor.
+    const ghost = (h: Point[]) => {
+      const size = seenSize(h, f.aspect);
+      if (last && f.at - this.seenAt < 400 && size < this.size * SHRINK && far(h[9]!, last) < 0.15) return true;
+      return [...sizes.keys()].some((other) => {
+        const big = seenSize(other, f.aspect);
+        return other !== h && size < big && far(flat(h[9]!, f.aspect), flat(other[9]!, f.aspect)) < big;
+      });
+    };
+    return [...sizes]
+      .filter(([h, size]) => {
+        const palm = h[9]!;
+        // Arkadaki birinin eli, öndekinin yanında küçük kalır.
+        if (size < biggest * 0.5 || ghost(h) || (!raised(h, f.aspect) && !thumbUp(h, f.aspect)) || f.blocked.some((b) => covered(palm, b))) return false;
+        // Çeneyi tutan ya da yüzü kaşıyan el yüzle aynı uzaklıktadır; kameraya uzanan el daha büyük görünür.
+        return !f.face || size > f.face.height * 0.55 || !(palm.x > f.face.x && palm.x < f.face.x + f.face.width && palm.y > f.face.y && palm.y < f.face.y + f.face.height);
+      })
+      .map(([h]) => h)
+      .sort((a, b) => (last ? far(a[9]!, last) - far(b[9]!, last) : a[9]!.y - b[9]!.y));
+  }
+
+  /** İki açık el: araları açılınca yakınlaştırır. İki el açık değilse `undefined`. */
+  private both(free: Point[][], f: HandFrame): number | undefined {
+    const palms = free.filter((h) => poseOf(h, f.aspect) === "palm");
+    // Model bazen tek eli üst üste iki el sanır; gerçek iki elin arası açıktır.
+    const apart = palms.length > 1 && far(flat(palms[0]![9]!, f.aspect), flat(palms[1]![9]!, f.aspect)) > 1.2 * sizeOf(palms[0]!.map((p) => flat(p, f.aspect)));
+    if (!apart || this.down) {
+      if (this.zoom) {
+        this.zoom = undefined;
+        // Ellerden biri inince kalan açık el müziği durdurmasın.
+        this.pose = "palm";
+        this.next = { pose: "palm", at: f.at };
+        this.spent = true;
+      }
+      return undefined;
+    }
+    const [a, b] = palms.map((h) => flat(h[9]!, f.aspect)) as [Point, Point];
+    const spread = far(a, b);
+    this.zoom ??= { since: f.at, spread, base: spread };
+    this.zoom.spread += (spread - this.zoom.spread) * 0.5;
+    if (f.at - this.zoom.since < ARM_MS) {
+      this.zoom.base = this.zoom.spread;
+      return 0;
+    }
+    const steps = Math.log(this.zoom.spread / this.zoom.base) / Math.log(1.12);
+    if (Math.abs(steps) < 1) return 0;
+    this.zoom.base *= 1.12 ** Math.sign(steps);
+    return Math.sign(steps);
   }
 
   /** Yeni duruş iki kare sürünce geçerli olur; tek karelik yanlış okuma komut olmasın. */
-  private settle(seen: Pose, now: number, at: { x: number; y: number }): void {
+  private settle(seen: Pose, now: number, at: Spot): void {
     if (seen === this.pose) {
-      this.next = seen;
+      this.next = { pose: seen, at: now };
       return;
     }
-    // Tıklama yalnızca imleci gösterirken başlar.
-    if (seen === "pinch" && this.pose !== "point") return;
-    if (seen !== this.next) {
-      this.next = seen;
+    if (seen !== this.next.pose) {
+      this.next = { pose: seen, at: now };
       return;
     }
+    // Hızlı izlerken iki kare çok kısadır.
+    if (now - this.next.at < 45) return;
+    // Komut hareketinden çıkarken parmaklar bir an imleç gibi durur; imleç oraya uçmasın.
+    const pointing = this.pose === "pinch" || this.pose === "right" || this.pose === "rest" || this.pose === "scroll";
+    if (seen === "point" && !pointing && now - this.next.at < 250) return;
     this.pose = seen;
-    this.poseAt = now;
-    this.anchor = { x: at.x, y: at.y };
+    this.still = { ...at, at: now };
+    this.anchor = at.y;
     this.trail = [];
-    this.spent = false;
+    this.spent = this.steady = false;
+    this.falling = this.swiped = undefined;
     this.wheel = 0;
-    this.repeatAt = now + 350;
+    this.repeatAt = now + HOLD_MS;
   }
 
-  private play(hand: Point[], now: number, dt: number, at: { x: number; y: number; at: number }): HandEvent | null {
-    if (this.pose === "point" || this.pose === "pinch") {
-      // İşaret parmağının kökü izlenir: ucu, tıklarken yer değiştirir.
-      const knuckle = hand[5]!;
-      const x = clamp((1 - this.x.next(knuckle.x, dt) - REACH.left) / (REACH.right - REACH.left));
-      const y = clamp((this.y.next(knuckle.y, dt) - REACH.top) / (REACH.bottom - REACH.top));
-      const press = this.pose === "pinch";
-      const event: HandEvent = {};
-      if (press !== this.down) {
-        this.down = press;
-        event.button = press ? "down" : "up";
-        this.grab = press ? { ...this.cursor } : undefined;
-      }
-      // Tıklarken el biraz oynar; belirgin bir hareket olmadıkça imleç yerinde durur.
-      if (this.grab && Math.hypot(x - this.grab.x, y - this.grab.y) < 0.03) return event.button ? event : {};
-      this.grab = undefined;
-      this.cursor = { x, y };
-      return { x, y, ...event };
+  private play(hand: Point[], f: HandFrame, dt: number, at: { x: number; y: number; at: number }): HandEvent | null {
+    const now = f.at;
+    if (this.pose === "point" || this.pose === "pinch" || this.pose === "right") return this.point(hand, f, dt);
+    this.touches = [];
+    if (this.down) {
+      this.down = false;
+      this.cursor.hold(now + 450, 0.045);
+      return { button: "up" };
     }
-    const release: HandEvent | null = this.down ? { button: "up" } : null;
-    this.down = false;
-    this.grab = undefined;
-    if (release) return release;
+    if (far(at, this.still) > 0.06) this.still = { ...at };
+    const size = sizeOf(hand.map((p) => flat(p, f.aspect)));
 
     switch (this.pose) {
       case "scroll": {
-        const off = this.anchor.y - at.y;
-        const push = Math.sign(off) * Math.max(0, Math.abs(off) - 0.03);
+        const push = this.push(at.y, 0.03);
         this.wheel += push * 7000 * dt;
         if (Math.abs(this.wheel) < 40) return null;
         const wheel = Math.round(this.wheel);
         this.wheel = 0;
         return { wheel };
       }
+      case "volume": {
+        // Eli yükseltmek sesi açar, indirmek kısar; uzaklaştıkça hızlanır.
+        const push = this.push(at.y, 0.04);
+        if (!push || now < this.repeatAt) return null;
+        this.repeatAt = now + clamp(260 - Math.abs(push) * 1400, 90, 260);
+        return { key: push > 0 ? "volume_up" : "volume_down" };
+      }
       case "palm":
-        return this.palm(now, at);
-      case "up":
-      case "down":
+        return this.palm(now, at, size);
+      case "thumb": {
         if (now < this.repeatAt) return null;
-        this.repeatAt = now + 180;
-        return { key: this.pose === "up" ? "volume_up" : "volume_down" };
+        this.repeatAt = now + REPEAT_MS;
+        const repeat = this.spent;
+        this.spent = true;
+        return { gesture: "thumb", ...(repeat && { repeat }) };
+      }
+      case "ok":
+      case "rock":
+      case "call":
+        if (this.spent || now - this.still.at < HOLD_MS) return null;
+        this.spent = true;
+        return { gesture: this.pose };
       default:
         return null;
     }
   }
 
-  /** Açık el: durursa müziği durdurur ya da sürdürür, yana savrulursa şarkı değiştirir. */
-  private palm(now: number, at: { x: number; y: number; at: number }): HandEvent | null {
-    if (this.spent) return null;
+  /** Elin başladığı yükseklikten farkı; küçük oynamalar sayılmaz. Yukarısı artı. */
+  private push(y: number, dead: number): number {
+    const off = this.anchor - y;
+    return Math.sign(off) * Math.max(0, Math.abs(off) - dead);
+  }
+
+  /** İmleç, tıklama, sürükleme ve sağ tıklama */
+  private point(hand: Point[], f: HandFrame, dt: number): HandEvent | null {
+    const now = f.at;
+    const h = hand.map((p) => flat(p, f.aspect));
+    const press = this.pose === "pinch";
+    // Parmaklar birleşmeye başlayınca imleç durur: tıklama, başlarken gösterilen yere gitsin.
+    const touch = Math.min(gap(h[4]!, h[8]!), gap(h[4]!, h[12]!)) / sizeOf(h);
+    this.touches = [...this.touches.filter((t) => now - t.at < 260), { gap: touch, at: now }];
+    const closing = touch < 0.8 && Math.max(...this.touches.map((t) => t.gap)) - touch > 0.18;
+    if (closing && !this.down && !this.cursor.held) this.cursor.hold(now + 300, 0.035);
+
+    // İşaret parmağının kökü izlenir: ucu, tıklarken yer değiştirir.
+    const moved = this.cursor.follow(hand[5]!, now, dt);
+    if (this.pose === "right") {
+      if (this.spent) return null;
+      this.spent = true;
+      this.cursor.hold(now + 450, 0.045);
+      return { ...this.cursor.at, button: "right" };
+    }
+    if (press !== this.down) {
+      this.down = press;
+      // Basılıyken belirgin hareket sürüklemedir. Bırakınca kısa süre durur ki çift tıklama aynı yere gelsin.
+      this.cursor.hold(press ? Infinity : now + 450, press ? 0.035 : 0.045);
+      return { ...this.cursor.at, button: press ? "down" : "up" };
+    }
+    return moved && { ...moved };
+  }
+
+  /** Açık el: durursa bir komut, savrulursa yönüne göre başka bir komut */
+  private palm(now: number, at: { x: number; y: number; at: number }, size: number): HandEvent | null {
+    const before = this.trail.at(-1);
+    const speed = before ? far(at, before) / Math.max(0.001, (at.at - before.at) / 1000) : 0;
     this.trail = [...this.trail.filter((p) => now - p.at < 450), at];
+    if (now - this.still.at > 200) this.steady = true;
+
+    if (this.falling) {
+      const { gesture } = this.falling;
+      if (now - this.falling.at > 500) this.falling = undefined;
+      else if (speed < 0.35) {
+        this.falling = undefined;
+        return this.swipe(gesture, now);
+      }
+      return null;
+    }
     const first = this.trail[0]!;
     const [dx, dy] = [at.x - first.x, at.y - first.y];
-    if (Math.abs(dx) > 0.2 && Math.abs(dy) < Math.abs(dx) / 2) {
-      this.spent = true;
-      return { key: dx > 0 ? "next" : "previous" };
+    // Uzaktaki el görüntüde küçüktür ve daha az yol alır.
+    const long = clamp(size * 1.3, 0.14, 0.3);
+    if (this.steady && Math.abs(dx) > long && Math.abs(dy) < Math.abs(dx) / 2) return this.swipe(dx > 0 ? "swipe_right" : "swipe_left", now);
+    if (this.steady && Math.abs(dy) > long * 0.9 && Math.abs(dx) < Math.abs(dy) / 2) {
+      this.falling = { gesture: dy > 0 ? "swipe_down" : "swipe_up", at: now };
+      return null;
     }
-    if (Math.hypot(at.x - this.anchor.x, at.y - this.anchor.y) > 0.05) {
-      this.anchor = { x: at.x, y: at.y };
-      this.poseAt = now;
-    }
-    if (now - this.poseAt < 900) return null;
+    if (this.spent || now - this.still.at < PALM_MS) return null;
     this.spent = true;
-    return { key: "play_pause" };
+    return { gesture: "palm" };
+  }
+
+  private swipe(gesture: HandGesture, now: number): HandEvent | null {
+    this.trail = [];
+    this.spent = true;
+    const back = this.swiped && this.swiped.gesture !== gesture && now - this.swiped.at < RETURN_MS;
+    if (back) return null;
+    this.swiped = { gesture, at: now };
+    return { gesture };
   }
 }

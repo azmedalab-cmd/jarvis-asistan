@@ -18,14 +18,22 @@ export interface HandMove {
   screen?: string;
   x?: number;
   y?: number;
-  button?: "down" | "up";
+  button?: "down" | "up" | "right";
   wheel?: number;
-  key?: "play_pause" | "next" | "previous" | "volume_up" | "volume_down";
+  /** 1 yakınlaştırır, -1 uzaklaştırır (Ctrl + tekerlek) */
+  zoom?: number;
+  /** KEYS içindeki ad */
+  key?: string;
 }
 
 /** Gerçek fare ya da klavye kullanıldıktan sonra elin beklediği süre */
 const HANDS_REST_MS = 1500;
-const KEYS: Record<string, number> = { play_pause: 0xb3, next: 0xb0, previous: 0xb1, volume_up: 0xaf, volume_down: 0xae };
+/** El hareketlerinin basabildiği tuşlar ve kısayollar; bu listede olmayan hiçbir tuşa basılmaz. */
+const KEYS: Record<string, number[]> = {
+  play_pause: [0xb3], next: [0xb0], previous: [0xb1], volume_up: [0xaf], volume_down: [0xae], mute: [0xad],
+  switch_window: [0x12, 0x09], task_view: [0x5b, 0x09], desktop: [0x5b, 0x44], screenshot: [0x5b, 0x2c],
+  back: [0xa6], forward: [0xa7], slide_next: [0x27], slide_previous: [0x25], fullscreen: [0x7a], escape: [0x1b],
+};
 
 type Device = Extract<DeviceAction, { type: DeviceStep }>;
 type AskState = Extract<DeviceAction, { type: "device_state" }>;
@@ -78,9 +86,10 @@ export class DeviceActions {
       cmd: "pointer",
       rest: HANDS_REST_MS,
       ...(at ?? {}),
-      ...((m.button === "down" || m.button === "up") && { button: m.button }),
+      ...((m.button === "down" || m.button === "up" || m.button === "right") && { button: m.button }),
       ...(wheel && { wheel }),
-      ...(m.key && KEYS[m.key] && { vk: KEYS[m.key] }),
+      ...((m.zoom === 1 || m.zoom === -1) && { zoom: m.zoom }),
+      ...(m.key && Object.hasOwn(KEYS, m.key) && { vk: KEYS[m.key] }),
     });
   }
 

@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { Hands, poseOf, raised, thumbDown, type Box, type HandEvent, type Point } from "../src/camera/hands";
-import { describeRoom, expressionOf, Face, Guard, motionBetween, pickCamera } from "../src/camera/see";
+import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src/camera/gestures";
+import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
+import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Nod, pickCamera, Presence } from "../src/camera/see";
+import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/store";
+import samples from "./hands.fixture.json";
 
 const ASPECT = 4 / 3;
 const SIZE = 0.2;
-type Fingers = { thumb?: "side" | "index" | "up" | "down" | "in"; open?: number[] };
+type Fingers = { thumb?: "side" | "index" | "middle" | "up" | "in"; open?: number[]; half?: number };
 
 /** Yapay el: bilek altta, parmaklar yukarıda. `turn`: 180 derece dönük (klavyedeki el). */
-function hand(cx: number, cy: number, { thumb = "in", open = [] }: Fingers, turn = false): Point[] {
+function hand(cx: number, cy: number, { thumb = "in", open = [], half }: Fingers, turn = false): Point[] {
   const p: [number, number][] = Array(21).fill([0, 0]);
   [5, 9, 13, 17].forEach((base, i) => {
     const x = (i - 1) * 0.28;
@@ -15,9 +18,9 @@ function hand(cx: number, cy: number, { thumb = "in", open = [] }: Fingers, turn
     const out = open.includes(i);
     p[base + 1] = [x, -1.45];
     p[base + 2] = out ? [x, -1.75] : [x, -1.2];
-    p[base + 3] = out ? [x, -2.0] : [x, -0.75];
+    p[base + 3] = i === half ? [x, -1.42] : out ? [x, -2.0] : [x, -0.75];
   });
-  const tips = { side: [-1.1, -1.0], index: [p[8]![0] - 0.05, p[8]![1] + 0.12], up: [-0.35, -1.75], down: [-0.35, 0.05], in: [0.05, -0.85] } as const;
+  const tips = { side: [-1.1, -1.0], index: [p[8]![0] - 0.05, p[8]![1] + 0.12], middle: [p[12]![0] - 0.05, p[12]![1] + 0.12], up: [-0.35, -1.75], in: [0.05, -0.85] } as const;
   p[1] = [-0.3, -0.25];
   p[2] = [-0.45, -0.5];
   p[3] = [-0.5, -0.75];
@@ -29,6 +32,11 @@ const POINT: Fingers = { open: [0] };
 const PINCH: Fingers = { thumb: "index", open: [0] };
 const PALM: Fingers = { thumb: "side", open: [0, 1, 2, 3] };
 const SCROLL: Fingers = { open: [0, 1] };
+const RIGHT: Fingers = { thumb: "middle", open: [0], half: 1 };
+const VOLUME: Fingers = { open: [0, 1, 2] };
+const OK: Fingers = { thumb: "index", open: [1, 2, 3], half: 0 };
+const ROCK: Fingers = { open: [0, 3] };
+const CALL: Fingers = { thumb: "side", open: [3] };
 
 /** Eli 20 kare/sn ile oynatır ve çıkan komutları toplar. */
 function player() {
@@ -48,15 +56,25 @@ function player() {
 
 describe("el duruşları", () => {
   it.each([
-    [POINT, "point"], [PINCH, "pinch"], [SCROLL, "scroll"], [PALM, "palm"],
-    [{ thumb: "up" }, "up"], [{ thumb: "down" }, "rest"], [{}, "rest"], [{ open: [0, 3] }, "rest"],
-  ] as [Fingers, string][])("%o → %s", (fingers, want) => expect(poseOf(hand(0.5, 0.5, fingers), ASPECT)).toBe(want));
-  it("başparmak aşağı yalnızca yukarıda, belirgin yapılınca sayılır", () => {
-    // Bilek yukarıda, yumruk ortada, başparmak en altta
-    const down = hand(0.5, 0.4, { thumb: "up" }, true);
-    expect([raised(down, ASPECT), thumbDown(down, ASPECT), poseOf(down, ASPECT)]).toEqual([false, true, "down"]);
-    expect(thumbDown(hand(0.5, 0.75, { thumb: "up" }, true), ASPECT)).toBe(false);
-    for (const f of [POINT, PALM, {}, { thumb: "side" }] as Fingers[]) expect(thumbDown(hand(0.5, 0.4, f, true), ASPECT)).toBe(false);
+    [POINT, "point"], [SCROLL, "scroll"], [VOLUME, "volume"], [PALM, "palm"], [ROCK, "rock"], [CALL, "call"], [OK, "ok"], [{ thumb: "up" }, "thumb"], [{}, "rest"], [{ open: [1] }, "rest"],
+  ] as [Fingers, Pose][])("%o → %s", (fingers, want) => expect(poseOf(hand(0.5, 0.5, fingers), ASPECT)).toBe(want));
+  it("tıklama ve sağ tıklama yalnızca imleci gösterirken başlar", () => {
+    expect([PINCH, RIGHT].map((f) => poseOf(hand(0.5, 0.5, f), ASPECT, "point"))).toEqual(["pinch", "right"]);
+    expect([PINCH, RIGHT].map((f) => poseOf(hand(0.5, 0.5, f), ASPECT, "rest"))).not.toContain("pinch");
+    // Öbür parmaklar açık kalsa da imleç gösteren el tıklar.
+    expect(poseOf(hand(0.5, 0.5, OK), ASPECT, "point")).toBe("pinch");
+  });
+  it("modelin gerçek çıktılarında duruşları tanır", () => {
+    // Çizilmiş 3B elin farklı açı ve uzaklıklarda MediaPipe'tan geçirilmiş hâli
+    const read = samples.map(({ pose, view, points }) => {
+      const h = Array.from({ length: 21 }, (_, i): Point => ({ x: points[i * 3]! / 1000, y: points[i * 3 + 1]! / 1000, z: points[i * 3 + 2]! / 1000 }));
+      const seen = poseOf(h, ASPECT, pose === "pinch" || pose === "right" ? "point" : "rest");
+      return { pose, view, seen, up: raised(h, ASPECT) || thumbUp(h, ASPECT) };
+    });
+    const wrong = read.filter((r) => r.seen !== r.pose || (r.pose !== "rest" && !r.up));
+    expect(wrong.length / read.length, JSON.stringify(wrong)).toBeLessThan(0.12);
+    // Yumruk dinlenmedir: hiçbir açıda komut sayılmaz.
+    expect(read.filter((r) => r.pose === "rest" && r.seen !== "rest")).toEqual([]);
   });
   it("klavyedeki el havada sayılmaz", () => {
     expect(raised(hand(0.5, 0.5, POINT), ASPECT)).toBe(true);
@@ -105,21 +123,137 @@ describe("el kontrolü", () => {
     expect(p.of("wheel").length).toBeGreaterThan(3);
     expect((p.of("wheel") as number[]).every((n) => n > 0)).toBe(true);
   });
-  it("açık el bir kez duraklatır, savurmak şarkı değiştirir", () => {
+  it("dururken titremez, yavaş çizilen yolu izler", () => {
+    let n = 7;
+    const noise = () => ((n = (n * 16807) % 2147483647) / 2147483647 - 0.5) * 0.005;
+    const p = player();
+    p.play(20, () => [hand(0.5, 0.5, POINT)]);
+    const before = p.moves().length;
+    p.play(60, () => [hand(0.5 + noise(), 0.5 + noise(), POINT)]);
+    const still = p.moves().slice(before).map((e) => e.x!);
+    // 3 saniye boyunca elde ±1,6 piksellik oynama: imleç en çok ekranın binde altısı kadar (1920'de 12 piksel) gezer.
+    expect(Math.max(0, ...still) - Math.min(1, ...still)).toBeLessThan(0.006);
+    const from = p.moves().at(-1)!.x!;
+    p.play(40, (i) => [hand(0.5 - i * 0.001, 0.5, POINT)]);
+    expect(p.moves().at(-1)!.x! - from).toBeGreaterThan(0.05);
+  });
+  it("parmaklar birleşirken imleç kaymaz, sürükleme sıçramadan başlar", () => {
+    const p = player();
+    const near = (k: number, x: number) => {
+      const h = hand(x, 0.5, POINT);
+      const to = hand(x, 0.5, PINCH)[4]!;
+      h[4] = { x: h[4]!.x + (to.x - h[4]!.x) * k, y: h[4]!.y + (to.y - h[4]!.y) * k, z: 0 };
+      return h;
+    };
+    p.play(20, () => [hand(0.5, 0.5, POINT)]);
+    const before = p.moves().at(-1)!.x!;
+    // Başparmak yaklaşırken el de biraz kayar.
+    p.play(4, (i) => [near((i + 1) / 5, 0.5 - i * 0.002)]);
+    p.play(4, () => [hand(0.492, 0.5, PINCH)]);
+    const down = p.events.find((e) => e.button === "down")!;
+    expect(Math.abs(down.x! - before)).toBeLessThan(0.012);
+    const start = p.events.length;
+    p.play(30, (i) => [hand(0.492 - i * 0.004, 0.5, PINCH)]);
+    const path = [down.x!, ...p.events.slice(start).flatMap((e) => (e.x === undefined ? [] : [e.x]))];
+    expect(Math.max(...path.slice(1).map((x, i) => x - path[i]!))).toBeLessThan(0.03);
+    expect(path.at(-1)! - path[0]!).toBeGreaterThan(0.15);
+  });
+  it("iki kez birleştirmek aynı yere çift tıklar", () => {
+    const p = player();
+    p.play(20, () => [hand(0.5, 0.5, POINT)]);
+    for (const x of [0.5, 0.505]) {
+      p.play(4, () => [hand(x, 0.5, PINCH)]);
+      p.play(4, () => [hand(x + 0.004, 0.502, POINT)]);
+    }
+    const clicks = p.events.filter((e) => e.button === "down");
+    expect(p.of("button")).toEqual(["down", "up", "down", "up"]);
+    expect([clicks[1]!.x, clicks[1]!.y]).toEqual([clicks[0]!.x, clicks[0]!.y]);
+  });
+  it("orta parmakla birleştirmek bir kez sağ tıklar", () => {
+    const p = player();
+    p.play(20, () => [hand(0.5, 0.5, POINT)]);
+    p.play(20, () => [hand(0.5, 0.5, RIGHT)]);
+    p.play(10, () => [hand(0.5, 0.5, POINT)]);
+    expect(p.of("button")).toEqual(["right"]);
+  });
+  it("üç parmak yükselince sesi açar, alçalınca kısar", () => {
+    const keys = (to: number) => {
+      const p = player();
+      p.play(20, () => [hand(0.5, 0.5, VOLUME)]);
+      expect(p.events).toEqual([]);
+      p.play(30, () => [hand(0.5, to, VOLUME)]);
+      return p.of("key");
+    };
+    expect(new Set(keys(0.38))).toEqual(new Set(["volume_up"]));
+    expect(new Set(keys(0.62))).toEqual(new Set(["volume_down"]));
+    expect(keys(0.35).length).toBeGreaterThan(keys(0.44).length);
+  });
+  it("açık el bir kez sayılır; oynayan el sayılmaz", () => {
     const p = player();
     p.play(80, () => [hand(0.5, 0.5, PALM)]);
-    expect(p.of("key")).toEqual(["play_pause"]);
+    expect(p.of("gesture")).toEqual(["palm"]);
     const q = player();
-    q.play(12, () => [hand(0.7, 0.5, PALM)]);
-    q.play(8, (i) => [hand(0.7 - i * 0.05, 0.5, PALM)]);
-    q.play(30, () => [hand(0.35, 0.5, PALM)]);
-    expect(q.of("key")).toEqual(["next"]);
+    q.play(80, (i) => [hand(0.5 + Math.sin(i / 3) * 0.06, 0.5, PALM)]);
+    expect(q.of("gesture")).toEqual([]);
   });
-  it("başparmak sesi değiştirir", () => {
+  it.each([
+    ["swipe_right", (i: number) => [0.7 - Math.min(i, 7) * 0.05, 0.5]],
+    ["swipe_left", (i: number) => [0.3 + Math.min(i, 7) * 0.05, 0.5]],
+    ["swipe_up", (i: number) => [0.5, 0.75 - Math.min(i, 7) * 0.05]],
+    ["swipe_down", (i: number) => [0.5, 0.4 + Math.min(i, 7) * 0.05]],
+  ] as [string, (i: number) => [number, number]][])("açık eli savurmak: %s", (want, way) => {
+    const p = player();
+    p.play(16, () => [hand(...way(0), PALM)]);
+    p.play(40, (i) => [hand(...way(i), PALM)]);
+    expect(p.of("gesture")).toEqual([want]);
+  });
+  it("elin geri dönüşü savurma değildir, aynı yöne ikinci savurma sayılır", () => {
+    const p = player();
+    const at = (x: number) => [hand(x, 0.5, PALM)];
+    p.play(16, () => at(0.7));
+    p.play(7, (i) => at(0.7 - i * 0.055));
+    p.play(3, () => at(0.37));
+    p.play(8, (i) => at(0.37 + i * 0.045));
+    p.play(3, () => at(0.7));
+    p.play(7, (i) => at(0.7 - i * 0.055));
+    p.play(6, () => at(0.37));
+    expect(p.of("gesture")).toEqual(["swipe_right", "swipe_right"]);
+  });
+  it("indirilen açık el masaüstünü göstermez", () => {
+    const p = player();
+    p.play(12, () => [hand(0.5, 0.45, PALM)]);
+    p.play(12, (i) => [hand(0.5, 0.45 + i * 0.06, PALM)]);
+    p.play(20, () => []);
+    expect(p.events).toEqual([]);
+  });
+  it.each([[OK, "ok"], [ROCK, "rock"], [CALL, "call"]] as [Fingers, string][])("%o durunca bir kez sayılır: %s", (f, want) => {
+    const p = player();
+    p.play(12, () => [hand(0.5, 0.5, f)]);
+    expect(p.events).toEqual([]);
+    p.play(40, () => [hand(0.5, 0.5, f)]);
+    p.play(8, () => [hand(0.5, 0.5, {})]);
+    expect(p.events).toEqual([{ gesture: want }]);
+  });
+  it("başparmak yukarı ilk seferden sonra tekrar olarak sürer", () => {
     const p = player();
     p.play(40, () => [hand(0.5, 0.5, { thumb: "up" })]);
-    expect(new Set(p.of("key"))).toEqual(new Set(["volume_up"]));
-    expect(p.of("key").length).toBeGreaterThan(3);
+    expect(p.events[0]).toEqual({ gesture: "thumb" });
+    expect(p.events.length).toBeGreaterThan(3);
+    expect(p.events.slice(1).every((e) => e.gesture === "thumb" && e.repeat)).toBe(true);
+  });
+  it("iki açık el yakınlaştırır; biri inince müzik durmaz", () => {
+    const p = player();
+    const two = (gap: number) => [hand(0.5 - gap, 0.5, PALM), hand(0.5 + gap, 0.5, PALM)];
+    p.play(20, () => two(0.15));
+    expect(p.events).toEqual([]);
+    p.play(20, (i) => two(0.15 + i * 0.008));
+    expect(new Set(p.of("zoom"))).toEqual(new Set([1]));
+    expect(p.of("zoom").length).toBeGreaterThan(3);
+    p.play(20, (i) => two(0.3 - i * 0.008));
+    expect(p.of("zoom")).toContain(-1);
+    const n = p.events.length;
+    p.play(60, () => [hand(0.36, 0.5, PALM)]);
+    expect(p.events.length).toBe(n);
   });
 });
 
@@ -150,8 +284,48 @@ describe("eller klavyede ya da faredeyken", () => {
   });
   it("bir el klavyedeyken havadaki öbür el çalışır", () => {
     const p = player();
-    p.play(30, () => [hand(0.3, 0.7, PALM, true), hand(0.6, 0.45, POINT)]);
+    p.play(30, (i) => [hand(0.3, 0.7, PALM, true), hand(0.6 - i * 0.004, 0.45, POINT)]);
     expect(p.moves().length).toBeGreaterThan(10);
+  });
+  it("çeneyi tutan el sayılmaz, kameraya uzanan el sayılır", () => {
+    const face = { x: 0.35, y: 0.1, width: 0.3, height: 0.5 };
+    const events = (faceBox: Box) => {
+      const hands = new Hands();
+      return Array.from({ length: 30 }, (_, i) => hands.update({ hands: [hand(0.5, 0.5, POINT)], aspect: ASPECT, at: 1000 + i * 50, quiet: 60_000, blocked: [], face: faceBox }).event).filter(Boolean).length;
+    };
+    expect(events({ ...face, height: 0.45 })).toBe(0);
+    expect(events({ ...face, height: 0.3 })).toBeGreaterThan(0);
+  });
+  const shrunk = (h: Point[], k: number, dy = 0.04) => h.map((q) => ({ x: h[9]!.x + (q.x - h[9]!.x) * k, y: h[9]!.y + dy + (q.y - h[9]!.y) * k, z: q.z * k }));
+  it("elin üstünde sanılan yarı boydaki el sayılmaz", () => {
+    // Ölçülen hayalet: görüntüde yarı boyda, derinliğiyle ölçülünce gerçek el kadar
+    const ghost = shrunk(hand(0.5, 0.5, PALM), 0.6);
+    ghost[0] = { ...ghost[0]!, z: 0.9 * (hand(0.5, 0.5, PALM)[0]!.y - 0.5) };
+    const p = player();
+    p.play(20, () => [hand(0.5, 0.5, POINT)]);
+    // İkisi birlikte, sonra bir an yalnızca hayalet
+    p.play(30, () => [ghost, hand(0.5, 0.5, POINT)]);
+    p.play(4, () => [ghost]);
+    p.play(20, () => [hand(0.5, 0.5, POINT)]);
+    expect([p.of("gesture"), p.of("zoom"), p.of("button")]).toEqual([[], [], []]);
+    const q = player();
+    q.play(60, () => [hand(0.5, 0.5, PALM), ghost]);
+    expect([q.of("gesture"), q.of("zoom")]).toEqual([["palm"], []]);
+  });
+  it("bilgisayar takılırken geçen süre tutma sayılmaz", () => {
+    const hands = new Hands();
+    let at = 1000;
+    const see = (ms: number, f: Fingers) => hands.update({ hands: [hand(0.5, 0.5, f)], aspect: ASPECT, at: (at += ms), quiet: 60_000, blocked: [] }).event?.gesture;
+    for (let i = 0; i < 20; i++) see(50, {});
+    // Üç yanlış okuma, aralarında uzun duraklar
+    expect([50, 50, 1500, 1500].map((ms) => see(ms, PALM))).toEqual([undefined, undefined, undefined, undefined]);
+  });
+  it("arkadaki kişinin küçük görünen eli seçilmez", () => {
+    const p = player();
+    const small = hand(0.8, 0.2, PALM).map((q) => ({ x: 0.8 + (q.x - 0.8) * 0.4, y: 0.2 + (q.y - 0.2) * 0.4, z: 0 }));
+    p.play(30, () => [small, hand(0.5, 0.5, POINT)]);
+    expect(p.of("gesture")).toEqual([]);
+    expect(p.moves().length).toBeGreaterThan(0);
   });
   it("önünden geçen el komut sayılmaz", () => {
     const p = player();
@@ -170,8 +344,89 @@ describe("yüz, hareket ve oda", () => {
     expect(face({ jawOpen: 0.5, browInnerUp: 0.6 })).toBe("surprise");
     expect(face({ browDownLeft: 0.6, browDownRight: 0.6 })).toBe("frown");
     expect(face({})).toBe("calm");
+    expect(face({ mouthSmileLeft: 0.7, mouthSmileRight: 0.6, jawOpen: 0.5 })).toBe("laugh");
+    expect(face({ jawOpen: 0.8, eyeBlinkLeft: 0.6, eyeBlinkRight: 0.6 })).toBe("yawn");
+    expect(face({ jawOpen: 0.6 })).toBe("open");
+    expect(face({ mouthPucker: 0.9 })).toBe("kiss");
+    expect(face({ browInnerUp: 0.7, browOuterUpLeft: 0.6, browOuterUpRight: 0.6 })).toBe("brows");
+    expect(face({ browOuterUpLeft: 0.7, browOuterUpRight: 0.1 })).toBe("brow");
+    expect(face({ mouthLeft: 0.6 })).toBe("side");
+    expect(face({ mouthPressLeft: 0.6, mouthPressRight: 0.6 })).toBe("press");
+    expect(face({ eyeSquintLeft: 0.8, eyeSquintRight: 0.8 })).toBe("squint");
+    expect(face({ mouthFrownLeft: 0.5, mouthFrownRight: 0.5 })).toBe("sad");
+  });
+  const seen = (shapes: Record<string, number>, head = { yaw: 0, pitch: 0, roll: 0 }) => ({ shapes, ...head });
+  const SMILE = seen({ mouthSmileLeft: 0.8, mouthSmileRight: 0.8 });
+  const CLOSED = seen({ eyeBlinkLeft: 0.8, eyeBlinkRight: 0.8 });
+  it("tek okumalık değişimi göstermez, esneme uzun sürmelidir", () => {
     const f = new Face();
-    expect([f.update("smile"), f.update("smile"), f.update("closed"), f.update("smile"), f.update("smile")]).toEqual([null, "smile", "smile", "smile", "smile"]);
+    expect([SMILE, SMILE, CLOSED, SMILE, SMILE].map((x, i) => f.update(x, i * 800))).toEqual([null, "smile", "smile", "smile", "smile"]);
+    const wide = seen({ jawOpen: 0.8, eyeBlinkLeft: 0.6, eyeBlinkRight: 0.6 });
+    expect([5000, 5300, 5600].map((at) => f.update(wide, at)).at(-1)).toBe("smile");
+    expect(f.update(wide, 6400)).toBe("yawn");
+    expect([7000, 7300].map((at) => f.update(null, at)).at(-1)).toBe(null);
+  });
+  it("kişinin kendi sakin yüzünü öğrenir", () => {
+    // Doğuştan çatık duran kaşlar bir süre sonra "çatık" sayılmaz; belirgin çatınca yine sayılır.
+    const f = new Face();
+    const usual = seen({ browDownLeft: 0.5, browDownRight: 0.5 });
+    expect([0, 800].map((at) => f.update(usual, at)).at(-1)).toBe("frown");
+    for (let at = 1600; at < 70_000; at += 800) f.update(usual, at);
+    expect(f.current).toBe("calm");
+    const hard = seen({ browDownLeft: 0.9, browDownRight: 0.9 });
+    expect([70_000, 70_800].map((at) => f.update(hard, at)).at(-1)).toBe("frown");
+  });
+  it("başın yönünü noktalardan bulur", () => {
+    const points = (yaw: number, pitch = 0, roll = 0) => {
+      const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+      const rad = Math.PI / 180;
+      const put = (i: number, x: number, y: number) => {
+        const [a, b, c] = [yaw * rad, pitch * rad, roll * rad];
+        const [x1, z1] = [x * Math.cos(a), x * Math.sin(a) + y * Math.sin(b)];
+        const y1 = y * Math.cos(b);
+        p[i] = { x: 0.5 + (x1 * Math.cos(c) - y1 * Math.sin(c)) / ASPECT, y: 0.5 + x1 * Math.sin(c) + y1 * Math.cos(c), z: z1 / ASPECT };
+      };
+      put(234, -0.15, 0);
+      put(454, 0.15, 0);
+      put(10, 0, -0.2);
+      put(152, 0, 0.2);
+      return headOf(p, ASPECT);
+    };
+    expect(points(30).yaw).toBeCloseTo(30);
+    expect(points(0, 20).pitch).toBeCloseTo(20);
+    expect(points(0, 0, 20).roll).toBeCloseTo(20);
+    expect(headText(points(35))).toBe("başınız sola dönük");
+    expect(headText(points(-35))).toBe("başınız sağa dönük");
+    expect(headText(points(5, 5, 3))).toBe("");
+  });
+  it("baş sallamayı evet ve hayır olarak okur", () => {
+    const run = (of: (t: number) => { yaw: number; pitch: number }, ms = 2500) => {
+      const nod = new Nod();
+      for (let t = 0; t < ms; t += 90) {
+        const r = nod.update({ roll: 0, ...of(t) }, t);
+        if (r) return r;
+      }
+      return null;
+    };
+    const wave = (t: number, size: number) => Math.sin((t / 1000) * 2 * Math.PI * 1.6) * size;
+    expect(run((t) => ({ yaw: wave(t, 1), pitch: 5 + wave(t, 7) }))).toBe("yes");
+    expect(run((t) => ({ yaw: wave(t, 14), pitch: wave(t, 2) }))).toBe("no");
+    // Ekrana, klavyeye ya da yana bir kez bakmak cevap değildir.
+    expect(run((t) => ({ yaw: 0, pitch: t > 500 && t < 1500 ? 20 : 0 }))).toBe(null);
+    expect(run((t) => ({ yaw: t > 500 && t < 1500 ? 35 : 0, pitch: 0 }))).toBe(null);
+    expect(run((t) => ({ yaw: wave(t, 2), pitch: wave(t, 2) }))).toBe(null);
+  });
+  it("masadan kalkmayı, hiçbir iz kalmayınca anlar", () => {
+    const p = new Presence(0);
+    expect(p.check(AWAY_MS - 1000, 999_999)).toBe(false);
+    // Kıpırdamadan yazı yazan kişi oradadır.
+    expect(p.check(AWAY_MS + 1000, 500)).toBe(false);
+    expect(p.check(AWAY_MS * 2 + 2000, AWAY_MS * 2)).toBe(true);
+    expect(p.check(AWAY_MS * 3, AWAY_MS * 3)).toBe(false);
+    // Kapanan ekranın ışığı dönüş sayılmaz.
+    expect(p.sign(AWAY_MS * 2 + 4000)).toBe(false);
+    expect(p.sign(AWAY_MS * 2 + 30_000)).toBe(true);
+    expect(p.sign(AWAY_MS * 2 + 31_000)).toBe(false);
   });
   it("ışık değişimini hareket saymaz", () => {
     const a = new Uint8Array(1000).fill(80);
@@ -205,5 +460,28 @@ describe("yüz, hareket ve oda", () => {
     expect(pickCamera(list.slice(0, 2), "")!.label).toBe("Integrated Camera");
     expect(pickCamera(list.slice(0, 1), "")).toBeUndefined();
     expect(pickCamera(list, "yok")).toBeUndefined();
+  });
+});
+
+describe("hareketlerin işi", () => {
+  const own = (gestures: unknown) => mergeSettings(DEFAULT_SETTINGS, { gestures });
+  it("kullanıcının seçimi, yoksa alışılmış iş", () => {
+    expect(actionOf(DEFAULT_SETTINGS, "palm")).toBe("play_pause");
+    expect(actionOf(DEFAULT_SETTINGS, "wink")).toBe("");
+    const s = own({ palm: "", wink: "mode:abc", rock: "listen" });
+    expect([actionOf(s, "palm"), actionOf(s, "wink"), actionOf(s, "rock"), actionOf(s, "thumb")]).toEqual(["", "mode:abc", "listen", "volume_up"]);
+  });
+  it("bozuk ya da bilinmeyen seçimleri atar", () => {
+    expect(cleanGestures({ palm: "format c:", yok: "mute", rock: 5, ok: "mute" })).toEqual({ ok: "mute" });
+    expect([cleanGestures(null), cleanGestures("x"), own(null).gestures, own([]).gestures]).toEqual([{}, {}, {}, {}]);
+    expect(DEFAULT_SETTINGS.gestures).toEqual({});
+  });
+  it("hareketleri kullanıcının modlarıyla anlatır", () => {
+    const text = describeGestures(own({ rock: "mode:abc", palm: "" }), [{ id: "abc", name: "Oyun modu" }]);
+    expect(text).toContain("Rock işareti: Oyun modu");
+    expect(text).not.toContain("Açık eli tutmak");
+  });
+  it("her hareketin alışılmış işi vardır ve hiçbiri aynı değildir", () => {
+    expect(new Set(HAND_GESTURES.map((g) => g.usual)).size).toBe(HAND_GESTURES.length);
   });
 });

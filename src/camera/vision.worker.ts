@@ -4,11 +4,17 @@ import binary from "@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url
 import { FaceLandmarker, HandLandmarker, ObjectDetector } from "@mediapipe/tasks-vision";
 import { cached } from "../voice/download";
 import type { Box, Point } from "./hands";
-import { expressionOf, motionBetween, type Expression, type Found } from "./see";
+import { headOf, motionBetween, type FaceReading, type Found } from "./see";
 
-/** Görüntü yalnızca bu işçide işlenir: hiçbir yere gönderilmez ve saklanmaz. */
-export type Look = "hands" | "face" | "things" | "motion";
-export type ToVision = { type: "load"; looks: Look[] } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number };
+/**
+ * Görüntü yalnızca bu işçide işlenir: hiçbir yere gönderilmez ve saklanmaz.
+ * Her model kendi işçisinde çalışır; yavaş olan (eşyalar) eli izlemeyi bekletmesin.
+ * hands iki el arar: tek el görünürken bile ikincisini her karede yeniden aradığı için kare başına ~100 ms sürer.
+ * hand bulunan tek eli izler (~37 ms); imleci gezdirirken bu kullanılır.
+ */
+export type Model = "hands" | "hand" | "face" | "things";
+export type Look = Model | "motion";
+export type ToVision = { type: "load"; look: Model } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number };
 export interface Sight {
   type: "sight";
   at: number;
@@ -16,18 +22,22 @@ export interface Sight {
   /** İşlemenin sürdüğü süre (ms) */
   took: number;
   hands?: Point[][];
+  /** El, tek ele bakan modelden geldi */
+  solo?: boolean;
   /** Yüz yoksa `null` */
-  face?: Expression | null;
+  face?: FaceReading | null;
   things?: (Found & { box: Box })[];
   motion?: number;
 }
-export type FromVision = Sight | { type: "loaded" } | { type: "progress"; ratio: number } | { type: "error"; message: string };
+export type FromVision = Sight | { type: "loaded"; look: Model } | { type: "progress"; look: Model; got: number } | { type: "error"; message: string };
 
 const MODELS = "https://storage.googleapis.com/mediapipe-models/";
-const FILES: Partial<Record<Look, [string, number]>> = {
-  hands: ["hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", 7_819_105],
-  face: ["face_landmarker/face_landmarker/float16/1/face_landmarker.task", 3_758_596],
-  things: ["object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite", 7_515_971],
+const HAND = "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+const FILES: Record<Model, string> = {
+  hands: HAND,
+  hand: HAND,
+  face: "face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+  things: "object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite",
 };
 
 // Kütüphane, kullanım istatistiklerini Google'a göndermek ister. Bu işçi model dosyaları dışında hiçbir adrese bağlanmaz.
@@ -38,31 +48,27 @@ self.fetch = (input, init) => {
 };
 
 const post = (m: FromVision) => self.postMessage(m);
+/** Bir işçide yalnızca biri yüklenir. */
 let hands: HandLandmarker | undefined;
 let face: FaceLandmarker | undefined;
 let things: ObjectDetector | undefined;
-let loading = Promise.resolve();
-let files = 0;
 
-async function load(looks: Look[]): Promise<void> {
-  const ready = new Set<Look>([hands && "hands", face && "face", things && "things"].filter((x) => !!x) as Look[]);
-  const need = looks.filter((x) => FILES[x] && !ready.has(x));
-  const total = need.reduce((sum, x) => sum + FILES[x]![1], 0);
+async function load(look: Model): Promise<void> {
+  if (hands || face || things) return;
   let got = 0;
-  for (const look of need) {
-    const bytes = await cached("jarvis-kamera", MODELS + FILES[look]![0], (n) => post({ type: "progress", ratio: Math.min(1, (got += n) / total) })).catch(() => {
-      throw new Error("Kamera dosyaları indirilemedi. İnternet bağlantısını kontrol edin.");
-    });
-    // Her model kendi örneğini kurar; aynı modül iki kez içe aktarılamadığı için adresi farklı olmalı.
-    const wasm = { wasmLoaderPath: `${loader}?${files++}`, wasmBinaryPath: binary };
-    const base = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetBuffer: bytes, delegate }, runningMode: "VIDEO" as const });
-    // İki el aranır: biri faredeyken havadaki öbür el de bulunabilsin.
-    if (look === "hands") hands = await fastest((d) => HandLandmarker.createFromOptions(wasm, { ...base(d), numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }));
-    else if (look === "face") face = await fastest((d) => FaceLandmarker.createFromOptions(wasm, { ...base(d), numFaces: 1, outputFaceBlendshapes: true }));
-    else {
-      things = await ObjectDetector.createFromOptions(wasm, { ...base("CPU"), scoreThreshold: 0.3, maxResults: 25 });
-      things.detectForVideo(blank(), 1);
-    }
+  const bytes = await cached("jarvis-kamera", MODELS + FILES[look], (n) => post({ type: "progress", look, got: (got += n) })).catch(() => {
+    throw new Error("Kamera dosyaları indirilemedi. İnternet bağlantısını kontrol edin.");
+  });
+  // Ekran kartı kurulamazsa ikinci deneme yapılır; aynı modül iki kez içe aktarılamadığı için adresi farklı olmalı.
+  let tries = 0;
+  const wasm = () => ({ wasmLoaderPath: `${loader}?${tries++}`, wasmBinaryPath: binary });
+  const base = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetBuffer: bytes.slice(), delegate }, runningMode: "VIDEO" as const });
+  // İki el aranır: biri faredeyken havadaki öbür el de bulunabilsin, iki elle yakınlaştırılabilsin.
+  if (look === "hands" || look === "hand") hands = await fastest((d) => HandLandmarker.createFromOptions(wasm(), { ...base(d), numHands: look === "hands" ? 2 : 1, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }));
+  else if (look === "face") face = await fastest((d) => FaceLandmarker.createFromOptions(wasm(), { ...base(d), numFaces: 1, outputFaceBlendshapes: true }));
+  else {
+    things = await ObjectDetector.createFromOptions(wasm(), { ...base("CPU"), scoreThreshold: 0.3, maxResults: 25 });
+    things.detectForVideo(blank(), 1);
   }
 }
 
@@ -112,13 +118,16 @@ async function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>):
   const started = performance.now();
   const width = frame.displayWidth;
   const height = frame.displayHeight;
-  const sight: Sight = { type: "sight", at, aspect: width / height, took: 0 };
+  const aspect = width / height;
+  const sight: Sight = { type: "sight", at, aspect, took: 0 };
   if (looks.includes("motion")) sight.motion = await motion(frame);
-  if (looks.includes("hands") && hands) sight.hands = hands.detectForVideo(frame, at).landmarks.map((h) => h.map(({ x, y, z }) => ({ x, y, z })));
+  if ((looks.includes("hands") || looks.includes("hand")) && hands) sight.hands = hands.detectForVideo(frame, at).landmarks.map((h) => h.map(({ x, y, z }) => ({ x, y, z })));
+  if (looks.includes("hand")) sight.solo = true;
   if (looks.includes("face") && face) {
-    const shapes = face.detectForVideo(frame, at).faceBlendshapes[0]?.categories;
-    const scores = new Map(shapes?.map((c) => [c.categoryName, c.score]));
-    sight.face = shapes ? expressionOf((name) => scores.get(name) ?? 0) : null;
+    const found = face.detectForVideo(frame, at);
+    const shapes = found.faceBlendshapes[0]?.categories;
+    const points = found.faceLandmarks[0];
+    sight.face = shapes && points ? { shapes: Object.fromEntries(shapes.map((c) => [c.categoryName, c.score])), ...headOf(points, aspect) } : null;
   }
   if (looks.includes("things") && things) {
     sight.things = things.detectForVideo(frame, at).detections.flatMap((d) => {
@@ -134,9 +143,6 @@ async function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>):
 const problem = (e: unknown) => post({ type: "error", message: e instanceof Error ? e.message : String(e) });
 
 self.onmessage = ({ data }: MessageEvent<ToVision>) => {
-  if (data.type === "load") {
-    loading = loading.then(() => load(data.looks)).then(() => post({ type: "loaded" }), problem);
-    return;
-  }
+  if (data.type === "load") return void load(data.look).then(() => post({ type: "loaded", look: data.look }), problem);
   void look(data).then(post, problem).finally(() => data.frame.close());
 };

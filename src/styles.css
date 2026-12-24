@@ -61,6 +61,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300p
 #camera-note { margin: 0; max-width: 40ch; text-align: center; color: var(--soft); font-size: 14px; text-wrap: balance; }
 #camera-note:empty { display: none; }
 .preview { width: 100%; max-width: 320px; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: 8px; background: #000; object-fit: cover; transform: scaleX(-1); }
+.seen { position: relative; width: 100%; max-width: 320px; }
+.seen[hidden] { display: none; }
+.seen .preview { display: block; }
+.seen canvas { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--arc); transform: scaleX(-1); pointer-events: none; }
 .moves { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; color: var(--soft); }
 .moves b { color: var(--ink); font-weight: 600; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }

@@ -136,6 +136,11 @@ export class Assistant {
     return this.screens;
   }
 
+  /** Cevap beklenen soru; kamera, baş sallamayı buna cevap sayar. */
+  get question(): object | undefined {
+    return this.busy ? undefined : this.talkState.offer;
+  }
+
   /** Kullanıcı açısından mikrofon açık mı; bağlantı kopup yeniden denenirken de açıktır. */
   get isListening(): boolean {
     return this.listening || this.retry !== undefined;
