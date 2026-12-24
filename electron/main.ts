@@ -10,6 +10,7 @@ import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
 import { ActivityWatch, PcReader } from "./activity";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
+import { Models } from "./models";
 import { recordingFolder } from "./obs";
 import { Agent, WindowsActions } from "./windows";
 
@@ -27,6 +28,10 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
 ]);
 
+/** `glass`: Atölye'de görüntü pencere düğmelerinin altında da sürer. */
+const TITLE_BAR = { color: "#070c13", symbolColor: "#9aacba", height: 55 };
+const GLASS_BAR = { ...TITLE_BAR, color: "#00000000", symbolColor: "#ffffff" };
+
 let win: BrowserWindow | undefined;
 let tray: Tray | undefined;
 let quitting = false;
@@ -40,6 +45,7 @@ const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
 const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings);
 const pc = new PcReader(windows.agent);
+let models: Models | undefined;
 
 const CSP = [
   "default-src 'self'",
@@ -90,7 +96,7 @@ function createWindow(): void {
     backgroundColor: "#070c13",
     // Pencerenin başlık çubuğu, arayüzün üst çubuğudur (`.bar`); Windows yalnızca küçültme ve kapatma düğmelerini çizer.
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#070c13", symbolColor: "#9aacba", height: 55 },
+    titleBarOverlay: TITLE_BAR,
     title: "JARVIS",
     icon: path.join(WEB_ROOT, "icons/icon-256.png"),
     autoHideMenuBar: true,
@@ -341,6 +347,11 @@ function registerIpc(): void {
   handle("screens:list", displays);
   handle("screens:identify", identify);
   handle("window:show", show);
+  handle("window:glass", (on: boolean) => win?.setTitleBarOverlay(on === true ? GLASS_BAR : TITLE_BAR));
+  handle("screens:laptop", () => screen.getAllDisplays().some((d) => d.internal));
+  const store = () => (models ??= new Models(path.join(app.getPath("userData"), "modeller")));
+  handle("models:find", (words: string, fresh: boolean) => store().search(String(words), fresh === true));
+  handle("models:load", (id: string, asked: string) => store().load(String(id), String(asked)));
   handle("autostart:get", () => app.getLoginItemSettings({ args: ["--hidden"] }).openAtLogin);
   handle("autostart:set", (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"] }));
 }

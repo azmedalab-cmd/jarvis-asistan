@@ -1,0 +1,61 @@
+/* Atölye: kamera görüntüsü bütün pencereyi kaplar, modeller onun üstünde durur. */
+
+#atolye-open {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E");
+}
+body[data-atolye] > :is(header, main) { display: none; }
+
+#atolye {
+  --i-reset: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5'/%3E%3C/svg%3E");
+  /* Görüntü aydınlık da olabilir: yazıların zemini her zaman koyudur. */
+  --at-glass: rgb(5 12 19 / 0.78);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(90% 80% at 50% 45%, #0d1c2a, var(--ground));
+  user-select: none;
+}
+#atolye > video, #atolye > canvas, .at-marks { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Ayna: kullanıcı sağ elini sağda görür. */
+#atolye > video { object-fit: cover; transform: scaleX(-1); }
+#atolye[data-camera="off"] > video { display: none; }
+#atolye > canvas { cursor: grab; touch-action: none; }
+#atolye > canvas:active { cursor: grabbing; }
+.at-marks { pointer-events: none; }
+
+.at-bar { position: absolute; inset: 0 0 auto; display: flex; gap: 8px; height: 55px; padding: 8px 12px; -webkit-app-region: drag; }
+.at-bar button { -webkit-app-region: no-drag; background: var(--at-glass); font-size: 14px; padding: 0 14px 0 11px; }
+.at-bar button:hover { background: var(--lift); }
+.at-bar .icon { width: 18px; height: 18px; }
+
+.at-foot { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: 10px; padding: 0 20px 14px; pointer-events: none; }
+.at-foot > * { pointer-events: auto; }
+.at-foot form { display: flex; gap: 8px; width: min(100%, 620px); padding: 6px; border-radius: 16px; background: var(--at-glass); }
+.at-foot input { border-color: transparent; background: transparent; }
+.at-foot input::placeholder { color: var(--soft); }
+.at-foot form button { flex: none; min-height: 42px; }
+.at-note, .at-caption { max-width: min(100%, 68ch); padding: 7px 14px; border-radius: 12px; background: var(--at-glass); text-align: center; text-wrap: balance; font-size: 15px; }
+.at-note:empty { display: none; }
+.at-caption { font: 400 20px/1.4 var(--display); }
+#atolye[data-busy] .at-note::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%; background: var(--arc); }
+.at-credit { min-height: 18px; max-width: 100%; color: #dbe7ef; font-size: 12px; text-align: center; text-shadow: 0 0 3px #000, 0 0 6px #000; user-select: text; }
+
+.at-cards { display: flex; gap: 10px; max-width: 100%; }
+.at-cards button { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; gap: 2px; width: 190px; min-width: 0; padding: 8px; border: 1px solid var(--edge); border-radius: 14px; background: var(--at-glass); color: var(--ink); text-align: left; font-size: 14px; }
+.at-cards button:hover { background: var(--lift); border-color: var(--arc); }
+.at-cards img, .at-cards .blank { width: 100%; height: 100px; margin-bottom: 4px; border-radius: 8px; object-fit: cover; background: var(--lift); }
+.at-cards strong, .at-cards span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-cards span { color: var(--soft); font-size: 12.5px; font-weight: 400; }
+
+.at-label, .at-hand { position: absolute; left: 0; top: 0; }
+.at-label { padding: 2px 9px; border-radius: 8px; background: var(--at-glass); font-size: 13px; line-height: 1.45; white-space: nowrap; translate: -50% calc(-100% - 12px); }
+.at-label.live { display: grid; text-align: center; }
+.at-label b { font-weight: 500; color: var(--soft); font-size: 12px; }
+.at-label.hot { background: #5c130cd9; }
+.at-label.hot b { color: #ffd9d3; }
+.at-hand { width: 26px; height: 26px; margin: -13px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45); }
+.at-hand[data-grip="pinch"], .at-hand[data-grip="fist"] { border-color: var(--arc); background: color-mix(in srgb, var(--arc) 45%, transparent); }
+.at-hand[data-grip="lost"] { opacity: 0.4; }
+
+@media (max-width: 640px) { .at-cards button { width: 30vw; } .at-cards img { height: 72px; } }
+@media (max-height: 640px) { .at-cards img, .at-cards .blank { height: 72px; } }

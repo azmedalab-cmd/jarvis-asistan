@@ -3,6 +3,7 @@ import type { Setup } from "../src/core/devices";
 import type { DeviceAction, Display, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
 import type { HandMove } from "./devices";
+import type { Credit, Search } from "../src/atolye/types";
 
 const bridge = {
   hasKey: (): Promise<boolean> => ipcRenderer.invoke("key:has"),
@@ -27,6 +28,11 @@ const bridge = {
   watchActivity: (on: boolean): Promise<void> => ipcRenderer.invoke("activity:watch", on),
   onActivity: (fn: (news: ActivityNews) => void) => void ipcRenderer.on("activity", (_e, news) => fn(news)),
   pcInfo: (): Promise<PcInfo> => ipcRenderer.invoke("pc:info"),
+  // Atölye: 3D model arama ve indirme, camın üstünde duran pencere düğmeleri
+  findModels: (words: string, fresh: boolean): Promise<Search> => ipcRenderer.invoke("models:find", words, fresh),
+  loadModel: (id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> => ipcRenderer.invoke("models:load", id, asked),
+  isLaptop: (): Promise<boolean> => ipcRenderer.invoke("screens:laptop"),
+  glass: (on: boolean): Promise<void> => ipcRenderer.invoke("window:glass", on),
   onVisible: (fn: (visible: boolean) => void) => void ipcRenderer.on("window:visible", (_e, on) => fn(on)),
   onTalk: (fn: () => void) => void ipcRenderer.on("talk", () => fn()),
 };
