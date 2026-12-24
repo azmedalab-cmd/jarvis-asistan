@@ -24,28 +24,44 @@ vec3 heated(vec3 cool, float heat) {
 }`;
 const FRAGMENT = `
 precision mediump float;
-uniform float uGlow; uniform float uHeat; uniform float uFade;
+uniform float uGlow; uniform float uHeat; uniform float uFade; uniform float uSweep;
 varying vec3 vN; varying vec3 vV;
 ${HEAT}
 void main() {
+  float below = uSweep + vV.y / vV.z;
+  float edge = step(0.0, below) * max(0.0, 1.0 - below * 45.0);
   vec3 n = normalize(vN);
   float facing = abs(dot(n, normalize(vV)));
   float rim = (1.0 - facing) * (1.0 - facing);
   float scan = 0.86 + 0.14 * sin(gl_FragCoord.y * 1.5708);
   vec3 light = heated(mix(vec3(0.2, 0.74, 1.0), vec3(0.72, 0.95, 1.0), uGlow * 0.7), uHeat);
   float lit = (0.2 + 0.09 * n.y + 0.34 * uGlow + 0.42 * uHeat) * scan + 0.9 * rim;
-  float alpha = min(0.96, 0.68 + 0.26 * rim + 0.12 * uGlow + 0.2 * uHeat) * uFade;
-  gl_FragColor = vec4((vec3(0.01, 0.07, 0.13) + light * lit) * alpha, alpha);
+  float alpha = min(0.96, 0.68 + 0.26 * rim + 0.12 * uGlow + 0.2 * uHeat) * uFade * step(0.0, below);
+  gl_FragColor = vec4((vec3(0.01, 0.07, 0.13) + light * (lit + 1.4 * edge)) * alpha, alpha);
 }`;
-const LINE_VERTEX = `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z -= 0.0004 * gl_Position.w; }`;
+const LINE_VERTEX = `varying vec2 vY;
+void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vY = vec2(p.y, -p.z); gl_Position = projectionMatrix * p; gl_Position.z -= 0.0004 * gl_Position.w; }`;
 const LINE_FRAGMENT = `
 precision mediump float;
-uniform float uGlow; uniform float uHeat; uniform float uFade; uniform float uInner;
+uniform float uGlow; uniform float uHeat; uniform float uFade; uniform float uInner; uniform float uSweep;
+varying vec2 vY;
 ${HEAT}
 void main() {
-  float a = mix(0.8 + 0.2 * uGlow, 0.17, uInner) * uFade;
+  float a = mix(0.8 + 0.2 * uGlow, 0.17, uInner) * uFade * step(vY.x / vY.y, uSweep);
   gl_FragColor = vec4(mix(heated(vec3(0.5, 0.92, 1.0), uHeat), vec3(1.0), 0.25 + 0.35 * uGlow) * a, a);
 }`;
+/**
+ * Belirme ve silinme: ekranda aşağıdan yukarı çıkan bir ışık çizgisi (`uSweep`). Altı görünür, üstü saydamdır; aynı
+ * çizimin içinde hesaplanır, ek katman ya da çizim yoktur. Bittiğinde çizgi ekranın dışındadır. Süreler saniye.
+ */
+const BUILD = { arrive: 0.75, leave: 0.34 };
+const SWEPT = 99;
+/** Dağılırken dıştaki parça önce, içteki en çok bu kadar geç yola çıkar; toplanırken tersi. */
+const LAG = 0.7;
+/** Tek sözle dağılma ya da toplanma ile sunumda parçanın öne gelmesi ağırdan alınır; elle açarken elin hızında kalır (sn). */
+const EASY = { spread: 0.2, present: 0.26 };
+const smooth = (x: number) => ((x = Math.min(1, Math.max(0, x))), x * x * (3 - 2 * x));
+
 /** Değeri hedefine yumuşakça yaklaşan sayı */
 class Ease {
   now: number;
@@ -70,6 +86,10 @@ export interface HoloPart {
   /** Elle çekildiği yer ve döndüğü açı */
   hold: Vector3;
   spin: Quaternion;
+  /** `hold`a doğru süzülen gerçek yeri */
+  lean: Vector3;
+  /** Dağılma sırası: 0 ilk, 1 son */
+  order: number;
   glow: Ease;
   heat: Ease;
   fade: Ease;
@@ -106,6 +126,13 @@ export class Hologram {
   readonly quaternion = new Quaternion();
   scale = 1;
   private spreadEase = new Ease(0);
+  /** Ekrandaki büyüklüğü; `scale`e doğru süzülür. */
+  private shown = 1;
+  private easy = false;
+  /** Sunumda: parçalar ve ışıkları yavaşça geçer. */
+  presented = false;
+  private sweep = { value: SWEPT };
+  private built = { now: 1, to: 1, wait: 0 };
   private fit: number;
   private inner: boolean;
   /** Bırakınca kısa süre dönmeyi sürdürür. */
@@ -118,7 +145,8 @@ export class Hologram {
     this.inner = data.reduce((n, p) => n + p.edges.length / 6, 0) < INNER_EDGES;
     this.parts = data.map((p, i) => this.build(p, i));
     this.fit = Math.min(1, OPEN_RADIUS / Math.max(...this.parts.map((p) => p.home.clone().add(p.away).length() + p.box.max.length() * 0.6)));
-    this.root.scale.set(0.001, 0.001, 0.001);
+    const far = this.parts.map((p, i) => ({ i, d: p.home.clone().add(p.away).length() })).sort((a, b) => b.d - a.d);
+    far.forEach(({ i }, rank) => (this.parts[i]!.order = far.length > 1 ? rank / (far.length - 1) : 0));
   }
 
   private build(p: PartData | SamplePart, i: number): HoloPart {
@@ -126,7 +154,7 @@ export class Hologram {
       .setAttribute("position", new BufferAttribute(p.positions, 3))
       .setAttribute("normal", new BufferAttribute(p.normals, 3))
       .setIndex(new BufferAttribute(p.positions.length / 3 < 65536 ? Uint16Array.from(p.index) : p.index, 1));
-    const uniforms = { uGlow: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 1 } };
+    const uniforms = { uGlow: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 1 }, uSweep: this.sweep };
     const mesh = new Mesh(geometry, new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide }));
     if (p.edges.length) {
       const edges = new BufferGeometry().setAttribute("position", new BufferAttribute(p.edges, 3));
@@ -140,7 +168,7 @@ export class Hologram {
     this.root.add(mesh);
     return {
       name: p.name, note: "note" in p ? p.note : "", ...("live" in p && p.live && { live: p.live }),
-      mesh, home, uniforms, hold: new Vector3(), spin: new Quaternion(),
+      mesh, home, uniforms, hold: new Vector3(), lean: new Vector3(), order: 0, spin: new Quaternion(),
       away: "away" in p ? new Vector3(...p.away) : outward(home, i),
       box: new Box3(half.clone().multiplyScalar(-1), half),
       glow: new Ease(0), heat: new Ease(0), fade: new Ease(1),
@@ -156,6 +184,7 @@ export class Hologram {
   set spread(v: number) {
     // Çok büyütülmüş model dağılırken parçalar ekranın dışına uçmasın.
     if (v > 0 && this.spreadEase.to === 0) this.scale = Math.min(this.scale, 1.25);
+    this.easy = Math.abs(v - this.spreadEase.now) > 0.6;
     this.spreadEase.to = v;
     // Toplanınca elle çekilenler de yerine döner.
     if (v === 0) for (const p of this.parts) {
@@ -166,6 +195,10 @@ export class Hologram {
   /** Dağılmış hâliyle yarıçapı */
   get radius(): number {
     return this.scale * (0.5 + (OPEN_RADIUS - 0.5) * this.spreadEase.now);
+  }
+  /** Sırası `order` olan parça ne kadar açıldı (0-1). En dıştaki ne kadar açıldıysa model o kadar küçülür; ekrandan taşmaz. */
+  private opened(order: number): number {
+    return smooth(this.spreadEase.now * (1 + LAG) - LAG * order);
   }
 
   turn(yaw: number, pitch: number, roll: number, dt: number, now = performance.now()): void {
@@ -204,10 +237,38 @@ export class Hologram {
     this.parts[part]?.hold.set(0, 0, by).applyQuaternion(this.root.quaternion.clone().invert());
   }
 
+  /** Işık çizgisiyle belirir. */
+  arrive(): void {
+    this.built = { now: 0, to: 1, wait: 0 };
+    this.shown = this.scale * 0.8;
+    this.root.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -0.9));
+  }
+  /** Işık çizgisi geri inerek siler; `wait` saniye sonra başlar. */
+  leave(wait: number): void {
+    this.built = { now: this.built.now, to: 0, wait };
+    this.stop();
+  }
+  get gone(): boolean {
+    return this.built.to === 0 && this.built.now === 0;
+  }
+  /** `far`: kameranın uzaklığı */
+  sweepStep(dt: number, far: number): boolean {
+    const b = this.built;
+    if (b.now === b.to) return false;
+    b.wait -= dt;
+    // Modelin hazırlanması bir kareyi uzatırsa hareketin başı atlanmasın.
+    dt = Math.min(dt, 1 / 30);
+    if (b.wait <= 0) b.now = b.to ? Math.min(1, b.now + dt / BUILD.arrive) : Math.max(0, b.now - dt / BUILD.leave);
+    const r = this.radius * 1.15;
+    this.sweep.value = b.now === 1 ? SWEPT : (this.root.position.y + r * (2 * smooth(b.now) - 1)) / far;
+    return true;
+  }
+
   /** Bir kare ilerler; hâlâ hareket varsa `true`. `tau`: yetişme süresi (sn) */
   step(dt: number, tau: number): boolean {
     const k = 1 - Math.exp(-dt / tau);
-    const slow = 1 - Math.exp(-dt / Math.max(tau, 0.12));
+    const slow = 1 - Math.exp(-dt / Math.max(tau, this.presented ? EASY.present : 0.12));
+    const drift = this.presented ? slow : k;
     let moving = false;
     if (!this.held && this.momentum.lengthSq() > 0.0025) {
       this.rotate(this.momentum.x * dt, this.momentum.y * dt, 0);
@@ -217,18 +278,16 @@ export class Hologram {
     const { root } = this;
     if (root.position.distanceToSquared(this.position) > EPS * EPS) moving = !!root.position.lerp(this.position, k);
     if (root.quaternion.angleTo(this.quaternion) > 0.002) moving = !!root.quaternion.slerp(this.quaternion, k);
-    const size = this.scale * (1 + (this.fit - 1) * this.spreadEase.now);
-    if (Math.abs(root.scale.x - size) > EPS) {
-      const s = root.scale.x + (size - root.scale.x) * k;
-      root.scale.set(s, s, s);
+    if (this.spreadEase.step(this.easy ? 1 - Math.exp(-dt / EASY.spread) : slow)) moving = true;
+    if (Math.abs(this.shown - this.scale) > EPS) {
+      this.shown += (this.scale - this.shown) * k;
       moving = true;
     }
-    if (this.spreadEase.step(slow)) moving = true;
-    const spread = this.spreadEase.now;
-    const to = new Vector3();
+    const size = this.shown * (1 + (this.fit - 1) * this.opened(0));
+    root.scale.set(size, size, size);
     for (const p of this.parts) {
-      to.copy(p.home).addScaledVector(p.away, spread).add(p.hold);
-      if (p.mesh.position.distanceToSquared(to) > EPS * EPS) moving = !!p.mesh.position.lerp(to, spread === this.spreadEase.to ? k : 1);
+      if (p.lean.distanceToSquared(p.hold) > EPS * EPS) moving = !!p.lean.lerp(p.hold, drift);
+      p.mesh.position.copy(p.home).addScaledVector(p.away, this.opened(p.order)).add(p.lean);
       if (p.mesh.quaternion.angleTo(p.spin) > 0.002) moving = !!p.mesh.quaternion.slerp(p.spin, k);
       const lights = [p.glow.step(slow), p.heat.step(slow), p.fade.step(slow)];
       if (lights.some(Boolean)) moving = true;

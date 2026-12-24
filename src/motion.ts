@@ -4,9 +4,9 @@ import { $, h } from "./dom";
 /** Bir seferde en çok bu kadar yeni mesaj canlanır; gerisi yerinde belirir. */
 const FRESH = 3;
 /** Yeni mesaj gelince en çok bu kadar eski mesaj, en çok bu kadar yol (px) kayar. */
-const GLIDE = { rows: 12, by: 160 };
+const GLIDE = { rows: 6, by: 160 };
 /** Cevap en çok bu kadar parçada ve bu kadar sürede (ms) aydınlanır. */
-const INK = { pieces: 24, spread: 280 };
+const INK = { pieces: 8, spread: 240 };
 /** Yeni cevap, eski mesajlar kayıp yer açana kadar (ms) bekler; `motion.css` içindeki gecikmeyle aynıdır. */
 const ROOM = 90;
 
@@ -123,7 +123,7 @@ function light(node: Text, from: number): void {
   const words = node.data.match(/\S+\s*|\s+/g) ?? [];
   const pieces = Math.min(INK.pieces, words.length);
   if (!pieces) return;
-  const late = Math.min(18, INK.spread / pieces);
+  const late = Math.min(40, INK.spread / pieces);
   node.replaceWith(...Array.from({ length: pieces }, (_, i) => {
     const text = words.slice(Math.round((i * words.length) / pieces), Math.round(((i + 1) * words.length) / pieces)).join("");
     return h("span", { className: "ink", style: `--late: ${Math.round(from + i * late)}ms` }, text);

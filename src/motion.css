@@ -254,4 +254,37 @@
   .preview { transition: opacity var(--grand) ease-out, display var(--grand) allow-discrete; }
   .preview[hidden] { opacity: 0; }
   @starting-style { .preview:not([hidden]) { opacity: 0; } }
+
+  /* ---- Atölye ----
+   * Canlı görüntünün üstünde her kare yeniden birleştirilir: burada yalnızca küçük parçalar hareket eder.
+   * Modelin belirmesi, silinmesi ve dağılması 3D sahnenin içindedir (src/atolye/hologram.ts).
+   * Etiketlerin yeri `transform` ile verilir; onlar yalnızca saydamlıkla gelir.
+   */
+  #atolye { animation: appear var(--grand) ease-out; }
+  .at-bar { animation: fall var(--grand) var(--arrive) 80ms backwards; }
+  .at-foot form { animation: rise var(--grand) var(--arrive) 120ms backwards; }
+  #atolye > video { transition: opacity 500ms ease-out; }
+  @starting-style { #atolye[data-camera="on"] > video { opacity: 0; } }
+  /* Sunumda arka plan kısılır, göz modele gider. */
+  #atolye[data-presenting] > video { opacity: 0.5; }
+  .at-cards button { animation: grow var(--grand) var(--arrive) calc((sibling-index() - 1) * 60ms) backwards; }
+  .at-label { animation: appear var(--smooth) ease-out; }
+  .at-label.live { animation-delay: 380ms; animation-fill-mode: backwards; }
+  .at-hand { transition: scale var(--quick) ease-out; }
+  .at-hand:is([data-grip="pinch"], [data-grip="fist"]) { scale: 0.78; }
+  @media (hover: hover) { .at-bar button:first-child:hover .icon { transform: rotate(-50deg); } }
+
+  /* Arama anı: modelin geleceği yerde dönen iki yay. Resimleri bir kez çizilir, yalnızca döndürülür. */
+  @keyframes orbit { to { rotate: 1turn; } }
+  .at-wait { transition: opacity var(--smooth) ease-out, scale var(--grand) var(--arrive), visibility var(--smooth); }
+  #atolye:not([data-busy]) .at-wait { scale: 0.6; }
+  #atolye[data-busy] .at-wait i { animation: orbit 1.6s linear infinite; }
+  #atolye[data-busy] .at-wait i + i { animation-duration: 2.4s; animation-direction: reverse; }
 }
+
+.at-wait { position: absolute; top: 0; left: 0; width: 0; height: 0; opacity: 0; visibility: hidden; pointer-events: none; }
+#atolye[data-busy] .at-wait { opacity: 1; visibility: visible; }
+/* Aydınlık görüntüde de seçilsin diye altında koyu, kenarı yumuşak bir zemin durur. */
+.at-wait::before { content: ""; position: absolute; inset: -120px; border-radius: 50%; background: radial-gradient(closest-side, rgb(4 17 28 / 0.72) 55%, transparent); }
+.at-wait i { position: absolute; inset: -84px; border: 4px solid transparent; border-top-color: var(--arc); border-right-color: rgb(111 216 247 / 0.35); border-radius: 50%; }
+.at-wait i + i { inset: -62px; border-width: 2px; }
