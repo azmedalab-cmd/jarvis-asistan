@@ -59,6 +59,9 @@ export class Stage implements Table {
   private sharp = 0;
   private pace = { sum: 0, frames: 0 };
   private drags = 0;
+  /** Silinmekte olanlar: dokunulmaz, sayılmaz, silinince bellekten çıkar. */
+  private leaving: Hologram[] = [];
+  private calm = matchMedia("(prefers-reduced-motion: reduce)");
   /** Son çizimlerin aralıkları; denemede bakılır. */
   readonly stats = { drawn: 0, gaps: [] as number[] };
 
@@ -93,18 +96,33 @@ export class Stage implements Table {
     this.redraw();
   }
 
-  add(info: HoloInfo, parts: (PartData | SamplePart)[]): Hologram {
-    const model = new Hologram(this.nextId++, info, parts);
-    // Yeni model, öbürlerine en uzak boş yere gelir; ilki ortaya.
+  /** Hareket azaltma ya da hafif çalışma açıkken belirme ve silinme beklenmez. */
+  private get plain(): boolean {
+    return this.calm.matches || (document.body.dataset.pace ?? "full") !== "full";
+  }
+
+  /** Yeni model, öbürlerine en uzak boş yere gelir; ilki ortaya. */
+  private free(): Vector3 {
     const wide = HALF * this.aspect;
     const spots = [0, -0.55, 0.55, -0.28, 0.28].map((x) => new Vector3(x * wide, 0.05, 0));
     const room = (p: Vector3) => Math.min(9, ...this.models.map((m) => m.position.distanceTo(p) - m.radius));
-    model.position.copy(this.models.length ? spots.reduce((a, b) => (room(b) > room(a) + 0.05 ? b : a)) : spots[0]!);
+    return this.models.length ? spots.reduce((a, b) => (room(b) > room(a) + 0.05 ? b : a)) : spots[0]!;
+  }
+  /** Gelecek modelin penceredeki yeri, 0-1 */
+  get next(): Spot {
+    const p = this.free().project(this.camera);
+    return { x: (p.x + 1) / 2, y: (1 - p.y) / 2 };
+  }
+
+  add(info: HoloInfo, parts: (PartData | SamplePart)[]): Hologram {
+    const model = new Hologram(this.nextId++, info, parts);
+    model.position.copy(this.free());
     model.root.position.copy(model.position);
     model.scale = (this.models.length ? 0.9 : 1.15) * (info.kind === "pc" ? 1.25 : 1);
     model.turn(-0.5, 0, 0, 0);
     model.turn(0, 0.32, 0, 0);
     model.root.quaternion.copy(model.quaternion);
+    if (!this.plain) model.arrive();
     this.models.push(model);
     this.scene.add(model.root);
     this.focus = model;
@@ -112,16 +130,25 @@ export class Stage implements Table {
     return model;
   }
 
-  remove(model: Hologram): void {
-    this.scene.remove(model.root);
-    model.dispose();
+  /** `wait`: silinmeye bu kadar saniye sonra başlar (sıfırlamada sırayla gitsinler). */
+  remove(model: Hologram, wait = 0): void {
+    if (this.plain || this.asleep) this.free3d(model);
+    else {
+      model.leave(wait);
+      this.leaving.push(model);
+    }
     this.models.splice(this.models.indexOf(model), 1);
     if (this.focus === model) this.focus = this.models.at(-1);
     if (this.spinning === model) this.spinning = undefined;
     this.redraw();
   }
+  private free3d(model: Hologram): void {
+    this.scene.remove(model.root);
+    model.dispose();
+  }
   clear(): void {
     for (const m of [...this.models]) this.remove(m);
+    for (const m of this.leaving.splice(0)) this.free3d(m);
   }
 
   /** Bellek ve ekran kartı tümüyle boşalır; sahne bir daha kullanılmaz. */
@@ -163,7 +190,17 @@ export class Stage implements Table {
     }
     const tau = this.drags ? TAU[this.source] : TAU.calm;
     let moving = !!this.spinning;
-    for (const m of this.models) if (m.step(dt, tau)) moving = true;
+    for (const m of this.models) {
+      if (m.step(dt, tau)) moving = true;
+      if (m.sweepStep(dt, DISTANCE)) moving = true;
+    }
+    for (const m of [...this.leaving]) {
+      m.sweepStep(dt, DISTANCE);
+      moving = true;
+      if (!m.gone) continue;
+      this.leaving.splice(this.leaving.indexOf(m), 1);
+      this.free3d(m);
+    }
     const busy = this.on.tick(dt);
     if (moving || this.dirty) {
       this.dirty = false;

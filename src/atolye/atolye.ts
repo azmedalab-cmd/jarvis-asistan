@@ -66,6 +66,8 @@ export class Atolye {
   private note = h("p", { className: "at-note", role: "status" });
   private credit = h("p", { className: "at-credit" });
   private input = h("input", { type: "text", placeholder: HINT, autocomplete: "off", spellcheck: false, "aria-label": "Ne görmek istersiniz?", enterkeyhint: "send" });
+  /** Arama sürerken modelin geleceği yerde dönen ışık (motion.css) */
+  private wait = h("div", { className: "at-wait", "aria-hidden": "true" }, h("i", {}), h("i", {}));
   private picker = h("input", { type: "file", accept: ".glb,.obj,.stl", hidden: true });
 
   private stage: Stage;
@@ -92,7 +94,7 @@ export class Atolye {
   constructor(private deps: AtolyeDeps) {
     const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
     this.root = h("section", { id: "atolye", "aria-label": "Atölye" },
-      this.video, this.canvas, this.marks,
+      this.video, this.canvas, this.wait, this.marks,
       h("div", { className: "at-bar" }, button("Sıfırla", "reset", () => this.reset()), button("Kapat", "close", () => this.close())),
       h("div", { className: "at-foot" }, this.caption, this.cards, this.note,
         h("form", { onsubmit: (e: Event) => this.submit(e) }, this.input, h("button", { type: "submit" }, "Gönder")), this.credit),
@@ -349,7 +351,10 @@ export class Atolye {
 
   private tell(text: string, ms = 9000): void {
     clearTimeout(this.noteTimer);
-    if (this.note.textContent !== text) this.note.textContent = text;
+    if (this.note.textContent !== text) {
+      this.note.textContent = text;
+      this.note.dataset.enter = "rise";
+    }
     this.noteTimer = setTimeout(() => (this.note.textContent = ""), ms);
   }
 
@@ -361,11 +366,16 @@ export class Atolye {
     return ++this.turn;
   }
 
+  private busy(): void {
+    this.put(this.wait, this.stage.next);
+    this.root.dataset.busy = "";
+  }
+
   reset(): void {
     this.begin();
     this.grips.release();
     this.setHover(null);
-    for (const m of [...this.stage.models]) this.drop(m);
+    [...this.stage.models].forEach((m, i) => this.drop(m, i * 0.07));
     this.tell("");
     this.input.focus();
   }
@@ -383,11 +393,11 @@ export class Atolye {
 
   // ---- Modeller ----
 
-  private drop(m: Hologram): void {
+  private drop(m: Hologram, wait = 0): void {
     this.grips.forget(m.id);
     if (this.hover?.model === m) this.setHover(null);
     this.labels = this.labels.filter((l) => l.model !== m || void l.el.remove());
-    this.stage.remove(m);
+    this.stage.remove(m, wait);
     if (m.info.kind === "pc") {
       this.unwatch?.();
       this.unwatch = undefined;
@@ -418,7 +428,7 @@ export class Atolye {
   async show(what: string, fresh = false): Promise<void> {
     const turn = this.begin();
     this.tell(`“${what}” aranıyor.`, 60_000);
-    this.root.dataset.busy = "";
+    this.busy();
     try {
       const words = await toEnglish(what, this.deps.lang(), this.deps.get);
       if (turn !== this.turn) return;
@@ -461,7 +471,7 @@ export class Atolye {
   private async load(f: Found, asked: string, words: string, turn: number): Promise<void> {
     this.choose([], "");
     this.tell(`${f.name} ${f.saved ? "açılıyor" : "indiriliyor"}.`, 60_000);
-    this.root.dataset.busy = "";
+    this.busy();
     try {
       const { bytes, credit } = await this.deps.models.loadModel(f.id, words);
       if (turn !== this.turn) return;
@@ -483,7 +493,7 @@ export class Atolye {
     if (file.size > MAX_FILE) return this.tell("Bu dosya çok büyük; en çok 200 MB olabilir.");
     const turn = this.begin();
     this.tell(`${file.name} açılıyor.`, 60_000);
-    this.root.dataset.busy = "";
+    this.busy();
     try {
       const data = await this.parse(kind, await file.arrayBuffer());
       if (turn !== this.turn) return;
@@ -602,6 +612,7 @@ export class Atolye {
     this.setHover(null);
     this.root.dataset.presenting = "";
     this.stage.spinning = model;
+    model.presented = true;
     this.stage.wake();
     const lines = await (this.deps.narrate ?? narrator(this.deps.lang, this.deps.get))(model);
     for (const line of lines) {
@@ -609,6 +620,7 @@ export class Atolye {
       this.spotlight(model, line.part);
       this.caption.textContent = line.text;
       this.caption.hidden = false;
+      this.caption.dataset.enter = "rise";
       this.deps.say(line.text);
       // Sesli cevap kapalıysa okuyacak kadar beklenir; ses varsa bitmesi.
       const until = performance.now() + Math.max(2600, line.text.length * 60);
@@ -638,6 +650,7 @@ export class Atolye {
     this.caption.hidden = true;
     this.deps.silence();
     if (model) {
+      model.presented = false;
       this.spotlight(model);
       // Bilgisayarın değerleri dağılmışken okunur; öbürleri toplanır.
       if (model.info.kind !== "pc" && !text) this.stage.spread(model.id, 0);
