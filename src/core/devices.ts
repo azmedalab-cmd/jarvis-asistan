@@ -109,7 +109,7 @@ export const DEVICE_CHOICES: Partial<Record<StepAction, [string, string][]>> = {
   screen_input: INPUTS.map(([id, label]) => [id, label]),
   mic: [["mute", "Kapat"], ["unmute", "Aç"]],
   obs: [["start", "Kaydı başlat"], ["stop", "Kaydı durdur"]],
-  mouse_light: COLORS.map(([id, label]) => [id, label]),
+  mouse_light: [...COLORS.map(([id, label]): [string, string] => [id, label]), ["normal", "Farenin kendi rengi"]],
   camera: [["on", "Aç"], ["off", "Kapat"], ["hands_on", "El kontrolünü aç"], ["hands_off", "El kontrolünü kapat"], ["guard_on", "Nöbet tut"], ["guard_off", "Nöbeti bitir"]],
   lock: [["now", "Şimdi kilitle"]],
 };
@@ -200,6 +200,7 @@ export function parseDevice(text: string, screens: ScreenInfo[] = []): Step | nu
   if (/^(?:obs )?(?:ekran |video )?(?:kaydi|kaydini|kayit|aufnahme|recording) (?:durdur|bitir|kapat|kes|sonlandir|stoppen)$|^stop recording$/.test(t)) return step("obs", "stop");
 
   if (/^(?:fare\w*|mouse\w*|maus\w*)(?:'\w+)? /.test(t) && /\b(isi[gk]\w*|reng\w*|renk\w*|led\w*|farbe|light|colou?r)\b/.test(t)) {
+    if (/\b(normal\w*|eski\w*|kendi\w*|varsayilan\w*|geri al|zuruck|default|reset)\b/.test(t)) return step("mouse_light", "normal");
     const color = parseColor(t.replace(/^\S+ /, ""));
     if (color) return step("mouse_light", COLORS.find(([, , rgb]) => rgb === color.rgb)![0]);
   }

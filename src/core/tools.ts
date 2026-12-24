@@ -74,7 +74,7 @@ export function validate(value: unknown, schema: Schema, path = "girdi"): void {
 
 const DEVICE_VALUES =
   "brightness: 0-100, +10 ya da -10. screens: off, on (bütün ekranlar). screen_input: hdmi1, hdmi2, dp1, dp2, usbc. audio_output: çıkışın adı, ör. JBL, kulaklık, monitör, laptop. " +
-  "mic: mute, unmute (Windows genelinde). obs: start, stop (ekran kaydı). mouse_light: mavi, turkuaz, kirmizi, yesil, mor, pembe, turuncu, sari, beyaz, kapat ya da #rrggbb. " +
+  "mic: mute, unmute (Windows genelinde). obs: start, stop (ekran kaydı). mouse_light: mavi, turkuaz, kirmizi, yesil, mor, pembe, turuncu, sari, beyaz, kapat, normal (farenin kendi rengi) ya da #rrggbb. " +
   "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı).";
 
 const STEP_SCHEMA: Schema = {
