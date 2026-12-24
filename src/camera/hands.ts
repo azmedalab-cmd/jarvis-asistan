@@ -82,14 +82,74 @@ const HOLD_MS = 550;
 /** Savurmadan önce biraz duran el müziği durdurmasın. */
 const PALM_MS = 1100;
 const REPEAT_MS = 180;
+/** Gidiş, dönüşten en az bu kadar hızlıdır. */
+const FLIP = 1.25;
+/** Bundan hızlı giden el tıklamaz. */
+const RUSH = 0.3;
+/** Hız, yolun en az bu kadarında ölçülür. */
+const PACE_WAY = 0.35;
 /** Ters yöne savurma, elin geri dönüşüdür. */
 const RETURN_MS = 1200;
 
 /** El bir anda bu orandan çok küçülemez. */
 const SHRINK = 0.72;
 
+/**
+ * Sağa sola giden elin gidiş ve dönüş hızı. Savurma geri dönüşten hızlıdır; hızlı el bulanıklaşıp kaybolduğundan
+ * bazen yalnızca dönüşü görünür. Hangi yolun asıl savurma olduğunu bu ayırır.
+ */
+export class Sway {
+  private path: Trace[] = [];
+  private way = 0;
+  private paces = new Map<number, number>();
+
+  add(at: Trace): void {
+    const last = this.path.at(-1);
+    if (!last || at.at - last.at > 700) {
+      this.path = [at];
+      this.way = 0;
+      this.paces.clear();
+      return;
+    }
+    this.path.push(at);
+    const { path, way } = this;
+    // Yolun ucu: gidilen yönde en uzak yer
+    const end = way ? path.reduce((far, p, i) => ((p.x - path[far]!.x) * way > 0 ? i : far), 0) : 0;
+    const back = at.x - path[end]!.x;
+    if (Math.abs(back) < 0.15 || back * way > 0) {
+      if (path.length > 60) path.shift();
+      return;
+    }
+    if (way) this.paces.set(way, this.mean(way, pace(path.slice(0, end + 1))));
+    this.path = path.slice(end);
+    this.way = Math.sign(back);
+  }
+
+  private mean(way: number, now: number): number {
+    const old = this.paces.get(way);
+    return old === undefined ? now : (old + now) / 2;
+  }
+
+  /** `way` yönündeki yol, ters yöndekinin kaç katı hızlı? Önünde ters yol yoksa boştur. */
+  ratio(way: number): number | undefined {
+    const back = this.paces.get(-way);
+    return this.way === way && back ? this.mean(way, pace(this.path)) / back : undefined;
+  }
+}
+
+/** Yolun en hızlı kısmı; öncesindeki ve sonrasındaki bekleyiş sayılmaz. */
+function pace(path: Trace[]): number {
+  let best = 0;
+  for (const [i, from] of path.entries()) {
+    const to = path.slice(i + 1).find((p) => Math.abs(p.x - from.x) > PACE_WAY);
+    if (to) best = Math.max(best, Math.abs(to.x - from.x) / Math.max(0.04, (to.at - from.at) / 1000));
+  }
+  return best;
+}
+
 export const flat = (p: Point, aspect: number): Point => ({ x: p.x * aspect, y: p.y, z: p.z * aspect });
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+type Trace = { x: number; y: number; at: number };
 const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
 const sizeOf = (h: Point[]) => gap(h[0]!, h[9]!);
 /** Elin görüntüdeki boyu, derinlik katılmadan. Yanlış sanılan el derinlikle büyük, görüntüde yarı boyda çıkar. */
@@ -145,6 +205,8 @@ export function thumbUp(hand: Point[], aspect: number): boolean {
 /** Tıklamanın başlaması ve bitmesi için baş ve işaret parmağının arası (el boyuna oranı) */
 const PRESS = 0.48;
 const RELEASE = 0.65;
+/** Üç parmakla tutarken baş ve işaret bundan uzaklaşınca bırakılır; yoksa taşınan şey yerinden kayar. */
+const THREE = 0.38;
 /** Bu kadar yakın parmaklar açıkça birleşiktir. */
 const TOUCHING = 0.3;
 
@@ -161,15 +223,17 @@ export function poseOf(hand: Point[], aspect: number, now: Pose = "rest", limit 
   const pointing = now === "point" || now === "pinch" || now === "right";
 
   // Yumrukta da başparmak işarete yakındır; orada işaret parmağı daha kıvrıktır (gerçek elde 0,66-0,84; tıklarken 0,88 ve üstü).
-  if (pointing && index > (now === "pinch" ? 0.8 : 0.86) && touch < limit && touch <= touchMiddle) return "pinch";
+  // Üç parmakla tutanda orta parmak da başparmağa değer, bazen işaretten daha yakındır; o zaman bırakma daha erken sayılır.
+  if (pointing && index > (now === "pinch" ? 0.8 : 0.86) && touch < limit && (touch <= touchMiddle + 0.05 || (now === "pinch" && touch < THREE))) return "pinch";
   // Kimi tıklarken işaret parmağını yumruktaki kadar kıvırır. Yumrukta başparmak orta parmağa da yakındır
   // (ikisinin farkı gerçek elde en çok 0,36), tıklarken yalnızca işarete (0,37-0,47).
   if (pointing && index > 0.7 && touch < Math.min(limit, TOUCHING) && touchMiddle - touch > (now === "pinch" ? 0.33 : 0.37)) return "pinch";
   // İmleci gösterirken başparmak kapalı orta parmağın üstünde durabilir (oranı 0,75'in altında); sağ tıklamada orta parmak öne uzanır.
   // Az uzatılan orta parmakta değmenin açıkça görülmesi gerekir. Sağ tıklarken başparmak işaret parmağından uzaktır
   // (gerçek elde en az 0,95 el boyu); tıklamaya giderken orta parmağın yanından geçen başparmak ise işarete yakındır.
+  // İmleci gezdirirken orta parmağa yaslanan başparmak da değer gibi görünür (0,38-0,45); gerçek sağ tıklamada 0,11-0,35'tir.
   if (now === "right" && open[0] && middle > 0.66 && touchMiddle < 0.5) return "right";
-  if (pointing && open[0] && !open[2] && !open[3] && touch > 0.7 && (middle > 0.78 ? touchMiddle < 0.43 : middle > 0.72 && touchMiddle < 0.25)) return "right";
+  if (pointing && open[0] && !open[2] && !open[3] && touch > (touchMiddle < 0.25 ? 0.7 : 0.9) && (middle > 0.78 ? touchMiddle < 0.35 : middle > 0.72 && touchMiddle < 0.25)) return "right";
   // Tıklarken öbür parmaklar da açılabilir; imleci gösteren el için bu yine tıklamadır.
   if (touch < (now === "ok" ? 0.65 : 0.5) && others === 3) return pointing ? "pinch" : "ok";
   if (open[0] && !others) return "point";
@@ -304,11 +368,16 @@ export class Hands {
   /** Bir önceki karede baş ve işaret parmağının arası */
   private near = 1;
 
+  /** Avucun son yeri ve hızı (saniyede görüntü boyu) */
+  private spot?: Trace;
+  private rush = 0;
+
   private wheel = 0;
   private repeatAt = 0;
   /** Açık elin son yolu. Duruş yerleşmeden de tutulur: hızlı savurmada beklemeye vakit yoktur. */
   private trail: { x: number; y: number; at: number }[] = [];
   private swiped?: { gesture: HandGesture; at: number };
+  private sway = new Sway();
   /** Dikey savurma, el görüntüde durunca sayılır: indirilen el "masaüstünü göster" demek değildir. */
   private falling?: { gesture: HandGesture; at: number; from: number; end: number };
   private zoom?: { since: number; seen: number; spread: number; base: number };
@@ -356,7 +425,8 @@ export class Hands {
     this.touches = [];
     this.grip = this.near = 1;
     this.trail = [];
-    this.swiped = this.falling = this.zoom = undefined;
+    this.swiped = this.falling = this.zoom = this.spot = undefined;
+    this.rush = 0;
     return held ? { button: "up" } : null;
   }
 
@@ -389,6 +459,11 @@ export class Hands {
     this.grip = pressed ? Math.min(this.grip, touch) : Math.max(this.grip, touch);
     const limit = pressed ? clamp(this.grip + 0.3, 0.42, RELEASE) : Math.min(PRESS, this.grip - 0.15);
     let seen = poseOf(hand, f.aspect, this.next.pose === "right" && this.pose === "point" ? "right" : this.pose, limit);
+    // Tıklarken el neredeyse durur (gerçek elde en çok 0,2); indirilen elin kapanan parmakları tıklama değildir.
+    const speed = this.spot && passed ? far(at, this.spot) / (Math.max(20, at.at - this.spot.at) / 1000) : 0;
+    this.rush += (speed - this.rush) * (1 - Math.exp(-dt / 0.08));
+    this.spot = at;
+    if (!this.down && this.pose === "point" && (seen === "pinch" || seen === "right") && this.rush > RUSH) seen = "point";
     // Yumruğa kapanan parmaklar da bir kare böyle görünür: kıvrık parmakta temas iki kare üst üste açıkça görülmelidir.
     const curled = index < 0.86;
     if (seen === "pinch" && !pressed && curled && near >= TOUCHING) seen = "point";
@@ -610,6 +685,7 @@ export class Hands {
     }
     // Uzaktaki el görüntüde küçüktür ve daha az yol alır.
     const long = clamp(size * 1.3, 0.14, 0.3);
+    this.sway.add(at);
     for (const [i, from] of this.trail.entries()) {
       const start = now - from.at <= SWIPE_MS && this.starts(i);
       if (!start) continue;
@@ -618,7 +694,15 @@ export class Hands {
       if (!across && !(Math.abs(dy) > long * 0.9 && Math.abs(dx) < Math.abs(dy) / 2)) continue;
       const gesture = across ? (dx > 0 ? "swipe_right" : "swipe_left") : dy > 0 ? "swipe_down" : "swipe_up";
       // Sallanan el her dönüşte ters yöne gider; ters yöne savurmak için önce durmak gerekir.
-      if (start !== "still" && this.swiped && this.swiped.gesture !== gesture) continue;
+      const pace = across && start !== "still" ? this.sway.ratio(Math.sign(dx)) : undefined;
+      if (start !== "still" && this.swiped && this.swiped.gesture !== gesture) {
+        // Dönüş sanılan yol daha hızlıysa asıl savurma odur; önceki, geri dönüştü.
+        if (pace === undefined || pace < FLIP) continue;
+        this.swiped = undefined;
+      } else if (!this.swiped && pace !== undefined && pace < 1 / FLIP) {
+        // Hızlı gidiş görülmedi, yavaş dönüşü görüldü.
+        return this.swipe(gesture === "swipe_right" ? "swipe_left" : "swipe_right", at);
+      }
       // Aşağıdan görüntüye kaldırılan el yukarı savrulmuş değildir.
       if (gesture === "swipe_up" && from.y > 0.78) continue;
       if (across) return this.swipe(gesture, at);

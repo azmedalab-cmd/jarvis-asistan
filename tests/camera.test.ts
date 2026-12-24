@@ -219,6 +219,26 @@ describe("el kontrolü", () => {
     expect(Math.max(...path.slice(1).map((x, i) => x - path[i]!))).toBeLessThan(0.03);
     expect(path.at(-1)! - path[0]!).toBeGreaterThan(0.12);
   });
+  it("orta parmak da başparmağa değince sürükleme kopmaz", () => {
+    const p = player();
+    p.play(20, () => [hand(0.6, 0.5, POINT)]);
+    p.play(20, (i) => {
+      const h = hand(0.6 - i * 0.01, 0.5, PINCH);
+      // Taşırken orta parmak başparmağa işaretten de yakın gelir.
+      if (i > 5) h[12] = { ...h[4]! };
+      return [h];
+    });
+    expect(p.of("button")).toEqual(["down"]);
+  });
+  it("indirilen elin kapanan parmakları tıklamaz, el durunca tıklar", () => {
+    const p = player();
+    p.play(20, () => [hand(0.5, 0.35, POINT)]);
+    p.play(3, (i) => [hand(0.5, 0.35 + i * 0.04, POINT)]);
+    p.play(5, (i) => [hand(0.5, 0.47 + i * 0.04, PINCH)]);
+    expect(p.of("button")).toEqual([]);
+    p.play(8, () => [hand(0.5, 0.63, PINCH)]);
+    expect(p.of("button")).toEqual(["down"]);
+  });
   it("iki kez birleştirmek aynı yere çift tıklar", () => {
     const p = player();
     p.play(20, () => [hand(0.5, 0.5, POINT)]);
@@ -326,6 +346,26 @@ describe("el kontrolü", () => {
     const hands = new Hands();
     const seen = path.map(([ms, x, y]) => hands.update({ hands: x === undefined ? [] : [hand(1 - x, y!, PALM)], aspect: ASPECT, at: 5000 + ms!, quiet: 60_000, blocked: [] }).event?.gesture);
     expect(seen.filter(Boolean)).toEqual([want]);
+  });
+  it("arka arkaya sola savururken yavaş geri dönüşler sağa sayılmaz", () => {
+    // Gerçek kamerayla ölçüldü: gidişte el bulanıklaşıp kaybolur, çoğu kez yalnızca dönüşü görünür.
+    const path: number[][] = [[0, 0.85, 0.41], [148], [291, 0.44, 0.46], [447], [592, 0.83, 0.4], [652, 0.81, 0.4], [735], [801], [901, 0.33, 0.53], [963, 0.37, 0.5], [1041], [1089], [1140], [1235, 0.75, 0.51], [1295, 0.76, 0.51], [1347, 0.75, 0.5], [1393, 0.72, 0.48], [1439], [1489], [1536], [1585], [1645, 0.24, 0.63], [1706, 0.23, 0.66], [1794, 0.3, 0.67], [1839, 0.36, 0.68], [1892, 0.41, 0.68], [1983], [2036, 0.62, 0.58], [2086, 0.62, 0.56], [2144], [2197], [2242], [2299], [2345, 0.24, 0.76], [2386, 0.24, 0.76], [2430, 0.25, 0.77], [2508], [2549], [2591], [2643], [2691, 0.66, 0.64], [2751, 0.68, 0.61], [2819, 0.68, 0.59], [2908], [2976], [3039, 0.29, 0.87], [3091, 0.3, 0.88], [3137, 0.33, 0.87], [3183, 0.38, 0.85], [3237, 0.44, 0.85], [3283], [3360], [3445, 0.65, 0.61], [3507, 0.64, 0.55], [3586], [3631], [3682, 0.22, 0.62], [3778, 0.26, 0.65], [3823, 0.31, 0.64], [3892, 0.38, 0.63], [3982, 0.43, 0.61], [4017], [4067], [4127, 0.72, 0.52], [4179, 0.73, 0.5], [4288, 0.65, 0.49], [4337], [4384], [4441, 0.27, 0.59], [4498, 0.25, 0.6], [4576, 0.32, 0.59], [4627], [4674], [4723], [4792, 0.61, 0.55], [4839, 0.68, 0.58], [4933, 0.74, 0.55], [4979, 0.73, 0.52], [5024, 0.7, 0.5], [5075], [5121], [5185, 0.26, 0.6], [5255, 0.24, 0.61], [5322, 0.25, 0.6], [5379]];
+    const hands = new Hands();
+    const seen = path.map(([ms, x, y]) => hands.update({ hands: x === undefined ? [] : [hand(1 - x, y!, PALM)], aspect: ASPECT, at: 5000 + ms!, quiet: 60_000, blocked: [] }).event?.gesture).filter(Boolean);
+    expect(seen.slice(2).length).toBeGreaterThanOrEqual(3);
+    expect(new Set(seen.slice(2))).toEqual(new Set(["swipe_left"]));
+  });
+  it("başparmağı orta parmağa yaslı duran imleç sağ tıklamaz", () => {
+    // Gerçek elde yaslanan başparmak 0,38-0,45, sağ tıklarken 0,11-0,35 el boyu uzaktadır.
+    const rest = (far: number) => {
+      const h = hand(0.5, 0.5, { thumb: "middle", open: [0], half: 1, tip: -1.2 });
+      h[4] = { ...h[12]!, x: h[12]!.x + (far * SIZE) / ASPECT };
+      return h;
+    };
+    const p = player();
+    p.play(20, () => [hand(0.5, 0.5, POINT)]);
+    p.play(20, () => [rest(0.42)]);
+    expect(p.of("button")).toEqual([]);
   });
   it("masada dinlenen açık el müziği durdurmaz", () => {
     const p = player();
