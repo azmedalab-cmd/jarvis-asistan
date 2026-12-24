@@ -968,13 +968,22 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
     expect(frame().filter((l) => l !== "motion")).toEqual(["body"]);
     expect(frame().filter((l) => /hand|face|things/.test(l))).toEqual([]);
     expect((await camera.openStage({ hands: 2, lips: true }, (f) => got.push(f))).ok).toBe(true);
-    expect([inner.eyes.body!.loaded, inner.eyes.hands!.loaded, inner.eyes.hand!.loaded, inner.eyes.face!.loaded]).toEqual([false, true, true, true]);
+    // Tek ele bakan hızlı model ekranı bekletmez, ilk karede arkada hazırlanır.
+    expect([inner.eyes.body!.loaded, inner.eyes.hands!.loaded, inner.eyes.hand!.loaded, inner.eyes.face!.loaded]).toEqual([false, true, false, true]);
     inner.stirredAt = performance.now();
     expect(frame().filter((l) => l !== "motion").sort()).toEqual(["face", "hands"]);
+    await Promise.resolve();
+    expect(inner.eyes.hand!.loaded).toBe(true);
     camera.closeStage();
     expect(inner.eyes.body!.loaded).toBe(false);
     // Kamera zaten açıktı; açık kalır.
     expect(camera.wanted).toBe(true);
+    // Ekran kapalıyken vücut modeli ne yüklenir ne çalışır.
+    for (let i = 0; i < 5; i++) {
+      expect(frame()).not.toContain("body");
+      await Promise.resolve();
+    }
+    expect(inner.eyes.body!.loaded).toBe(false);
     vi.unstubAllGlobals();
   });
   it("elleri cevap beklemeden verir, Windows'a hiçbir hareket göndermez, fare kullanılınca bırakır", async () => {

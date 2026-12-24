@@ -120,7 +120,11 @@ export function ahead(p: Moving, ms: number): { x: number; y: number } {
   return { x: p.x + p.vx * s, y: p.y + p.vy * s };
 }
 
-/** Nokta kaç ms sonra `y` yüksekliğine iner ya da çıkar? Sayım karenin anından (`at`) başlar; oraya gitmiyorsa `Infinity`. */
+/**
+ * Nokta kaç ms sonra `y` yüksekliğine iner ya da çıkar? Sayım karenin anından (`at`) başlar; oraya gitmiyorsa `Infinity`.
+ * Vuruşta sesi beklemeden başlatmak için: `at + arrival(parmak, y) - performance.now()` ses kartının gecikmesinden azsa
+ * çalın, ~45 ms'den uzaksa sonraki kareyi bekleyin.
+ */
 export function arrival(p: Moving, y: number): number {
   const ms = ((y - p.y) / p.vy) * 1000;
   return ms >= 0 ? ms : Infinity;
@@ -267,6 +271,8 @@ const MIN_SIZE = 0.05;
 /** Bir okumanın ve bütün okumaların en çok oyu. Model emin değilken puanı yarıya yakındır ve oyu sıfıra yaklaşır. */
 const VOTE = 3;
 const VOTES = 60;
+/** Model kararsızsa eller kesişmemiş sayılır: ekranda sağda duran el sağdır. */
+const UNCROSSED = 0.5;
 
 interface Track {
   hand: StageHand;
@@ -391,9 +397,10 @@ export class StageHands {
     const [a, b] = this.tracks;
     if (a && b) {
       // İkisi birden "sağ" sanılıyorsa aradaki fark kalır.
-      const shared = (a.vote + b.vote) / 2;
-      a.vote -= shared;
-      b.vote -= shared;
+      const apart = a.hand.x - b.hand.x;
+      const half = clamp((a.vote - b.vote) / 2 + (Math.abs(apart) > 0.1 ? Math.sign(apart) * UNCROSSED : 0), -VOTES, VOTES);
+      a.vote = half;
+      b.vote = -half;
     }
     for (const track of this.tracks) {
       const other = this.tracks.find((t) => t !== track);
