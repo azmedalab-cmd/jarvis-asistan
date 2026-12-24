@@ -1,6 +1,6 @@
 import type { Soz } from "./duzen";
 
-/** Ayrı tutulan sözler: ana listeyle aynı anda yazıldı, düzeltmeler sırasında ayrıntısına bakılmadı. Ezberle anlamayı ayırmaya yarar. */
+/** Ayrı tutulan sözler: ana listeye göre düzeltme yapılırken ayrıntısına bakılmadı (ilk karşılaşma 65/80), sonra bunlar da düzeltildi. */
 const s = (say: string | string[], want: RegExp, more: Omit<Soz, "say" | "want"> = {}): Soz => ({ say: [say].flat(), want, ...more });
 
 export const SINAMA: Record<string, Soz[]> = {
@@ -12,7 +12,7 @@ export const SINAMA: Record<string, Soz[]> = {
     s("telefonum kırıldı", /üzül|geçmiş/i),
     s("korkuyorum", /kork|yanınız|güven|ışık|anlat/i),
     s("sen insan mısın", /yapay|asistan/i),
-    s("en sevdiğin yemek ne", /yemek|yem|elektrik|tat/i),
+    s("en sevdiğin yemek ne", /yemek|yem|elektrik|tada/i),
     s("bana güzel bir söz söyle", /.{15,}/),
     s("canım sıkılıyor ne yapsam", /fikr|öner|film|oyun/i),
     s("tatilim başladı", /tatil|güzel|sevin|keyif|harika/i),

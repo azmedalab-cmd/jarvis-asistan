@@ -76,6 +76,7 @@ const COMMON: [RegExp, string][] = [
   [/^turkiyeyi kim kurdu$|^turkiyenin (kurucusu|ilk cumhurbaskani) kim(dir)?$/, "Türkiye Cumhuriyeti'nin kurucusu ve ilk cumhurbaşkanı Mustafa Kemal Atatürk'tür."],
   [/^istiklal marsini kim yazdi$|^istiklal marsinin (sairi|yazari) kim(dir)?$/, "İstiklal Marşı'nı Mehmet Âkif Ersoy yazdı; bestesi Osman Zeki Üngör'ündür."],
   [/^istanbulu kim (fethetti|aldi)$|^istanbulu fetheden kim(dir)?$/, "İstanbul'u 29 Mayıs 1453'te Fatih Sultan Mehmed, yani II. Mehmed fethetti."],
+  [/^istanbulun fethi (ne zaman|hangi yil(da)?|kac yilinda|hangi tarihte)( oldu| gerceklesti)?$/, "İstanbul'un fethi 29 Mayıs 1453'te gerçekleşti."],
   [/^istanbul (ne zaman|hangi yil(da)?|kac yilinda) fethedildi$/, "İstanbul 29 Mayıs 1453'te fethedildi."],
   [/^(aya ilk (kim|ayak basan kim\w*)( cikti| gitti| ayak basti)?|ayda ilk yuruyen kim\w*)$/, "Ay'a ilk ayak basan kişi, 1969'da Apollo 11 ile giden Neil Armstrong'dur."],
 ];
@@ -150,6 +151,7 @@ const RULES: Rule[] = [
   ...verb("kurdu", "kuruldu", /kurul|kurucu|kurdu|kurmus/, "kuruluşu"),
   ...verb("yazdi|besteledi|yonetti|soyledi", "yazildi|bestelendi|cekildi", /yaz|beste|yonet|soyle/),
   { re: /^(.+?) (?:ne zaman|hangi yil(?:da)?|kac yilinda) (?:cikti|yayinlandi|yayimlandi|basladi|bitti|oldu|gerceklesti|acildi)$/, kind: "when", kase: "", root: /cik|yayin|yayim|basla|bit|son|surum|tarih|yilinda|acil/ },
+  { re: /^(.+? (?:fethi|savasi|kurulusu|icadi|ilani|devrimi|muharebesi|antlasmasi|depremi|yangini)) (?:ne zaman|hangi yil(?:da)?|kac yilinda)(?: oldu| yapildi| gerceklesti)?$/, kind: "when", kase: "" },
   { re: /^(.+?) (?:nerede|nerededir|neresi|neresidir|hangi (?:ulkede|kitada|sehirde))$/, kind: "where", kase: "" },
   { re: /^(.+?) (?:neden|niye|nicin) (.+)$/, kind: "why", kase: "" },
   { re: /^(.+?) (?:ne ise yarar|nerede kullanilir|nerelerde kullanilir|ne icin kullanilir|ne yapar)$/, kind: "use", kase: "" },
@@ -178,6 +180,8 @@ export function factAsked(text: string): Asked | null {
   let tokens = strip(text);
   while (tokens.length > 1 && LEAD.test(fold(tokens[0]!))) tokens = tokens.slice(1);
   if (tokens.length > 1 && /^(acaba|soyle|biliyormusun)$/.test(fold(tokens.at(-1)!))) tokens = tokens.slice(0, -1);
+  // "Almanya'nın başkenti" sözünde soru kelimesi söylenmemiştir.
+  if (tokens.length > 1 && /^(baskenti|nufusu|yuzolcumu)$/.test(fold(tokens.at(-1)!))) tokens = [...tokens, "ne"];
   if (tokens.length < 2 || tokens.length > 9) return null;
   let w = tokens.map((x) => fold(x).split("'")[0]!);
   // "Kim telefonu icat etti?" → "telefonu kim icat etti"

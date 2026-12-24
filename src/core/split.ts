@@ -35,7 +35,7 @@ export function clauses(text: string): string[] {
     const next = w[i + 1] ?? "";
     // "10 dakika sonra", "2 saat ve 10 dakika" ayraç değildir.
     const timed = TIME.test(before.replace(/(dan|den|lik)$/, "")) || /^(biraz|az|az|bundan|den|dan)$/.test(before);
-    if (x === "bir" && /^(de|da)$/.test(next)) {
+    if (/^(bir|bi)$/.test(x) && /^(de|da)$/.test(next)) {
       cut();
       i++;
       continue;
@@ -72,7 +72,7 @@ export function runOn(text: string): string[] {
   for (let i = 0; i < tokens.length - 1; i++) {
     const said = w.slice(from, i + 1).join(" ");
     const next = w[i + 1]!;
-    if (/^(misin|misiniz|musun|musunuz|mi|mu|m[iu]yim|lutfen|artik|hemen|oldu|olacak|bana|bir|et|ederim|icin)$/.test(next)) continue;
+    if (/^(misin|misiniz|musun|musunuz|mi|mu|m[iu]yim|lutfen|artik|hemen|oldu|olacak|bana|bir|et|ederim|icin|yoksa)$/.test(next)) continue;
     if (GREETING.test(said) || (i > from && (VERB.test(w[i]!) || /^(misin|musun|misiniz)$/.test(w[i]!) || QUESTION_END.test(said)))) {
       parts.push(tokens.slice(from, i + 1).join(" "));
       from = i + 1;
@@ -80,6 +80,27 @@ export function runOn(text: string): string[] {
   }
   parts.push(tokens.slice(from).join(" "));
   return parts.length > 1 && parts.every((x) => x.includes(" ") || isGreeting(x) || isGreeting(parts[0]!)) ? parts : [text];
+}
+
+const REFUSED = /\b(de|dedi\w*|dedim|deme\w*|diyor\w*|diye|derse\w*|dememe|demiyorum|degil|yok|vazgec\w*|bosver|istemiyorum|gerek|olmaz|sakin|yapma|saka|iptal|eger|sart\w*)\b|\w+(sa|se|sam|sem|san|sen|inca|ince|unca|unce|ken|diginda|diginde|meden|madan)\b/;
+/**
+ * İsteğin ardına eklenen açıklamayı ayırır: "müziği durdur, annem çağırıyor" → "müziği durdur".
+ * Sonrası isteği geri alıyor ya da şarta bağlıyorsa ("aç dedi", "bitince") `null`: yanlış iş yapılmasın.
+ */
+export function asideOff(text: string): string | null {
+  const tokens = text.trim().split(/\s+/);
+  const w = tokens.map((x) => fold(x));
+  for (let i = 1; i < tokens.length - 1; i++) {
+    const head = tokens.slice(0, i + 1).join(" ");
+    const verb = VERB.test(fold(plainly(head)).split(" ").at(-1)!) && !/^(ver|bak|yaz|at|sor)$/.test(w[i]!);
+    const asked = (QUESTION_END.test(w.slice(0, i + 1).join(" ")) && (w[i] !== "nasil" || /^hava/.test(w[i - 1]!))) || (w[i - 1] === "ne" && w[i] === "demek") || w[i] === "kimdir";
+    if (!verb && !asked) continue;
+    if (/^(misin|misiniz|musun|musunuz|mi|mu|lutfen)$/.test(w[i + 1]!)) continue;
+    const tail = w.slice(i + 1).join(" ");
+    // "Aç" ile başlayıp biten bir istek daha varsa bu bir açıklama değildir.
+    return tail.split(" ").length <= 7 && !REFUSED.test(tail) && !wishLike(tail) ? head : null;
+  }
+  return null;
 }
 
 /** Ortak fiili dağıtır: "discord", "spotify'ı aç" → "discord aç". En kısa ortak son denenir. */

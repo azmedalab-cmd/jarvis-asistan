@@ -23,8 +23,14 @@ const ABOUT_SECRET = /\b(nasil|degistir|unuttum|sifirla|olustur|guclu|nedir|nede
 /** Söz gizli bir bilgi veriyor mu? Yalnızca şifreden söz etmek ("şifremi nasıl değiştiririm") sayılmaz. */
 export function secret(text: string): boolean {
   const t = fold(text);
-  return (SECRET.test(t) && !ABOUT_SECRET.test(t)) || /\b(?:\d{4}[ -]?){3}\d{4}\b/.test(text);
+  // "Şifreyi deftere yazdım" şifrenin kendisi değil, yeridir.
+  const place = /\b(yazdim|koydum|sakladim|biraktim|yaziyor|duruyor)\b/.test(t) && !/\d/.test(t);
+  return (SECRET.test(t) && !ABOUT_SECRET.test(t) && !place) || /\b(?:\d{4}[ -]?){3}\d{4}\b/.test(text);
 }
+
+/** "Kart numaram ne?": saklanmadığı söylenir, internette aranmaz. */
+export const asksSecret = (text: string): boolean =>
+  /\b(sifrem|sifremi|parolam|parolami|pinim|ibanim|(?:kart|hesap|tc|kimlik|pasaport) (?:no|numara)m[iu]?)\b.*\b(ne|nedir|neydi|kac|kacti|hatirliyor musun|biliyor musun|soyle)$/.test(fold(text));
 
 const QUESTION =
   /(?:^| )(ne|nedir|neydi|neler|neyi|neye|neyim|neyin|nasil|neden|niye|nicin|kim|kimdir|kimdi|kimi|kime|kimin|nerede|nerde|nereye|nereden|nereli|neresi|kac|kaci|kacta|kacinci|hangi|hangisi|mi|mu|misin|musun|misiniz|musunuz|miyim|muyum|miyiz|muyuz|midir|mudur|acaba)(?: |$)/;
@@ -87,7 +93,7 @@ export function current(notes: string[]): string[] {
 // ---- Öğrenme ----
 
 const TASTE = /^(?:ben )?(.+?) (?:(?:cok|hic|gercekten|asiri|bayagi|pek) )*(severim|seviyorum|sevmem|sevmiyorum|bayilirim|bayiliyorum|nefret ederim|nefret ediyorum|hoslanirim|hoslaniyorum|hoslanmam|hoslanmiyorum)$/;
-const PUT = /^(?:ben )?((?:\S+ )?\S+[iu]) (?:\S+ ){1,4}(koydum|biraktim|sakladim|park ettim|kaldirdim|astim)$/;
+const PUT = /^(?:ben )?((?:\S+ ){0,2}\S+[iu]) (?:\S+ ){1,4}(yazdim|koydum|biraktim|sakladim|park ettim|kaldirdim|astim)$/;
 const NOT_A_VALUE = /^(ne|gibi|degil|yok|var|attim|at|diye|sey|bu|su|o|cok|hic|belli|degisti)$/;
 const DURABLE = /^(alerjim|kardesim|ablam|abim|agabeyim|kuzenim|ikizim|kedim|kopegim|kusum|baligim|hamsterim|tavsanim|kaplumbagam|evcil|bisikletim|motorum|arabam|gitarim|piyanom|kemanim|gozlugum|cocugum|oglum|kizim|esim|sevgilim|astimim|sekerim)$/;
 const EVENT = /\b(var|olacak|yapacagim|gidecegim|gidiyorum|gidecegiz|gidiyoruz|gelecek|geliyor|geliyorlar|alacagim|alacagiz|girecegim|baslayacak|basliyor|bitiyor|bitecek|oynayacagim|oynayacagiz|bulusacagim|bulusacagiz|teslim edecegim|cikacagim)$/;
@@ -290,11 +296,11 @@ export function askFact(text: string, all: string[], now: Date): Answer | null {
     return { text: `${cap(toYou(what))} hangisi, henüz söylemediniz. Söylerseniz aklımda tutarım`, unknown: true, ask: cap(what) };
   }
 
-  if (/^(?:ben )?(?:en cok )?(?:ne|neler|neleri|neyi|nelerden) (?:cok )?(severim|seviyorum|sevdigimi biliyor musun|hoslanirim)$|^sevdigim seyler( ne| neler)?$/.test(t)) {
+  if (/^(?:ben )?(?:en cok )?(?:ne|neler|neleri|neyi|nelerden) (?:yapmayi |yapmaktan )?(?:cok )?(severim|seviyorum|sevdigimi biliyor musun|hoslanirim)$|^sevdigim seyler( ne| neler)?$/.test(t)) {
     const list = notes.filter((n) => (/^sev:/.test(keyOf(n) ?? "") && !/\b(sevme|sevmi|nefret|hoslanma|hoslanmi)\w*/.test(fold(n))) || /^en sevdigim:/.test(keyOf(n) ?? ""));
     return list.length ? tell(list) : { text: "Neleri sevdiğinizi bilmiyorum. Söylerseniz aklımda tutarım", unknown: true };
   }
-  if (/^(?:ben )?(?:ne|neler|neleri|neyi) (sevmem|sevmiyorum|sevmedigimi biliyor musun)$/.test(t)) {
+  if (/^(?:ben )?(?:ne|neler|neleri|neyi) (?:yapmayi )?(sevmem|sevmiyorum|sevmedigimi biliyor musun)$/.test(t)) {
     const list = notes.filter((n) => /\b(sevme|sevmi|nefret|hoslanma|hoslanmi)\w*/.test(fold(n)));
     return list.length ? tell(list) : { text: "Neleri sevmediğinizi bilmiyorum. Söylerseniz aklımda tutarım", unknown: true };
   }
@@ -321,7 +327,7 @@ export function askFact(text: string, all: string[], now: Date): Answer | null {
   }
 
   // Yeri söylenen eşya: "Anahtar nerede?", "Anahtarı nereye koymuştum?"
-  const where = /^(.+?) (?:nerede|nerde|nereye (?:koydum|koymustum|biraktim|park ettim|sakladim)|nerde kaldi|nerede kaldi)(?: hatirliyor musun| biliyor musun)?$/.exec(t);
+  const where = /^(.+?) (?:nerede|nerde|nereye (?:koydum|koymustum|biraktim|park ettim|sakladim)|nerde kaldi|nerede kaldi|nere(?:de|ye) (?:yaziyor|yaziyordu|yazmistim|yazdim|duruyor|duruyordu))(?: hatirliyor musun| biliyor musun)?$/.exec(t);
   if (where) {
     const thing = where[1]!.split(" ").at(-1)!;
     const found = newest.find((n) => {
@@ -343,7 +349,7 @@ export function askFact(text: string, all: string[], now: Date): Answer | null {
     const some = day ? ahead.filter((e) => e.day.getTime() === day.getTime()) : ahead.filter((e) => !/\bbu hafta\b/.test(t) || e.day.getTime() - today.getTime() < 7 * 86_400_000).slice(0, 5);
     return some.length ? list(some) : { text: `${day ? cap(dayName(day, now)) : /bu hafta/.test(t) ? "Bu hafta" : "Yakında"} için bana söylediğiniz bir plan yok` };
   }
-  const when = /^(?:benim )?(.+?) (?:ne zaman(?:di)?|hangi gun(?:du)?|kacta|saat kacta)$/.exec(t);
+  const when = /^(?:benim )?(.+?) (?:ne zaman(?:di)?|hangi gun(?:du)?|kacta(?:ydi)?|saat kacta(?:ydi)?)$/.exec(t);
   const left = /^(?:benim )?(.+?) (?:kac gun|ne kadar)(?: \S+)? (?:kaldi|var)$/.exec(t);
   if ((when || left) && !/\b(gunes|gun|hava|dog\w+)\b/.test((when ?? left)![1]!)) {
     const asked = meaningful((when ?? left)![1]!);

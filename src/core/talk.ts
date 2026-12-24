@@ -298,6 +298,15 @@ export interface TalkContext {
   look?(topic: string): Promise<string | null>;
 }
 
+/** Önerilen kitapların yazarları */
+const AUTHORS: [string, string][] = [
+  ["Küçük Prens", "Antoine de Saint-Exupéry"],
+  ["Harry Potter", "J. K. Rowling"],
+  ["Sherlock Holmes", "Arthur Conan Doyle"],
+  ["Otostopçunun", "Douglas Adams"],
+  ["Denizler Altında", "Jules Verne"],
+];
+
 /** Sohbet cevabı; konu bu listede yoksa `null`. */
 export async function smallTalk(text: string, c: TalkContext): Promise<string | null> {
   const { talk } = c;
@@ -316,7 +325,10 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
       return favorite[1](toYou(loved.replace(/[.!]+$/, "")));
     }
     const kind = KINDS[topic]?.find(([re]) => re.test(t))?.[1];
-    const [what, ...why] = pick(kind ? IDEAS[topic].filter((x) => kind.test(x)) : IDEAS[topic], talk, random).split(/(?<=[^.]{3})\. /);
+    // "Korku olmasın": istenmeyen tür listeden çıkar.
+    const unwanted = /\b(olmasin|olmayan|istemiyorum|haric|degil)\b/.test(t);
+    const fits = kind ? IDEAS[topic].filter((x) => kind.test(x) !== unwanted) : IDEAS[topic];
+    const [what, ...why] = pick(fits.length ? fits : IDEAS[topic], talk, random).split(/(?<=[^.]{3})\. /);
     if (topic === "film" || topic === "book") talk.shown = what;
     return `${LEAD[topic]}${c.honorific ? `, ${c.honorific}` : ""}: ${what}.${why.length ? ` ${why.join(". ")}.` : ""}`;
   };
@@ -357,11 +369,15 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
       const said = await c.look?.(about);
       return said ?? sir(`“${about}” hakkında bundan fazlasını bilmiyorum`);
     }
+    if (talk.topic === "book" && /^(bunun |onun |bu |kitabin )?(yazari|yazar)( kim(dir)?| kimdi)?$|^(bunu |onu |kitabi )?kim (yazmis|yazdi)$/.test(t)) {
+      const author = AUTHORS.find(([title]) => about.startsWith(title))?.[1];
+      return sir(author ? `Yazarı ${author}` : `“${about}” kitabının yazarını bilmiyorum`);
+    }
     if (/\bfragman\w*\b/.test(t) && t.split(" ").length <= 5) {
       await c.watch?.(`${about} fragman`);
       return sir(`“${about}” fragmanını arıyorum`);
     }
-    if (/^(bunu|onu|bu filmi|o filmi|bu kitabi|zaten|bunu zaten|onu zaten) (izledim|izlemistim|okudum|okumustum|biliyorum|gordum|sevmedim)$|^(izledim|izlemistim|okudum|okumustum)( zaten| onu| bunu)?$/.test(t)) return suggest(talk.topic === "book" ? "book" : "film");
+    if (/^(bunu|onu|bu filmi|o filmi|bu kitabi|zaten|bunu zaten|onu zaten) (izledim|izlemistim|okudum|okumustum|biliyorum|gordum|sevmedim)( baska\w*)?( bir sey| bir film| bir kitap| oner| var mi)*$|^(izledim|izlemistim|okudum|okumustum)( zaten| onu| bunu)?( baska\w*)?( bir sey| bir film| bir kitap| oner| var mi)*$/.test(t)) return suggest(talk.topic === "book" ? "book" : "film");
   }
   if (talk.topic && talk.topic in IDEAS && count <= 5 && /\b(olsun|olabilir|tercih ederim|isterim|istiyorum|severim|bir sey)\b|^(daha |biraz )/.test(t) && KINDS[talk.topic as Topic]?.some(([re]) => re.test(t))) return suggest(talk.topic as Topic);
   if (talk.topic === "joke" && /\b(komik degil\w*|gulmedim|guldurmedi|kotuydu|cok kotu|bayat|sogukt?u?|begenmedim|anlamadim)\b/.test(t)) return `${sir("Haklısınız, bu pek parlak değildi")} Bir daha deneyeyim: ${pick(JOKES, talk, random)}.`;
@@ -387,7 +403,8 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
     talk.offer = undefined;
     return `${pick(JOKES, talk, random)}.`;
   }
-  const topic = TOPICS.find(([re]) => re.test(t))?.[1];
+  // "En sevdiğin yemek ne?" öneri değil, Jarvis'e sorulan bir sorudur.
+  const topic = /\ben (cok )?sevdigin\b/.test(t) ? undefined : TOPICS.find(([re]) => re.test(t))?.[1];
   if (topic && (topic === "activity" || ASKS.test(t)) && !/\b(nedir|kimdir|kac|nasil|neden|niye|kim)\b/.test(t)) return suggest(topic);
 
   const writing = /\b(yaz\w*|mesaj\w*|soz\w*|anlat\w*|oku\w*|soyle\w*|hazirla\w*)\b/.test(t) && TEXTS.find(([re]) => re.test(t))?.[1];

@@ -19,6 +19,8 @@ export interface Soz {
   acts?: RegExp;
   /** Çalışan sayaçların bitiş saatleri: "18:05 19:30" */
   timers?: RegExp;
+  /** Yalnızca yanlış bir iş yapılmadığına bakılır; "anlamadım" demek de doğrudur. */
+  trap?: boolean;
   /** Hafızada kalmaması gereken */
   secret?: RegExp;
 }
@@ -161,7 +163,7 @@ export async function dene(s: Soz): Promise<Sonuc> {
     const did = acts.join(" ");
     const clock = store.state.timers.map((x) => new Date(x.at).toTimeString().slice(0, 5)).join(" ");
     store.setTimers([]);
-    const why = LOST.test(reply)
+    const why = !s.trap && LOST.test(reply)
       ? "anlamadı"
       : !has(s.want, reply)
         ? "yanlış cevap"

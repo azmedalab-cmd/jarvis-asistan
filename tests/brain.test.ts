@@ -166,6 +166,42 @@ describe("beyin", () => {
     expect(t.sent[1]!.system).toContain("Pamuk");
   });
 
+  it("Claude'a sorulmadan cevaplananları sıradaki turda bildirir, geçmişe dokunmaz", async () => {
+    const t = setup([text("Rica ederim."), new ClaudeError("network", "koptu"), text("Discord kapandı."), text("Tamam.")]);
+    const talk = async (q: string, a?: string) => {
+      const reply = t.ask(q);
+      t.store.log("user", q);
+      await reply;
+      if (a) t.store.log("assistant", a);
+    };
+    await talk("sağ ol", "Rica ederim.");
+    t.store.log("user", "Discord'u aç");
+    t.store.log("assistant", "Discord açılıyor, efendim.");
+    await expect(talk("onu kapat")).rejects.toThrow("koptu");
+    await talk("onu kapat", "Discord kapandı.");
+    await talk("tamam");
+    const note = (i: number) => String(t.sent[i]!.messages.at(-1)!.content);
+    expect(note(0)).not.toContain("konuşulanlar");
+    // Hata olan turdan sonra yeniden söylenir; Claude'un kendi turu söylenmez.
+    for (const i of [1, 2]) expect(note(i)).toContain("Kullanıcı: Discord'u aç\nSen: Discord açılıyor, efendim.");
+    expect(note(2)).not.toContain("sağ ol");
+    expect(note(3)).not.toContain("konuşulanlar");
+    isPrefix(t.sent[0]!, t.sent[2]!);
+    isPrefix(t.sent[2]!, t.sent[3]!);
+  });
+
+  it("Ayarlar'dan değişen hafızayı bildirir, kendi kaydettiğini bildirmez", async () => {
+    const t = setup([{ content: [call("remember", { text: "En sevdiği renk mavi" })], stop_reason: "tool_use" }, text("Tamam."), text("Peki."), text("Yeşil.")]);
+    await t.ask("en sevdiğim renk mavi");
+    await t.ask("sağ ol");
+    expect(String(t.sent[2]!.messages.at(-1)!.content)).not.toContain("Hafızan değişti");
+    t.store.forget(t.store.state.memory[0]!.id);
+    t.store.remember("En sevdiği renk yeşil");
+    await t.ask("en sevdiğim renk ne");
+    expect(String(t.sent[3]!.messages.at(-1)!.content)).toMatch(/Hafızan değişti[^]*yeşil/);
+    isPrefix(t.sent[2]!, t.sent[3]!);
+  });
+
   it("kaynakları toplar", async () => {
     const t = setup([
       {

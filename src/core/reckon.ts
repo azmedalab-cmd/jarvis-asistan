@@ -136,6 +136,28 @@ function evaluate(w: string[]): number | null {
   return used && i === w.length ? result : null;
 }
 
+const CURRENCY: [RegExp, string][] = [[/^(lira|tl)/, "lira"], [/^euro/, "euro"], [/^dolar/, "dolar"], [/^sterlin/, "sterlin"]];
+
+/** "45 euroluk oyun yüzde 30 indirimde kaça gelir", "200 lira yüzde 18 KDV" */
+export function discount(text: string): string | null {
+  const w = fold(spaced(text)).split(" ");
+  const at = w.indexOf("yuzde");
+  const rate = at < 0 ? null : numberAt(w, at + 1);
+  const off = w.some((x) => /^indirim/.test(x));
+  if (!rate || w.length > 16 || (!off && !w.some((x) => /^(zam|kdv|vergi)/.test(x)))) return null;
+  for (let i = 0; i < w.length; i++) {
+    if (i >= at && i <= at + rate.size) continue;
+    const n = numberAt(w, i);
+    if (!n) continue;
+    const unit = CURRENCY.find(([re]) => re.test(w[i + n.size] ?? ""))?.[1];
+    const by = (n.value * rate.value) / 100;
+    const total = off ? n.value - by : n.value + by;
+    const money = (x: number) => `${x.toLocaleString("tr-TR", { minimumFractionDigits: Number.isInteger(x) ? 0 : 2, maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ""}`;
+    return `${money(total)} eder; ${off ? "indirim" : "fark"} ${money(by)}`;
+  }
+  return null;
+}
+
 // ---- Birimler ----
 
 type Dim = "uzunluk" | "agirlik" | "hacim" | "sure" | "veri" | "alan" | "ay";

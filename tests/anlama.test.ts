@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { describe, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   (globalThis as { window?: unknown }).window ??= globalThis;
@@ -8,28 +8,27 @@ vi.hoisted(() => {
 import { ANA } from "./anlama/ana-liste";
 import { dene } from "./anlama/duzen";
 import { SINAMA } from "./anlama/sinama-liste";
+import { TARAFSIZ } from "./anlama/tarafsiz-liste";
 
-describe("ölçüm", () => {
-  it("ana liste", () => say(ANA, true), 120_000);
-  it("ayrı liste", () => say(SINAMA, process.env.SINAMA === "1"), 120_000);
+/** Jarvis'in anladığı sözler: biri bozulursa hangisinin bozulduğu ve ne cevap verildiği görünür. */
+describe("anlama", () => {
+  for (const [name, list] of [["ana liste", ANA], ["ayrı liste", SINAMA], ["tarafsız liste", TARAFSIZ]] as const) {
+    it(name, async () => expect(await missed(list)).toEqual([]), 120_000);
+  }
 });
 
-async function say(list: typeof ANA, details: boolean) {
-  let all = 0, good = 0, wrong = 0;
+/** Anlaşılmayan sözler. `OLCUM=<dosya>` verilirse sayılar o dosyaya da yazılır. */
+async function missed(list: typeof ANA): Promise<string[]> {
   const lines: string[] = [];
+  const count: string[] = [];
   for (const [kind, sozler] of Object.entries(list)) {
-    let ok = 0;
+    const before = lines.length;
     for (const s of sozler) {
       const r = await dene(s);
-      if (r.ok) ok++;
-      else {
-        if (r.why !== "anlamadı") wrong++;
-        if (details) lines.push(`   ✗ [${r.why}] ${s.say.join(" → ")}  ⇒  ${r.reply.slice(0, 150)}${r.acts ? `  {${r.acts}}` : ""}`);
-      }
+      if (!r.ok) lines.push(`[${r.why}] ${s.say.join(" → ")}  ⇒  ${r.reply.slice(0, 150)}${r.acts ? `  {${r.acts}}` : ""}`);
     }
-    lines.push(`${kind}: ${ok}/${sozler.length}`);
-    all += sozler.length;
-    good += ok;
+    count.push(`${kind}: ${sozler.length - (lines.length - before)}/${sozler.length}`);
   }
-  if (process.env.OLCUM) appendFileSync(process.env.OLCUM, `${lines.join("\n")}\nTOPLAM ${good}/${all} (%${Math.round((good / all) * 100)}), yanlış cevap ya da iş: ${wrong}\n\n`);
+  if (process.env.OLCUM) appendFileSync(process.env.OLCUM, `${[...lines, ...count].join("\n")}\n\n`);
+  return lines;
 }

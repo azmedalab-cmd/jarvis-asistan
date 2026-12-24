@@ -189,7 +189,7 @@ function lastAct(raw: string[], last: string, known: Known): string | null {
   const w = raw.map(fold);
   const t = w.join(" ");
   if (known.timer(last)) {
-    if (/^(?:onu |bunu |sunu )?(?:iptal(?: et| edelim)?|vazgectim|vazgec|sil|durdur)$/.test(t)) return "Sayacı iptal et";
+    if (/^(?:(?:vazgectim|bosver|neyse|yok|hayir|aslinda) )?(?:onu |bunu |sunu )?(?:iptal(?: et| edelim)?|vazgectim|vazgec|sil|durdur|gerek yok|gerek kalmadi)$/.test(t)) return "Sayacı iptal et";
     const to = /^(?:onu |sureyi )?(.+ (?:saniye|dakika|dk|saat)) ?(daha uzat|uzat|daha ekle|ekle|daha|kisalt|yap|olsun|olarak degistir)$/.exec(t);
     const n = to && numberAt(to[1]!.split(" "), 0);
     if (to && n && n.size === to[1]!.split(" ").length - 1) return `Süreyi ${to[1]} ${/uzat|ekle|daha/.test(to[2]!) ? "uzat" : to[2] === "kisalt" ? "kisalt" : "yap"}`;
@@ -213,12 +213,14 @@ function lastAct(raw: string[], last: string, known: Known): string | null {
   if (step.action === "media" && step.value !== "play_pause") return /^(bir daha|tekrar|yine|bunu da( gec)?|gec|bir tane daha)$/.test(t) ? last : null;
   const what = step.action === "volume" ? "sesi" : (step.action as string) === "brightness" ? "parlaklığı" : undefined;
   if (!what) return null;
-  const way = step.value.startsWith("+") ? 1 : step.value.startsWith("-") ? -1 : 0;
+  const way = step.value.startsWith("+") || step.value === "unmute" ? 1 : step.value.startsWith("-") ? -1 : 0;
   const move = (up: boolean) => `${what} ${up ? "artır" : "azalt"}`;
   const n = numberAt(w[0] === "yuzde" ? w.slice(1) : w, 0);
   const rest = n && w.slice((w[0] === "yuzde" ? 1 : 0) + n.size).join(" ");
   if (n && /^(yap|olsun|e getir|a getir|)$/.test(rest!) && n.value >= 0 && n.value <= 100 && Number.isInteger(n.value)) return `${what} ${n.value} yap`;
   if (/^(biraz |bi tik |bir tik )?(daha )?(kis|azalt|dusur|yukselt|artir|arttir|ac)$/.test(t) && /\b(daha|biraz|tik)\b/.test(t)) return move(/(yukselt|artir|arttir|ac)$/.test(t));
+  const back = /^(?:(?:yok|ya|hayir|yo|aa|dur) )*(?:biraz |cok )?(?:cok|fazla)(?: oldu| geldi| actin| kistin)? (azalt|kis|dusur|artir|yukselt|ac)$/.exec(t);
+  if (back) return move(/^(artir|yukselt|ac)$/.test(back[1]!));
   if (!way) return null;
   if (/^((biraz|bir|az) )?daha( da| fazla| cok)?$|^(yine|tekrar)$|^(az oldu|yetmez|yetmedi|az geldi)( biraz daha)?$/.test(t)) return move(way > 0);
   if (/^(cok|fazla|cok fazla|biraz fazla)( oldu| geldi| kistin| actin)( geri al| duzelt)?$|^(geri al|eski haline getir|eskisi gibi (olsun|yap)|bunu geri al|onu geri al)$/.test(t)) return move(way < 0);
