@@ -249,6 +249,28 @@ describe("Atölye'de eller", () => {
     expect(state.spread).toBe(0);
   });
 
+  it("dağıttıktan sonra inen eller modeli toplamaz; durup yaklaşınca toplar", () => {
+    const { t, state } = table();
+    const g = new Grips(t);
+    let at = 0;
+    const slide = (from: number, to: number) => {
+      for (let i = 0; i <= 10; i++) {
+        const gap = from + ((to - from) * i) / 10;
+        g.update([hand(1, 0.5 - gap / 2, "open"), hand(2, 0.5 + gap / 2, "open")], (at += 45), 1);
+      }
+    };
+    slide(0.2, 0.2);
+    slide(0.2, 0.7);
+    expect(state.spread).toBe(1);
+    slide(0.7, 0.25);
+    expect(state.spread).toBe(1);
+    slide(0.25, 0.6);
+    slide(0.6, 0.6);
+    slide(0.6, 0.6);
+    slide(0.6, 0.2);
+    expect(state.spread).toBe(0);
+  });
+
   it("elleri kaldırmak ve kısa bir an açmak modeli dağıtmaz", () => {
     const { t, state } = table();
     const g = new Grips(t);
@@ -344,6 +366,28 @@ describe("Atölye'nin modelleri", () => {
 });
 
 // ---- Sözler ----
+
+describe("Modeli bırakınca", () => {
+  /** Saniyede `speed` radyan çevirip bırakır; bıraktıktan sonra ne kadar döndüğünü verir. */
+  const glide = (speed: number, wait = 0) => {
+    const m = new Hologram(1, { title: "Motor", kind: "motor" }, motor());
+    m.held = 1;
+    for (let i = 0; i < 12; i++) m.turn(speed / 30, 0, 0, 1 / 30, i * 33);
+    m.held = 0;
+    m.letGo(11 * 33 + wait);
+    const at = m.quaternion.clone();
+    for (let i = 0; i < 120; i++) m.step(1 / 60, 0.1);
+    return at.angleTo(m.quaternion);
+  };
+  it("bırakıldığı yerde kalır", () => {
+    expect(glide(2.5)).toBeLessThan(0.001);
+    expect(glide(8, 200)).toBeLessThan(0.001);
+  });
+  it("hızlı savrulunca biraz süzülüp durur", () => {
+    expect(glide(8)).toBeGreaterThan(0.5);
+    expect(glide(30)).toBeLessThan(1.3);
+  });
+});
 
 describe("Atölye'de yazılan sözler", () => {
   it.each([

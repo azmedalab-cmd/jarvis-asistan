@@ -89,6 +89,11 @@ const EPS = 0.0008;
 const INNER_EDGES = 12_000;
 /** Dağılan model en çok bu yarıçapa çıkar; ekrandan taşmasın diye açıldıkça küçülür. */
 const OPEN_RADIUS = 0.8;
+/**
+ * Model bırakıldığı yerde kalır; yalnızca bundan hızlı savrulunca (radyan/sn) kısa süre süzülür. Bırakmadan önce bu kadar
+ * (ms) duran el savurmuş sayılmaz.
+ */
+const FLICK = { from: 3.6, most: 5, still: 90, fade: 0.22 };
 export const MIN_SCALE = 0.15;
 export const MAX_SCALE = 6;
 
@@ -105,6 +110,7 @@ export class Hologram {
   private inner: boolean;
   /** Bırakınca kısa süre dönmeyi sürdürür. */
   private momentum = new Vector3();
+  private turnedAt = 0;
   held = 0;
 
   constructor(readonly id: number, readonly info: HoloInfo, data: (PartData | SamplePart)[]) {
@@ -162,13 +168,21 @@ export class Hologram {
     return this.scale * (0.5 + (OPEN_RADIUS - 0.5) * this.spreadEase.now);
   }
 
-  turn(yaw: number, pitch: number, roll: number, dt: number): void {
+  turn(yaw: number, pitch: number, roll: number, dt: number, now = performance.now()): void {
     this.rotate(pitch, yaw, roll);
-    if (dt > 0) this.momentum.lerp(new Vector3(pitch / dt, yaw / dt, 0), 0.4);
+    if (dt <= 0) return;
+    this.momentum.lerp(new Vector3(pitch / dt, yaw / dt, 0), 0.4);
+    this.turnedAt = now;
   }
   private rotate(x: number, y: number, z: number): void {
     const angle = Math.hypot(x, y, z);
     if (angle > 1e-6) this.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(x / angle, y / angle, z / angle), angle)).normalize();
+  }
+  /** Son el de bıraktı. */
+  letGo(now = performance.now()): void {
+    const speed = this.momentum.length();
+    if (speed < FLICK.from || now - this.turnedAt > FLICK.still) return this.stop();
+    this.momentum.multiplyScalar(Math.min(1, FLICK.most / speed));
   }
   stop(): void {
     this.momentum.set(0, 0, 0);
@@ -197,7 +211,7 @@ export class Hologram {
     let moving = false;
     if (!this.held && this.momentum.lengthSq() > 0.0025) {
       this.rotate(this.momentum.x * dt, this.momentum.y * dt, 0);
-      this.momentum.multiplyScalar(Math.exp(-dt / 0.35));
+      this.momentum.multiplyScalar(Math.exp(-dt / FLICK.fade));
       moving = true;
     }
     const { root } = this;
