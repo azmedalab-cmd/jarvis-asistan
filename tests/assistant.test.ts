@@ -81,6 +81,14 @@ describe("meşgulken söylenen söz", () => {
 });
 
 describe("uygulama listesi gelmeden", () => {
+  it("önceki söz bir uygulamayı açmak olsa da yeni söz beklemez, onu tamamlayan bekler", async () => {
+    const x = slow(false, "desktop");
+    const { tools } = x.jarvis as unknown as { tools: Parameters<typeof answersNow>[1]["tools"] };
+    tools.store.log("user", "Discord'u aç");
+    const now = (text: string) => answersNow(text, { tools, apps: [], screens: [], alone: true, talk: newTalk() });
+    expect([await now("saat kaç"), await now("adım ne"), await now("sesi 30 yap"), await now("onu kapat")]).toEqual([true, true, true, false]);
+  });
+
   it("listeye ihtiyacı olmayan söz hemen cevaplanır", async () => {
     const x = slow(false, "desktop");
     await x.jarvis.submit("saat kaç");

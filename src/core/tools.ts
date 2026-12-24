@@ -41,6 +41,8 @@ interface Tool {
 
 export class ToolError extends Error {}
 
+export const NOT_CONFIRMED = "Kullanıcı onaylamadı; işlem yapılmadı.";
+
 /** Model çıktısı güvenilmez girdidir: çalıştırmadan önce şemaya uyduğunu doğrula. */
 export function validate(value: unknown, schema: Schema, path = "girdi"): void {
   const fail = (want: string): never => {
@@ -228,7 +230,7 @@ const TOOLS: Tool[] = [
         sleep: "Bilgisayar uyku moduna geçsin mi?",
       };
       const q = question[i.value];
-      if (q && !(await ctx.confirm(q))) return "Kullanıcı onaylamadı; işlem yapılmadı.";
+      if (q && !(await ctx.confirm(q))) return NOT_CONFIRMED;
       return perform(ctx, { type: "system", value: i.value });
     },
   },

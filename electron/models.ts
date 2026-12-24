@@ -119,9 +119,9 @@ export class Models {
     throw new Error("Kaynak cevap vermedi.");
   }
 
-  /** Bağlantı ara sıra kopuyor; aynı istek yeniden denenince geliyor. */
+  /** Bağlantı ara sıra bir an kopuyor; aynı istek biraz sonra yeniden denenince geliyor. */
   private async twice<T>(work: () => Promise<T>): Promise<T> {
-    return work().catch(work);
+    return work().catch(() => new Promise((r) => setTimeout(r, 700)).then(work));
   }
 
   private async sketchfab(q: string): Promise<any[]> {

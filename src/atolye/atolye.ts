@@ -191,6 +191,8 @@ export class Atolye {
     const result = await this.deps.camera.openStudio((frame) => this.see(frame));
     if (this.closed) return this.deps.camera.closeStudio();
     this.showCamera();
+    // Kamera geç hazır olduysa süren aramanın ya da sorunun yazısı silinmesin.
+    if ("busy" in this.root.dataset || !this.cards.hidden || this.presenting) return;
     this.tell(result.ok ? HELP : `${result.message} ${HELP_MOUSE}`, 12_000);
   }
 

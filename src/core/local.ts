@@ -21,7 +21,7 @@ import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { asideOff, borrowed, clauses, isGreeting, manyWishes, runOn, wishLike } from "./split";
 import { casual, distance, fold, mend, plainly } from "./text";
-import { runTool, type ToolContext } from "./tools";
+import { NOT_CONFIRMED, runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
 
 /**
@@ -632,7 +632,9 @@ export async function answersNow(text: string, ctx: LocalContext): Promise<boole
   if (clauses(text).length > 1) return false;
   let looked = false;
   const apps = new Proxy<string[]>([], { get: (list, key) => ((looked = true), Reflect.get(list, key)) });
-  const effect = await effectOf(text, { ...ctx, apps });
+  // Önceki söz "Discord'u aç" ise tamamlama her sözde listeye bakar; tamamlanmayan söz bu yüzden beklemesin.
+  const alone = completed(text, { ...ctx, apps: [] }) === null;
+  const effect = await effectOf(text, { ...ctx, apps, ...(alone && { fresh: true }) });
   return effect !== "no" && !looked;
 }
 
@@ -685,7 +687,11 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   const { store } = ctx.tools;
   const { lang, honorific } = store.state.settings;
   const sir = (s: string) => `${[s.replace(/[.!]+$/, ""), honorific].filter(Boolean).join(", ")}.`;
-  const tool = async (name: string, input: unknown) => (await runTool(name, input, ctx.tools)).text;
+  // Onaylanmayınca dönen söz Claude içindir; kullanıcıya kendi diliyle söylenir.
+  const tool = async (name: string, input: unknown) => {
+    const said = (await runTool(name, input, ctx.tools)).text;
+    return said === NOT_CONFIRMED ? { tr: "Tamam, yapmadım.", de: "Gut, ich lasse es.", en: "Very well, I won't." }[lang] : said;
+  };
   const t = tidy(text);
   const now = ctx.now ?? new Date();
 
