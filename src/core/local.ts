@@ -742,7 +742,7 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
 
   if (store.kind === "desktop") {
     if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {
-      return tool("get_device_status", {});
+      return statusLine(await tool("get_device_status", {}), /^(pil|sarj|batarya|akku|battery)/.test(t), lang, sir);
     }
     const power: [RegExp, string][] = [
       [/^(bilgisayari )?(kapatmayi iptal et|kapanmayi iptal et)$/, "cancel_shutdown"],
@@ -795,6 +795,34 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (action.type === "open_app") return sir(said.open(action.url ? new URL(action.url).hostname.replace(/^www\./, "") : action.name));
   if (action.type === "close_app") return sir(said.close(action.name));
   return sir(action.type === "open_url" || action.type === "media" ? said.ok : result.message);
+}
+
+/** Bilgisayar durumu Claude için JSON gelir; burada cümleye çevrilir. */
+function statusLine(json: string, batteryOnly: boolean, lang: Lang, sir: (s: string) => string): string {
+  let d: Record<string, string>;
+  try {
+    d = JSON.parse(json) as Record<string, string>;
+  } catch {
+    return json;
+  }
+  const [, percent] = /%(\d+)/.exec(d.pil ?? "") ?? [];
+  const plugged = /takılı/.test(d.pil ?? "");
+  const [, cpu = "?"] = /%(\d+)/.exec(d.islemci ?? "") ?? [];
+  const [, used = "?", total = "?"] = /([\d.]+) \/ ([\d.]+)/.exec(d.bellek ?? "") ?? [];
+  const [free = "?"] = /[\d.]+/.exec(d.c_diski_bos ?? "") ?? [];
+  const n = (x: string) => (lang === "en" ? x : x.replace(".", ","));
+  const battery = {
+    tr: percent ? `Pil yüzde ${percent}${plugged ? ", prize takılı" : ""}` : "Bu bilgisayarda pil görünmüyor",
+    de: percent ? `Der Akku steht bei ${percent} Prozent${plugged ? " und lädt am Netz" : ""}` : "Dieser Computer hat keinen Akku",
+    en: percent ? `The battery is at ${percent} percent${plugged ? ", plugged in" : ""}` : "This computer has no battery",
+  }[lang];
+  if (batteryOnly) return sir(battery);
+  const rest = {
+    tr: `İşlemci yüzde ${cpu} çalışıyor, belleğin ${n(total)} GB'ından ${n(used)} GB'ı dolu, C diskinde ${n(free)} GB boş yer var`,
+    de: `Prozessor bei ${cpu} Prozent, ${n(used)} von ${n(total)} GB Arbeitsspeicher belegt, auf C sind ${n(free)} GB frei`,
+    en: `The processor is at ${cpu} percent, ${n(used)} of ${n(total)} GB memory in use, and drive C has ${n(free)} GB free`,
+  }[lang];
+  return `${battery}. ${sir(rest)}`;
 }
 
 /** Çalışan sayaçlar ve kronometre: kurma dışındaki her şey. `t`: sadeleştirilmiş söz */
