@@ -44,6 +44,8 @@ export class Speaker {
   private worker?: Worker;
   private loading?: Promise<void>;
   private ready = false;
+  /** Yüklenmişti ama kullanılmadığı için bellekten çıkarıldı; ilk sözde geri gelir. */
+  private parked = false;
   private nextId = 1;
   private outstanding = new Set<number>();
   private speaking = false;
@@ -66,7 +68,7 @@ export class Speaker {
   }
 
   get jarvisReady(): boolean {
-    return this.ready;
+    return this.ready || this.parked;
   }
 
   /** Şu an hoparlörden ses çıkıyor mu; `active` ise sırada bekleyen sözü de kapsar. */
@@ -78,7 +80,17 @@ export class Speaker {
     return this.speaking;
   }
 
+  /** Sesi bellekten çıkarır (yüzlerce MB). Konuşurken ya da yüklenirken dokunmaz. */
+  park(): void {
+    if (!this.ready || this.speaking) return;
+    this.worker?.terminate();
+    this.worker = this.loading = undefined;
+    this.ready = false;
+    this.parked = true;
+  }
+
   loadJarvis(onProgress: (ratio: number) => void): Promise<void> {
+    this.parked = false;
     return (this.loading ??= new Promise<void>((resolve, reject) => {
       const worker = new Worker(new URL("./tts.worker.ts", import.meta.url), { type: "module" });
       this.worker = worker;
@@ -134,6 +146,7 @@ export class Speaker {
     const s = this.settings();
     const parts = spokenParts(text);
     if (!parts.length || s.volume === 0) return;
+    if (this.parked && s.ttsEngine === "jarvis") void this.loadJarvis(() => {}).catch((e: Error) => this.events.onError(`Jarvis sesi yüklenemedi: ${e.message}`));
     if (!this.speaking) {
       this.speaking = true;
       this.events.onStart();

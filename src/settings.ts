@@ -112,14 +112,14 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "greet", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
         after?.();
       } }),
       h("span", {}, label, h("span", {}, hint)));
-  const range = (key: "speechRate" | "volume" | "followUpSeconds" | "uiVolume", label: string, min: number, max: number, step: number, show: (n: number) => string, hint?: string) => {
+  const range = (key: "speechRate" | "volume" | "followUpSeconds" | "uiVolume" | "awayMinutes", label: string, min: number, max: number, step: number, show: (n: number) => string, hint?: string) => {
     const out = h("output", {}, show(s()[key]));
     const input = h("input", { type: "range", min, max, step, value: String(s()[key]), oninput: (e: Event) => {
       set({ [key]: Number((e.target as HTMLInputElement).value) });
@@ -162,6 +162,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         desktop && h("label", { className: "check" },
           h("input", { type: "checkbox", checked: autostart, onchange: (e: Event) => void window.jarvis!.setAutostart((e.target as HTMLInputElement).checked) }),
           h("span", {}, "Windows ile başlat", h("span", {}, "Bilgisayar açılınca arka planda hazır bekler."))),
+        desktop && check("lightMode", "Oyunda hafif çalış", "Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır."),
+        desktop && check("gameSummary", "Oyun özeti", "Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir."),
         h("div", { className: "field" },
           h("span", { className: "label" }, "Ayarları taşı"),
           h("div", { className: "row" },
@@ -588,7 +590,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       group("Mimiklerin işi",
         h("p", { className: "hint" }, "Mimiğinizi yarım saniye tutunca yapılır. İsterseniz boş bırakın; Jarvis soru sorduğunda başınızı sallayarak da cevap verebilirsiniz."),
         h("div", { className: "two" }, ...FACE_GESTURES.map((g) => choose(g.id, g.name)))),
-      select("awayAction", "Masadan kalkınca", [["", "Hiçbir şey yapma"], ["screens", "Ekranları kapat, dönünce aç"], ["lock", "Bilgisayarı kilitle"]], "Kamera açıkken bir dakika boyunca yüzünüz, hareket, klavye ve fare hiç yoksa yapılır."),
+      select("awayAction", "Masadan kalkınca", [["", "Hiçbir şey yapma"], ["screens", "Ekranları kapat, dönünce aç"], ["lock", "Bilgisayarı kilitle"]], "Kamera açıkken bir dakika boyunca yüzünüz, hareket, klavye ve fare hiç yoksa kalktığınız anlaşılır."),
+      range("awayMinutes", "Ne kadar sonra yapılsın", 1, 60, 1, (n) => `${n} dakika`),
+      check("greet", "Masaya gelince karşıla", "Kamera açıkken döndüğünüzü görünce selam verir ve son kullandığınız modu önerir. Modu siz “evet” demeden açmaz."),
       h("p", { className: "hint" }, `“${s().assistantName}, nasıl görünüyorum?”, “odayı tara”, “odaya göz kulak ol” ve “el hareketlerini say” da diyebilirsiniz.`),
     ];
   }

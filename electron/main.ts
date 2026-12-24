@@ -6,9 +6,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params } from "../src/core/claude";
 import { safeUrl } from "../src/core/actions";
-import type { DeviceAction, Display } from "../src/core/types";
+import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
+import { ActivityWatch, PcReader } from "./activity";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
+import { recordingFolder } from "./obs";
 import { Agent, WindowsActions } from "./windows";
 
 const ORIGIN = "app://jarvis";
@@ -34,6 +36,10 @@ const windows = new WindowsActions(script("agent.ps1"), (url) => shell.openExter
 // Ayrı yardımcı: monitör yavaş cevap verirken uygulama açma ve ses komutları beklemesin.
 const deviceAgent = new Agent(script("devices.ps1"));
 const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"));
+
+const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
+const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings);
+const pc = new PcReader(windows.agent);
 
 const CSP = [
   "default-src 'self'",
@@ -281,6 +287,14 @@ function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R):
   });
 }
 
+/** Klasörün yeri arayüzden gelmez, OBS'in ayarından okunur. */
+async function openRecordings(): Promise<ActionResult> {
+  const folder = await recordings();
+  if (!folder) return { ok: false, message: "OBS'in kayıt klasörünü bulamadım." };
+  const problem = await shell.openPath(folder);
+  return problem ? { ok: false, message: `Klasör açılamadı: ${problem}` } : { ok: true, message: "Kayıt klasörü açıldı" };
+}
+
 const running = new Map<string, AbortController>();
 
 function registerIpc(): void {
@@ -317,7 +331,9 @@ function registerIpc(): void {
   handle("claude:abort", (id: string) => running.get(id)?.abort());
   handle("records:load", () => readFile(recordsFile(), "utf8").catch(() => null));
   handle("records:save", saveRecords);
-  handle("device:act", (action: DeviceAction) => (isDevice(action) ? devices.act(action) : windows.act(action)));
+  handle("device:act", (action: DeviceAction) => (action.type === "recordings" ? openRecordings() : isDevice(action) ? devices.act(action) : windows.act(action)));
+  handle("activity:watch", (on: boolean) => activity.set(on === true));
+  handle("pc:info", () => pc.read());
   handle("device:setup", () => devices.setup());
   handle("device:hand", (move: HandMove) => devices.hand(move));
   handle("device:apps", () => windows.listApps());
@@ -337,6 +353,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => (quitting = true));
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
+    activity.set(false);
     windows.stop();
     deviceAgent.finish();
   });

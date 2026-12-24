@@ -34,6 +34,10 @@ export interface AssistantUi {
 }
 
 const RETRY_MS = 5000;
+/** Kendiliğinden yapılan öneri bu kadar geçerlidir (ms). */
+const OFFER_MS = 90_000;
+/** Kullanılmayan ses modeli bu kadar sonra bellekten çıkar (ms). */
+export const UNUSED_MS = 3 * 60_000;
 const NAME_LIKE = 0.78;
 /** Meşgulken söylenen söz bundan eskiyse artık cevaplanmaz. */
 const WAITING_MS = 30_000;
@@ -171,11 +175,14 @@ export class Assistant {
   }
 
   private retry?: ReturnType<typeof setTimeout>;
+  /** Mikrofon bir süre kapalı kalınca ses tanıma bellekten çıkar. */
+  private unused?: ReturnType<typeof setTimeout>;
 
   /** Kullanıcı kapatana kadar dinler: mikrofon kopar ya da bilgisayar uyursa kendiliğinden yeniden bağlanır. */
   async startListening(onProgress: (ratio: number) => void = () => {}): Promise<void> {
     clearTimeout(this.retry);
     this.retry = undefined;
+    clearTimeout(this.unused);
     try {
       await this.openMic(onProgress);
     } catch (e) {
@@ -230,6 +237,8 @@ export class Assistant {
     clearTimeout(this.retry);
     this.retry = undefined;
     this.closeMic();
+    clearTimeout(this.unused);
+    this.unused = setTimeout(() => this.isListening || this.whisper.unload(), UNUSED_MS);
     this.update();
   }
 
@@ -327,6 +336,14 @@ export class Assistant {
     this.ui.done({ text, sources });
     this.store.log("assistant", text);
     if (this.store.state.settings.speakReplies) this.speaker.speak(text);
+  }
+
+  /** Kendiliğinden bir öneri söyler; "evet" denince `command`, kullanıcı söylemiş gibi çalışır. */
+  propose(text: string, command: string): void {
+    const offer = (this.talkState.offer = { kind: "command", text: command });
+    this.say(text);
+    // Sorulmadan söylendi: kullanıcı orada olmayabilir. Çok sonra söylenen "evet" buna sayılmasın.
+    setTimeout(() => this.talkState.offer === offer && (this.talkState.offer = undefined), OFFER_MS);
   }
 
   /** Modu başlatır ve yaptıklarını ekrana yazar. */

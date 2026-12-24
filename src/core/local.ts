@@ -12,7 +12,7 @@ import { exchange, exchangeOf, lifeAsked, lifeOf, lookUp, topicOf } from "./know
 import { findRoutine, matchRoutine, toAction } from "./routines";
 import { screenTitle, takeScreen } from "./screens";
 import { guess } from "./guess";
-import { newTalk, smallTalk, type Talk } from "./talk";
+import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { distance, fold, mend, plainly, words } from "./text";
 import { runTool, type ToolContext } from "./tools";
@@ -307,7 +307,15 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  * Claude yokken anlaşılmayan cümle bir de kibar ekleri atılıp yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
  */
 export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
-  if (!ctx.alone) return understand(text, ctx);
+  if (!ctx.alone) {
+    // Jarvis'in kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
+    const { offer } = ctx.talk ?? {};
+    if (offer?.kind === "command" && YES.test(fold(text))) {
+      ctx.talk!.offer = undefined;
+      return run(offer.text, ctx);
+    }
+    return understand(text, ctx);
+  }
   const { store } = ctx.tools;
   const heard = lastMiss.get(store);
   lastMiss.delete(store);
@@ -506,6 +514,10 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
       [/^bilgisayari (uyut|uyku moduna al)$/, "sleep"],
       [/^(bilgisayari|ekrani) kilitle$|^sperre den computer$|^lock the computer$/, "lock"],
     ];
+    if (/^(?:son )?(?:obs |ekran |oyun )?kayit(?:lar)?(?:in|im|imin|larin|larimin)? klasor\w* (?:ac|goster)$|^(?:obs )?kayitlar(?:i|imi|ini) (?:ac|goster)$/.test(t)) {
+      const { ok, message } = await ctx.tools.act({ type: "recordings" });
+      return ok ? sir(message) : message;
+    }
     const hit = power.find(([re]) => re.test(t));
     if (hit) return tool("system_power", { value: hit[1] });
   }

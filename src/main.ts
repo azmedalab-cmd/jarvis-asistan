@@ -1,8 +1,10 @@
 import "./styles.css";
-import { Assistant, type Phase } from "./assistant";
+import { Assistant, UNUSED_MS, type Phase } from "./assistant";
 import { Camera } from "./camera/camera";
 import type { Reply } from "./core/brain";
 import { safeUrl } from "./core/actions";
+import { OPEN_RECORDINGS, summary, type Pace } from "./core/activity";
+import { Desk } from "./core/desk";
 import { setupModes } from "./core/devices";
 import { newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import type { LogEntry } from "./core/types";
@@ -128,6 +130,14 @@ const assistant: Assistant = new Assistant(store, platform, {
 
 // ---- Kamera (yalnızca masaüstü; kullanıcı açana kadar kapalı) ----
 
+let activityPace: Pace = "full";
+const desk = new Desk({
+  state: () => store.state,
+  act: (action) => void platform.act(action),
+  say: (text) => assistant.say(text),
+  offer: (text, command) => assistant.propose(text, command),
+  pace: () => activityPace,
+});
 const cameraButton = $<HTMLButtonElement>("camera");
 const cameraNote = $("camera-note");
 function showCamera(): void {
@@ -155,16 +165,36 @@ if (window.jarvis) {
     silence: () => assistant.interrupt(),
     question: () => assistant.question,
     answer: (yes) => void assistant.submit(yes ? "evet" : "hayır"),
-    away: (gone) => {
-      const { awayAction, honorific } = s();
-      if (gone) void platform.act(awayAction === "lock" ? { type: "system", value: "lock" } : { type: "screens", value: "off" });
-      else if (awayAction === "screens") {
-        void platform.act({ type: "screens", value: "on" });
-        assistant.say(`${["Tekrar hoş geldiniz", honorific].filter(Boolean).join(", ")}.`);
-      }
-    },
+    away: (gone) => desk.presence(!gone),
   });
-  assistant.camera.onChange(showCamera);
+  assistant.camera.onChange(() => {
+    showCamera();
+    if (!assistant.camera!.wanted) desk.forget();
+  });
+
+  // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
+
+  let watched: boolean | undefined;
+  const showPace = () => {
+    const pace = s().lightMode ? activityPace : "full";
+    document.body.dataset.pace = pace;
+    assistant.camera!.pace = pace;
+    // İkisi de kapalıysa öndeki pencereye hiç bakılmaz.
+    const watch = s().lightMode || s().gameSummary;
+    if (watch === watched) return;
+    void bridge.watchActivity((watched = watch));
+    if (!watch) activityPace = "full";
+  };
+  bridge.onActivity(({ pace, played, recorded }) => {
+    activityPace = pace;
+    showPace();
+    if (!played || !s().gameSummary) return;
+    const text = summary(played, !!recorded, s().honorific);
+    if (recorded) assistant.propose(text, OPEN_RECORDINGS);
+    else assistant.say(text);
+  });
+  store.onChange(showPace);
+  showPace();
 }
 showCamera();
 cameraButton.addEventListener("click", async () => {
@@ -327,10 +357,28 @@ window.addEventListener("beforeinstallprompt", (e) => {
 // ---- Başlangıç ----
 
 store.onChange(showSettings);
+
+/** Sesli cevap kapalıyken Jarvis'in sesi bellekte durmaz; yeniden açılınca ya da bir söz söylenince geri gelir. */
+let parking: ReturnType<typeof setTimeout> | undefined;
+function parkVoice(): void {
+  const mute = !s().speakReplies || s().ttsEngine !== "jarvis" || !s().volume;
+  if (!mute) {
+    clearTimeout(parking);
+    parking = undefined;
+    if (assistant.speaker.jarvisReady) void assistant.speaker.loadJarvis(() => {}).catch(() => {});
+  } else {
+    parking ??= setTimeout(() => {
+      parking = undefined;
+      assistant.speaker.park();
+    }, UNUSED_MS);
+  }
+}
+store.onChange(parkVoice);
 const reactor = startReactor($<HTMLCanvasElement>("reactor"), () => ({
   phase: assistant.phase(),
   level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
   hidden: !windowVisible,
+  light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
 }));
 showSettings();
 for (const e of store.state.log) append(message(e.who, e.text));
@@ -349,7 +397,7 @@ async function boot(): Promise<void> {
     void refreshSetup();
   }
 }
-void boot();
+void boot().then(parkVoice);
 
 if (platform.kind === "web" && import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("./sw.js");

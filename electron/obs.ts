@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 /** OBS'in kendi uzaktan kontrolü (obs-websocket 5). Yalnızca bu bilgisayardaki OBS'e bağlanılır. */
@@ -28,6 +28,31 @@ export async function recording(appData: string, what: "start" | "stop" | "check
   if (!config?.server_enabled) return "disabled";
   if (what === "check") return "done";
   return ask(config, what === "start" ? "StartRecord" : "StopRecord").catch(() => "failed" as const);
+}
+
+/** `.ini` dosyasındaki değer */
+export function iniValue(text: string, section: string, key: string): string | undefined {
+  let here = false;
+  for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const head = /^\[(.+)\]$/.exec(line.trim());
+    if (head) here = head[1] === section;
+    else if (here && line.startsWith(`${key}=`)) return line.slice(key.length + 1).trim();
+  }
+  return undefined;
+}
+
+/** OBS'in kayıtları koyduğu klasör, OBS'in kendi ayarından; ayar ya da klasör yoksa `null`. `videos`: OBS'in ilk ayarı */
+export async function recordingFolder(appData: string, videos: string): Promise<string | null> {
+  const root = path.join(appData, "obs-studio");
+  const read = (...file: string[]) => readFile(path.join(root, ...file), "utf8").catch(() => "");
+  const profile = iniValue(await read("user.ini"), "Basic", "ProfileDir") ?? iniValue(await read("global.ini"), "Basic", "ProfileDir");
+  if (!profile || /[\\/]|^\.+$/.test(profile)) return null;
+  const ini = await read("basic", "profiles", profile, "basic.ini");
+  if (!ini) return null;
+  const value = iniValue(ini, "Output", "Mode") === "Advanced" ? iniValue(ini, "AdvOut", "RecFilePath") : iniValue(ini, "SimpleOutput", "FilePath");
+  const folder = path.normalize(value?.replace(/\\\\/g, "\\") || videos);
+  // Yalnızca bu bilgisayardaki gerçek bir klasör; dosya olsaydı açmak onu çalıştırırdı.
+  return /^[a-z]:\\/i.test(folder) && (await stat(folder).then((s) => s.isDirectory(), () => false)) ? folder : null;
 }
 
 function ask(config: Config, requestType: string): Promise<"done" | "same" | "failed"> {

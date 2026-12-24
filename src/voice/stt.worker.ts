@@ -9,7 +9,7 @@ import { CORES, bestDevice, type Device } from "./gpu";
 import { KULAK, Kulak, type Encoded } from "./kulak";
 import type { Hearing } from "../core/repair";
 import { pauseAfter } from "./pause";
-import { SAMPLE_RATE, SILENCE, Segmenter, VadInput } from "./vad";
+import { SAMPLE_RATE, SILENCE, Gate, Segmenter, VadInput } from "./vad";
 
 /** kulak: yalnızca Türkçe; diğerleri çok dilli */
 export type SttModel = "kulak" | "whisper-base" | "whisper-small";
@@ -46,12 +46,14 @@ let sentence = 0;
 let state: Tensor | undefined;
 const rate = new Tensor("int64", BigInt64Array.from([BigInt(SAMPLE_RATE)]), []);
 const vadInput = new VadInput();
+const gate = new Gate();
 const segmenter = new Segmenter(() => post({ type: "speech" }));
 
 function resetVad(): void {
   state = new Tensor("float32", new Float32Array(2 * 1 * 128), [2, 1, 128]);
   segmenter.reset();
   vadInput.reset();
+  gate.reset();
 }
 
 let device: Device = "wasm";
@@ -201,27 +203,33 @@ async function handle(m: SttIn): Promise<void> {
     }
     case "audio": {
       if (!vad || (!asr && !kulak)) return;
-      const samples = vadInput.next(m.chunk);
-      const input = new Tensor("float32", samples, [1, samples.length]);
-      const { stateN, output } = await (vad as any)({ input, sr: rate, state });
-      state = stateN;
-      const audio = segmenter.push(m.chunk, output.data[0]);
-      const t = performance.now();
-      if (!audio) {
-        // Türkçe model saniyenin çok altında çözer: konuşma durunca bak, cümle bitmişse hemen cevapla, bitmemişse sözünü kesme.
-        const soFar = kulak && segmenter.atPause();
-        if (!soFar) return;
-        const text = await transcribe(soFar);
-        const pause = pauseAfter(text);
-        if (pause !== "done") return segmenter.wait(SILENCE[pause]);
-        resetVad();
-        return post({ type: "text", text, ms: performance.now() - t, of: ++sentence });
-      }
-      post({ type: "busy" });
-      const text = await transcribe(audio);
-      return post({ type: "text", text, ms: performance.now() - t, of: ++sentence });
+      for (const chunk of gate.next(m.chunk, segmenter.active)) await listen(chunk);
     }
   }
+}
+
+/** Bir ses parçasına bakar; cümle bittiyse yazıya çevirir. */
+async function listen(chunk: Float32Array): Promise<void> {
+  const samples = vadInput.next(chunk);
+  const input = new Tensor("float32", samples, [1, samples.length]);
+  const { stateN, output } = await (vad as any)({ input, sr: rate, state });
+  state = stateN;
+  gate.heard(chunk, output.data[0]);
+  const audio = segmenter.push(chunk, output.data[0]);
+  const t = performance.now();
+  if (!audio) {
+    // Türkçe model saniyenin çok altında çözer: konuşma durunca bak, cümle bitmişse hemen cevapla, bitmemişse sözünü kesme.
+    const soFar = kulak && segmenter.atPause();
+    if (!soFar) return;
+    const text = await transcribe(soFar);
+    const pause = pauseAfter(text);
+    if (pause !== "done") return segmenter.wait(SILENCE[pause]);
+    resetVad();
+    return post({ type: "text", text, ms: performance.now() - t, of: ++sentence });
+  }
+  post({ type: "busy" });
+  const text = await transcribe(audio);
+  return post({ type: "text", text, ms: performance.now() - t, of: ++sentence });
 }
 
 // Mesajlar sırayla işlenir: ses parçalarının sırası ve VAD'nin iç durumu bozulmamalı.

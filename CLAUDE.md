@@ -91,6 +91,14 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Adımdaki ekran numarayla saklanır** ("2"), kimlikle değil: hangi ekranın 2 olduğunu Ayarlar, Ekranlar belirler (`src/core/screens.ts`). Windows'a gitmeden önce kimliğe çevrilir.
 - **Pencere taşıma gerçek pikselle yapılır** (`agent.ps1`, `Move`): ekranların ölçeği farklı olabilir. Her pencere yalnızca bir kez taşınır; kullanıcı sonra elle çekerse geri alınmaz.
 - **Ana süreç yalnızca `WORLD_HOSTS` adreslerini okur** (`src/core/world.ts`). Haber metni güvenilmez veridir. Google Haberler ara sıra 429 döner; genel gündem bu yüzden kuruluşların kendi akışından gelir.
+- **Jarvis'in sesinin ağırlıkları kütüphanenin belleğinden geçmez** (`src/voice/onnx.ts`): model dosyası ikiye ayrılır, ağırlıklar doğrudan ekran kartına gider. Dosya bütün verilirse Jarvis susarken de ~550 MB fazladan bellek tutar.
+- **Oda sessizken konuşma algılama modeline sorulmaz** (`vad.ts`, `Gate`). Kapı konuşma kararı vermez; ses yükselince son ~0,4 sn de modele verilir ki sözün başı kaybolmasın.
+- **Reaktör her ekran karesinde uyanmaz** (`reactor.ts`, `next`): sıradaki çizime kadar beklenir. Oyunda ve tam ekran uygulamada saniyede ~4 kez çizilir.
+- **Kullanılmayan ses modeli 3 dakika sonra bellekten çıkar** (`UNUSED_MS`): mikrofon kapalıyken ses tanıma, sesli cevap kapalıyken Jarvis'in sesi. Oyunda çıkarılmaz; geri yüklenmesi ilk cevabı uzun süre geciktirir.
+- **Oyun algılama** (`src/core/activity.ts`, `electron/activity.ts`): 5 sn'de bir yalnızca öndeki pencereye bakılır. Hafif çalışma ve oyun özeti kapalıysa hiç bakılmaz. Durum `document.body.dataset.pace` içindedir ("full", "light", "game"); yeni animasyonlar "full" değilken durmalı ya da yavaşlamalı.
+- **Masaya gelince karşılama** (`src/core/desk.ts`) modu yalnızca önerir, kendiliğinden açmaz. Ekranların sönmesi kamerada hareket gibi görünür; ilk 6 saniyedeki "döndü" haberi sayılmaz.
+- **Bilgisayar bilgisi** (`platform.watchPc`) yalnızca izleyen varken okunur. Okunamayan değer `null` kalır, uydurulmaz; kullanıcının bilgisayarı sıcaklık vermiyor.
+- **OBS kayıt klasörünün yeri** arayüzden gelmez, OBS'in ayarından okunur ve klasör olduğu denetlenir (`recordingFolder`).
 - **Konuşma algılama tek iş parçacığıyla çalışır** (ekran kartı varken): sürekli dinlerken çok parçacık işlemciyi boşuna yorar.
 
 ## Birlikte değişen yerler

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Setup } from "../src/core/devices";
-import type { DeviceAction, Display } from "../src/core/types";
+import type { DeviceAction, Display, PcInfo } from "../src/core/types";
+import type { ActivityNews } from "./activity";
 import type { HandMove } from "./devices";
 
 const bridge = {
@@ -22,6 +23,10 @@ const bridge = {
   show: (): Promise<void> => ipcRenderer.invoke("window:show"),
   getAutostart: (): Promise<boolean> => ipcRenderer.invoke("autostart:get"),
   setAutostart: (on: boolean): Promise<void> => ipcRenderer.invoke("autostart:set", on),
+  /** Oyun ve tam ekran uygulama izlensin mi; haberleri `onActivity` verir. */
+  watchActivity: (on: boolean): Promise<void> => ipcRenderer.invoke("activity:watch", on),
+  onActivity: (fn: (news: ActivityNews) => void) => void ipcRenderer.on("activity", (_e, news) => fn(news)),
+  pcInfo: (): Promise<PcInfo> => ipcRenderer.invoke("pc:info"),
   onVisible: (fn: (visible: boolean) => void) => void ipcRenderer.on("window:visible", (_e, on) => fn(on)),
   onTalk: (fn: () => void) => void ipcRenderer.on("talk", () => fn()),
 };

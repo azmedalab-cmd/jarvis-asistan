@@ -1,11 +1,22 @@
 import type { Bridge } from "../../electron/preload";
 import { ClaudeError } from "../core/claude";
-import type { InstalledApp } from "../core/types";
+import type { InstalledApp, PcInfo } from "../core/types";
 import type { Platform } from "./index";
+
+const PC_MS = 2_000;
 
 export function desktopPlatform(bridge: Bridge): Platform {
   const listeners = new Map<string, (delta: string) => void>();
   bridge.onText((id, delta) => listeners.get(id)?.(delta));
+
+  // Kaç yer izlerse izlesin tek okuma yapılır; son izleyen gidince okuma da durur.
+  const watchers = new Set<(info: PcInfo) => void>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const readPc = async (): Promise<void> => {
+    const info = await bridge.pcInfo().catch(() => null);
+    if (info) for (const show of watchers) show(info);
+    timer = watchers.size ? setTimeout(() => void readPc(), PC_MS) : undefined;
+  };
 
   return {
     kind: "desktop",
@@ -18,6 +29,16 @@ export function desktopPlatform(bridge: Bridge): Platform {
     displays: bridge.displays,
     identify: bridge.identify,
     appNames: async () => ((await bridge.apps()) as InstalledApp[]).map((a) => a.name),
+    watchPc(show) {
+      const mine = (info: PcInfo) => show(info);
+      watchers.add(mine);
+      if (watchers.size === 1 && !timer) {
+        timer = setTimeout(() => void readPc());
+      }
+      return () => {
+        watchers.delete(mine);
+      };
+    },
     async stream(params, onText, signal) {
       const id = crypto.randomUUID();
       const abort = () => void bridge.abort(id);
