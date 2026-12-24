@@ -46,6 +46,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 
 ## Birlikte çalışma
 
+- İş bölümü, dallar ve sıra `AJANLAR.md` dosyasında yazar; dosya sahipliğinde orası geçerlidir.
 - Her sohbet kendi worktree'sinde ve kendi dalında çalışır. Ana klasörün dosyalarını oradan değiştirme.
 - Bitirmeden önce `npm run typecheck` ve `npm test` geçmeli; sonra işi kendi dalına commit et.
 - `main` dalına birleştirmeyi ve GitHub'a göndermeyi yalnızca kullanıcı isteyince yap. `main`'e push, `.github/workflows/release.yml` yüzünden telefon uygulamasını yayınlar.
