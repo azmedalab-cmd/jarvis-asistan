@@ -345,6 +345,28 @@ describe("Atölye'nin modelleri", () => {
 
 // ---- Sözler ----
 
+describe("Modeli bırakınca", () => {
+  /** Saniyede `speed` radyan çevirip bırakır; bıraktıktan sonra ne kadar döndüğünü verir. */
+  const glide = (speed: number, wait = 0) => {
+    const m = new Hologram(1, { title: "Motor", kind: "motor" }, motor());
+    m.held = 1;
+    for (let i = 0; i < 12; i++) m.turn(speed / 30, 0, 0, 1 / 30, i * 33);
+    m.held = 0;
+    m.letGo(11 * 33 + wait);
+    const at = m.quaternion.clone();
+    for (let i = 0; i < 120; i++) m.step(1 / 60, 0.1);
+    return at.angleTo(m.quaternion);
+  };
+  it("bırakıldığı yerde kalır", () => {
+    expect(glide(2.5)).toBeLessThan(0.001);
+    expect(glide(8, 200)).toBeLessThan(0.001);
+  });
+  it("hızlı savrulunca biraz süzülüp durur", () => {
+    expect(glide(8)).toBeGreaterThan(0.5);
+    expect(glide(30)).toBeLessThan(1.3);
+  });
+});
+
 describe("Atölye'de yazılan sözler", () => {
   it.each([
     ["sıfırla", { do: "reset" }], ["Hepsini sıfırla", { do: "reset" }], ["parçalarına ayır", { do: "split" }], ["geri topla", { do: "join" }],

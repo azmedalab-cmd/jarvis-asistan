@@ -258,7 +258,10 @@ export class Stage implements Table {
     const m = this.byId(t.model);
     if (!m) return;
     m.held = Math.max(0, m.held - 1);
-    if (!m.held) this.light(m, undefined, 0);
+    if (!m.held) {
+      m.letGo();
+      this.light(m, undefined, 0);
+    }
     this.wake();
   }
   private light(m: Hologram, part: number | undefined, on = 1): void {
