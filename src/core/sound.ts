@@ -45,6 +45,18 @@ export function alike(a: string, b: string): number {
   return compare(soundOf(a), soundOf(b)).whole;
 }
 
+/** "Jarvis" ile karışan ama kendi anlamı olan sözler: "Servis ne zaman geliyor" */
+const NOT_NAME = new Set(["servis", "dervis", "cavus"]);
+const NAME_START = 0.75;
+
+/** Zaten dinlerken sözün başında yanlış duyulmuş adı atar: "Carbesi yarın hava nasıl" → "yarın hava nasıl". */
+export function withoutMisheardName(text: string, name: string): string {
+  const [first = "", ...rest] = text.trim().split(/\s+/);
+  const word = fold(first);
+  if (!rest.length || word.length < 5 || word.includes("'") || NOT_NAME.has(word) || alike(first, name) < NAME_START) return text;
+  return rest.join(" ");
+}
+
 /** `name` sözün başında geçiyorsa ne kadar benzediği: "devala pırmanda" içinde "developer" */
 export const startsLike = (text: string, name: string): number => compare(soundOf(name), soundOf(text)).start;
 

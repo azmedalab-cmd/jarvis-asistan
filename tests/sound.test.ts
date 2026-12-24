@@ -1,3 +1,4 @@
+import { withoutMisheardName } from "../src/core/sound";
 import { describe, expect, it } from "vitest";
 import { pickMic, type Device } from "../src/voice/mics";
 import { envelope, polish, wav } from "../src/voice/pcm";
@@ -108,4 +109,12 @@ describe("arayüz sesleri", () => {
   });
 
   it("mod adımları hep yükselir", () => expect(LADDER.every((x, i) => !i || x > LADDER[i - 1]!)).toBe(true));
+});
+
+describe("dinlerken yanlış duyulan ad", () => {
+  it.each([
+    ["Carbesi yarın hava nasıl olacak", "yarın hava nasıl olacak"], ["Carbi saat kaç?", "saat kaç?"], ["Carviset motoru göster", "motoru göster"],
+    ["Paris hava nasıl", "Paris hava nasıl"], ["Barış Manço kimdir", "Barış Manço kimdir"], ["Sivas'ta hava nasıl", "Sivas'ta hava nasıl"],
+    ["servis ne zaman geliyor", "servis ne zaman geliyor"], ["çarşı kaçta açılıyor", "çarşı kaçta açılıyor"], ["Şerbis", "Şerbis"],
+  ])("%s → %s", (heard, meant) => expect(withoutMisheardName(heard, "Jarvis")).toBe(meant));
 });

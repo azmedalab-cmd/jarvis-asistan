@@ -6,7 +6,7 @@ import { L, answersNow, runLocal, unclear, misheard, understands } from "./core/
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
-import { alike } from "./core/sound";
+import { alike, withoutMisheardName } from "./core/sound";
 import { startMode } from "./core/session";
 import { manyWishes } from "./core/split";
 import { LANG_PROFILES, type Store } from "./core/store";
@@ -346,9 +346,9 @@ export class Assistant {
     if (s.lang !== "tr") return this.submit(command ?? text);
     const others = async (): Promise<Hearing[]> => {
       const list = await again(expectedWords(this.store.state, this.apps)).catch(() => []);
-      return list.map((h) => ({ ...h, text: withoutName(h.text, s.assistantName) })).filter((h) => h.text);
+      return list.map((h) => ({ ...h, text: withoutMisheardName(withoutName(h.text, s.assistantName), s.assistantName) })).filter((h) => h.text);
     };
-    await this.submit(tidyHeard(command ?? text, this.apps), others);
+    await this.submit(tidyHeard(command ?? withoutMisheardName(text, s.assistantName), this.apps), others);
   }
 
   // ---- Komut ----
