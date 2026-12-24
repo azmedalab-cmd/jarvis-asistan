@@ -6,6 +6,7 @@ import { L, answersNow, runLocal, unclear, misheard, understands } from "./core/
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
+import { isQuestion } from "./core/facts";
 import { alike, withoutMisheardName } from "./core/sound";
 import { startMode } from "./core/session";
 import { manyWishes } from "./core/split";
@@ -479,6 +480,10 @@ export class Assistant {
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
   private cannot(text: string): string {
     const { lang, honorific } = this.store.state.settings;
+    // Bilgi soruları internetten cevaplanır; bağlantı yokken "internette arayayım mı" demek anlamsızdır.
+    if (lang === "tr" && globalThis.navigator?.onLine === false && isQuestion(text)) {
+      return `${["Şu an internet bağlantısı yok, bunu bu yüzden öğrenemiyorum", honorific].filter(Boolean).join(", ")}.`;
+    }
     if (lang === "tr") return unclear(text, { tools: this.tools, apps: this.apps, alone: true, talk: this.talkState });
     const sorry = { de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
     const hint = { de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
