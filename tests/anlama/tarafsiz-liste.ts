@@ -6,6 +6,9 @@ import type { Soz } from "./duzen";
  */
 const s = (say: string | string[], want: RegExp, more: Omit<Soz, "say" | "want"> = {}): Soz => ({ say: [say].flat(), want, ...more });
 
+// Denemenin saati (24 Aralık 2026, yerel 18:00) New York'ta kaça denk geliyor: testin çalıştığı saat dilimine bağlıdır.
+const NEW_YORK = new Date(2026, 11, 24, 18, 0).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
+
 export const TARAFSIZ: Record<string, Soz[]> = {
   "tarafsız: sohbet": [
     s("selam jarvis naber", /yolunda/i),
@@ -80,7 +83,7 @@ export const TARAFSIZ: Record<string, Soz[]> = {
     s("teknoloji haberlerinde neler var bir bakıver", /haberleri/),
     s("yarın istanbulda hva nasl olcak", /İstanbul: Yarın/),
     s(["Fransa'nın başkenti neresi", "nüfusu kaç peki"], /68 milyon/),
-    s(["Tokyo'da saat kaç", "peki New York'ta"], /12:00/),
+    s(["Tokyo'da saat kaç", "peki New York'ta"], new RegExp(NEW_YORK)),
     s(["20 dakikalık bir sayaç kur", "yok ya 25 olsun"], /25 dakika/, { timers: /^18:25$/ }),
     s(["Atatürk hakkında bilgi ver", "hangi yıl doğmuştu", "nerede peki"], /Selanik/),
     s("Müziği durdur ve bana yarın Berlin'de kar yağacak mı söyle.", /Berlin: Yarın/, { acts: /^media:play_pause$/ }),
