@@ -158,6 +158,27 @@ export function discount(text: string): string | null {
   return null;
 }
 
+/** "3 arkadaş 47 euro 70 sentlik hesabı bölüşeceğiz, kişi başı ne düşüyor" */
+export function share(text: string): string | null {
+  const t = fold(spaced(text));
+  if (!/\bkisi basi\w*\b|\bbolus\w*|\bbolus/.test(t)) return null;
+  const w = t.split(" ");
+  let people: number | undefined, whole: number | undefined, part = 0, unit = "";
+  for (let i = 0; i < w.length; i++) {
+    const n = numberAt(w, i);
+    if (!n) continue;
+    const next = w[i + n.size] ?? "";
+    const money = CURRENCY.find(([re]) => re.test(next));
+    if (/^(kisi|arkadas|insan)/.test(next)) people ??= n.value;
+    else if (/^(sent|kurus|cent)/.test(next)) part = n.value / 100;
+    else if (money) [whole, unit] = [n.value, money[1]];
+    i += n.size - 1;
+  }
+  if (!people || !whole || !Number.isInteger(people)) return null;
+  const each = (whole + part) / people;
+  return `Kişi başı ${each.toLocaleString("tr-TR", { minimumFractionDigits: Number.isInteger(each) ? 0 : 2, maximumFractionDigits: 2 })} ${unit}`;
+}
+
 // ---- Birimler ----
 
 type Dim = "uzunluk" | "agirlik" | "hacim" | "sure" | "veri" | "alan" | "ay";

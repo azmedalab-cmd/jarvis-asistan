@@ -77,7 +77,7 @@ const ASKING_SUFFIX = /^(.{2,}(?:[aeiu]r|yor|c[ae]k|d[iu]|t[iu])|var|yok|\w*var)
 
 /** Mesajlaşırken kullanılan kısaltmalar */
 const SHORTHAND: Record<string, string> = {
-  mrb: "merhaba", mrhb: "merhaba", slm: "selam", nbr: "naber", nslsn: "nasılsın", nslsin: "nasılsın", tmm: "tamam", tsk: "teşekkürler", tskler: "teşekkürler", bi: "bir", yrn: "yarın", yrin: "yarın",
+  mrb: "merhaba", mrhb: "merhaba", slm: "selam", nbr: "naber", nslsn: "nasılsın", nslsin: "nasılsın", hva: "hava", nasl: "nasıl", nsl: "nasıl", tmm: "tamam", tsk: "teşekkürler", tskler: "teşekkürler", bi: "bir", yrn: "yarın", yrin: "yarın",
   bgn: "bugün", grsrz: "görüşürüz", gorusrz: "görüşürüz", lutfn: "lütfen", bilmyrm: "bilmiyorum", naptin: "ne yaptın", cnm: "canım", kib: "kendine iyi bak", bn: "ben", bide: "bir de",
 };
 
@@ -275,18 +275,28 @@ const PAST_ASK: Record<string, string> = {
  */
 export function casual(text: string): string {
   let tokens = text.trim().replace(/[.!?…]+$/, "").split(/\s+/).filter((x) => fold(x));
+  const asking = tokens.some((x) => /^(ne|kim|kac|nerede|nerde|hangi|neden|nasil|zaman|yilda|yasinda)$/.test(fold(x)));
+  // "Bana yarın kar yağacak mı söyle" → "yarın kar yağacak mı"
+  if (tokens.length > 3 && /^(soyle|soyler|bakiver|bak)$/.test(fold(tokens.at(-1)!)) && tokens.some((x) => /^(mi|mu|ne|neler|kac|nasil|kim|var)$/.test(fold(x)))) {
+    tokens = tokens.slice(0, -1);
+    if (/^(bir|bi)$/.test(fold(tokens.at(-1)!))) tokens = tokens.slice(0, -1);
+    if (fold(tokens[0]!) === "bana") tokens = tokens.slice(1);
+  }
   // "Google'da ara en iyi kulaklık" → "Google'da en iyi kulaklık ara"
   const w = tokens.map(fold);
   const at = w.indexOf("ara");
   if (at > 0 && at < w.length - 1 && /^(g[o]{1,2}gle|google|youtube|yutub)/.test(w[0]!) && w.slice(1, at).every((x) => /^[dt][ae]$/.test(x))) {
     tokens = [`${w[0]!.startsWith("g") ? "Google'da" : "YouTube'da"}`, ...tokens.slice(at + 1), "ara"];
   }
-  while (tokens.length > 1 && /^(artik|simdi|hemen|hadi|ama|iste)$/.test(fold(tokens.at(-1)!))) tokens = tokens.slice(0, -1);
-  const out = tokens
-    .filter((x) => !FILLER.test(fold(x)) && !/^(de|da)$/.test(fold(x)))
-    .map((x) => {
+  while (tokens.length > 1 && /^(artik|simdi|hemen|hadi|ama|iste|peki)$/.test(fold(tokens.at(-1)!))) tokens = tokens.slice(0, -1);
+  tokens = tokens.filter((x) => !FILLER.test(fold(x)) && !/^(de|da)$/.test(fold(x)));
+  const last = tokens.length - 1;
+  const out = tokens.map((x, i) => {
       const f = fold(x);
       if (Object.hasOwn(PAST_ASK, f)) return PAST_ASK[f]!;
+      // "Kim çizmiş" → "kim çizdi", "nerede doğmuştu" → "nerede doğdu"
+      const told = asking && i === last ? /^(.{2,}?)m([ıiuü])\2?ş(?:t[ıiuü])?$/iu.exec(x) : null;
+      if (told) return `${told[1]}${/[fstkçşhp]$/i.test(told[1]!) ? "t" : "d"}${told[2]}`;
       // "biliyosun" → "biliyorsun", "uyuyo" → "uyuyor", "yapıyom" → "yapıyorum"
       const m = /^(.*[ıiuü]yo)(sun|sunuz|m|z|lar|du|dum|dun|dunuz|)$/iu.exec(x);
       return m ? `${m[1]}r${{ m: "um", z: "uz" }[m[2]!] ?? m[2]}` : x;

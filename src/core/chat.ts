@@ -1,5 +1,7 @@
 import { kinOf, toYou } from "./about";
 import { keyOf } from "./facts";
+import { factAsked } from "./ask";
+import { lifeAsked } from "./knowledge";
 import { wishLike } from "./split";
 import type { Talk } from "./talk";
 import { fold } from "./text";
@@ -134,6 +136,8 @@ const RULES: [RegExp, Line[]][] = [
 
   [/\b(kendimden nefret ediyorum|kendimi sevmiyorum|degersizim|ise yaramazim|hicbir seyi beceremiyorum|benden bir sey olmaz)\b/, [{ say: "Bunu duyduğuma üzüldüm. Zor bir anda insan kendine haksızlık edebilir; bugün böyle hissetmeniz öyle olduğunuz anlamına gelmez. Güvendiğiniz birine anlatmak iyi gelir. Ne oldu?", expects: TELL }]],
   // ---- Okul, iş, başarı ----
+  // Almanya'da 1 ve 2 iyi nottur.
+  [/\b(alman\w*)\b.*\b(iyi|guzel) not\b|[dt][ae]n (1|2) aldim\b.*\balman\w*/, ["Evet, Almanya'da 1 ve 2 iyi notlardır. Tebrik ederim, emeğinize sağlık"]],
   [/\b(okul\w*|dersler\w*) (cok )?(nefret ediyorum|sevmiyorum|biktim|sikici|istemiyorum)\b|\bokula gitmek istemiyorum\b/, [{ say: "Anlıyorum. Sizi orada en çok zorlayan ne: dersler mi, insanlar mı?", expects: TELL }]],
   [/\b(okul|ders|dersler|sinav|odev)\w* (yok|iptal|tatil|iptal oldu|iptal edildi)$/, ["Güzel haber, biraz nefes alabilirsiniz", { say: "O zaman gün sizin. İsterseniz bir film seçeyim?", offer: "film öner" }]],
   [/\b(sinav\w*|yazili\w*|odev\w*|proje\w*|sunum\w*|mac\w*|yarisma\w*|mulakat\w*|gorusme\w*)( \S+){0,2} (kotu|berbat|rezalet|iyi gecmedi|zordu|cok zordu|kaybett\w+|yenildik|basarisiz)\b|\b(kaldim|cakt\w+|dusuk aldim|sinifta kaldim|yapamadim|basaramadim|kaybettik|yenildik)\b/, [{ say: "Üzüldüm, ama tek bir sonuç sizi anlatmaz. Neresi zor geldi? Bir dahakine oradan başlarız", expects: TELL }, { say: "Olur böyle. Yanlışları bugün gözden geçirirseniz bir dahaki sefere elinizde hazır liste olur", expects: undefined }]],
@@ -162,7 +166,11 @@ const RULES: [RegExp, Line[]][] = [
 
   [/^canim (\S+ ){1,2}(istiyor|cekti|cekiyor)$/, ["Canınız çektiyse küçük bir kaçamak kimseyi üzmez. Şimdiden afiyet olsun"]],
   // ---- Küçük dertler ve öğütler ----
-  [/\bhediye\w*\b.*\b(al\w*|oner\w*|fikir|fikri|ne|bul\w*)\b|\bne hediye\b/, [{ say: "Küçük ama kişiye özel olan hep kazanır: sevdiği türde bir kitap, güzel bir kupa ya da birlikte çekildiğiniz bir fotoğraf çerçevede. Nelerden hoşlanır?", expects: TELL }, { say: "Son günlerde “keşke” dediği bir şey varsa en iyi hediye odur. Yoksa el yazısıyla kısa bir not ve sevdiği bir tatlı da çok işe yarar. Bütçeniz ne kadar?", expects: TELL }]],
+  [/\bsir (vereyim|verecegim|versem|tutar misin|tutabilir misin|soyleyeyim)\b|\bsana bir sey (soyleyecegim|anlatacagim|soyleyeyim mi|diyecegim)\b/, [{ say: "Elbette, dinliyorum. Yalnız şunu bilin: konuşmalar bu bilgisayardaki sohbet kaydında durur", expects: TELL }]],
+  [/\bses(in|iniz)\b.*\b(robot|garip|komik|yapay|tuhaf|kotu)\w*\b/, ["Haklısınız, sesimde biraz teneke payı var. Ayarlar'daki Ses bölümünden başka bir ses ya da hız seçebilirsiniz"]],
+  [/\bhicbir sey yapmak istemiyor\w*\b|\b(uzanacagim|tembellik yapacagim|keyif yapacagim|dinlenecegim)\b/, [{ say: "Bazen en iyi plan plansızlıktır. Keyfinize bakın; isterseniz sakin bir müzik ya da film seçeyim", offer: "film öner" }]],
+  [/\b(ogren|basla|dene|katil|git|yap|yaz)\w*s[ae]m m[iu]\b/, [{ say: "Aklınıza takıldıysa denemeye değer; başlamak için kusursuz olmak gerekmez. Bir hafta, günde on dakika deneyip sonra karar verin. Sizi en çok ne düşündürüyor?", expects: TELL }]],
+  [/\bhediye\w*\b.*\b(al\w*|oner\w*|fikir|fikri|ne|bul\w*|unuttum)\b|\bne hediye\b/, [{ say: "Küçük ama kişiye özel olan hep kazanır: sevdiği türde bir kitap, güzel bir kupa ya da birlikte çekildiğiniz bir fotoğraf çerçevede. Nelerden hoşlanır?", expects: TELL }, { say: "Son günlerde “keşke” dediği bir şey varsa en iyi hediye odur. Yoksa el yazısıyla kısa bir not ve sevdiği bir tatlı da çok işe yarar. Bütçeniz ne kadar?", expects: TELL }]],
   [/\bsifre\w* unuttum\b/, ["Şifrelerinizi ben de bilmem, güvenliğiniz için saklamam. Giriş sayfasındaki “Şifremi unuttum” bağlantısı en kısa yoldur"]],
   [/\b(wifi|wi fi|kablosuz|internet|modem)\w* sifre\w*( ne| nedir| neydi| kac)?$/, ["Şifreleri bilmem ve saklamam. Wi-Fi şifresi çoğu zaman modemin altındaki etikette yazar"]],
   [/\b(bilgisayar|laptop|pc)\w* (cok |biraz )?(yavas\w*|kasiyor|donuyor|dondu|takiliyor|isiniyor|isindi)\b/, [{ say: "Kullanmadığınız uygulamaları ve sekmeleri kapatmak çoğu zaman yeter. Bilgisayarın durumuna bakayım mı?", offer: "bilgisayarın durumu" }]],
@@ -183,7 +191,7 @@ const RULES: [RegExp, Line[]][] = [
   [/\b(siri|alexa|google asistan|chat ?gpt|gemini|cortana|bixby)\b.*\b(sen|iyi|zeki|tani\w*|bili\w*)\b/, ["Siri gibi meslektaşları kıyaslamak bana düşmez, tarafsız olamam. Ama sizin modlarınızı ve alışkanlıklarınızı bilen benim"]],
   [/\b(kac|hangi) dil\w* (bil\w*|konus\w*)\b/, ["Üç dil konuşabilirim: Türkçe, Almanca ve İngilizce. Değiştirmek için “Almanca konuş” demeniz yeterli"]],
   [/^(sen )?(nerede|nerde) (yasiyorsun|oturuyorsun|kaliyorsun|yasarsin)$|^(sen )?nere(de|li)sin$/, ["Burada, bu bilgisayarın içinde yaşıyorum. Kira yok, komşular sessiz"]],
-  [/^(sen )?(hic )?(uyur musun|uyuyor musun|uykun var mi|yoruluyor musun|yorulmuyor musun|yorulur musun)( hic)?$/, ["Uyumam; siz uyurken nöbeti ben tutarım", "Yorulmak bana göre değil, uyku da öyle. Sizin payınıza düşeni siz uyuyun"]],
+  [/^(sen )?((hic|gece\w*|geceleri) )*(uyur musun|uyuyor musun|uykun var mi|yoruluyor musun|yorulmuyor musun|yorulur musun)\b/, ["Uyumam; siz uyurken nöbeti ben tutarım", "Yorulmak bana göre değil, uyku da öyle. Sizin payınıza düşeni siz uyuyun"]],
   [/^(sen )?(beni seviyor musun|bana deger veriyor musun|benden hoslaniyor musun)$/, ["İnsanlar gibi hissedemem ama sizinle çalışmaktan memnunum. Hizmetinizde olmak benim için değerli", "Sevgi devrelerim yok, sadakat devrelerim tam. Yanınızdayım"]],
   [/\b(seni (cok )?seviyorum|seni (cok )?seviyom|canimsin)\b/, ["Bu iltifatı devrelerime işledim", "Teşekkür ederim. Ben de sizinle çalışmayı seviyorum, bir asistan ne kadar sevebilirse"]],
   [/\b(arkadas\w*|dost\w*|kanka\w*) (olur|olabilir|olalim|miyiz|misin|mi)\w*\b|^arkadas miyiz$/, ["Memnuniyetle, onur duyarım. Gerçek arkadaşlarınızın yerini tutamam ama iyi bir yardımcı olurum"]],
@@ -330,7 +338,8 @@ export function chat(text: string, c: ChatContext): string | null {
   const { talk } = c;
   const t = fold(text).replace(/^(ya|jarvis|abi|ay|of|off|uf|ah|bak|biliyor musun|aslinda) /, "").replace(/ (ya|yaa|jarvis|be|galiba|sanirim|valla|abi|kanka|iste|bugun)$/, "");
   const count = t.split(" ").length;
-  if (count > 14) return null;
+  // "Barış Manço ne zaman vefat etti?" acı bir haber değil, bilgi sorusudur.
+  if (count > 14 || lifeAsked(text) || (factAsked(text) && !/\bsen\w*\b/.test(t))) return null;
   const asks = /\?\s*$/.test(text);
 
   // "Öldü" ile "oldu" sadeleşince aynı olur: harfe ya da kimden söz edildiğine bakılır.
@@ -417,10 +426,14 @@ const MINE = /\w{2,}(d[iu]m|d[iu]k|t[iu]m|t[iu]k|yorum|yoruz|cagim|cagiz|cegim|c
 /** Kullanıcının hayatından bir şey: "kedim", "telefonum", "bize", "benim" */
 const ABOUT_ME = /(?:^| )(ben|benim|bana|beni|biz|bize|bizim|bizi|\w{2,}[iu]m|\w{2,}[ae]m|\w{2,}m[iu]z)(?= )/;
 
+/** "Ne güzel" soru değildir. */
+const exclaimed = (t: string) => t.replace(/\bne (?:kadar )?(?=(guzel|iyi|hos|tatli|sansliyim)\b)/g, "");
+
 /** Kullanıcı bir şey anlatıyorsa dinler: duygusuna uygun kısa bir karşılık ve bir soru. */
 export function listen(text: string, c: ChatContext, invited = false): string | null {
-  const t = fold(text);
-  if (/\?\s*$/.test(text) || (!invited && !MINE.test(t.replace(/ (ya|yaa|jarvis|bugun|dun|iste)$/, "")) && !(ABOUT_ME.test(t) && !wishLike(text)))) return null;
+  const t = exclaimed(fold(text));
+  if (/\?\s*$/.test(text) || (!invited && !MINE.test(t.replace(/ (ya|yaa|jarvis|bugun|dun|iste)$/, "")) && !(ABOUT_ME.test(t) && !wishLike(t)))) return null;
+  if (/\b(yeme[gk]\w*|corba\w*|pasta\w*|pizza\w*|borek\w*|kek\w*|tatli yap\w*)\b/.test(t) && !BAD.test(t)) return tell(["Kokusu buraya kadar geldi sayılır. Şimdiden afiyet olsun", "Kulağa lezzetli geliyor. Afiyet olsun"], c);
   if (BAD.test(t)) return tell([{ say: "Bunu duyduğuma üzüldüm. Sonra ne oldu?", expects: TELL }, { say: "Zor olmuş. Sizi en çok hangi kısmı üzdü?", expects: TELL }, "Anlıyorum. Bunu atlatacağınıza inanıyorum; yapabileceğim bir şey olursa söyleyin"], c);
   if (GOOD.test(t)) return tell([{ say: "Buna sevindim. En güzel yanı neydi?", expects: TELL }, "Ne güzel. Böyle günler çoğalsın", "Bunu duymak güzel. Tadını çıkarın"], c);
   return tell([{ say: "Anladım. Biraz daha anlatır mısınız?", expects: TELL }, { say: "Sizi dinliyorum. Peki nasıl geçti?", expects: TELL }, "Anladım. Bir isteğiniz olursa söylemeniz yeterli"], c);
@@ -437,7 +450,7 @@ const VERB_ASK: [RegExp, string, string][] = [
   [/^(hatirlat|hatirlatsana)$/, "hatırlat", "Neyi, ne zaman hatırlatayım? Örneğin “10 dakika sonra çayı hatırlat”"],
 ];
 const NOUN_ASK: [RegExp, string, string][] = [
-  [/^(sesi?|ses)( yuzde| biraz)?$/, "sesi", "Sesi açayım mı, kısayım mı? Bir sayı da söyleyebilirsiniz"],
+  [/^(sesi?|ses)( yuzde| biraz)?( kir)?$/, "sesi", "Sesi açayım mı, kısayım mı? Bir sayı da söyleyebilirsiniz"],
   [/^(parlaklig?k?i?|ekrani?)$/, "parlaklığı", "Parlaklığı artırayım mı, azaltayım mı?"],
   [/^(muzik|muzigi|sarki|sarkiyi)$/, "müziği", "Müziği başlatayım mı, durdurayım mı?"],
   [/^(mikrofonu?)$/, "mikrofonu", "Mikrofonu açayım mı, kapatayım mı?"],
@@ -523,7 +536,7 @@ export function clarify(text: string, c: ChatContext): string {
   const heard = listen(text, c);
   if (heard) return heard;
 
-  if (/\?\s*$/.test(text) || /\b(ne|nedir|kim|kimdir|nerede|neresi|kac|nasil|neden|niye|nicin|hangi|hangisi|ne zaman|mi|mu|midir)\b/.test(t)) {
+  if (/\?\s*$/.test(text) || /\b(ne|nedir|kim|kimdir|nerede|neresi|kac|nasil|neden|niye|nicin|hangi|hangisi|ne zaman|mi|mu|midir)\b/.test(exclaimed(t))) {
     if (/\b(sence|bence)\b/.test(t)) return ask("Bu konuda sağlam bir fikrim yok, uydurmak da istemem. Siz ne düşünüyorsunuz?", TELL);
     if (/\b(yapayim mi|yapmali miyim|edeyim mi|gideyim mi|alayim mi)\b/.test(t)) return ask("Karar sizin; ben olsam en iyi ve en kötü ihtimali yan yana yazardım. Sizi en çok düşündüren ne?", TELL);
     return search("Bunun cevabını bilmiyorum, uydurmak da istemem. İnternette arayayım mı?");

@@ -1,5 +1,5 @@
 import { askedPerson, whoIn } from "./about";
-import { factAsked } from "./ask";
+import { clockAsked, factAsked } from "./ask";
 import { exchangeOf, lifeAsked, topicOf } from "./knowledge";
 import { numberAt } from "./numbers";
 import { fold } from "./text";
@@ -117,6 +117,14 @@ export function complete(text: string, history: string[], known: Known): string 
     return null;
   }
 
+  // "Tokyo'da saat kaç?" → "peki New York'ta?"
+  if (clockAsked(last) && raw.length <= 3 && /[dt][ae]$/.test(t) && !raw.some((x) => NOT_A_NAME.test(fold(x)) || /\d/.test(x))) return `${said} saat kaç`;
+  // "Hangi yıl doğdu?" → "nerede?"
+  if (/^nere(de|li)( dogdu)?$/.test(t)) {
+    const life = lifeAsked(last);
+    if (life && !life.died) return `${life.who} nerede doğdu`;
+  }
+
   // Yalnızca kişi: "Peki Zeynep?", "Ya ablamın?"
   const who = whoIn(said, known.notes);
   if (who && (fold(who) === t || /^(ben|benimki)$/.test(t))) {
@@ -189,6 +197,10 @@ function lastAct(raw: string[], last: string, known: Known): string | null {
   const w = raw.map(fold);
   const t = w.join(" ");
   if (known.timer(last)) {
+    // "Yok ya, 25 olsun": birim öncekinden alınır.
+    const other = /^(?:(?:yok|ya|hayir|pardon|dur|aslinda) )*(\d+) (?:olsun|yap)$/.exec(t);
+    const unit = other && /\b(saniye|dakika|saat)/.exec(fold(last))?.[1];
+    if (unit) return `Süreyi ${other[1]} ${unit} yap`;
     if (/^(?:(?:vazgectim|bosver|neyse|yok|hayir|aslinda) )?(?:onu |bunu |sunu )?(?:iptal(?: et| edelim)?|vazgectim|vazgec|sil|durdur|gerek yok|gerek kalmadi)$/.test(t)) return "Sayacı iptal et";
     const to = /^(?:onu |sureyi )?(.+ (?:saniye|dakika|dk|saat)) ?(daha uzat|uzat|daha ekle|ekle|daha|kisalt|yap|olsun|olarak degistir)$/.exec(t);
     const n = to && numberAt(to[1]!.split(" "), 0);

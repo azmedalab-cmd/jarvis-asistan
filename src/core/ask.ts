@@ -45,6 +45,7 @@ const COMMON: [RegExp, string][] = [
   [/^(gunes sistemin\w* |gunes sistemindeki )?en sicak gezegen\w* (hangisi|ne|nedir)$/, "En sıcak gezegen Venüs'tür; kalın atmosferi ısıyı tuttuğu için Merkür'den bile sıcaktır."],
   [/^gunese en yakin gezegen\w* (hangisi|ne|nedir)$/, "Güneş'e en yakın gezegen Merkür'dür."],
   [/^(gunes sistemin\w* |gunes sisteminde )?kac (tane )?gezegen var$/, "Güneş Sistemi'nde sekiz gezegen var: Merkür, Venüs, Dünya, Mars, Jüpiter, Satürn, Uranüs ve Neptün."],
+  [/^jupiter(in)? kac (tane )?(uydusu|ayi) var$/, "Jüpiter'in 90'dan fazla bilinen uydusu var; yenileri bulundukça sayı artıyor. En büyükleri Ganymede, Callisto, Io ve Europa."],
   [/^mars(in|ta)? kac (tane )?(uydusu|ayi) var$/, "Mars'ın iki uydusu var: Phobos ve Deimos."],
   [/^(dunyanin|yer)\w* kac (tane )?(uydusu|ayi) var$/, "Dünya'nın tek doğal uydusu Ay'dır."],
   [/^(dunyada )?kac (tane )?kita var$/, "Yaygın sayıma göre yedi kıta var: Asya, Afrika, Kuzey Amerika, Güney Amerika, Antarktika, Avrupa ve Avustralya."],
@@ -98,7 +99,9 @@ function stems(name: string, kase: Case): string[] {
     "": [],
   };
   const list = cut[kase].filter((re) => re.test(name)).map((re) => name.replace(re, ""));
-  return [...new Set([...list, name])].filter((x) => x.length >= 2);
+  // "Çitalar", "Python dilini", "Nil nehri": maddenin adı daha kısadır.
+  const more = [...list, name].flatMap((x) => [x.replace(/ (?:dili|nehri|oyunu|programı|gezegeni|kulesi|adası)$/iu, ""), x.replace(/(?<=\p{L}{3})l[ae]r$/iu, "")]);
+  return [...new Set([...list, ...more, name])].filter((x) => x.length >= 2);
 }
 
 function countryOf(names: string[]): string | undefined {
@@ -142,6 +145,8 @@ const RULES: Rule[] = [
   { re: /^(.+?) (?:kac (?:metre|kilometre|km|santim\w*)(?: \S+)?|ne kadar (?:yuksek|uzun|derin)(?:tir|dur)?)$/, kind: "length", kase: "" },
   { re: /^(.+?) \S+(?:[ae]|[dt][ae]n) (?:ne kadar uzak\w*|kac kilometre uzak\w*)$/, kind: "length", kase: "", root: /uzakli/ },
   { re: /^(.+?) \S+[dt][ae]n kac kat (?:daha )?\S+$/, kind: "number", kase: "", root: /\bkat/ },
+  { re: /^(.+?) (?:hangi (?:denize|okyanusa|gole)|nereye) dokul\w*$/, kind: "name", kase: "", root: /dokul/ },
+  { re: /^(.+?) (?:saatte kac (?:km|kilometre)|ne kadar hizli|saatte ne kadar)(?: hiz\w*)?(?: \S+)?$/, kind: "number", kase: "", root: /saatte|hiz/ },
   { re: /^(.+?) kac derecede (?:kaynar|donar|erir)$/, kind: "number", kase: "", root: /derece/ },
   { re: /^(.+?) kac \S+ var(?:dir)?$/, kind: "number", kase: "loc" },
   { re: new RegExp(`^(.+?) (?:kurucusu|yazari|yonetmeni|mucidi|ressami|bestecisi|yapimcisi|sahibi|baskani) ${IS}$`), kind: "who", kase: "gen" },

@@ -404,7 +404,7 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
     return `${pick(JOKES, talk, random)}.`;
   }
   // "En sevdiğin yemek ne?" öneri değil, Jarvis'e sorulan bir sorudur.
-  const topic = /\ben (cok )?sevdigin\b/.test(t) ? undefined : TOPICS.find(([re]) => re.test(t))?.[1];
+  const topic = /\ben (cok )?sevdigin\b|\bhediye\w*\b/.test(t) ? undefined : TOPICS.find(([re]) => re.test(t))?.[1];
   if (topic && (topic === "activity" || ASKS.test(t)) && !/\b(nedir|kimdir|kac|nasil|neden|niye|kim)\b/.test(t)) return suggest(topic);
 
   const writing = /\b(yaz\w*|mesaj\w*|soz\w*|anlat\w*|oku\w*|soyle\w*|hazirla\w*)\b/.test(t) && TEXTS.find(([re]) => re.test(t))?.[1];

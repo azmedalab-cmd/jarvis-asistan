@@ -9,7 +9,7 @@ import type { Source } from "./brain";
 import { askFact, asksSecret, current, forgets, isQuestion, keyOf, learned, mentions, secret } from "./facts";
 import { complete, type Known } from "./follow";
 import { firstNumber, numberAt, spaced } from "./numbers";
-import { calculate, calendar, convert, discount, hhmm, longDay, parseAlarm } from "./reckon";
+import { calculate, calendar, convert, discount, hhmm, longDay, parseAlarm, share } from "./reckon";
 import { corrected, correction, findFix, type Effect, type Hearing } from "./repair";
 import { endMode, endsMode, startMode } from "./session";
 import { Store } from "./store";
@@ -379,16 +379,22 @@ const SHORT: Record<string, string> = {
 /** Aynı isteğin dolaylı söylenişleri. Bilgisayarı değiştirenler ("ses çok yüksek") burada değildir: onlar sorulur (`guess.ts`). */
 const REPHRASE: [RegExp, string][] = [
   [/^(?:bugun )?haber\w* (?:ne|neler) var(?: ne yok)?$/, "günün haberleri"],
+  [/^(\S+) haberlerinde (?:ne|neler) var(?: ne yok)?$/, "$1 haberleri"],
+  [/^(\S+?)'?[dt][ae]n cik$/, "$1 kapat"],
+  [/^youtube'?da (.+?)(?: video\w*)? (?:bak|goster|izleyelim)$/, "youtube'da $1 ara"],
 ];
 const rephrased = (text: string): string => {
   const t = fold(text);
-  return REPHRASE.find(([re]) => re.test(t))?.[1] ?? text;
+  const hit = REPHRASE.find(([re]) => re.test(t));
+  return hit ? t.replace(...hit) : text;
 };
 
 /** Sözün denenecek yazılışları: olduğu gibi, kibar ekleri atılmış, yazımı düzeltilmiş, baştaki dolgu sözü atılmış */
 const variants = (text: string): Set<string> => {
   const bare = text.trim().replace(/^(?:tamam|peki|iyi|güzel|hayır|evet|ya|e|şey|hadi|bak)[,\s]+(?=\S+\s+\S)/iu, "");
   const spoken = casual(text);
+  // "Bana ... söyle" kalıbında "bana" yer adı sanılmasın.
+  if (/^bana .+ s[öo]yle\W*$/i.test(text.trim()) && !/^bana/i.test(spoken)) return new Set([spoken, plainly(spoken)]);
   return new Set([text.trim(), plainly(text), plainly(mend(text)), plainly(bare), plainly(mend(bare)), spoken, plainly(spoken), plainly(mend(spoken)), rephrased(spoken)]);
 };
 
@@ -637,9 +643,11 @@ function completed(text: string, ctx: LocalContext): string | null {
     },
   };
   const history: string[] = [];
-  for (const e of state.log.filter((x) => x.who === "user" && now - Date.parse(x.at) < MEMORY_MS).slice(-8)) history.unshift(complete(e.text, history, known) ?? e.text);
-  for (const e of ctx.earlier ?? []) history.unshift(complete(e, history, known) ?? e);
-  return complete(text, history, known) ?? complete(mend(text), history, known);
+  // Ağızla söylenen eski söz de aynı yolla tamamlanır: "hangi yıl doğmuştu" → "Atatürk hangi yıl doğdu".
+  const join = (x: string) => complete(x, history, known) ?? complete(mend(x), history, known) ?? complete(casual(x), history, known);
+  for (const e of state.log.filter((x) => x.who === "user" && now - Date.parse(x.at) < MEMORY_MS).slice(-8)) history.unshift(join(e.text) ?? e.text);
+  for (const e of ctx.earlier ?? []) history.unshift(join(e) ?? e);
+  return join(text);
 }
 
 /** "Az önce ne sordum?", "Ne dedin?" */
@@ -699,7 +707,7 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   }
   const units = lang === "tr" ? convert(text) : null;
   if (units) return sir(units);
-  const price = lang === "tr" ? discount(text) : null;
+  const price = lang === "tr" ? (discount(text) ?? share(text)) : null;
   if (price) return sir(price);
   const sum = calculate(text);
   if (sum !== null) return sir(sum.toLocaleString(LOCALE[lang], { maximumFractionDigits: 4 }));
