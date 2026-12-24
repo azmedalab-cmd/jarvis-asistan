@@ -201,6 +201,70 @@ export class Presence {
   }
 }
 
+/** Yüz, el, klavye ve fare bu kadar süre yoksa kişinin orada olup olmadığına ayrıca bakılır. */
+const DOUBT_MS = 15_000;
+/** İki bakışta da kimse yoksa kalkmıştır. */
+const LOOK_AGAIN_MS = 4000;
+/** Kişi orada ama yüzü görünmüyorsa (yan ekrana bakıyor) bu aralıkla yeniden bakılır. */
+const STILL_HERE_MS = 25_000;
+/** Kalkan kişi mutlaka kıpırdar. Hareket olmadan görünmez olduysa (ışık söndü) uzun süre beklenir. */
+const DARK_MS = 180_000;
+
+/**
+ * Kişi masada mı? Yüz, el, klavye ve fare orada olduğunu gösterir. Hiçbiri yoksa hemen karar verilmez: başını çeviren ya da
+ * yan ekrana bakan kişi kalkmış değildir. Önce görüntüde bir insan aranır (`person`).
+ */
+export class Seat {
+  /** Kamera açıldığında henüz bilinmez. */
+  here?: boolean;
+  private lastAt: number;
+  private movedAt = -Infinity;
+  /** Bir sonraki insan araması bundan önce yapılmaz. */
+  private nextAt = -Infinity;
+  private missed = 0;
+  private faces = 0;
+  constructor(now: number) {
+    this.lastAt = now;
+  }
+  /** Kişinin orada olduğu kesin. Boş masaya geldiyse `true`. */
+  sign(at: number): boolean {
+    this.lastAt = Math.max(this.lastAt, at);
+    this.missed = 0;
+    const came = this.here === false;
+    this.here = true;
+    return came;
+  }
+  /** Yüz okundu. Tek okumalık yüz (duvardaki resim, geçen biri) geliş sayılmaz. */
+  face(seen: boolean, at: number): boolean {
+    this.faces = seen ? this.faces + 1 : 0;
+    return seen && (this.here !== false || this.faces >= 2) && this.sign(at);
+  }
+  moved(at: number): void {
+    this.movedAt = at;
+  }
+  /** Klavye ve farenin durumunu sormaya, ardından görüntüde insan aramaya değer mi? */
+  doubtful(at: number): boolean {
+    return this.here !== false && at - this.lastAt > DOUBT_MS && at >= this.nextAt;
+  }
+  /** Aramanın sonucu. Kalktıysa bir kez `true`. */
+  person(found: boolean, at: number): boolean {
+    if (!this.doubtful(at)) return false;
+    const left = this.movedAt > this.lastAt - 5000;
+    this.nextAt = at + (found || !left ? STILL_HERE_MS : LOOK_AGAIN_MS);
+    if (found) {
+      this.missed = 0;
+      this.lastAt = at;
+      this.here = true;
+      return false;
+    }
+    if (++this.missed < 2 || (!left && at - this.lastAt < DARK_MS)) return false;
+    const gone = this.here === true;
+    this.here = false;
+    this.faces = 0;
+    return gone;
+  }
+}
+
 // ---- Hareket ----
 
 /** Değişen piksellerin oranı (0-1). Işığın hepsini birden açıp koyultması hareket sayılmaz. */

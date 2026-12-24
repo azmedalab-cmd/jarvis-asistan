@@ -11,12 +11,13 @@ export type Gesture = HandGesture | FaceGesture;
 /** `usual`: kullanıcı değiştirmediyse yapılan iş */
 export const HAND_GESTURES: { id: HandGesture; name: string; how: string; usual: string }[] = [
   { id: "palm", name: "Açık eli tutmak", how: "bir saniye, kıpırdatmadan", usual: "play_pause" },
-  { id: "swipe_right", name: "Açık eli sağa savurmak", how: "önce elinizi yavaşça sola alın", usual: "next" },
-  { id: "swipe_left", name: "Açık eli sola savurmak", how: "önce elinizi yavaşça sağa alın", usual: "previous" },
+  { id: "swipe_right", name: "Açık eli sağa savurmak", how: "en kolayı sol elinizle; sağ elinizi önce yavaşça sola alın", usual: "next" },
+  { id: "swipe_left", name: "Açık eli sola savurmak", how: "en kolayı sağ elinizle; sol elinizi önce yavaşça sağa alın", usual: "previous" },
   { id: "swipe_up", name: "Açık eli yukarı savurmak", how: "yukarıda durdurun", usual: "task_view" },
   { id: "swipe_down", name: "Açık eli aşağı savurmak", how: "aşağıda, görüntünün içinde durdurun", usual: "desktop" },
   { id: "thumb", name: "Başparmak yukarı", how: "diğer parmaklar kapalı", usual: "volume_up" },
-  { id: "ok", name: "Tamam işareti", how: "baş ve işaret parmağı halka, diğer üçü açık", usual: "screenshot" },
+  // Parmakları açık tıklamaya çok benzer; istemeden ekran görüntüsü almasın diye kendiliğinden bir işi yoktur.
+  { id: "ok", name: "Tamam işareti", how: "baş ve işaret parmağı halka, diğer üçü açık", usual: "" },
   { id: "rock", name: "Rock işareti", how: "işaret ve serçe parmak açık", usual: "mute" },
   { id: "call", name: "Telefon işareti", how: "baş ve serçe parmak açık", usual: "listen" },
 ];
