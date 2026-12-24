@@ -96,3 +96,25 @@ describe("uygulama listesi gelmeden", () => {
     expect(acted).not.toHaveBeenCalled();
   });
 });
+
+describe("telefonda", () => {
+  it.each(["parlaklığı 40 yap", "modu bitir", "mikrofonu kapat", "sesi kısar mısın"])("bilgisayar işi açıkça söylenir: %s", async (text) => {
+    const x = slow();
+    const asked = x.jarvis.submit(text);
+    await wait(20);
+    x.ready();
+    await asked;
+    expect(x.said).toEqual(["Bunu yalnızca bilgisayardaki Jarvis yapabilir, efendim."]);
+  });
+
+  it("çalışan sayaç varken 'ne kadar kaldı' sayacı söyler", async () => {
+    const x = slow();
+    const all = (async () => {
+      for (const t of ["sayaç kur", "5 dakika", "ne kadar kaldı"]) await x.jarvis.submit(t);
+    })();
+    await wait(20);
+    x.ready();
+    await all;
+    expect(x.said.at(-1)).toMatch(/^(5 dakika|4 dakika 59 saniye)\D* kaldı, efendim\.$/);
+  });
+});

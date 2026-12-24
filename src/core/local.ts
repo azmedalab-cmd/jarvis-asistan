@@ -340,6 +340,7 @@ async function answer(text: string, ctx: LocalContext): Promise<string | null> {
   }
   const { store } = ctx.tools;
   if (store.state.settings.lang !== "tr") return lookedUp(text, ctx);
+  if (store.kind === "web" && onlyOnPc(text)) return `Bunu yalnızca bilgisayardaki Jarvis yapabilir${store.state.settings.honorific ? `, ${store.state.settings.honorific}` : ""}.`;
   const fix = await findFix(text, (await ctx.others?.()) ?? [], { state: store.state, apps: ctx.apps, effect: (say) => effectOf(say, ctx) });
   if (fix?.sure) {
     ctx.onFix?.(text, fix.say);
@@ -398,6 +399,14 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
   const dry: LocalContext = { ...ctx, tools, sources: [], talk: { ...(ctx.talk ?? newTalk()), used: new Set(ctx.talk?.used) } };
   const reply = await understand(completed(text, dry) ?? text, dry);
   return reply === null ? "no" : acts ? "act" : "answer";
+}
+
+/** Telefonda anlaşılan ama tarayıcının izin vermediği istek: parlaklık, ses düzeyi, mod bitirme... */
+function onlyOnPc(text: string): boolean {
+  return [text, plainly(text)].some((x) => {
+    const step = parseStep(x, []);
+    return endsMode(x) !== null || (!!step && toAction(step) !== null && step.action !== "open_url" && step.action !== "open_app" && step.action !== "close_app");
+  });
 }
 
 /** Uygulama listesi gelmeden cevaplanabilir mi? Söz yapılmadan denenir; listeye bakılırsa ya da anlaşılmazsa beklemek gerekir. */
@@ -761,8 +770,13 @@ async function alone(
     });
     const again = said ?? remembered(text, ctx, sir);
     if (again !== null) return again;
-    // Öncesinde bağlanacak bir soru yoksa tahmin etmek yerine sorar.
-    if (/^(tam )?(olarak )?(daha )?(kac (saniye|dakika|saat|gun|hafta|ay)|ne kadar)( zaman| sure)? (kaldi|kalmis)$/.test(t)) return "Neye ne kadar kaldığını soruyorsunuz? Örneğin “Doğum günüme kaç saat kaldı?” diyebilirsiniz.";
+    const howLong = /^(?:tam )?(?:olarak )?(?:daha )?(kac (?:saniye|dakika|saat|gun|hafta|ay)|ne kadar)(?: zaman| sure)? (?:kaldi|kalmis)$/.exec(t);
+    if (howLong) {
+      // Çalışan sayaç varsa kastedilen odur; yoksa tahmin etmek yerine sorar.
+      const now = (ctx.now ?? new Date()).getTime();
+      const left = store.state.timers.some((x) => x.at > now) ? counting(`sure ${howLong[1]} kaldi`, now, ctx) : null;
+      return left ? sir(left) : "Neye ne kadar kaldığını soruyorsunuz? Örneğin “Doğum günüme kaç saat kaldı?” diyebilirsiniz.";
+    }
   }
   if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|\bne ise yar\w*|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir(HELP);
   return null;
