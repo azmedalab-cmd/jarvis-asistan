@@ -76,6 +76,12 @@ const REFIND_MS = 700;
 const LIPS_MS = 45;
 /** Klavye ve fare kullanılıyor mu diye bu aralıkla sorulur; cevap beklenmez. */
 const BUSY_MS = 200;
+/** Kareler bundan seyrek geliyorsa kamera, ışık yetmediği için her kareyi uzun pozluyordur (akşam saniyede ~10 kare). */
+const SLOW_FRAMES_MS = 42;
+/** Kısa pozlama: saniyenin 32'de biri. Görüntü kararır ama kamera saniyede 30 kareyi yetiştirir ve hızlı el bulanmaz. Birimi 0,1 ms. */
+const SHORT_EXPOSURE = 312.5;
+/** Kısa pozlama açıkken uygulama kapanırsa sonraki açılışta kameranın kendi ayarı geri gelsin. */
+const EXPOSED = "jarvis.exposure";
 /** El bu kadar süre görünmezse yalnızca ele gereken modeller bellekten çıkar. */
 const UNUSED_MS = 3 * 60_000;
 /** Kapatılan kameranın modelleri kısa süre hazır bekler; hemen yeniden açılınca beklenmez. */
@@ -119,9 +125,15 @@ export class Camera {
   /** Atölye açıkken eller Windows'u değil, yalnızca o ekranı yönetir. */
   private studio?: { hands: StudioHands; send(frame: StudioFrame): void; opened: boolean; aspect: number };
   /** Müzik, Spor ve Oyun ekranları: yalnızca istedikleri modeller çalışır, eller Windows'u yönetmez. */
-  private stage?: { wants: StageWants; hands: StageHands; body: BodyTrack; lips: Lips; send(frame: StageFrame): void; opened: boolean; aspect: number; busy: boolean; bodyAt: number; seenAt: number };
+  private stage?: { wants: StageWants; hands: StageHands; body: BodyTrack; lips: Lips; send(frame: StageFrame): void; opened: boolean; aspect: number; busy: boolean; bodyAt: number; seenAt: number; hurryAt: number };
   /** Eldeki karenin geldiği an */
   private cameAt = 0;
+  /** İki kare arasındaki ortalama süre (ms) */
+  private every = 33;
+  /** Ortak ekran için pozlaması kısaltılan kamera */
+  private exposed?: MediaStreamTrack | undefined;
+  /** Pozlama kameranın kendi ayarına dönerken bitince çözülür. */
+  private restoring?: Promise<unknown> | undefined;
   /** Pencere gizliyken yalnızca ekranda yazan bilgiler (ifade) seyrek okunur. */
   private visible = true;
   /** Tek ele bakan model yanlış eli bulduysa bu ana kadar iki el aranır. */
@@ -239,7 +251,7 @@ export class Camera {
     this.handState = "none";
     const opened = this.stage?.opened || this.studio?.opened || !this.wanted;
     this.studio = undefined;
-    const stage = { wants, hands: new StageHands(), body: new BodyTrack(), lips: new Lips(), send, opened, aspect: 4 / 3, busy: false, bodyAt: -Infinity, seenAt: performance.now() };
+    const stage = { wants, hands: new StageHands(), body: new BodyTrack(), lips: new Lips(), send, opened, aspect: 4 / 3, busy: false, bodyAt: -Infinity, seenAt: performance.now(), hurryAt: Infinity };
     this.stage = stage;
     // Kamera o sırada açılıyorsa yarıda kesilmez.
     while (this.state === "opening") await sleep(50);
@@ -277,8 +289,40 @@ export class Camera {
   private dropStage(): void {
     if (!this.stage) return;
     this.stage = undefined;
+    void this.expose(false);
     this.eyes.body.stop();
     this.eyes.face.place(false);
+  }
+
+  /**
+   * Kameranın pozlamasını kısaltır ya da kendi ayarına bırakır. Yalnızca ışığı kendisi ayarlayan kameraya dokunulur;
+   * kullanıcının elle ayarladığı kamera olduğu gibi kalır.
+   */
+  private async expose(short: boolean): Promise<void> {
+    const track = short ? this.stream?.getVideoTracks()[0] : this.exposed;
+    if (!track || short === (this.exposed === track)) return;
+    const can = track.getCapabilities?.() as { exposureMode?: string[]; exposureTime?: { min: number; max: number } } | undefined;
+    const now = track.getSettings() as { exposureMode?: string };
+    if (short && !(now.exposureMode === "continuous" && can?.exposureMode?.includes("manual") && (can.exposureTime?.max ?? 0) >= SHORT_EXPOSURE)) return;
+    this.exposed = short ? track : undefined;
+    if (short) localStorage.setItem(EXPOSED, "1");
+    const set = short ? { exposureMode: "manual", exposureTime: SHORT_EXPOSURE } : { exposureMode: "continuous" };
+    const done = track.applyConstraints({ advanced: [set as MediaTrackConstraintSet] }).then(() => true, () => false);
+    if (short) return void (await done);
+    this.restoring = done;
+    if (await done) localStorage.removeItem(EXPOSED);
+    if (this.restoring === done) this.restoring = undefined;
+  }
+
+  /** Kamera loş ışıkta yavaşladıysa bir kez hızlandırılır; işe yaramazsa geri alınır. */
+  private hurry(stage: NonNullable<Camera["stage"]>, now: number): void {
+    if (stage.hurryAt === Infinity) stage.hurryAt = now + 1000;
+    if (now < stage.hurryAt) return;
+    stage.hurryAt = now + 3000;
+    if (this.every <= SLOW_FRAMES_MS) return;
+    if (!this.exposed) return void this.expose(true);
+    stage.hurryAt = now + 3_600_000;
+    void this.expose(false);
   }
 
   /** Ortak ekranın istediği modeller; ilki açılışta beklenir. */
@@ -444,7 +488,12 @@ export class Camera {
   }
 
   private disconnect(): void {
-    this.stream?.getTracks().forEach((t) => t.stop());
+    const { stream } = this;
+    void this.expose(false);
+    const stop = () => stream?.getTracks().forEach((t) => t.stop());
+    // Kamera kapanmadan önce kendi ışık ayarına döner; kapanan kameraya ayar gitmez.
+    if (this.restoring) void Promise.race([this.restoring, sleep(500)]).finally(stop);
+    else stop();
     this.stream = undefined;
     this.label = "";
     this.held?.close();
@@ -497,6 +546,11 @@ export class Camera {
     this.stream = stream;
     this.label = camera.label;
     const track = stream.getVideoTracks()[0]!;
+    this.every = 33;
+    if (localStorage.getItem(EXPOSED)) {
+      this.exposed = track;
+      void this.expose(false);
+    }
     track.addEventListener("ended", () => {
       if (this.stream !== stream) return;
       this.disconnect();
@@ -564,7 +618,9 @@ export class Camera {
       }
       this.held?.close();
       this.held = frame;
-      this.cameAt = performance.now();
+      const now = performance.now();
+      this.every += 0.1 * (Math.min(200, now - this.cameAt) - this.every);
+      this.cameAt = now;
       this.pass();
     }
   }
@@ -653,6 +709,7 @@ export class Camera {
   /** Ortak ekran açıkken: istenen modeller her kareye bakar, aranan bir şey yokken seyrekleşir, gerisi hiç çalışmaz. */
   private staged(stage: NonNullable<Camera["stage"]>, eye: Eye, now: number): Look[] {
     if (!this.visible) return this.glance(eye, now);
+    this.hurry(stage, now);
     const { wants, hands } = stage;
     const found = hands.count > 0 || stage.body.body !== undefined;
     const looks: Look[] = [];

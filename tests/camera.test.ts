@@ -918,6 +918,61 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
     expect(go(0.95, 0.38, 2)).toBe(true);
   });
 
+  it("gerçek bir denemedeki öpücükleri ilk karesinden yakalar, sakin ağızda ve gülümsemede susar", () => {
+    // [saniyenin yüzde biri, büzülme puanı %, ağız eni %]: sakin, öpücük, sakin, öpücük, gülümseme
+    const read = [[0,31,48],[10,16,48],[20,18,49],[31,9,51],[40,25,49],[49,15,50],[59,10,51],[67,22,50],[75,30,50],[83,38,50],[91,46,50],[100,54,49],[108,46,50],[120,45,51],[129,66,51],[139,46,51],[148,28,52],[160,15,52],[170,26,52],[180,10,55],[188,8,54],[197,12,53],[208,17,54],[218,34,52],[228,20,53],[238,27,53],[248,35,52],[257,28,52],[267,30,53],[276,27,53],[287,39,51],[298,90,46],[308,98,44],[317,98,43],[327,98,43],[339,99,41],[350,99,41],[358,99,41],[368,99,41],[380,99,42],[389,99,42],[399,99,41],[409,99,42],[418,99,41],[429,98,43],[439,99,42],[448,99,40],[458,99,41],[468,99,41],[478,99,43],[488,99,41],[497,100,40],[507,99,40],[517,99,40],[527,96,46],[537,66,50],[546,25,51],[557,21,52],[566,8,54],[577,5,54],[587,7,54],[597,8,53],[608,12,52],[618,9,54],[629,8,54],[638,12,53],[648,14,53],[658,11,53],[666,25,52],[677,22,52],[689,12,53],[699,14,53],[709,22,53],[718,37,52],[728,38,52],[738,36,51],[748,44,51],[756,95,46],[765,99,41],[776,99,42],[785,99,42],[794,99,42],[803,100,39],[815,99,40],[824,100,40],[834,100,40],[843,99,40],[853,100,39],[865,100,39],[878,98,41],[886,99,41],[898,99,40],[906,99,41],[915,99,41],[924,100,39],[933,99,39],[944,99,40],[954,99,40],[963,100,39],[975,100,39],[986,84,49],[998,11,54],[1005,1,54],[1016,0,58],[1025,0,68],[1035,0,68],[1046,0,71],[1055,0,70],[1064,0,69],[1074,0,66],[1084,0,66],[1094,0,65],[1103,0,65],[1113,0,64],[1124,0,62],[1133,0,62],[1142,0,62],[1153,0,62],[1163,0,62],[1173,0,63],[1183,0,64],[1192,0,64],[1203,0,63],[1216,0,62],[1228,0,62],[1239,0,63]] as const;
+    const lips = new Lips();
+    const wrong = read.filter(([t, pucker, mouth]) => {
+      lips.update({ pucker: pucker / 100, mouth: mouth / 100 }, t * 10);
+      return lips.kissing !== (pucker > 90 && mouth < 47);
+    });
+    expect(wrong).toEqual([]);
+  });
+  it("loş ışıkta yavaşlayan kameranın pozlamasını kısaltır, ekran kapanınca kendi ayarına döndürür", async () => {
+    const { camera, inner, frame } = open();
+    const saved = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v), removeItem: (k: string) => saved.delete(k) });
+    vi.stubGlobal("document", { hasFocus: () => true });
+    const done: string[] = [];
+    let mode = "continuous";
+    const track = {
+      getCapabilities: () => ({ exposureMode: ["continuous", "manual"], exposureTime: { min: 1.2, max: 5000 } }),
+      getSettings: () => ({ exposureMode: mode }),
+      applyConstraints: async ({ advanced: [set] }: { advanced: [{ exposureMode: string }] }) => void done.push((mode = set.exposureMode)),
+      stop: () => done.push("stop"),
+    };
+    camera.stream = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
+    const hidden = camera as unknown as { every: number; stage: { hurryAt: number; opened: boolean } };
+    const later = () => {
+      hidden.stage.hurryAt = 0;
+      frame();
+    };
+    // Işık yeterken kameraya dokunulmaz.
+    await camera.openStage({ hands: 2 }, () => {});
+    hidden.every = 34;
+    later();
+    expect(done).toEqual([]);
+    hidden.every = 95;
+    later();
+    expect([done, saved.size]).toEqual([["manual"], 1]);
+    // Kamerayı ekran açtıysa: önce ayar döner, sonra kamera kapanır.
+    hidden.stage.opened = true;
+    camera.closeStage();
+    await new Promise((r) => setTimeout(r));
+    expect([done, saved.size, camera.wanted]).toEqual([["manual", "continuous", "stop"], 0, false]);
+    // Elle ayarlanmış kameraya hiç dokunulmaz.
+    done.length = 0;
+    mode = "manual";
+    inner.state = "on";
+    camera.stream = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
+    await camera.openStage({ hands: 2 }, () => {});
+    hidden.every = 95;
+    later();
+    camera.closeStage();
+    expect(done).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   /** Kamerası açık sayılan `Camera`; modeller yerine sahte işçi */
   function open(quiet = 60_000) {
     const asked: string[] = [];

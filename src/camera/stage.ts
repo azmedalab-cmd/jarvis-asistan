@@ -463,6 +463,7 @@ export class Lips {
   private pucker?: number | undefined;
   private mouth?: number | undefined;
   private lostAt?: number | undefined;
+  private at?: number | undefined;
 
   /** `pucker`: yüz modelinin `mouthPucker` puanı · `mouth`: ağzın eni; yüz görünmüyorsa `null` */
   update(seen: { pucker: number; mouth: number } | null, at: number): void {
@@ -475,13 +476,16 @@ export class Lips {
       const pucker = (this.pucker ??= Math.min(seen.pucker, PUCKER_REST));
       const mouth = (this.mouth ??= clamp(seen.mouth, ...MOUTH_REST));
       const pursed = clamp((seen.pucker - pucker - 0.05) / (0.75 - pucker));
-      const narrow = clamp((1 - seen.mouth / mouth - 0.05) / 0.15);
+      const narrow = clamp((1 - seen.mouth / mouth - 0.04) / 0.1);
       this.kiss = Math.min(pursed, narrow);
-      // Sakin hâl öpücük sürerken öğrenilmez; gülümseme de ağzı genişlettiği için yavaş, geri dönüşü hızlı izlenir.
+      // Sakin hâl öpücük sürerken öğrenilmez. Gülerken ve konuşurken büzülme puanı sıfıra iner; ağzın o zamanki eni yavaş izlenir.
       if (!this.kissing && this.kiss < KISS_ON) {
-        this.pucker = Math.min(PUCKER_REST, pucker + (seen.pucker < pucker ? 0.3 : 0.01) * (seen.pucker - pucker));
-        this.mouth = clamp(mouth + (seen.mouth > mouth ? 0.01 : pursed < 0.3 ? 0.05 : 0.003) * (seen.mouth - mouth), ...MOUTH_REST);
+        const passed = Math.min(500, at - (this.at ?? at));
+        const toward = (from: number, to: number, ms: number) => from + (1 - Math.exp(-passed / ms)) * (to - from);
+        this.pucker = Math.min(PUCKER_REST, toward(pucker, seen.pucker, seen.pucker < pucker ? 150 : 5000));
+        this.mouth = clamp(toward(mouth, seen.mouth, seen.mouth > mouth ? (seen.pucker > 0.02 ? 3000 : 12_000) : pursed < 0.3 ? 600 : 15_000), ...MOUTH_REST);
       }
+      this.at = at;
     }
     this.kissing = this.kiss > (this.kissing ? KISS_OFF : KISS_ON);
   }
