@@ -65,6 +65,13 @@ export const VOCABULARY = (
   "oner onerir onerirsin tavsiye fikir fikri verebilir misin izlesem izlememi izlemeliyim oynasam oynamami dinlesem okusam okumami film dizi kitap yemek nedir kimdir yasinda yasindayim dogum anlat"
 ).split(" ").filter((w) => w.length >= 4);
 const KNOWN = new Set(VOCABULARY);
+/** Komut kelimesine benzeyen ama kendisi de doğru olan sözler: "demek" yemek sanılmasın. */
+const CORRECT = new Set(
+  "gunum gunumu gunume zamanim demek yemekte derecede nerede neresi neler neden saatte saatin sesin sesini sesimi haberin haberim yarim yarisi kadar zamanda ayarla ekrani dakikada baslar kapatma hasta hava filmi filmin dizide anlam anlami yardim dogru doktor kanal kasim gecen gelecek bende sende onlar karar ankara hayat".split(" "),
+);
+const ENDING = /^(?:n?[iu]n|l[ae]r\w{0,4}|[dt][ae]n?|[yns]?[iuae]|l[iu]k?|m[iu]z?|c[ae])$/;
+/** Bilinen kelimenin doğru ek almış hali: "derece-de", "bilgisayar-ın" */
+const inflected = (w: string) => CORRECT.has(w) || VOCABULARY.some((v) => v.length >= 4 && w.startsWith(v) && ENDING.test(w.slice(v.length)));
 /** Bitişik yazılmış soru eki: "yağacakmı", "açarmısın" */
 const ASKING_SUFFIX = /^(.{2,}(?:[aeiu]r|yor|c[ae]k|d[iu]|t[iu]|var))(m[iu](?:s[iu]n(?:iz)?)?)$/;
 
@@ -83,7 +90,7 @@ export function mend(text: string): string {
     })
     .map((token) => {
       const w = fold(token);
-      if (w.length < 4 || w.includes("'") || KNOWN.has(w)) return token;
+      if (w.length < 4 || w.includes("'") || KNOWN.has(w) || inflected(w)) return token;
       const allowed = w.length >= 8 ? 2 : 1;
       const near = VOCABULARY.map((v) => [distance(w, v), v] as const).filter(([d, v]) => d <= allowed && (d < 2 || v.slice(0, 2) === w.slice(0, 2))).sort((a, b) => a[0] - b[0]);
       const tie = near.length > 1 && near[0]![0] === near[1]![0] && near[0]![1].slice(0, 4) !== near[1]![1].slice(0, 4);

@@ -21,7 +21,7 @@ const INTENTS: Intent[] = [
   { say: "canım sıkılıyor", like: ["yapacak bir şey bul", "boş boş oturuyorum", "yapacak hiçbir şey yok", "sıkıntıdan patlıyorum", "beni oyala", "eğlenceli bir şey bul"] },
   { say: "mod fikri ver", like: ["nasıl bir mod yapabilirim", "mod önerin var mı", "yeni bir mod lazım", "aklına gelen bir mod var mı", "bana güzel bir mod hazırla", "hangi modu yapayım"] },
   { say: "neler yapabilirsin", like: ["özelliklerin neler", "bana nasıl yardımcı olabilirsin", "komutların ne", "sana ne sorabilirim", "sana neler diyebilirim", "seni nasıl kullanırım", "hangi işleri yaparsın", "yeteneklerin neler"] },
-  { say: "bugün hava nasıl", like: ["dışarısı soğuk mu", "dışarı çıksam üşür müyüm", "mont giymeli miyim", "hava sıcaklığı", "bugün ne giysem", "dışarısı nasıl", "kalın giyinmeli miyim"] },
+  { say: "bugün hava nasıl", like: ["dışarısı soğuk mu", "dışarı çıksam üşür müyüm", "mont giymeli miyim", "hava sıcaklığı", "bugün ne giysem", "dışarısı nasıl", "kalın giyinmeli miyim", "mont giyeyim mi", "şemsiye alayım mı", "dışarı çıkarken ne giyeyim"] },
   { say: "yarın hava nasıl", like: ["yarın dışarısı soğuk mu", "yarın ne giysem", "yarın mont giymeli miyim"] },
   { say: "günün haberleri", like: ["dünyada neler oluyor", "gündemde ne var", "son olaylar neler", "bugün neler olmuş", "gündemi anlat"] },
   { say: "gün batımı ne zaman", like: ["hava ne zaman kararır", "bugün kaçta kararıyor", "güneş ne zaman gidiyor"] },

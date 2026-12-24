@@ -40,7 +40,7 @@ const KIN_FORMS = Object.keys(KIN).flatMap((k) => {
   return ["", `${last}n`, last, `${last}n${last}z`].map((s) => [my + s, k] as const);
 });
 
-function kinOf(word: string): string | undefined {
+export function kinOf(word: string): string | undefined {
   const w = word.replace(/'.*$/, "");
   const exact = KIN_FORMS.find(([f]) => f === w);
   if (exact) return exact[1];
@@ -154,9 +154,19 @@ function readPeople(notes: string[]): Person[] {
 const called = (p: Person) => p.name ?? cap([p.which, KIN[p.kin!]![0]].filter(Boolean).join(" "));
 const owner = (p: Person) => (p.name ? genitive(p.name) : cap([p.which, KIN[p.kin!]![1]].filter(Boolean).join(" ")));
 
-/** Birinci kişiyle yazılmış notu kullanıcıya söylenecek hale çevirir: "En sevdiğim oyun" → "En sevdiğiniz oyun" */
+const narrow = (s: string) => ({ a: "ı", ı: "ı", o: "u", u: "u", e: "i", i: "i", ö: "ü", ü: "ü" })[s.toLocaleLowerCase("tr").match(/[aıeiouöü]/g)?.at(-1) ?? "i"]!;
+
+/** Birinci kişiyle yazılmış notu kullanıcıya söylenecek hale çevirir: "En sevdiğim oyun" → "En sevdiğiniz oyun", "koydum" → "koydunuz" */
 export function toYou(note: string): string {
   return note
+    .replace(/(\p{L}{2,}yor)um(?!\p{L})/gu, "$1sunuz")
+    .replace(/(\p{L}{2,}[ae]c[ae])ğ([ıi])m(?!\p{L})/gu, "$1ks$2n$2z")
+    .replace(/(?<!\p{L})(?!yard|ad|kad)(\p{L}{2,}[dt])([ıiuü])m(?!\p{L})/gu, "$1$2n$2z")
+    .replace(/(?<!\p{L})((?:sev|bayıl|kullan|oyna|dinle|izle|oku|iç|ye|çal|yap|ed|hoşlan)[ae]?[ıiuü]?r)([ıiuü])m(?!\p{L})/gu, "$1s$2n$2z")
+    .replace(/(\p{L}{2,}[dt][ae])y([ıi])m(?!\p{L})/gu, "$1s$2n$2z")
+    .replace(/(\p{L}{2,}m)([ae])m(?=$|[.!,])/gu, (_, stem: string, v: string) => `${stem}${v}zs${narrow(v)}n${narrow(v)}z`)
+    .replace(/(\p{L}{2,}?)([ıiuü])m(?= (?:var|yok|olacak)(?!\p{L}))/gu, "$1$2n$2z")
+    .replace(/(?<!\p{L})(burcu|randevu|toplantı|antrenmanı|sınavı|maçı|boyu|kilo|memleketi|mesleği|lakabı|hayali|tarihi|soyadı|telefon numara)m(?!\p{L})/giu, (_, stem: string) => `${stem}n${narrow(stem)}z`)
     .replace(/\p{L}+/gu, (t) => {
       const f = fold(t);
       const kin = KIN_FORMS.find(([x]) => x === f)?.[1];
@@ -173,9 +183,9 @@ export function toYou(note: string): string {
     });
 }
 
-const ASKING =
+export const ASKING =
   /^(ne|nedir|neydi|neler|zaman|zamandi|kim|kimdir|kimdi|nerede|nereli|kac|kacta|kaci|hangi|hangisi|nasil|mi|mu|benim|biliyor|musun|hatirliyor|soyle|soyler|misin|bana|peki|ya|acaba|tarihi|su|o|bu|was|wer|wann|wo|wie|ist|mein|meine|what|who|when|where|is|my|are)$/;
-const same = (a: string, b: string) => {
+export const same = (a: string, b: string) => {
   const [x, y] = [a.split("'")[0]!, b.split("'")[0]!];
   if (x === y) return true;
   const short = Math.min(x.length, y.length);
@@ -288,7 +298,8 @@ export function recall(text: string, notes: string[], now: Date, honorific: stri
   // Diğer notlar: sorudaki bütün anlamlı kelimeleri içeren ilk cümle.
   const asked = w.filter((x) => !ASKING.test(x));
   if (!asked.length || asked.length === w.length) return null;
-  const note = notes.find((n) => {
+  // En yeni not geçerlidir.
+  const note = [...notes].reverse().find((n) => {
     const have = words(n);
     return asked.every((a) => have.some((b) => same(NAME.test(a) ? "adim" : a, NAME.test(b) ? "adim" : b)));
   });

@@ -10,10 +10,8 @@ import { dene } from "./anlama/duzen";
 import { SINAMA } from "./anlama/sinama-liste";
 
 describe("ölçüm", () => {
-  it("ana liste", async () => {
-    await say(ANA, true);
-    await say(SINAMA, process.env.SINAMA === "1");
-  }, 120_000);
+  it("ana liste", () => say(ANA, true), 120_000);
+  it("ayrı liste", () => say(SINAMA, process.env.SINAMA === "1"), 120_000);
 });
 
 async function say(list: typeof ANA, details: boolean) {

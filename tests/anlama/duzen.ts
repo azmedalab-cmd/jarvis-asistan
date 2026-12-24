@@ -110,7 +110,7 @@ export async function internet(url: string): Promise<string> {
 const has = (re: RegExp, text: string) => re.test(text) || re.test(text.toLocaleLowerCase("tr"));
 
 /** Anlaşılmayınca verilen genel cevap ve "Şunu mu demek istediniz" doğru sayılmaz. */
-export const LOST = /henüz bilmiyorum|Şunu mu demek istediniz/;
+export const LOST = /henüz bilmiyorum|Şunu mu demek istediniz|Bunun cevabını bilmiyorum|Bunu anlayamadım|derken ne istediğinizi/;
 
 export interface Sonuc {
   ok: boolean;

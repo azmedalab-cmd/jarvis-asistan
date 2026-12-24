@@ -1,12 +1,13 @@
 import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
-import { L, answersNow, runLocal } from "./core/local";
+import { L, answersNow, runLocal, unclear } from "./core/local";
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
 import { alike } from "./core/sound";
 import { startMode } from "./core/session";
+import { manyWishes } from "./core/split";
 import { LANG_PROFILES, type Store } from "./core/store";
 import { SentenceSplitter, afterWakeWord, fold, isNoise, mend, plainly, withoutName } from "./core/text";
 import { tidyHeard } from "./core/hear";
@@ -337,7 +338,8 @@ export class Assistant {
     this.update();
     try {
       const { routines } = this.store.state;
-      const routine = matchRoutine(text, routines) ?? matchRoutine(plainly(mend(text)), routines);
+      // "Oyun modunu başlat ve sesi 80 yap": ikisi de yapılsın diye bölünerek çalıştırılır.
+      const routine = manyWishes(text, routines) ? undefined : matchRoutine(text, routines) ?? matchRoutine(plainly(mend(text)), routines);
       if (routine) {
         // Kayıtlı komutlar Claude'a gitmeden, internetsiz ve anında çalışır.
         this.store.log("user", text);
@@ -378,9 +380,9 @@ export class Assistant {
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
   private cannot(text: string): string {
     const { lang, honorific } = this.store.state.settings;
-    if (lang === "tr") this.talkState.offer = { kind: "search", query: this.talkState.asked ?? text };
-    const sorry = { tr: "Bunu henüz bilmiyorum", de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
-    const hint = { tr: "İnternette arayayım mı?", de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
+    if (lang === "tr") return unclear(text, { tools: this.tools, apps: this.apps, alone: true, talk: this.talkState });
+    const sorry = { de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
+    const hint = { de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
     return `${[sorry, honorific].filter(Boolean).join(", ")}. ${hint}`;
   }
 
