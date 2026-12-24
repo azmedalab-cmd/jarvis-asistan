@@ -1,7 +1,7 @@
 {
   "name": "jarvis-asistan",
   "productName": "JARVIS",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Claude Opus 5.6 destekli, sesle çalışan kişisel yapay zeka asistanı",
   "private": true,
   "type": "module",

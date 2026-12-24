@@ -20,6 +20,8 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 |---|---|---|
 | Ses tanıma ve Jarvis sesini gerçek uygulamada deneme, hızlandırma | Ses | sürüyor |
 | Uçtan uca deneme: gerçek insan sesi ve mikrofonla (yapay sesle denendi) | Ses | bekliyor |
+| Atölye: 3D modelleri kamera görüntüsünün üstünde elle inceleme, arama, sunum, sesli komut | Atölye | bitti; 48 sözle arama denendi, eller gerçek kamerayla denendi |
+| Kasmayı azaltma, oyunda hafif çalışma, oyun özeti, masaya gelince karşılama | Masaüstü | bitti; 1.4.0 ile aynı ölçümde bellek boşta 1662 → 1146 MB, kamera açıkken 2276 → 1738 MB |
 | Gerçek telefonda deneme (canlı site telefon boyutunda tarayıcıda denendi: yüklenebiliyor, internetsiz açılıyor) | Yayın | bekliyor |
 | Daha zeki cevaplar: Hakkımda soruları, öneriler, Vikipedi, döviz, kibar ve farklı söylenen istekler | Beyin | bitti |
 | Önceki soruları aklında tutma ("Kaç saat kaldı?", "Peki yarın?", "Onu kapat") | Beyin | bitti |
@@ -29,7 +31,7 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | Masadaki cihazlar: parlaklık, ses çıkışı, mikrofon, OBS, fare ışığı; "modu bitir" bunları da geri alır | Masaüstü | bitti; parlaklık gerçek ekranlarda denendi, ses çıkışı ve mikrofonun geri alınması yalnızca testte |
 | Kamera ve el kontrolü | Kamera | örnek videoyla denendi; gerçek kamerayla bekliyor |
 | Jarvis'in sesi bilgisayar yoğunken takılıyor: 4,5 sn'de 10-29 kesinti ölçüldü, 0,1 sn'lik tamponla 1-5 (`speaker.ts`, `latencyHint`); büyük tamponda saat tutarsız, kulakla dinlenmedi | Ses | bekliyor |
-| Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe`, kullanıcının bilgisayarında kurulu sürüm 1.1.0 |
+| Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe`, kullanıcının bilgisayarında kurulu sürüm 1.4.0 |
 | Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
 | GitHub deposu, yayınlama, Türkçe kurulum rehberi (README) | Yayın | bitti; herkese açık: `azmedalab-cmd/jarvis-asistan`, telefon sitesi `azmedalab-cmd.github.io/jarvis-asistan`, ilk sürüm `v1.0.0`. Yeni sürüm: `package.json` sürümünü artır, `v*` etiketi gönder |
 
@@ -78,6 +80,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Cümle sonu** sözlere bakılarak bulunur (`src/voice/pause.ts`): bitmiş komut ~0,5 sn, yarım kalan söz ~1,8 sn bekler.
 - **Claude yokken anlama sırası** (`runLocal`): "… dedim" düzeltmesi, önceki soruyla tamamlama (`follow.ts`), kalıplar, kibar ekleri atılmış hali, yazım düzeltmesi, yanlış duyulanı düzeltme (`repair.ts`), Vikipedi/döviz, benzetme (`guess.ts`). Bilgisayarı değiştiren benzetme hep sorulur.
 - **Yanlış duyulan söz yalnızca anlaşılmayınca düzeltilir** (`repair.ts`, `sound.ts`): anlaşılmış cümleye dokunulmaz. Aynı sese ikinci bakış (`Kulak.alternatives`) mod adlarını öne çekebilir, çünkü ilk duyulan hiçbir şeye uymamıştır. Aday sözler `effectOf` ile yapılmadan denenir; bilgisayarı değiştiren yalnızca çok emin olunca sorulmadan yapılır. Emin olunmadan öğrenilen düzeltme ilk seferde sorulur.
+- **Yanlış duyulan ad yalnızca zaten dinlerken atılır** (`sound.ts`, `withoutMisheardName`): "Carbesi yarın hava nasıl". Eşik 0,75; "Paris", "Barış" bunun altında kalır, "servis" istisnadır.
 - **"Modu bitir"** (`session.ts`): mod başlamadan önceki ses, güç ve pencereler kayda yazılır (`active`). Moddan önce açık olan pencere kapatılmaz. Üst üste modlarda ilk modun öncesine dönülür. Açık tarayıcıya sekme eklenmesin diye modun ilk sitesi kendi penceresinde açılır.
 - **"Modu bitir" cihazları da geri alır** (`devicesBefore`, `restoreDevices`): yalnızca modun değiştirdikleri okunur (`device_state`). Önce ses çıkışı, sonra ses düzeyi döner; düzey seçili çıkışa aittir. Farenin rengi okunamaz, Jarvis'in son verdiği renk kayıttadır (`light`).
 - **Uygulama listesi gelmeden** ona ihtiyacı olmayan söz hemen cevaplanır (`answersNow`): söz yapılmadan denenir, listeye bakarsa beklenir.

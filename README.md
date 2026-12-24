@@ -37,6 +37,7 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Ses ve müzik | "Sesi 30 yap", "sesi kıs", "sonraki şarkı" |
 | Masadaki cihazlar | "Parlaklığı 40 yap", "2. ekranı karart", "Ekranları kapat", "Sesi JBL'ye ver", "Mikrofonu kapat", "Fare ışığını mavi yap", "Ekranı kaydet" |
 | Kamera | "Kamerayı aç", "El kontrolünü aç", "Odayı tara", "Nasıl görünüyorum?", "Odaya göz kulak ol" |
+| Atölye (3D modeller) | "Atölyeyi aç", "Bana bir motor göster", "Eyfel Kulesi göster", "Parçalarına ayır", "Bunu anlat", "Bilgisayarımı göster", "Hepsini sıfırla" |
 | Hatırlatıcı ve sayaç | "10 dakika sonra suyu kapatmayı hatırlat", "5 dakikalık sayaç kur", "Ne kadar kaldı?", "Sayacı iptal et", "Kronometreyi başlat" |
 | Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
@@ -50,6 +51,12 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 Jarvis bir sözü yanlış duyarsa sese en yakın komutu ya da modu bulur; emin değilse "Şunu mu demek istediniz?" diye sorar. "Evet" dediğinizde ya da "Hayır, … dedim" diye düzelttiğinizde bunu aklında tutar. Öğrendikleri Ayarlar, Hakkımda bölümünde görünür ve silinebilir.
 
 Kamera yalnızca bilgisayarda ve siz açınca çalışır. Görüntü bilgisayarınızda işlenir, kaydedilmez ve hiçbir yere gönderilmez; ilk açılışta tanıma dosyaları bir kez iner (19 MB). Elinizle imleci gezdirebilir, tıklayabilir ve müziği yönetebilirsiniz; hareketlerin listesi **Ayarlar, Kamera** bölümündedir. Fare ışığı ışıklı Logitech farelerde, ekran kaydı OBS Studio kuruluysa çalışır.
+
+**Atölye** (yalnızca bilgisayarda) 3D modelleri kamera görüntünüzün üstünde hologram gibi gösterir. Modeli elinizle tutup çevirir, iki elle büyütür, iki elinizi açarak parçalarına ayırırsınız; kamera yoksa fareyle de çalışır. Yazdığınız ya da söylediğiniz şey internette aranır, birden çok sonuç varsa en çok üç seçenek sorulur. "Bilgisayarımı göster" işlemci, bellek ve disk durumunu canlı gösterir.
+
+Bir oyun ya da tam ekran uygulama açılınca Jarvis kamera ve animasyonları yavaşlatır, oyun kapanınca ne kadar oynadığınızı söyler. İkisi de **Ayarlar, Genel** bölümünden kapatılabilir. Kamera açıkken masaya döndüğünüzde sizi karşılamasını **Ayarlar, Kamera** bölümünden açabilirsiniz.
+
+Jarvis konuşurken kendi sesini duymamak için dinlemez; sözünü bitirmesini bekleyin ya da `Ctrl+Alt+J` ile susturup konuşun.
 
 İstediğiniz kadar mod ekleyebilirsiniz. Ayarlar, Modlar bölümünden de eklenip düzenlenir. Adım olarak Chrome gibi bir tarayıcı seçerseniz altında açılacak siteyi, birden çok ekranınız varsa hangi ekranda açılacağını da seçebilirsiniz.
 
@@ -68,7 +75,7 @@ Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da an
 
 Ayarlar, modlar, hafıza ve son 500 mesaj yalnızca kendi cihazınızda durur ve uygulama kapanınca silinmez. Başka cihaza taşımak için **Ayarlar, Genel, Dışa aktar** ve **İçe aktar** düğmelerini kullanın.
 
-Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Haberler ve Bing'den alınır. Bilgi soruları Vikipedi'den, döviz kurları Frankfurter'dan cevaplanır. Bu kaynaklara yalnızca sorduğunuz yer ya da konu gönderilir.
+Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Haberler ve Bing'den alınır. Bilgi soruları Vikipedi'den, döviz kurları Frankfurter'dan cevaplanır. 3D modeller Sketchfab ve Objaverse'te aranır. Bu kaynaklara yalnızca sorduğunuz yer ya da konu gönderilir.
 
 Bilgisayarda konuşmanız cihazdan çıkmadan yazıya çevrilir. Telefonda ise tarayıcının kendi ses tanıması kullanılır; ses, tarayıcının üreticisine (ör. Google ya da Apple) gidebilir.
 
@@ -100,6 +107,7 @@ npm run dist       # release/JARVIS-Kurulum.exe
 - Türkçe ses tanıma: [ufakzeka-kulak](https://huggingface.co/ufakai/ufakzeka-kulak) (Apache 2.0). Yalnızca Türkçe için eğitilmiştir ve işlemcide çalışır.
 - Almanca ve İngilizce ses tanıma: [Whisper](https://github.com/openai/whisper) (MIT) ve [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) ile.
 - El ve yüz izleme: [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
+- 3D çizim: [three.js](https://threejs.org) (MIT). 3D modeller: [Sketchfab](https://sketchfab.com) araması ve [Objaverse](https://objaverse.allenai.org); her modelin yapımcısı ve lisansı ekranda yazar.
 - Hava durumu ve yer arama: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Bilgi: [Vikipedi](https://tr.wikipedia.org) (CC BY-SA 4.0). Döviz: [Frankfurter](https://frankfurter.dev).
 
 Bu proje Marvel, Disney ya da Anthropic ile bağlantılı değildir.
