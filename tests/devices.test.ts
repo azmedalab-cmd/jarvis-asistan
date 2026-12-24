@@ -75,6 +75,9 @@ describe("cihaz komutları", () => {
     ["odamda neler var", "camera scan"],
     ["nasıl görünüyorum", "camera face"],
     ["beni görüyor musun", "camera who"],
+    ["kamerada kim var", "camera who"],
+    ["odada kimse var mı", "camera who"],
+    ["el hareketlerini say", "camera moves"],
   ])("%s", (text, want) => expect(said(text)).toBe(want));
 
   // Başka anlamı olan cümleler cihaz komutu sanılmaz.

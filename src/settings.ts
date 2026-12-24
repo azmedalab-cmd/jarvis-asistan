@@ -1,4 +1,6 @@
 import type { Assistant } from "./assistant";
+import { actionOf, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, type Gesture } from "./camera/gestures";
+import type { Point } from "./camera/hands";
 import { $, h } from "./dom";
 import { isBrowser } from "./core/apps";
 import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
@@ -469,7 +471,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const camera = assistant.camera!;
     const [cameras, screens] = await Promise.all([devices("videoinput"), assistant.loadScreens()]);
     stopPreview();
-    const video = h("video", { className: "preview", muted: true, autoplay: true, playsInline: true, "aria-label": "Kameranın gördüğü" });
+    const video = h("video", { muted: true, autoplay: true, playsInline: true, className: "preview", "aria-label": "Kameranın gördüğü" });
+    const dots = h("canvas", { width: 320, height: 240, "aria-hidden": "true" });
+    const seen = h("div", { className: "seen" }, video, dots);
     const button = h("button", { type: "button", onclick: () => {
       if (camera.wanted) return camera.close();
       void camera.act("on").then((r) => !r.ok && (note.textContent = r.message));
@@ -478,33 +482,76 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const show = () => {
       button.textContent = camera.wanted ? "Kamerayı kapat" : "Kamerayı aç";
       note.textContent = camera.text || "Kamera kapalı. İlk açılışta tanıma dosyaları bir kez indirilir (19 MB).";
-      video.hidden = !camera.stream;
+      seen.hidden = !camera.stream;
       if (video.srcObject !== (camera.stream ?? null)) video.srcObject = camera.stream ?? null;
     };
     show();
     const off = camera.onChange(show);
+    camera.onHands = (hands) => drawHands(dots, hands, video.videoWidth / video.videoHeight || 4 / 3);
     stopPreview = () => {
       off();
+      camera.onHands = undefined;
       video.srcObject = null;
     };
+
+    const modes = store.state.routines;
+    const works: [string, string][] = [["", "Hiçbir şey"], ...GESTURE_ACTIONS.map(([id, label]): [string, string] => [id, label]), ...modes.map((m): [string, string] => [MODE + m.id, `Mod: ${m.name}`])];
+    const choose = (id: Gesture, label: string, hint?: string) => {
+      const now = actionOf(s(), id);
+      // Silinen modun hareketi boşa düşer; listede görünmeyen bir seçim kalmasın.
+      const el = h("select", { onchange: () => set({ gestures: { ...s().gestures, [id]: el.value } }) }, ...works.map(([value, name]) => h("option", { value }, name)));
+      el.value = works.some(([value]) => value === now) ? now : "";
+      return field(label, el, hint);
+    };
+    // Seçilen kamera takılı değilse listede yoktur; kutu boş görünmesin.
+    const gone: [string, string][] = s().cameraDevice && !cameras.some(([id]) => id === s().cameraDevice) ? [[s().cameraDevice, "Seçtiğiniz kamera (şu an bağlı değil)"]] : [];
     const move = (what: string, does: string) => h("li", {}, h("b", {}, what), `: ${does}`);
     return [
       h("p", { className: "hint" }, "Kamera siz açana kadar kapalıdır. Görüntü yalnızca bu bilgisayarda işlenir, kaydedilmez ve hiçbir yere gönderilmez."),
-      h("div", {}, button), note, video,
-      select("cameraDevice", "Hangi kamera", [["", "Kendiliğinden seç (önce takılı kamera)"], ...cameras.slice(1)], undefined, () => void camera.plugged()),
+      h("div", {}, button), note, seen,
+      h("label", { className: "check" },
+        h("input", { type: "checkbox", checked: camera.practice, onchange: (e: Event) => camera.practise((e.target as HTMLInputElement).checked) }),
+        h("span", {}, "Yalnızca dene", h("span", {}, "Hareketleriniz yukarıda yazılır ama hiçbir şey yapılmaz. Siz kapatana kadar sürer."))),
+      select("cameraDevice", "Hangi kamera", [["", "Kendiliğinden seç (önce takılı kamera)"], ...cameras.slice(1), ...gone], undefined, () => void camera.plugged()),
       check("handControl", "Elimle yönet", "Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar."),
       ...(screens.length > 1 ? [select("handScreen", "Elim hangi ekranı yönetsin", [["", "Windows'un ana ekranı"], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`])])] : []),
-      h("div", { className: "field" }, h("span", { className: "label" }, "El hareketleri"),
+      h("div", { className: "field" }, h("span", { className: "label" }, "İmleç ve ses"),
         h("ul", { className: "moves" },
           move("İşaret parmağı", "imleci gezdirir"),
-          move("İşaret ve başparmağı birleştirmek", "tıklar; birleşik tutarsanız sürükler"),
+          move("İşaret ve başparmağı birleştirmek", "tıklar; iki kez yaparsanız çift tıklar, birleşik tutarsanız sürükler"),
+          move("İşaret parmağı açıkken orta ve başparmağı birleştirmek", "sağ tıklar"),
           move("İki parmak (işaret ve orta)", "yukarı ya da aşağı kaydırır"),
-          move("Açık eli bir saniye tutmak", "müziği durdurur ya da sürdürür"),
-          move("Açık eli yana savurmak", "sonraki ya da önceki şarkı"),
-          move("Başparmak yukarı ya da aşağı", "sesi artırır ya da azaltır (aşağıyı her zaman göremeyebilirim)"),
+          move("Üç parmak (işaret, orta ve yüzük ya da serçe)", "eliniz yükselince sesi açar, alçalınca kısar"),
+          move("İki açık el", "aralarını açmak yakınlaştırır, kapatmak uzaklaştırır"),
           move("Yumruk", "hiçbir şey yapmaz; eliniz dinlenir"))),
-      h("p", { className: "hint" }, `“${s().assistantName}, nasıl görünüyorum?”, “odayı tara” ve “odaya göz kulak ol” da diyebilirsiniz.`),
+      h("h3", {}, "Hareketlerin işi"),
+      h("p", { className: "hint" }, "Her harekete istediğiniz işi ya da kendi modunuzu bağlayın. Jarvis konuşurken açık el onu susturur, soru sorduğunda başparmak “evet” demektir."),
+      h("div", { className: "two" }, ...HAND_GESTURES.map((g) => choose(g.id, g.name, `${g.how.charAt(0).toLocaleUpperCase("tr")}${g.how.slice(1)}.`))),
+      h("h3", {}, "Mimiklerin işi"),
+      h("p", { className: "hint" }, "Mimiğinizi yarım saniye tutunca yapılır. İsterseniz boş bırakın; Jarvis soru sorduğunda başınızı sallayarak da cevap verebilirsiniz."),
+      h("div", { className: "two" }, ...FACE_GESTURES.map((g) => choose(g.id, g.name))),
+      select("awayAction", "Masadan kalkınca", [["", "Hiçbir şey yapma"], ["screens", "Ekranları kapat, dönünce aç"], ["lock", "Bilgisayarı kilitle"]], "Kamera açıkken bir dakika boyunca yüzünüz, hareket, klavye ve fare hiç yoksa yapılır."),
+      h("p", { className: "hint" }, `“${s().assistantName}, nasıl görünüyorum?”, “odayı tara”, “odaya göz kulak ol” ve “el hareketlerini say” da diyebilirsiniz.`),
     ];
+  }
+
+  /** Elin noktalarını önizlemenin üstüne çizer; kullanıcı elinin görülüp görülmediğini anlasın. */
+  function drawHands(canvas: HTMLCanvasElement, hands: Point[][], aspect: number): void {
+    const g = canvas.getContext("2d")!;
+    const { width, height } = canvas;
+    g.clearRect(0, 0, width, height);
+    g.strokeStyle = g.fillStyle = getComputedStyle(canvas).color;
+    g.lineWidth = 2;
+    // Önizleme görüntünün yanlarını kırpar (object-fit: cover).
+    const wide = (aspect * height) / width;
+    const at = (p: Point): [number, number] => [((p.x - 0.5) * Math.max(1, wide) + 0.5) * width, ((p.y - 0.5) * Math.max(1, 1 / wide) + 0.5) * height];
+    for (const hand of hands) {
+      for (const line of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]) {
+        g.beginPath();
+        line.forEach((i, n) => (n ? g.lineTo(...at(hand[i]!)) : g.moveTo(...at(hand[i]!))));
+        g.stroke();
+      }
+    }
   }
 
   // ---- Hakkımda: kullanıcının yazdıkları ve konuşurken öğrenilenler ----

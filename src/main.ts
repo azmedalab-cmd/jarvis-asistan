@@ -142,6 +142,24 @@ if (window.jarvis) {
     hand: bridge.hand,
     screen: (number) => assistant.screens.find((x) => String(x.number) === number && x.connected)?.id,
     say: (text) => assistant.say(text),
+    modes: () => store.state.routines,
+    startMode: (id) => {
+      const mode = store.state.routines.find((r) => r.id === id);
+      if (mode) void assistant.submit(mode.name);
+    },
+    listen: () => void talk(),
+    speaking: () => assistant.speaker.active,
+    silence: () => assistant.interrupt(),
+    question: () => assistant.question,
+    answer: (yes) => void assistant.submit(yes ? "evet" : "hayır"),
+    away: (gone) => {
+      const { awayAction, honorific } = s();
+      if (gone) void platform.act(awayAction === "lock" ? { type: "system", value: "lock" } : { type: "screens", value: "off" });
+      else if (awayAction === "screens") {
+        void platform.act({ type: "screens", value: "on" });
+        assistant.say(`${["Tekrar hoş geldiniz", honorific].filter(Boolean).join(", ")}.`);
+      }
+    },
   });
   assistant.camera.onChange(showCamera);
 }

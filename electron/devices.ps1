@@ -354,7 +354,18 @@ public static class Pointer {
   public static void Wake() { Send1(1); Send1(-1); Mark(); }
   static void Send1(int dx) { var i = new INPUT[1]; i[0].m.dx = dx; i[0].m.flags = 0x0001; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
   public static void Wheel(int amount) { Send(0x0800, unchecked((uint)amount)); Mark(); }
-  public static void Key(byte vk) { keybd_event(vk, 0, 1, UIntPtr.Zero); keybd_event(vk, 0, 3, UIntPtr.Zero); Mark(); }
+  public static void Right() { Send(0x0008, 0); Send(0x0010, 0); Mark(); }
+  // Arrows, Print Screen, the Windows key and media keys are "extended"; an extended Alt would be AltGr.
+  static uint Kind(byte vk) { return (vk >= 0x21 && vk <= 0x2e) || vk == 0x5b || vk >= 0xa6 ? 1u : 0u; }
+  public static void Keys(byte[] vks) {
+    foreach (byte vk in vks) keybd_event(vk, 0, Kind(vk), UIntPtr.Zero);
+    for (int i = vks.Length - 1; i >= 0; i--) keybd_event(vks[i], 0, Kind(vks[i]) | 2, UIntPtr.Zero);
+    Mark();
+  }
+  public static void Zoom(int steps) {
+    keybd_event(0x11, 0, 0, UIntPtr.Zero); Send(0x0800, unchecked((uint)(120 * steps))); keybd_event(0x11, 0, 2, UIntPtr.Zero);
+    Mark();
+  }
 }
 '@
 
@@ -433,7 +444,9 @@ function Invoke-Request($r) {
         if ($null -ne $r.x) { [Pointer]::Move([int]$r.x, [int]$r.y) }
         if ($r.button -eq 'down') { [Pointer]::Button($true) }
         if ($r.wheel) { [Pointer]::Wheel([int]$r.wheel) }
-        if ($r.vk) { [Pointer]::Key([byte]$r.vk) }
+        if ($r.button -eq 'right') { [Pointer]::Right() }
+        if ($r.zoom) { [Pointer]::Zoom([int]$r.zoom) }
+        if ($r.vk) { [Pointer]::Keys([byte[]]@($r.vk)) }
       }
       if ($r.button -eq 'up' -or $quiet -lt [int]$r.rest) { [Pointer]::Button($false) }
       return $quiet

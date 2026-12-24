@@ -87,6 +87,10 @@ export interface Settings {
   handControl: boolean;
   /** El hangi ekranın imlecini yönetsin ("2"); boşsa ana ekran. */
   handScreen: string;
+  /** Kullanıcının değiştirdiği hareketler: hareket → iş (`src/camera/gestures.ts`). */
+  gestures: Record<string, string>;
+  /** Kişi masadan kalkınca: "" hiçbir şey, "screens" ekranlar kapansın, "lock" bilgisayar kilitlensin. */
+  awayAction: "" | "screens" | "lock";
 }
 
 /** Hava, güneş saatleri ve yerel haberler için seçilen yer. */
