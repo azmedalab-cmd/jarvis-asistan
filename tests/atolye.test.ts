@@ -249,6 +249,28 @@ describe("Atölye'de eller", () => {
     expect(state.spread).toBe(0);
   });
 
+  it("dağıttıktan sonra inen eller modeli toplamaz; durup yaklaşınca toplar", () => {
+    const { t, state } = table();
+    const g = new Grips(t);
+    let at = 0;
+    const slide = (from: number, to: number) => {
+      for (let i = 0; i <= 10; i++) {
+        const gap = from + ((to - from) * i) / 10;
+        g.update([hand(1, 0.5 - gap / 2, "open"), hand(2, 0.5 + gap / 2, "open")], (at += 45), 1);
+      }
+    };
+    slide(0.2, 0.2);
+    slide(0.2, 0.7);
+    expect(state.spread).toBe(1);
+    slide(0.7, 0.25);
+    expect(state.spread).toBe(1);
+    slide(0.25, 0.6);
+    slide(0.6, 0.6);
+    slide(0.6, 0.6);
+    slide(0.6, 0.2);
+    expect(state.spread).toBe(0);
+  });
+
   it("elleri kaldırmak ve kısa bir an açmak modeli dağıtmaz", () => {
     const { t, state } = table();
     const g = new Grips(t);

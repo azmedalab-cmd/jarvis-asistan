@@ -55,6 +55,9 @@ interface Pair {
   moving: boolean;
   /** İki elin de açık görüldüğü son an */
   openAt: number;
+  /** Ellerin durmaya başladığı an ve o sıradaki uzaklıkları */
+  restAt: number;
+  restGap: number;
   value: number;
 }
 
@@ -63,8 +66,15 @@ const SURE = 0.5;
 /** İki açık el bu kadar bekleyip bu kadar açılınca model dağılmaya başlar; elini kaldırmak dağıtmasın. */
 const PAIR_MS = 180;
 const PAIR_START = 0.09;
-/** Eller bu kadar açılınca model tümüyle dağılmış olur. */
+/** Eller bu kadar açılınca model tümüyle dağılmış olur; yolun bu kadarı geçilince gerisi kendiliğinden tamamlanır. */
 const PAIR_FULL = 0.42;
+const PAIR_DONE = 0.6;
+/**
+ * Modeli dağıtan eller sonra iner ve birbirine yaklaşır; bu, toplama sayılmasın (gerçek denemede hep böyle oluyordu).
+ * Ters yöndeki hareket ancak eller açıkken bu kadar durunca ya da bu kadar süre açık görünmeyince sayılır.
+ */
+const REST_MS = 600;
+const REST_MOVE = 0.05;
 /** Parmakların bir an yanlış okunması hareketi kesmesin. */
 const PAIR_KEEP_MS = 260;
 /** Bu kadar dağılmış modelde tek tek parçalar tutulur. */
@@ -74,7 +84,10 @@ export class Grips {
   private holds = new Map<number, Hold>();
   /** Elin bu tutuşu işlendi; bırakıp yeniden tutana kadar başka şey tutmaz. */
   private used = new Set<number>();
-  private pair?: Pair;
+  private pair?: Pair | undefined;
+  /** Son biten hareketin yönü (1: dağıldı, -1: toplandı). Eller dinlenince silinir. */
+  private done = 0;
+  private openedAt = 0;
 
   constructor(private table: Table) {}
 
@@ -112,6 +125,7 @@ export class Grips {
     for (const [id, hold] of this.holds) this.drop(id, hold);
     this.used.clear();
     this.pair = undefined;
+    this.done = 0;
   }
 
   /** Model kaldırıldı */
@@ -155,25 +169,34 @@ export class Grips {
     const pair = this.pair;
     const ready = hands.length === 2 && !this.holds.size && hands.every((h) => !h.lost && h.confidence >= SURE);
     const opened = ready && hands.every((h) => h.grip === "open");
+    if (at - this.openedAt > REST_MS) this.done = 0;
+    if (opened) this.openedAt = at;
     if (!pair) {
       const model = opened ? this.table.active() : null;
-      if (model !== null) this.pair = { since: at, gap: gapOf(a!, b!, aspect), from: this.table.spreadOf(model), model, moving: false, openAt: at, value: 0 };
+      if (model === null) return;
+      const gap = gapOf(a!, b!, aspect);
+      this.pair = { since: at, gap, from: this.table.spreadOf(model), model, moving: false, openAt: at, restAt: at, restGap: gap, value: 0 };
       return;
     }
     if (opened) pair.openAt = at;
     if (this.holds.size || at - pair.openAt > PAIR_KEEP_MS) {
-      if (pair.moving) this.table.spread(pair.model, settle(pair));
+      if (pair.moving) this.finish(pair, settle(pair));
       this.pair = undefined;
       return;
     }
-    if (!opened || at - pair.since < PAIR_MS) return;
-    const change = gapOf(a!, b!, aspect) - pair.gap;
+    if (!opened) return;
+    const gap = gapOf(a!, b!, aspect);
+    if (Math.abs(gap - pair.restGap) > REST_MOVE) Object.assign(pair, { restAt: at, restGap: gap });
+    else if (at - pair.restAt > REST_MS) this.done = 0;
+    if (at - pair.since < PAIR_MS) return;
+    const change = gap - pair.gap;
     if (!pair.moving) {
       // Zaten dağılmışken açmak ya da toplanmışken kapamak bir şey yapmaz; başlangıç ellerle birlikte kayar.
-      if ((change > 0 && pair.from >= 1) || (change < 0 && pair.from <= 0)) pair.gap += change;
+      const back = this.done !== 0 && Math.sign(change) !== this.done;
+      if (back || (change > 0 && pair.from >= 1) || (change < 0 && pair.from <= 0)) pair.gap = gap;
       else if (Math.abs(change) > PAIR_START) {
         if (!this.table.splits(pair.model)) {
-          pair.gap += change;
+          pair.gap = gap;
           return this.table.whole(pair.model);
         }
         pair.moving = true;
@@ -182,7 +205,15 @@ export class Grips {
       return;
     }
     pair.value = Math.min(1, Math.max(0, pair.from + change / PAIR_FULL));
-    this.table.spread(pair.model, pair.value);
+    if (Math.abs(pair.value - pair.from) < PAIR_DONE) return this.table.spread(pair.model, pair.value);
+    const to = pair.value > pair.from ? 1 : 0;
+    this.finish(pair, to);
+    Object.assign(pair, { from: to, gap, moving: false });
+  }
+
+  private finish(pair: Pair, to: number): void {
+    if (to !== pair.from) this.done = Math.sign(to - pair.from);
+    this.table.spread(pair.model, to);
   }
 }
 
