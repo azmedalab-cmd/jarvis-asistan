@@ -62,6 +62,10 @@ export const REST_MS = 1500;
 const ARM_MS = 350;
 /** Kamera eli kısa süre kaybederse sürükleme kopmasın. */
 const LOST_MS = 250;
+/** Hızla savrulan el görüntüde bulanıklaşır ve yarım saniyeye kadar kaybolur. */
+const BLUR_MS = 500;
+/** İki elden biri inince kalan el bu süre savurma sayılmaz. */
+const PAIR_MS = 700;
 /** İki kare arası bundan uzunsa bilgisayar takılmıştır; aradaki süre "tutma" sayılmaz. */
 const STALL_MS = 200;
 /** Elin gezdiği alan ekranın tamamına yayılır; kolu sonuna kadar uzatmak gerekmez. */
@@ -119,10 +123,11 @@ export function poseOf(hand: Point[], aspect: number, now: Pose = "rest"): Pose 
   const touchMiddle = gap(h[4]!, h[12]!) / size;
   const pointing = now === "point" || now === "pinch" || now === "right";
 
-  // Yumrukta da başparmak işarete yakındır; orada işaret parmağı kıvrılmıştır (oran 1'in altında).
-  if (pointing && index > 1 && touch < (now === "pinch" ? 0.65 : 0.48) && touch <= touchMiddle) return "pinch";
-  // İmleci gösterirken başparmak kapalı orta parmağın üstünde durur; sağ tıklamada orta parmak öne uzanır.
-  if (pointing && open[0] && !open[2] && !open[3] && middle > 0.9 && touchMiddle < (now === "right" ? 0.62 : 0.43)) return "right";
+  // Yumrukta da başparmak işarete yakındır; orada işaret parmağı daha kıvrıktır (gerçek elde 0,66-0,84; tıklarken 0,88 ve üstü).
+  if (pointing && index > (now === "pinch" ? 0.8 : 0.86) && touch < (now === "pinch" ? 0.65 : 0.48) && touch <= touchMiddle) return "pinch";
+  // İmleci gösterirken başparmak kapalı orta parmağın üstünde durabilir (oranı 0,75'in altında); sağ tıklamada orta parmak öne uzanır.
+  if (now === "right" && open[0] && middle > 0.66 && touchMiddle < 0.62) return "right";
+  if (pointing && open[0] && !open[2] && !open[3] && middle > 0.78 && touchMiddle < 0.43) return "right";
   // Tıklarken öbür parmaklar da açılabilir; imleci gösteren el için bu yine tıklamadır.
   if (touch < (now === "ok" ? 0.65 : 0.5) && others === 3) return pointing ? "pinch" : "ok";
   if (open[0] && !others) return "point";
@@ -227,7 +232,8 @@ export class Hands {
   private swiped?: { gesture: HandGesture; at: number };
   /** Dikey savurma, el görüntüde durunca sayılır: indirilen el "masaüstünü göster" demek değildir. */
   private falling?: { gesture: HandGesture; at: number };
-  private zoom?: { since: number; spread: number; base: number };
+  private zoom?: { since: number; seen: number; spread: number; base: number };
+  private pairAt = -Infinity;
 
   /** Yalnızca tek ele bakmak yeter mi? İmleç, kaydırma ve ses tek elle yapılır; açık ele ikinci el katılabilir. */
   get solo(): boolean {
@@ -269,7 +275,7 @@ export class Hands {
     const free = this.free(f);
     const hand = free[0];
     if (!hand) {
-      if (this.since && f.at - this.seenAt < LOST_MS) return { event: null, state: this.shown(f.at) };
+      if (this.since && f.at - this.seenAt < (this.pose === "palm" ? BLUR_MS : LOST_MS)) return { event: null, state: this.shown(f.at) };
       return { event: this.reset(), state: "none" };
     }
     if (!this.since) this.since = f.at;
@@ -325,7 +331,10 @@ export class Hands {
     // Model bazen tek eli üst üste iki el sanır; gerçek iki elin arası açıktır.
     const apart = palms.length > 1 && far(flat(palms[0]![9]!, f.aspect), flat(palms[1]![9]!, f.aspect)) > 1.2 * sizeOf(palms[0]!.map((p) => flat(p, f.aspect)));
     if (!apart || this.down) {
+      // Ellerden biri bir an görülemezse yakınlaştırma kopmasın.
+      if (this.zoom && !this.down && f.at - this.zoom.seen < LOST_MS) return 0;
       if (this.zoom) {
+        this.pairAt = f.at;
         this.zoom = undefined;
         // Ellerden biri inince kalan açık el müziği durdurmasın.
         this.pose = "palm";
@@ -336,7 +345,8 @@ export class Hands {
     }
     const [a, b] = palms.map((h) => flat(h[9]!, f.aspect)) as [Point, Point];
     const spread = far(a, b);
-    this.zoom ??= { since: f.at, spread, base: spread };
+    this.zoom ??= { since: f.at, seen: f.at, spread, base: spread };
+    this.zoom.seen = f.at;
     this.zoom.spread += (spread - this.zoom.spread) * 0.5;
     if (f.at - this.zoom.since < ARM_MS) {
       this.zoom.base = this.zoom.spread;
@@ -457,15 +467,22 @@ export class Hands {
 
   /** Açık el: durursa bir komut, savrulursa yönüne göre başka bir komut */
   private palm(now: number, at: { x: number; y: number; at: number }, size: number): HandEvent | null {
+    if (now - this.pairAt < PAIR_MS) {
+      this.trail = [];
+      this.steady = false;
+      return null;
+    }
     const before = this.trail.at(-1);
     const speed = before ? far(at, before) / Math.max(0.001, (at.at - before.at) / 1000) : 0;
-    this.trail = [...this.trail.filter((p) => now - p.at < 450), at];
-    if (now - this.still.at > 200) this.steady = true;
+    this.trail = [...this.trail.filter((p) => now - p.at < 600), at];
+    if (now - this.still.at > 120) this.steady = true;
 
     if (this.falling) {
       const { gesture } = this.falling;
-      if (now - this.falling.at > 500) this.falling = undefined;
-      else if (speed < 0.35) {
+      // Hemen geri dönen el de görüntüden çıkmıyordur.
+      const back = before && (at.y - before.y) * (gesture === "swipe_down" ? -1 : 1) > 0.03;
+      if (now - this.falling.at > 700) this.falling = undefined;
+      else if (speed < 0.35 || back) {
         this.falling = undefined;
         return this.swipe(gesture, now);
       }

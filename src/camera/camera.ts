@@ -162,7 +162,7 @@ export class Camera {
       const { ratio } = this.eyes[this.first];
       return ratio > 0 && ratio < 1 ? `Kamera dosyaları indiriliyor: %${Math.floor(ratio * 100)}` : "Kamera hazırlanıyor.";
     }
-    if (this.state === "missing") return "Kamera bağlı değil. Takınca kendiliğimden başlarım.";
+    if (this.state === "missing") return `${this.absent} Takınca kendiliğimden başlarım.`;
     const now = performance.now();
     if (this.told && now - this.told.at < TOLD_MS) return this.told.text;
     const parts = [
@@ -173,6 +173,10 @@ export class Camera {
       now - this.movedAt < 1500 && !this.expression && "hareket var",
     ].filter(Boolean);
     return `Kamera sizi görüyor${parts.length ? `: ${parts.join(", ")}` : ""}.`;
+  }
+
+  private get absent(): string {
+    return this.deps.settings().cameraDevice ? "Seçtiğiniz kamera bağlı değil; ayarlardan başka bir kamera seçebilirsiniz." : "Bağlı bir kamera bulamadım.";
   }
 
   /** Yapılan hareketi kısa süre gösterir: kullanıcı neyin anlaşıldığını görsün. */
@@ -260,7 +264,7 @@ export class Camera {
     this.state = "opening";
     this.changed();
     try {
-      if (!(await this.connect(run))) return run === this.run ? no("Bağlı bir kamera bulamadım. Takınca kendiliğimden başlarım.") : no("Kamera kapandı.");
+      if (!(await this.connect(run))) return run === this.run ? no(`${this.absent} Takınca kendiliğimden başlarım.`) : no("Kamera kapandı.");
       return ok("Kamera açık. Görüntü bu bilgisayardan çıkmaz");
     } catch (e) {
       if (run === this.run) this.close();

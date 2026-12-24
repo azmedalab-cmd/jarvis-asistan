@@ -507,6 +507,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       el.value = works.some(([value]) => value === now) ? now : "";
       return field(label, el, hint);
     };
+    // Seçilen kamera takılı değilse listede yoktur; kutu boş görünmesin.
+    const gone: [string, string][] = s().cameraDevice && !cameras.some(([id]) => id === s().cameraDevice) ? [[s().cameraDevice, "Seçtiğiniz kamera (şu an bağlı değil)"]] : [];
     const move = (what: string, does: string) => h("li", {}, h("b", {}, what), `: ${does}`);
     return [
       h("p", { className: "hint" }, "Kamera siz açana kadar kapalıdır. Görüntü yalnızca bu bilgisayarda işlenir, kaydedilmez ve hiçbir yere gönderilmez."),
@@ -514,7 +516,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       h("label", { className: "check" },
         h("input", { type: "checkbox", checked: camera.practice, onchange: (e: Event) => (camera.practice = (e.target as HTMLInputElement).checked) }),
         h("span", {}, "Yalnızca dene", h("span", {}, "Hareketleriniz yukarıda yazılır ama hiçbir şey yapılmaz. Bu bölümden çıkınca kapanır."))),
-      select("cameraDevice", "Hangi kamera", [["", "Kendiliğinden seç (önce takılı kamera)"], ...cameras.slice(1)], undefined, () => void camera.plugged()),
+      select("cameraDevice", "Hangi kamera", [["", "Kendiliğinden seç (önce takılı kamera)"], ...cameras.slice(1), ...gone], undefined, () => void camera.plugged()),
       check("handControl", "Elimle yönet", "Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar."),
       ...(screens.length > 1 ? [select("handScreen", "Elim hangi ekranı yönetsin", [["", "Windows'un ana ekranı"], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`])])] : []),
       h("div", { className: "field" }, h("span", { className: "label" }, "İmleç ve ses"),

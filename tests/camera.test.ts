@@ -7,10 +7,10 @@ import samples from "./hands.fixture.json";
 
 const ASPECT = 4 / 3;
 const SIZE = 0.2;
-type Fingers = { thumb?: "side" | "index" | "middle" | "up" | "in"; open?: number[]; half?: number };
+type Fingers = { thumb?: "side" | "index" | "middle" | "up" | "in"; open?: number[]; half?: number; tip?: number };
 
 /** Yapay el: bilek altta, parmaklar yukarıda. `turn`: 180 derece dönük (klavyedeki el). */
-function hand(cx: number, cy: number, { thumb = "in", open = [], half }: Fingers, turn = false): Point[] {
+function hand(cx: number, cy: number, { thumb = "in", open = [], half, tip = -1.42 }: Fingers, turn = false): Point[] {
   const p: [number, number][] = Array(21).fill([0, 0]);
   [5, 9, 13, 17].forEach((base, i) => {
     const x = (i - 1) * 0.28;
@@ -18,7 +18,7 @@ function hand(cx: number, cy: number, { thumb = "in", open = [], half }: Fingers
     const out = open.includes(i);
     p[base + 1] = [x, -1.45];
     p[base + 2] = out ? [x, -1.75] : [x, -1.2];
-    p[base + 3] = i === half ? [x, -1.42] : out ? [x, -2.0] : [x, -0.75];
+    p[base + 3] = i === half ? [x, tip] : out ? [x, -2.0] : [x, -0.75];
   });
   const tips = { side: [-1.1, -1.0], index: [p[8]![0] - 0.05, p[8]![1] + 0.12], middle: [p[12]![0] - 0.05, p[12]![1] + 0.12], up: [-0.35, -1.75], in: [0.05, -0.85] } as const;
   p[1] = [-0.3, -0.25];
@@ -63,6 +63,16 @@ describe("el duruşları", () => {
     expect([PINCH, RIGHT].map((f) => poseOf(hand(0.5, 0.5, f), ASPECT, "rest"))).not.toContain("pinch");
     // Öbür parmaklar açık kalsa da imleç gösteren el tıklar.
     expect(poseOf(hand(0.5, 0.5, OK), ASPECT, "point")).toBe("pinch");
+  });
+  it("gerçek elde ölçülen kıvrımlarda tıklamayı yumruktan, sağ tıklamayı imleçten ayırır", () => {
+    const seen = (f: Fingers, now: Pose = "point") => poseOf(hand(0.5, 0.5, f), ASPECT, now);
+    // Tıklarken işaret parmağının oranı 0,88'e iner; yumrukta 0,84'ü geçmez.
+    expect(seen({ thumb: "index", half: 0, tip: -1.3 })).toBe("pinch");
+    expect(seen({ thumb: "index", half: 0, tip: -1.18 }, "pinch")).toBe("pinch");
+    expect(seen({ thumb: "index", half: 0, tip: -1.1 })).toBe("rest");
+    // Başparmağı kapalı orta parmağın üstünde duran el imleci gösterir; orta parmak öne uzanınca sağ tıklar.
+    const middle = (tip: number): Fingers => ({ thumb: "middle", open: [0], half: 1, tip });
+    expect([seen(middle(-1.0)), seen(middle(-1.2)), seen(middle(-1.0), "right")]).toEqual(["point", "right", "right"]);
   });
   it("modelin gerçek çıktılarında duruşları tanır", () => {
     // Çizilmiş 3B elin farklı açı ve uzaklıklarda MediaPipe'tan geçirilmiş hâli
@@ -218,6 +228,28 @@ describe("el kontrolü", () => {
     p.play(7, (i) => at(0.7 - i * 0.055));
     p.play(6, () => at(0.37));
     expect(p.of("gesture")).toEqual(["swipe_right", "swipe_right"]);
+  });
+  it("hızla savrulurken görüntüde kaybolan el savurma sayılır", () => {
+    const p = player();
+    p.play(16, () => [hand(0.7, 0.5, PALM)]);
+    p.play(1, () => [hand(0.66, 0.5, PALM)]);
+    p.play(8, () => []);
+    p.play(10, () => [hand(0.3, 0.5, PALM)]);
+    expect(p.of("gesture")).toEqual(["swipe_right"]);
+  });
+  it("aşağı savrulup hemen geri dönen el bir kez sayılır", () => {
+    const p = player();
+    p.play(16, () => [hand(0.5, 0.3, PALM)]);
+    p.play(4, (i) => [hand(0.5, 0.42 + i * 0.13, PALM)]);
+    p.play(4, (i) => [hand(0.5, 0.68 - i * 0.13, PALM)]);
+    p.play(30, () => [hand(0.5, 0.3, PALM)]);
+    expect(p.of("gesture")).toEqual(["swipe_down"]);
+  });
+  it("iki elden biri inince kalan el savurma sayılmaz", () => {
+    const p = player();
+    p.play(20, () => [hand(0.63, 0.57, PALM), hand(0.17, 0.5, PALM)]);
+    p.play(40, () => [hand(0.17, 0.5, PALM)]);
+    expect(p.of("gesture")).toEqual([]);
   });
   it("indirilen açık el masaüstünü göstermez", () => {
     const p = player();
