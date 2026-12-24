@@ -80,7 +80,7 @@ const BUSY_MS = 200;
 const SLOW_FRAMES_MS = 42;
 /** Kısa pozlama: saniyenin 32'de biri. Görüntü kararır ama kamera saniyede 30 kareyi yetiştirir ve hızlı el bulanmaz. Birimi 0,1 ms. */
 const SHORT_EXPOSURE = 312.5;
-/** Kısa pozlama açıkken uygulama kapanırsa sonraki açılışta kameranın kendi ayarı geri gelsin. */
+/** Kısa pozlama açıkken uygulama kapanırsa aynı kameranın sonraki açılışında kendi ayarı geri gelsin. */
 const EXPOSED = "jarvis.exposure";
 /** El bu kadar süre görünmezse yalnızca ele gereken modeller bellekten çıkar. */
 const UNUSED_MS = 3 * 60_000;
@@ -185,7 +185,10 @@ export class Camera {
     this.eyes = { hands: new Eye("hands", on), hand: new Eye("hand", on), body: new Eye("body", on), face: new Eye("face", on), things: new Eye("things", on) };
     navigator.mediaDevices?.addEventListener("devicechange", () => void this.plugged());
     // Pencere yenilenirse ya da kapanırsa sürüklenen düğme basılı kalmasın.
-    addEventListener("pagehide", () => this.release());
+    addEventListener("pagehide", () => {
+      this.release();
+      void this.expose(false);
+    });
     window.jarvis?.onVisible?.((on) => (this.visible = on));
   }
 
@@ -305,7 +308,7 @@ export class Camera {
     const now = track.getSettings() as { exposureMode?: string };
     if (short && !(now.exposureMode === "continuous" && can?.exposureMode?.includes("manual") && (can.exposureTime?.max ?? 0) >= SHORT_EXPOSURE)) return;
     this.exposed = short ? track : undefined;
-    if (short) localStorage.setItem(EXPOSED, "1");
+    if (short) localStorage.setItem(EXPOSED, track.label);
     const set = short ? { exposureMode: "manual", exposureTime: SHORT_EXPOSURE } : { exposureMode: "continuous" };
     const done = track.applyConstraints({ advanced: [set as MediaTrackConstraintSet] }).then(() => true, () => false);
     if (short) return void (await done);
@@ -547,7 +550,7 @@ export class Camera {
     this.label = camera.label;
     const track = stream.getVideoTracks()[0]!;
     this.every = 33;
-    if (localStorage.getItem(EXPOSED)) {
+    if (localStorage.getItem(EXPOSED) === track.label) {
       this.exposed = track;
       void this.expose(false);
     }

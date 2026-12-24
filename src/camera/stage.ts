@@ -72,7 +72,10 @@ export const BODY = {
 export type BodyPart = keyof typeof BODY;
 
 export interface BodyPoint extends Moving {
-  /** 0-1: nokta görünüyor mu? Görüntünün dışındaysa 0'dır. Yarıdan azsa ona göre karar vermeyin. */
+  /**
+   * 0-1: nokta görünüyor mu? Görüntünün dışındaysa 0'dır. Yarıdan azsa ona göre karar vermeyin. Masadaki kamerada ayaklar
+   * ayaktayken bile çoğu zaman görünmez, çömelince dizler de çıkar: çömelmeyi diz açısından değil omuzların inişinden sayın.
+   */
   seen: number;
 }
 export interface Body {
