@@ -1,4 +1,4 @@
-import type { AppState, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
+import type { ActiveMode, AppState, Countdown, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
 
@@ -125,6 +125,10 @@ export function initialState(kind: "desktop" | "web"): AppState {
     routines: defaultRoutines(kind),
     memory: [],
     place: null,
+    fixes: [],
+    timers: [],
+    stopwatch: 0,
+    active: null,
     screens: [],
     log: [],
   };
@@ -202,6 +206,12 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     place: r.place && text(r.place.name) && Number.isFinite(r.place.lat) && Number.isFinite(r.place.lon)
       ? { name: r.place.name, region: text(r.place.region) ? r.place.region : "", lat: r.place.lat, lon: r.place.lon }
       : null,
+    fixes: Array.isArray(r.fixes)
+      ? r.fixes.filter((x) => x && text(x.heard) && text(x.meant)).map((x) => ({ heard: x.heard, meant: x.meant, sure: x.sure === true })).slice(-FIX_LIMIT)
+      : [],
+    timers: Array.isArray(r.timers) ? r.timers.filter((x) => x && Number.isFinite(x.at)).map((x) => ({ label: text(x.label) ? x.label : "", at: x.at })) : [],
+    stopwatch: Number(r.stopwatch) || 0,
+    active: reviveMode(r.active),
     screens: Array.isArray(r.screens)
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
       : [],
@@ -209,6 +219,16 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
   };
 }
 
+function reviveMode(raw: unknown): ActiveMode | null {
+  const m = raw as ActiveMode | null;
+  const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+  const ok =
+    m && typeof m === "object" && texts(m.names) && texts(m.closed) && texts(m.windows) && Number.isFinite(m.at) && Array.isArray(m.opened) && m.opened.every((o) => o && typeof o.name === "string") &&
+    m.before && Number.isFinite(m.before.level) && Array.isArray(m.before.windows) && typeof m.before.plan === "string" && typeof m.before.overlay === "string";
+  return ok ? m : null;
+}
+
+const FIX_LIMIT = 200;
 export const LOG_LIMIT = 500;
 export const STATE_KEY = "jarvis.state";
 
@@ -270,6 +290,37 @@ export class Store {
     this.save();
   }
 
+  /** Yanlış duyulan sözün doğrusunu öğrenir. Onaylanmış düzeltme, tahminle öğrenilenin yerini alır. */
+  learn(heard: string, meant: string, sure: boolean): void {
+    const clean = (s: string) => s.trim().replace(/[.!?…]+$/, "").slice(0, 120);
+    const fix = { heard: clean(heard), meant: clean(meant), sure };
+    if (fold(fix.heard).length < 3 || !fold(fix.meant) || fold(fix.heard) === fold(fix.meant)) return;
+    const old = this.state.fixes.find((f) => fold(f.heard) === fold(fix.heard));
+    if (old?.sure && !sure) return;
+    this.state.fixes = [...this.state.fixes.filter((f) => f !== old), fix].slice(-FIX_LIMIT);
+    this.save();
+  }
+
+  unlearn(heard: string): void {
+    this.state.fixes = this.state.fixes.filter((f) => f.heard !== heard);
+    this.save();
+  }
+
+  setTimers(timers: Countdown[]): void {
+    this.state.timers = timers;
+    this.save();
+  }
+
+  setStopwatch(at: number): void {
+    this.state.stopwatch = at;
+    this.save();
+  }
+
+  setActive(active: ActiveMode | null): void {
+    this.state.active = active;
+    this.save();
+  }
+
   setScreens(screens: SavedScreen[]): void {
     this.state.screens = screens.map(({ id, label, name }) => ({ id, label, name }));
     this.save();
@@ -306,15 +357,15 @@ export class Store {
 
   /** API anahtarı bu dosyada hiç bulunmaz; ayrı saklanır. */
   exportJson(): string {
-    const { settings, routines, memory, place } = this.state;
-    return JSON.stringify({ app: "jarvis-asistan", version: 1, settings, routines, memory, place }, null, 2);
+    const { settings, routines, memory, place, fixes } = this.state;
+    return JSON.stringify({ app: "jarvis-asistan", version: 1, settings, routines, memory, place, fixes }, null, 2);
   }
 
   importJson(json: string): void {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, listening: this.state.listening, screens: this.state.screens, log: this.state.log }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, active: this.state.active }, this.kind);
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
     next.settings = {
       ...next.settings,

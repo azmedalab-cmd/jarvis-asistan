@@ -1,14 +1,18 @@
-import type { Lang, Place, ScreenInfo, Step } from "./types";
+import type { Lang, Place, Routine, ScreenInfo, Step } from "./types";
 import { recall, span } from "./about";
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
 import type { Source } from "./brain";
 import { complete, type Known } from "./follow";
+import { corrected, correction, findFix, type Effect, type Hearing } from "./repair";
+import { endMode, endsMode, startMode } from "./session";
+import { Store } from "./store";
 import { exchange, exchangeOf, lifeAsked, lifeOf, lookUp, topicOf } from "./knowledge";
-import { findRoutine, toAction } from "./routines";
+import { findRoutine, matchRoutine, toAction } from "./routines";
 import { screenTitle, takeScreen } from "./screens";
 import { guess } from "./guess";
 import { newTalk, smallTalk, type Talk } from "./talk";
+import { alike } from "./sound";
 import { distance, fold, mend, plainly, words } from "./text";
 import { runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
@@ -28,6 +32,12 @@ export interface LocalContext {
   /** Son önerinin devamı ("evet", "başka") için oturum boyunca aynı nesne verilir. */
   talk?: Talk;
   now?: Date;
+  /** Aynı sesin diğer yazılışları; yalnızca söz anlaşılmayınca istenir. */
+  others?: () => Promise<Hearing[]>;
+  /** Yanlış duyulan sözün ne olarak anlaşıldığı ekranda görünsün. */
+  onFix?: (heard: string, say: string) => void;
+  /** Düzeltilen söz bir modsa onu başlatır. */
+  start?: (routine: Routine) => Promise<void>;
 }
 
 // ---- Sayılar ----
@@ -142,7 +152,7 @@ function mediaOf(t: string): string | null {
   if (!MEDIA.test(t) || t.split(" ").length > 5) return null;
   if (/\b(sonraki\w*|siradaki\w*|gec|degistir|nachste\w*|next|skip)\b/.test(t)) return "next";
   if (/\b(onceki\w*|vorherige\w*|letzte\w*|previous)\b/.test(t)) return "previous";
-  return /\b(durdur|duraklat|devam|oynat|cal|pause|pausiere|stopp?|weiter|resume|play|spiele)\b/.test(t) ? "play_pause" : null;
+  return /\b(durdur|duraklat|baslat|devam|oynat|cal|pause|pausiere|stopp?|weiter|resume|play|spiele)\b/.test(t) ? "play_pause" : null;
 }
 
 const SEARCH = /^(google'?d[ae]n?|youtube'?d[ae]n?|internette|internetten|webde) .+ (?:ara|arat|arastir|bul)$/;
@@ -235,8 +245,8 @@ const UNITS: [RegExp, number][] = [
   [/^(dakika\w*|dk|minuten?|minutes?)$/, 60],
   [/^(saat|saatlik|saatligine|stunden?|hours?)$/, 3600],
 ];
-const TIMER = /\b(hatirlat\w*|zamanlayici\w*|alarm\w*|haber ver|sayac\w*|timer|wecker|erinnere?|remind)\b/;
-const TIMER_FILLER = /^(sonra|icin|bir|bana|beni|kur|baslat|ayarla|ver|haber|in|me|mich|an|to|a|set|stelle|einen|auf|for|den|zamanlayici\w*|alarm\w*|sayac\w*|timer|wecker|hatirlat\w*|remind|erinnere?)$/;
+const TIMER = /\b(hatirlat\w*|zamanlayici\w*|alarm\w*|haber ver|sayac\w*|geri say\w*|sure tut|(?:saniye|dakika|saat) (?:tut|say)|timer|wecker|erinnere?|remind)\b/;
+const TIMER_FILLER = /^(sonra|icin|sonraya|sonrasina|geri|say\w*|sure|sureli|tut|lutfen|bir|bana|beni|kur|baslat|ayarla|ver|haber|in|me|mich|an|to|a|set|stelle|einen|auf|for|den|zamanlayici\w*|alarm\w*|sayac\w*|timer|wecker|hatirlat\w*|remind|erinnere?)$/;
 
 export function parseTimer(text: string): { seconds: number; label: string } | null {
   const tokens = text.trim().replace(/[.!?]+$/, "").split(/\s+/);
@@ -275,7 +285,7 @@ function calculate(text: string): number | null {
 
 // ---- Cevaplar ----
 
-const L = {
+export const L = {
   tr: { time: "Saat", noted: "Not aldım", timer: "Tamam, süre dolunca haber veririm", up: "Süre doldu", language: "Artık Türkçe konuşuyorum" },
   de: { time: "Es ist", noted: "Notiert", timer: "Gut, ich melde mich, wenn die Zeit um ist", up: "Die Zeit ist um", language: "Ab jetzt spreche ich Deutsch" },
   en: { time: "It is", noted: "Noted", timer: "Very well, I shall let you know when time is up", up: "Time is up", language: "I shall speak English from now on" },
@@ -295,7 +305,29 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  */
 export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
   if (!ctx.alone) return understand(text, ctx);
+  const { store } = ctx.tools;
+  const heard = lastMiss.get(store);
+  lastMiss.delete(store);
+  const reply = await answer(text, ctx);
+  const at = (ctx.now ?? new Date()).getTime();
+  if (reply === null || ctx.talk?.offer?.kind === "command") {
+    lastMiss.set(store, { text, at });
+  } else if (heard && at - heard.at < REPEAT_MS && !correction(text) && alike(heard.text, text) >= 0.6) {
+    // Anlaşılmayan söz hemen ardından anlaşılır biçimde tekrarlandı: demek ki o kastedilmişti.
+    store.learn(heard.text, text, false);
+  }
+  return reply;
+}
+
+/** Son anlaşılmayan söz */
+const lastMiss = new WeakMap<Store, { text: string; at: number }>();
+const REPEAT_MS = 90_000;
+
+async function answer(text: string, ctx: LocalContext): Promise<string | null> {
   const talk = (ctx.talk ??= newTalk());
+  const meant = ctx.tools.store.state.settings.lang === "tr" && correction(text);
+  const right = meant && (await corrects(meant, ctx));
+  if (typeof right === "string") return right;
   const full = completed(text, ctx);
   talk.asked = full ?? undefined;
   if (full) return (await understand(full, ctx)) ?? (await lookedUp(full, ctx)) ?? (await understand(text, ctx));
@@ -303,7 +335,66 @@ export async function runLocal(text: string, ctx: LocalContext): Promise<string 
     const reply = await understand(said, ctx);
     if (reply !== null) return reply;
   }
-  return (await lookedUp(text, ctx)) ?? (await guessed(text, ctx));
+  const { store } = ctx.tools;
+  if (store.state.settings.lang !== "tr") return lookedUp(text, ctx);
+  const fix = await findFix(text, (await ctx.others?.()) ?? [], { state: store.state, apps: ctx.apps, effect: (say) => effectOf(say, ctx) });
+  if (fix?.sure) {
+    ctx.onFix?.(text, fix.say);
+    return run(fix.say, ctx);
+  }
+  const found = await lookedUp(text, ctx);
+  if (found) return found;
+  const near = guess(text);
+  if (near?.sure) return understand(near.say, ctx);
+  const say = fix && (!near || fix.score >= 0.8) ? fix.say : near?.say;
+  if (!say) return null;
+  talk.offer = { kind: "command", text: say, ...(fix?.say === say && { heard: text }) };
+  return `Şunu mu demek istediniz: “${say}”?`;
+}
+
+/** Cümleyi kullanıcı söylemiş gibi çalıştırır; mod da olabilir. Mod kendi sözünü söylediği için cevabı boştur. */
+async function run(text: string, ctx: LocalContext): Promise<string | null> {
+  const routine = matchRoutine(text, ctx.tools.store.state.routines);
+  if (routine) {
+    await (ctx.start ? ctx.start(routine) : startMode(routine, ctx.tools));
+    return "";
+  }
+  const full = completed(text, ctx);
+  return (full && (await understand(full, ctx))) || understand(text, ctx);
+}
+
+/** "Hayır, Spotify dedim": önceki sözü düzeltir, öğrenir ve bu kez doğrusunu yapar. */
+async function corrects(meant: string, ctx: LocalContext): Promise<string | null> {
+  const { store } = ctx.tools;
+  const now = (ctx.now ?? new Date()).getTime();
+  const before = store.state.log.filter((x) => x.who === "user" && now - Date.parse(x.at) < REPEAT_MS * 2).at(-1)?.text;
+  const fixed = before ? corrected(before, meant) : null;
+  if (fixed) store.learn(fixed.heard, fixed.meant, true);
+  const say = fixed?.say ?? meant;
+  const reply = (await run(say, ctx)) ?? (say === meant ? null : await run(meant, ctx));
+  if (reply !== null) return reply;
+  return fixed ? `Aklımda tuttum: “${fixed.heard}” duyarsam “${fixed.meant}” anlayacağım.` : null;
+}
+
+/** Cümlenin ne yapacağına bakar ama yapmaz: hiçbir uygulama açılmaz, kayıt değişmez, internete çıkılmaz. */
+async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
+  const { store } = ctx.tools;
+  if (matchRoutine(text, store.state.routines) || endsMode(text) !== null || placeSaid(text)) return "act";
+  let acts = false;
+  const touched = () => void (acts = true);
+  const copy = new Store(store.kind, { getItem: () => null, setItem: touched });
+  copy.state = structuredClone({ ...store.state, log: store.state.log.slice(-8) });
+  const tools: ToolContext = {
+    store: copy,
+    act: async () => (touched(), { ok: true, message: "" }),
+    confirm: async () => (touched(), false),
+    say: touched,
+    sleep: async () => {},
+    get: async () => Promise.reject(new Error("deneme")),
+  };
+  const dry: LocalContext = { ...ctx, tools, sources: [], talk: { ...(ctx.talk ?? newTalk()), used: new Set(ctx.talk?.used) } };
+  const reply = await understand(completed(text, dry) ?? text, dry);
+  return reply === null ? "no" : acts ? "act" : "answer";
 }
 
 const notesOf = ({ settings, memory }: ToolContext["store"]["state"]): string[] =>
@@ -346,16 +437,6 @@ function remembered(text: string, ctx: LocalContext, sir: (s: string) => string)
   return null;
 }
 
-/** Son çare: bilinen bir isteğe benziyorsa onu yapar, emin değilse sorar. */
-async function guessed(text: string, ctx: LocalContext): Promise<string | null> {
-  if (ctx.tools.store.state.settings.lang !== "tr") return null;
-  const near = guess(text);
-  if (!near) return null;
-  if (near.sure) return understand(near.say, ctx);
-  (ctx.talk ??= newTalk()).offer = { kind: "command", text: near.say };
-  return `Şunu mu demek istediniz: “${near.say}”?`;
-}
-
 async function understand(text: string, ctx: LocalContext): Promise<string | null> {
   const { store } = ctx.tools;
   const { lang, honorific } = store.state.settings;
@@ -364,25 +445,26 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   const t = tidy(text);
   const now = ctx.now ?? new Date();
 
-  if (/^(su an )?saat kac( oldu)?$|^wie spat ist es$|^wieviel uhr ist es$|^what time is it$|^what's the time$/.test(t)) {
+  if (/^(?:su an(?:da)? |simdi )?(?:saat(?:in)? kac(?:ti|tir)?(?: oldu| su an| simdi)?|saati (?:soyle\w*|ogren\w*)|saate bak\w*|saat ne|saat)$|^wie spat ist es$|^wieviel uhr ist es$|^what time is it$|^what's the time$/.test(t)) {
     return sir(`${L[lang].time} ${now.toLocaleTimeString(LOCALE[lang], { hour: "2-digit", minute: "2-digit" })}`);
   }
   if (/^bugun (gunlerden ne|ayin kaci|hangi gun|tarih ne)$|^(bugunun tarihi|tarih)( ne| nedir)?$|^welcher tag ist heute$|^what day is it( today)?$/.test(t)) {
     return sir(now.toLocaleDateString(LOCALE[lang], { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   }
-  const timer = parseTimer(text);
+  const running = () => store.state.timers.filter((x) => x.at > now.getTime());
+  const asked = ctx.talk?.wantsTime ? parseTimer(`${text} sayaç kur`) : null;
+  if (ctx.talk) ctx.talk.wantsTime = false;
+  const timer = parseTimer(text) ?? asked;
   if (timer) {
     const { seconds, label } = timer;
-    await tool("set_timer", { seconds, label: label ? `${L[lang].up}: ${label}` : L[lang].up });
-    const talk = (ctx.talk ??= newTalk());
-    talk.timers = [...(talk.timers ?? []).filter((x) => x.at > now.getTime()), { label, at: now.getTime() + seconds * 1000 }];
-    return sir(L[lang].timer);
+    store.setTimers([...running(), { label, at: now.getTime() + seconds * 1000 }]);
+    return sir(lang === "tr" ? `${span(seconds * 1000)} sonra haber vereceğim` : L[lang].timer);
   }
-  const wait = /^(?:sureye|zamanlayiciya|hatirlaticiya|alarma|sure)(?: tam)? (?:kac (saniye|dakika|saat|gun)|ne kadar) (?:kaldi|var)$/.exec(t);
-  if (wait) {
-    const left = (ctx.talk?.timers ?? []).filter((x) => x.at > now.getTime()).sort((a, b) => a.at - b.at);
-    if (!left.length) return sir("Şu an çalışan bir hatırlatıcı yok");
-    return sir(left.map((x) => `${x.label ? `“${x.label}” için ` : ""}${span(x.at - now.getTime(), wait[1])} kaldı`).join(". "));
+  if (lang === "tr") {
+    const counted = counting(t, now.getTime(), ctx);
+    if (counted) return sir(counted);
+    const ending = store.kind === "desktop" ? endsMode(text) : null;
+    if (ending !== null) return finish(ending, ctx, sir);
   }
   const sum = calculate(text);
   if (sum !== null) return sir(sum.toLocaleString(LOCALE[lang], { maximumFractionDigits: 4 }));
@@ -436,6 +518,52 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (action.type === "open_app") return sir(said.open(action.url ? new URL(action.url).hostname.replace(/^www\./, "") : action.name));
   if (action.type === "close_app") return sir(said.close(action.name));
   return sir(action.type === "open_url" || action.type === "media" ? said.ok : result.message);
+}
+
+/** Çalışan sayaçlar ve kronometre: kurma dışındaki her şey. `t`: sadeleştirilmiş söz */
+function counting(t: string, now: number, ctx: LocalContext): string | null {
+  const { store } = ctx.tools;
+  const left = store.state.timers.filter((x) => x.at > now).sort((a, b) => a.at - b.at);
+  const wait = /^(?:sure|sayac|zamanlayici|hatirlatici|alarm)\w*(?: tam)?(?: bitmesine)? (?:kac (saniye|dakika|saat|gun)|ne kadar)(?: sure| zaman)? (?:kaldi|var)$/.exec(t);
+  if (wait || /^(?:(?:hangi|calisan|acik|kurulu) )?(?:sayac|zamanlayici|hatirlatici)(?:lar\w*)?(?: var(?: mi)?| neler| goster| soyle)$/.test(t)) {
+    if (!left.length) return "Şu an çalışan bir sayaç ya da hatırlatıcı yok";
+    return left.map((x) => `${x.label ? `“${x.label}” için ` : ""}${span(x.at - now, wait?.[1])} kaldı`).join(". ");
+  }
+  const cancel = /^(?:(.+?) )?(?:sayac|zamanlayici|hatirlatici|hatirlatma|alarm|geri sayim)\w* (?:iptal(?: et| eder| edin)?|durdur|kapat|sil|kaldir|bitir|sifirla|vazgec)$/.exec(t);
+  if (cancel) {
+    if (!left.length) return "Çalışan bir sayaç yok";
+    const which = (cancel[1] ?? "").replace(/^(?:tum|butun|hepsi|son|su|bu)$/, "");
+    const named = which ? left.filter((x) => x.label && (fold(x.label).includes(which) || which.includes(fold(x.label)))) : [];
+    const gone = named.length ? named : /^son /.test(t) ? [store.state.timers.filter((x) => x.at > now).at(-1)!] : left;
+    store.setTimers(left.filter((x) => !gone.includes(x)));
+    return gone.length > 1 ? `${gone.length} sayaç iptal edildi` : "Sayaç iptal edildi";
+  }
+  if (/^(?:(?:bir|yeni) )?(?:sayac|zamanlayici|geri sayim|alarm)\w* (?:kur|baslat|ayarla|ac|olustur)$/.test(t)) {
+    (ctx.talk ??= newTalk()).wantsTime = true;
+    return "Ne kadar süre? Örneğin “5 dakika” deyin";
+  }
+  if (!/\bkronometre\w*\b/.test(t)) return null;
+  const since = store.state.stopwatch;
+  if (/\b(?:baslat|ac|kur|calistir|sifirla|yeniden)$/.test(t)) return store.setStopwatch(now), "Kronometre başladı";
+  if (!since) return "Kronometre çalışmıyor. “Kronometreyi başlat” diyebilirsiniz";
+  const passed = span(Math.max(1000, now - since));
+  if (/\b(?:durdur|bitir|kapat|dur|iptal et)$/.test(t)) return store.setStopwatch(0), `Kronometre durdu: ${passed}`;
+  return `${passed} oldu`;
+}
+
+/** "Modu bitir", "Oyun modunu kapat". `named`: söylenen mod adı, söylenmediyse "" */
+async function finish(named: string, ctx: LocalContext, sir: (s: string) => string): Promise<string | null> {
+  const { store } = ctx.tools;
+  const { active, routines } = store.state;
+  const wanted = named && (active?.names.find((n) => fold(n).startsWith(named)) ?? findRoutine(`${named} modu`, routines)?.name);
+  // "Uçak modunu kapat" gibi Jarvis'in bilmediği bir mod
+  if (named && !wanted) return null;
+  if (!active) return sir(`${wanted ? `${wanted} şu an açık değil` : "Şu an açık bir mod yok"}. Bir modu başlattıktan sonra “modu bitir” derseniz her şeyi eski hâline döndürürüm`);
+  if (wanted && !active.names.includes(wanted)) {
+    (ctx.talk ??= newTalk()).offer = { kind: "command", text: "modu bitir" };
+    return `Şu an ${wanted} değil, ${active.names.join(" ve ")} açık. Onu bitireyim mi?`;
+  }
+  return endMode(ctx.tools);
 }
 
 const MOVE = /^(.+?) (?:penceresini |uygulamasini )?(?:tasi|al|gotur|gecir|gonder|at|koy)$|^(?:verschiebe|bewege|move|put|send) (.+)$/;
@@ -607,12 +735,15 @@ async function alone(
       assistantName: settings.assistantName,
       now: ctx.now ?? new Date(),
       desktop: store.kind === "desktop",
-      run: (command) => understand(command, ctx),
+      run: (command, heard) => {
+        if (heard) store.learn(heard, command, true);
+        return run(command, ctx);
+      },
       saveMode: (name, steps) => tool("save_routine", { name, steps }),
       search: async (q) => void (await ctx.tools.act({ type: "open_url", url: `https://www.google.com/search?q=${encodeURIComponent(q)}` })),
     });
     const again = said ?? remembered(text, ctx, sir);
-    if (again) return again;
+    if (again !== null) return again;
     // Öncesinde bağlanacak bir soru yoksa tahmin etmek yerine sorar.
     if (/^(tam )?(olarak )?(daha )?(kac (saniye|dakika|saat|gun|hafta|ay)|ne kadar)( zaman| sure)? (kaldi|kalmis)$/.test(t)) return "Neye ne kadar kaldığını soruyorsunuz? Örneğin “Doğum günüme kaç saat kaldı?” diyebilirsiniz.";
   }
@@ -622,7 +753,7 @@ async function alone(
 
 export const HELP =
   "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, saati, tarihi ve pili söyler, " +
-  "havayı ve haberleri okur, hatırlatıcı kurar, hesap yapar, not alır, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
+  "havayı ve haberleri okur, sayaç ve hatırlatıcı kurar, hesap yapar, not alır, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
 export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {

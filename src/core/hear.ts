@@ -7,12 +7,20 @@ const SPOKEN: Record<string, string> = {
   Valorant: "valorant valorantı velorant", Fortnite: "fortnayt fortnait", Instagram: "instegram instagıram", TikTok: "tiktok tik tok", Telegram: "telegıram", Twitch: "tıviç tviç tivic",
   Twitter: "tivitir tvitır", Facebook: "feysbuk feyzbuk", Firefox: "fayrfoks fayırfoks", Excel: "eksel", GitHub: "githab githap", Gmail: "cimeyl cimeyil", Zoom: "zuum", Opera: "opera", Outlook: "autluk", Voicemod: "voysmod",
 };
+export const SPOKEN_APPS = Object.keys(SPOKEN);
 const FORMS = Object.entries(SPOKEN).flatMap(([name, forms]) => [name, ...forms.split(" ")].map((f) => ({ name, key: phonetic(f) })));
 
 const ACT = /^(ac|kapat|baslat|calistir|gir|gec|kapa|indir|arat?|tasi)(ar|ir|ur|r)?(m[iu]s[iu]n(iz)?)?$/;
 /** Adın sonuna gelen belirtme, yönelme ve bulunma ekleri */
 const SUFFIX = /(?:'\p{L}+|y?[ıiuüaeoö]|[dt][ae](?:n)?)$/u;
 const BACK = { a: "ı", ı: "ı", o: "u", u: "u", e: "i", i: "i", ö: "ü", ü: "ü" } as Record<string, string>;
+
+/** Belirtme eki, adın okunuşuna göre: "Spotify'ı", "Chrome'u", "Opera'yı" */
+export function withSuffix(name: string): string {
+  const spoken = (SPOKEN[name]?.split(" ")[0] ?? name).toLocaleLowerCase("tr");
+  const vowel = [...spoken].reverse().find((c) => c in BACK) ?? "i";
+  return `${name}'${spoken.at(-1)! in BACK ? "y" : ""}${BACK[vowel]}`;
+}
 
 /**
  * "Yutubu aç", "krom'u kapat" → "YouTube'u aç", "Chrome'u kapat".

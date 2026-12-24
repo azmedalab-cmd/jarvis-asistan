@@ -67,6 +67,9 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool LockWorkStation();
   [DllImport("powrprof.dll")] public static extern uint PowerSetActiveOverlayScheme(Guid scheme);
 
+  [DllImport("powrprof.dll")] static extern uint PowerGetActualOverlayScheme(out Guid scheme);
+  public static string Overlay { get { Guid g; return PowerGetActualOverlayScheme(out g) == 0 ? g.ToString() : Guid.Empty.ToString(); } }
+
   public class Win { public string hwnd; public uint pid; public string title; }
   public static List<Win> Windows() {
     var list = new List<Win>();
@@ -185,6 +188,25 @@ function Invoke-Request($r) {
       Import-Native
       if ([Native]::PowerSetActiveOverlayScheme([Guid]$r.overlay) -ne 0) { throw 'power mode not supported' }
       return 'overlay'
+    }
+    'getpower' {
+      Import-Native
+      $plan = ''
+      if ((& powercfg.exe /getactivescheme | Out-String) -match '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}') { $plan = $Matches[0] }
+      $overlay = [Guid]::Empty.ToString()
+      try { $overlay = [Native]::Overlay } catch { }
+      return @{ plan = $plan; overlay = $overlay }
+    }
+    'restorepower' {
+      $ErrorActionPreference = 'Continue'
+      $null = & powercfg.exe /setactive ([Guid]$r.plan).ToString() 2>&1
+      $code = $LASTEXITCODE
+      $ErrorActionPreference = 'Stop'
+      Import-Native
+      # The slider does not exist on every computer; the classic plan alone is enough there.
+      try { $null = [Native]::PowerSetActiveOverlayScheme([Guid]$r.overlay) } catch { }
+      if ($code -ne 0) { throw 'power plan not restored' }
+      return $true
     }
     'battery' {
       $b = Get-CimInstance Win32_Battery | Select-Object -First 1

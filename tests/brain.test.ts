@@ -32,7 +32,6 @@ function setup(turns: Turn[], kind: "desktop" | "web" = "desktop", confirm = tru
       act: async (a) => (acted.push(a), { ok: true, message: "tamam" }),
       confirm: async () => confirm,
       say: () => {},
-      setTimer: () => {},
       get: async () => "",
       sleep: async () => {},
     },

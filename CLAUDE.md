@@ -24,6 +24,8 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | Daha zeki cevaplar: Hakkımda soruları, öneriler, Vikipedi, döviz, kibar ve farklı söylenen istekler | Beyin | bitti |
 | Önceki soruları aklında tutma ("Kaç saat kaldı?", "Peki yarın?", "Onu kapat") | Beyin | bitti |
 | Türkçeye özel ses tanıma, sözü kesmeme, uygulama adlarını düzeltme (yapay sesle denendi) | Ses | bitti |
+| Yanlış duyulan sözü düzeltme ve öğrenme (yapay sesle denendi) | Beyin, Ses | bitti |
+| "Modu bitir", sayaç iptali, kronometre | Beyin, Masaüstü | bitti |
 | Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe` kullanıcının bilgisayarına kurulu |
 | Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
 | GitHub deposu, yayınlama, Türkçe kurulum rehberi (README) | Yayın | bitti; herkese açık: `azmedalab-cmd/jarvis-asistan`, telefon sitesi `azmedalab-cmd.github.io/jarvis-asistan`, ilk sürüm `v1.0.0`. Yeni sürüm: `package.json` sürümünü artır, `v*` etiketi gönder |
@@ -65,11 +67,15 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Modelden gelen araç girdisi güvenilmezdir:** `validate` ve `safeUrl` atlanmaz. Bilgisayarı kapatma, yeniden başlatma ve uyutma ekranda onay ister.
 - **Ekrana yazılan metin** `h()` ile metin olarak eklenir, `innerHTML` kullanılmaz.
 - **Ücretsiz kullanım esastır.** Kullanıcı projeye para harcamak istemiyor: API anahtarı isteğe bağlıdır, anahtar yokken `src/core/local.ts` komutları karşılar ve hiçbir akış anahtar istemez.
+- **Mikrofon doğrudan okunur** (`listener.ts`, `readTrack`), AudioContext'ten geçmez: o, hoparlörün saatiyle ilerliyor ve bilgisayar meşgulken mikrofon sesinin yarısından çoğu kayboluyordu; sözler bu yüzden yanlış duyuluyordu. Yedek yol da hoparlöre bağlanmaz (`sinkId: none`).
 - **Mikrofon kullanıcı kapatana kadar açık kalır**, pencere gizliyken de. Kopan mikrofon kendiliğinden yeniden bağlanır (`src/assistant.ts`, `scheduleRetry`).
 - **Ses tanıma ipucunda mod adı olmaz** (`speechHints`): model, olmayan modu listedekine benzetip yanlışını çalıştırıyor.
 - **Türkçede ses tanıma `kulak` modelidir** (`src/voice/kulak.ts`), işlemcide çalışır. Whisper yalnızca Almanca ve İngilizce içindir: ekran kartı doluyken bir cümle yarım dakika sürebiliyor.
 - **Cümle sonu** sözlere bakılarak bulunur (`src/voice/pause.ts`): bitmiş komut ~0,5 sn, yarım kalan söz ~1,8 sn bekler.
-- **Claude yokken anlama sırası** (`runLocal`): önceki soruyla tamamlama (`follow.ts`), kalıplar, kibar ekleri atılmış hali, yazım düzeltmesi, Vikipedi/döviz, benzetme (`guess.ts`). Bilgisayarı değiştiren benzetme hep sorulur.
+- **Claude yokken anlama sırası** (`runLocal`): "… dedim" düzeltmesi, önceki soruyla tamamlama (`follow.ts`), kalıplar, kibar ekleri atılmış hali, yazım düzeltmesi, yanlış duyulanı düzeltme (`repair.ts`), Vikipedi/döviz, benzetme (`guess.ts`). Bilgisayarı değiştiren benzetme hep sorulur.
+- **Yanlış duyulan söz yalnızca anlaşılmayınca düzeltilir** (`repair.ts`, `sound.ts`): anlaşılmış cümleye dokunulmaz. Aynı sese ikinci bakış (`Kulak.alternatives`) mod adlarını öne çekebilir, çünkü ilk duyulan hiçbir şeye uymamıştır. Aday sözler `effectOf` ile yapılmadan denenir; bilgisayarı değiştiren yalnızca çok emin olunca sorulmadan yapılır. Emin olunmadan öğrenilen düzeltme ilk seferde sorulur.
+- **"Modu bitir"** (`session.ts`): mod başlamadan önceki ses, güç ve pencereler kayda yazılır (`active`). Moddan önce açık olan pencere kapatılmaz. Üst üste modlarda ilk modun öncesine dönülür. Açık tarayıcıya sekme eklenmesin diye modun ilk sitesi kendi penceresinde açılır.
+- **Sayaçlar kayıtta durur** (`timers`), çalan sayaç listeden okunur; iptal, listeden silmektir.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
 

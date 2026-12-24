@@ -6,9 +6,10 @@ import * as ort from "onnxruntime-web/webgpu";
 import type { AutomaticSpeechRecognitionPipeline, PreTrainedModel } from "@huggingface/transformers";
 import { cached } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
-import { KULAK, Kulak } from "./kulak";
+import { KULAK, Kulak, type Encoded } from "./kulak";
+import type { Hearing } from "../core/repair";
 import { pauseAfter } from "./pause";
-import { SAMPLE_RATE, SILENCE, Segmenter } from "./vad";
+import { SAMPLE_RATE, SILENCE, Segmenter, VadInput } from "./vad";
 
 /** kulak: yalnızca Türkçe; diğerleri çok dilli */
 export type SttModel = "kulak" | "whisper-base" | "whisper-small";
@@ -20,13 +21,16 @@ export type SttIn =
   | { type: "hints"; text: string }
   | { type: "audio"; chunk: Float32Array }
   | { type: "transcribe"; audio: Float32Array; id: number }
+  /** Son cümle anlaşılmadı: aynı sese, beklenen sözleri öne çekerek bir daha bak. `of`: cümlenin numarası */
+  | { type: "again"; of: number; expected: string[] }
   | { type: "reset" };
 export type SttOut =
   | { type: "progress"; loaded: number; total: number }
   | { type: "ready"; device: Device }
   | { type: "speech" }
   | { type: "busy" }
-  | { type: "text"; text: string; ms: number; id?: number }
+  | { type: "text"; text: string; ms: number; of: number; id?: number }
+  | { type: "again"; of: number; list: Hearing[] }
   | { type: "error"; message: string; fatal: boolean };
 
 const post = (m: SttOut) => self.postMessage(m);
@@ -36,13 +40,18 @@ let asr: AutomaticSpeechRecognitionPipeline | undefined;
 let kulak: Kulak | undefined;
 let language = "turkish";
 let hints = "";
+/** Son cümlenin sesi ve numarası; ikinci bakış yalnızca bu cümle için yapılabilir. */
+let last: Encoded | null = null;
+let sentence = 0;
 let state: Tensor | undefined;
 const rate = new Tensor("int64", BigInt64Array.from([BigInt(SAMPLE_RATE)]), []);
+const vadInput = new VadInput();
 const segmenter = new Segmenter(() => post({ type: "speech" }));
 
 function resetVad(): void {
   state = new Tensor("float32", new Float32Array(2 * 1 * 128), [2, 1, 128]);
   segmenter.reset();
+  vadInput.reset();
 }
 
 let device: Device = "wasm";
@@ -152,7 +161,10 @@ async function decode(p: AutomaticSpeechRecognitionPipeline, audio: Float32Array
 }
 
 async function transcribe(audio: Float32Array): Promise<string> {
-  if (kulak) return kulak.transcribe(audio);
+  if (kulak) {
+    last = await kulak.encode(audio);
+    return last ? kulak.greedy(last) : "";
+  }
   try {
     return await decode(asr!, audio);
   } catch (e) {
@@ -181,11 +193,16 @@ async function handle(m: SttIn): Promise<void> {
     case "transcribe": {
       const t = performance.now();
       const text = await transcribe(m.audio);
-      return post({ type: "text", text, ms: performance.now() - t, id: m.id });
+      return post({ type: "text", text, ms: performance.now() - t, of: ++sentence, id: m.id });
+    }
+    case "again": {
+      const list = kulak && last && m.of === sentence ? await kulak.alternatives(last, m.expected, { bonus: 1 }) : [];
+      return post({ type: "again", of: m.of, list: list.map(({ text, sound }) => ({ text, sound })) });
     }
     case "audio": {
       if (!vad || (!asr && !kulak)) return;
-      const input = new Tensor("float32", m.chunk, [1, m.chunk.length]);
+      const samples = vadInput.next(m.chunk);
+      const input = new Tensor("float32", samples, [1, samples.length]);
       const { stateN, output } = await (vad as any)({ input, sr: rate, state });
       state = stateN;
       const audio = segmenter.push(m.chunk, output.data[0]);
@@ -198,11 +215,11 @@ async function handle(m: SttIn): Promise<void> {
         const pause = pauseAfter(text);
         if (pause !== "done") return segmenter.wait(SILENCE[pause]);
         resetVad();
-        return post({ type: "text", text, ms: performance.now() - t });
+        return post({ type: "text", text, ms: performance.now() - t, of: ++sentence });
       }
       post({ type: "busy" });
       const text = await transcribe(audio);
-      return post({ type: "text", text, ms: performance.now() - t });
+      return post({ type: "text", text, ms: performance.now() - t, of: ++sentence });
     }
   }
 }

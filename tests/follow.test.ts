@@ -37,7 +37,6 @@ function setup() {
     act: async (a: DeviceAction) => (acts.push(a), { ok: true, message: "tamam" }),
     confirm: async () => true,
     say: () => {},
-    setTimer: () => {},
     get: (url: string) => (asked.push(decodeURIComponent(url)), get(url)),
     sleep: async () => {},
   };

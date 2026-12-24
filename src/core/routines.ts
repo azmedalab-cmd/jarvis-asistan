@@ -19,7 +19,7 @@ const ACTIVATE = new Set(
 
 /** Ses tanıma uzun kelimede bir harf şaşabiliyor: "etkindeştir". */
 const LONG_ACTIVATE = [...ACTIVATE].filter((w) => w.length >= 8);
-const isActivate = (w: string) => ACTIVATE.has(w) || (w.length >= 8 && LONG_ACTIVATE.some((a) => distance(w, a) <= 1));
+export const isActivation = (w: string): boolean => ACTIVATE.has(w) || (w.length >= 8 && LONG_ACTIVATE.some((a) => distance(w, a) <= 1));
 
 function sameWord(heard: string, expected: string): boolean {
   const h = heard.split("'")[0]!;
@@ -34,7 +34,7 @@ function phraseMatches(spoken: string[], phrase: string[]): boolean {
   for (let i = 0; i + phrase.length <= spoken.length; i++) {
     if (!phrase.every((p, j) => sameWord(spoken[i + j]!, p))) continue;
     const rest = [...spoken.slice(0, i), ...spoken.slice(i + phrase.length)];
-    return rest.every(isActivate);
+    return rest.every(isActivation);
   }
   return false;
 }
@@ -61,7 +61,7 @@ const blur = (s: string) => s.replace(/t/g, "d").replace(/z/g, "s").replace(/p/g
 
 /** Kelime sınırı ya da tek harf yanlış duyulmuş olabilir: "der smogunu başlat" → "Ders modu". */
 function matchJoined(spoken: string[], routines: Routine[]): Routine | undefined {
-  const heard = blur(spoken.filter((w) => !isActivate(w)).join("").replace(/'/g, ""));
+  const heard = blur(spoken.filter((w) => !isActivation(w)).join("").replace(/'/g, ""));
   const hits = routines.filter((r) =>
     [r.name, ...r.phrases].some((phrase) => {
       const p = blur(words(phrase).join(""));

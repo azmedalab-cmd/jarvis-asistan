@@ -5,7 +5,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { findApp, isBrowser, launchable, windowsOf, type OpenWindow } from "../src/core/apps";
 import { fold } from "../src/core/text";
-import type { ActionResult, DeviceAction, InstalledApp } from "../src/core/types";
+import type { ActionResult, DeviceAction, InstalledApp, PcState } from "../src/core/types";
 import { parseVolume, safeUrl } from "../src/core/actions";
 
 const TIMEOUT_MS = 20_000;
@@ -81,6 +81,7 @@ class Agent {
   }
 }
 
+const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MEDIA_KEYS: Record<string, number> = { play_pause: 0xb3, next: 0xb0, previous: 0xb1, stop: 0xb2 };
 
 const POWER: { match: RegExp; name: string; plan: string; overlay: string }[] = [
@@ -143,7 +144,7 @@ export class WindowsActions {
           return ok(`${app.name} bu siteyle açılamadı; site varsayılan tarayıcıda açıldı.`);
         }
         const what = url ? `${new URL(url).hostname.replace(/^www\./, "")} ${app.name} içinde` : app.name;
-        const start = () => (browser ? this.browse(browser, url!, !!a.screen) : this.agent.call({ cmd: "launch", id: app.id }));
+        const start = () => (browser ? this.browse(browser, url!, !!a.screen || !!a.own) : this.agent.call({ cmd: "launch", id: app.id }));
         return this.openOn(what, app.name, a, start);
       }
       case "move_app": {
@@ -163,7 +164,7 @@ export class WindowsActions {
       case "open_url": {
         const url = safeUrl(a.url);
         if (!url) return no("Bu bağlantı türü açılamaz.");
-        const browser = a.screen && url.startsWith("http") ? await this.browser() : undefined;
+        const browser = (a.screen || a.own) && url.startsWith("http") ? await this.browser() : undefined;
         if (!browser) {
           await this.openExternal(url);
           return ok(`Bağlantı açıldı: ${url}`);
@@ -197,6 +198,32 @@ export class WindowsActions {
           return no("Bu bilgisayar güç planı değiştirmeyi desteklemiyor.");
         }
         return ok(`Güç planı: ${p.name}.`);
+      }
+      case "snapshot": {
+        const [sound, power, windows] = await Promise.all([
+          this.agent.call<{ level: number; mute: boolean }>({ cmd: "getvolume" }),
+          this.agent.call<{ plan: string; overlay: string }>({ cmd: "getpower" }).catch(() => ({ plan: "", overlay: "" })),
+          this.others(),
+        ]);
+        const state: PcState = {
+          level: Math.round(sound.level * 100),
+          mute: sound.mute,
+          ...power,
+          windows: windows.map(({ hwnd, title, process, description }) => ({ hwnd, title, process, description })),
+        };
+        return ok(JSON.stringify(state));
+      }
+      case "restore_power":
+        if (!GUID.test(a.plan) || !GUID.test(a.overlay)) return no("Eski güç modu bilinmiyor.");
+        await this.agent.call({ cmd: "restorepower", plan: a.plan, overlay: a.overlay });
+        return ok("Güç modu eski hâline döndü.");
+      case "close_windows": {
+        // Jarvis'in kendisi ve masaüstü listede yoktur; yalnızca hâlâ açık olanlar kapanır.
+        const open = new Set((await this.others()).map((w) => w.hwnd));
+        const hwnds = a.hwnds.filter((h) => open.has(h));
+        if (!hwnds.length) return no("Kapatılacak pencere yok.");
+        await this.agent.call({ cmd: "close", hwnds });
+        return ok(`${hwnds.length} pencere kapatıldı.`);
       }
       case "system":
         return this.system(a.value);

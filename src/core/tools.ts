@@ -3,7 +3,8 @@ import { STEP_ACTIONS } from "./types";
 import type { ToolUnion } from "./claude";
 import type { Store } from "./store";
 import { newId } from "./store";
-import { cleanRoutine, findRoutine, runRoutine } from "./routines";
+import { cleanRoutine, findRoutine } from "./routines";
+import { endMode, startMode } from "./session";
 import { findPlaces, forecast, headlines, newsPage, placeNames, type Fetcher } from "./world";
 
 export interface ToolContext {
@@ -12,7 +13,6 @@ export interface ToolContext {
   /** Geri alınması zor işlemler için ekranda onay ister. */
   confirm(question: string): Promise<boolean>;
   say(text: string): void;
-  setTimer(seconds: number, label: string): void;
   sleep(ms: number): Promise<void>;
   /** Hava ve haber kaynaklarından metin okur. */
   get: Fetcher;
@@ -228,9 +228,16 @@ const TOOLS: Tool[] = [
     run: async (i, ctx) => {
       const routine = findRoutine(i.name, ctx.store.state.routines);
       if (!routine) throw new ToolError(`"${i.name}" adında bir komut yok.`);
-      const { done, failed } = await runRoutine(routine, ctx);
+      const { done, failed } = await startMode(routine, ctx);
       return JSON.stringify({ komut: routine.name, yapilan: done, basarisiz: failed });
     },
+  },
+  {
+    name: "end_routine",
+    description: "Açık modu bitirir: modun açtığı uygulamaları kapatır, kapattıklarını açar, ses ve güç modunu eski hâline döndürür. Kullanıcı “modu bitir” anlamında bir şey deyince kullan.",
+    properties: {},
+    required: [],
+    run: async (_, ctx) => (await endMode(ctx)) ?? "Şu an açık bir mod yok.",
   },
   {
     name: "save_routine",
@@ -320,12 +327,13 @@ const TOOLS: Tool[] = [
     description: "Zamanlayıcı ya da kısa süreli hatırlatıcı kurar; süre dolunca sesli haber verirsin. Uygulama açık kalmalıdır. En fazla 24 saat.",
     properties: {
       seconds: { type: "integer" },
-      label: { type: "string", description: "Süre dolunca söylenecek kısa hatırlatma" },
+      label: { type: "string", description: "Neyin süresi olduğu, kısaca (ör. çay); belirtilmediyse boş" },
     },
     required: ["seconds", "label"],
     run: async (i, ctx) => {
       if (i.seconds < 1 || i.seconds > 86400) throw new ToolError("Süre 1 saniye ile 24 saat arasında olmalı.");
-      ctx.setTimer(i.seconds, i.label);
+      const now = Date.now();
+      ctx.store.setTimers([...ctx.store.state.timers.filter((x) => x.at > now), { label: i.label.trim(), at: now + i.seconds * 1000 }]);
       return `${i.seconds} saniyelik zamanlayıcı kuruldu.`;
     },
   },

@@ -183,10 +183,15 @@ const same = (a: string, b: string) => {
   return short >= 5 && distance(x, y) <= 1;
 };
 
+/** Notlarda adı geçen kişiler */
+export const personNames = (notes: string[]): string[] => readPeople(notes).flatMap((p) => (p.name ? [p.name] : []));
+
 const LEFT = /\bkac (saniye|dakika|saat|gun|gunu|hafta|ay)\b.*\b(var|kal\w+)\b|\bne kadar\b.*\b(var|kal\w+)\b/;
 const BIRTHDAY = /\bdogum ?gun\w*|\bdogum tarih\w*|\bne zaman dogdu\w*|\bdogumgun\w*/;
 const AGE = /\bkac yas\w*|\byasi(m|n)? (kac|ne)\b/;
 const TURNING = /\bkac yasina (gir|bas)\w*/;
+/** "İsmim ne?" ile "Adım Deniz" aynı bilgidir. */
+const NAME = /^(adim|ismim)$/;
 const NAMING = /\b(adi|ismi|isimleri|adlari) (ne|nedir|neydi)\b|\bkim(dir)?$/;
 const SELF = /\b(yasim|yasindayim|gunum|gunume|gunumu|gunumun|tarihim|dogdum|girecegim|giriyorum|basacagim|basiyorum)\b/;
 
@@ -285,7 +290,7 @@ export function recall(text: string, notes: string[], now: Date, honorific: stri
   if (!asked.length || asked.length === w.length) return null;
   const note = notes.find((n) => {
     const have = words(n);
-    return asked.every((a) => have.some((b) => same(a, b)));
+    return asked.every((a) => have.some((b) => same(NAME.test(a) ? "adim" : a, NAME.test(b) ? "adim" : b)));
   });
   return note ? sir(toYou(note.replace(/[.!]+$/, ""))) : null;
 }

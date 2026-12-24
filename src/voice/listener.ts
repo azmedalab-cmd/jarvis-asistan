@@ -1,4 +1,6 @@
+import { Chunker, Resampler } from "./resample";
 import { CHUNK, SAMPLE_RATE } from "./vad";
+import type { Hearing } from "../core/repair";
 import type { Settings } from "../core/types";
 import type { SttIn, SttModel, SttOut } from "./stt.worker";
 
@@ -6,8 +8,13 @@ import type { SttIn, SttModel, SttOut } from "./stt.worker";
 export const localModel = (s: Pick<Settings, "lang" | "sttEngine">): SttModel =>
   s.lang === "tr" ? "kulak" : s.sttEngine === "whisper-small" ? "whisper-small" : "whisper-base";
 
+export type Again = (expected: string[]) => Promise<Hearing[]>;
+const NOTHING_ELSE: Again = async () => [];
+const AGAIN_MS = 3000;
+
 export interface ListenerEvents {
-  onText(text: string): void;
+  /** `again`: anlaşılmazsa aynı sese bir daha bakar ve diğer olasılıkları getirir. */
+  onText(text: string, again: Again): void;
   onSpeech(): void;
   onLevel(level: number): void;
   /** Tek seferlik hata; dinleme sürer. */
@@ -81,10 +88,58 @@ export class WhisperEngine {
 
 const SILENT_STREAM_MS = 12_000;
 
+interface TrackReader {
+  read(): Promise<{ done: boolean; value?: AudioData }>;
+  cancel(): Promise<void>;
+}
+type TrackProcessor = new (o: { track: MediaStreamTrack; maxBufferSize: number }) => { readable: { getReader(): TrackReader } };
+
+/** Bilgisayar meşgulken bekletilebilecek ses: ~4 sn (10 ms'lik parçalar) */
+const WAITING_PIECES = 400;
+
+/**
+ * Mikrofonu arada ses hattı olmadan okur (Chromium). AudioContext varsayılan olarak hoparlörün saatiyle ilerler; bilgisayar
+ * meşgulken o saat geride kalıyor ve mikrofon sesinin yarısından çoğu sessizce kayboluyordu. Burada kayıp olmaz, yalnızca beklenir.
+ */
+function readTrack(track: MediaStreamTrack, onChunk: (chunk: Float32Array) => void): (() => void) | null {
+  const Processor = (globalThis as { MediaStreamTrackProcessor?: TrackProcessor }).MediaStreamTrackProcessor;
+  if (!Processor) return null;
+  const reader = new Processor({ track, maxBufferSize: WAITING_PIECES }).readable.getReader();
+  const chunker = new Chunker(CHUNK, onChunk);
+  let resampler: Resampler | undefined;
+  let rate = 0;
+  let stopped = false;
+  void (async () => {
+    while (!stopped) {
+      const { done, value } = await reader.read();
+      if (done || !value) return;
+      const samples = new Float32Array(value.numberOfFrames);
+      value.copyTo(samples, { planeIndex: 0, format: "f32-planar" });
+      if (value.sampleRate !== rate) resampler = new Resampler((rate = value.sampleRate), SAMPLE_RATE);
+      value.close();
+      if (!stopped) chunker.push(resampler!.push(samples));
+    }
+  })().catch((e) => console.warn("Mikrofon okunamadı:", e));
+  return () => {
+    stopped = true;
+    void reader.cancel().catch(() => {});
+  };
+}
+
+/** Doğrudan okuma yoksa: hoparlörün saatine bağlı olmayan ses hattı. */
+function quietContext(): AudioContext {
+  const options = { sampleRate: SAMPLE_RATE, sinkId: { type: "none" } } as AudioContextOptions;
+  try {
+    return new AudioContext(options);
+  } catch {
+    return new AudioContext({ sampleRate: SAMPLE_RATE });
+  }
+}
+
 export class WhisperListener implements Listener {
   private lastChunk = 0;
   private watchdog?: ReturnType<typeof setInterval>;
-  private ctx?: AudioContext;
+  private stopReading?: () => void;
   private stream?: MediaStream;
   private muted = false;
 
@@ -113,16 +168,14 @@ export class WhisperListener implements Listener {
     } catch (e) {
       throw new MicError(micMessage(e), !(e instanceof DOMException && e.name === "NotAllowedError"));
     }
-    this.stream.getAudioTracks()[0]!.onended = () => {
+    const track = this.stream.getAudioTracks()[0]!;
+    track.onended = () => {
       this.events.onLost("Mikrofon bağlantısı kesildi.", true);
     };
 
-    this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
-    await this.ctx.audioWorklet.addModule(new URL("capture-worklet.js", baseUrl()));
-    const node = new AudioWorkletNode(this.ctx, "capture", { numberOfOutputs: 0 });
-    this.ctx.createMediaStreamSource(this.stream).connect(node);
     this.engine.onMessage = (m) => {
-      if (m.type === "text") this.events.onText(m.text);
+      if (m.type === "text") this.events.onText(m.text, (expected) => this.again(m.of, expected));
+      else if (m.type === "again") this.waiting.get(m.of)?.(m.list);
       else if (m.type === "speech") this.events.onSpeech();
       else if (m.type === "error") this.events.onError(m.message);
     };
@@ -132,14 +185,36 @@ export class WhisperListener implements Listener {
     this.watchdog = setInterval(() => {
       if (Date.now() - this.lastChunk > SILENT_STREAM_MS) this.events.onLost("Mikrofondan ses gelmiyor.", true);
     }, 5000);
-    node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+    const onChunk = (chunk: Float32Array) => {
       this.lastChunk = Date.now();
-      const chunk = e.data;
       let sum = 0;
       for (let i = 0; i < CHUNK; i++) sum += chunk[i]! * chunk[i]!;
       this.events.onLevel(this.muted ? 0 : Math.min(1, Math.sqrt(sum / CHUNK) * 6));
       if (!this.muted) this.engine.send({ type: "audio", chunk }, [chunk.buffer]);
     };
+    this.stopReading = readTrack(track, onChunk) ?? (await this.readByContext(this.stream, onChunk));
+  }
+
+  private async readByContext(stream: MediaStream, onChunk: (chunk: Float32Array) => void): Promise<() => void> {
+    const ctx = quietContext();
+    await ctx.audioWorklet.addModule(new URL("capture-worklet.js", baseUrl()));
+    const node = new AudioWorkletNode(ctx, "capture", { numberOfOutputs: 0 });
+    ctx.createMediaStreamSource(stream).connect(node);
+    node.port.onmessage = (e: MessageEvent<Float32Array>) => onChunk(e.data);
+    return () => {
+      node.port.onmessage = null;
+      void ctx.close();
+    };
+  }
+
+  private waiting = new Map<number, (list: Hearing[]) => void>();
+  private again(of: number, expected: string[]): Promise<Hearing[]> {
+    return new Promise<Hearing[]>((resolve) => {
+      this.waiting.set(of, resolve);
+      // İşçi yanıt vermezse (dinleme kapandı, model değişti) cevap beklemesin.
+      setTimeout(resolve, AGAIN_MS, []);
+      this.engine.send({ type: "again", of, expected });
+    }).finally(() => this.waiting.delete(of));
   }
 
   stop(): void {
@@ -148,8 +223,8 @@ export class WhisperListener implements Listener {
       t.onended = null;
       t.stop();
     });
-    void this.ctx?.close();
-    this.ctx = undefined;
+    this.stopReading?.();
+    this.stopReading = undefined;
     this.stream = undefined;
     this.events.onLevel(0);
   }
@@ -217,7 +292,7 @@ export class BrowserListener implements Listener {
       this.failures = 0;
       this.events.onLevel(0.1);
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) this.events.onText(e.results[i][0].transcript);
+        if (e.results[i].isFinal) this.events.onText(e.results[i][0].transcript, NOTHING_ELSE);
       }
     };
     rec.onerror = (e) => {

@@ -9,12 +9,12 @@ import type { Routine, Step } from "./types";
 
 /** Son önerinin devamı: "evet" ya da "başka" denince ne olacağı. */
 export interface Talk {
-  offer?: { kind: "mode"; name: string; steps: Step[] } | { kind: "search"; query: string } | { kind: "command"; text: string };
+  offer?: { kind: "mode"; name: string; steps: Step[] } | { kind: "search"; query: string } | { kind: "command"; text: string; /** Yanlış duyulan söz; "evet" denince öğrenilir */ heard?: string };
   topic?: Topic | "mode" | "joke";
   /** Yarım sorunun önceki sorularla tamamlanmış hâli; cevap bulunamazsa internette bu aranır. */
   asked?: string;
-  /** Kurulan hatırlatıcıların biteceği an (ms) */
-  timers?: { label: string; at: number }[];
+  /** Süresi söylenmeden sayaç istendi: sıradaki söz süredir. */
+  wantsTime?: boolean;
   /** Bu oturumda söylenenler tekrar edilmesin. */
   used: Set<string>;
 }
@@ -261,7 +261,7 @@ export interface TalkContext {
   saveMode(name: string, steps: Step[]): Promise<string>;
   search(query: string): Promise<void>;
   /** Önerilen komutu, kullanıcı söylemiş gibi çalıştırır. */
-  run(command: string): Promise<string | null>;
+  run(command: string, heard?: string): Promise<string | null>;
   random?: () => number;
 }
 
@@ -282,7 +282,7 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
   const offer = talk.offer;
   if (offer && YES.test(t)) {
     talk.offer = undefined;
-    if (offer.kind === "command") return c.run(offer.text);
+    if (offer.kind === "command") return c.run(offer.text, offer.heard);
     if (offer.kind === "search") {
       await c.search(offer.query);
       return sir("Arıyorum");
@@ -293,6 +293,7 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
   if ((offer || talk.topic) && NO.test(t)) {
     talk.offer = undefined;
     talk.topic = undefined;
+    if (offer?.kind === "command" && offer.heard) return "Ne demek istediğinizi bir daha söyleyin, aklımda tutayım. Örneğin: “Spotify'ı aç demek istedim”.";
     return sir("Nasıl isterseniz");
   }
   if (talk.topic && MORE.test(t)) {

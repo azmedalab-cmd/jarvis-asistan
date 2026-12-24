@@ -1,16 +1,19 @@
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
-import { runLocal } from "./core/local";
-import { matchRoutine, runRoutine, speechHints } from "./core/routines";
+import { L, runLocal } from "./core/local";
+import { expectedWords, type Hearing } from "./core/repair";
+import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
+import { alike } from "./core/sound";
+import { startMode } from "./core/session";
 import { LANG_PROFILES, type Store } from "./core/store";
 import { SentenceSplitter, afterWakeWord, fold, isNoise, mend, plainly, withoutName } from "./core/text";
 import { tidyHeard } from "./core/hear";
 import { newTalk } from "./core/talk";
 import type { ToolContext } from "./core/tools";
-import type { ScreenInfo } from "./core/types";
+import type { Routine, ScreenInfo } from "./core/types";
 import type { Platform } from "./platform";
-import { BrowserListener, MicError, WhisperEngine, WhisperListener, localModel, type Listener } from "./voice/listener";
+import { BrowserListener, MicError, WhisperEngine, WhisperListener, localModel, type Again, type Listener } from "./voice/listener";
 import { Speaker, readyPhrase } from "./voice/speaker";
 
 /** off: mikrofon kapalı · lost: mikrofona ulaşılamıyor, yeniden deneniyor · waiting: adını bekliyor · hearing: komut bekliyor */
@@ -27,6 +30,11 @@ export interface AssistantUi {
 }
 
 const RETRY_MS = 5000;
+const NAME_LIKE = 0.78;
+/** Meşgulken söylenen söz bundan eskiyse artık cevaplanmaz. */
+const WAITING_MS = 30_000;
+/** Kapalıyken süresi dolan sayaç, bu kadar geçmediyse açılınca yine de söylenir. */
+const LATE_MS = 12 * 3_600_000;
 
 const STOP_WORDS = new Set(["dur", "sus", "iptal", "vazgec", "tamam dur", "stop", "stopp", "halt", "cancel", "quiet", "sei still"]);
 
@@ -39,7 +47,7 @@ export class Assistant {
   private busy?: AbortController;
   private hearingUntil = 0;
   private hearingTimer?: ReturnType<typeof setTimeout>;
-  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private nextTimer?: ReturnType<typeof setTimeout>;
   private apps: string[] = [];
   private talkState = newTalk();
   micLevel = 0;
@@ -68,14 +76,15 @@ export class Assistant {
         return ui.confirm(q);
       },
       say: (t) => this.say(t),
-      setTimer: (seconds, label) => this.setTimer(seconds, label),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     };
     this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps, screens: () => this.screens });
     this.tools = tools;
     let sent = "";
     let lang = store.state.settings.lang;
+    this.watchTimers();
     store.onChange(() => {
+      this.watchTimers();
       // Dil konuşarak da değişebilir; her dilin ses tanıma modeli farklıdır.
       if (lang !== store.state.settings.lang) {
         lang = store.state.settings.lang;
@@ -91,8 +100,18 @@ export class Assistant {
   }
   private tools: ToolContext;
 
-  async loadApps(): Promise<string[]> {
+  private loading?: Promise<string[]>;
+
+  /** Açılışta ve ilk komutta aynı anda istenirse Windows'a bir kez sorulur. */
+  loadApps(): Promise<string[]> {
+    return (this.loading ??= this.readApps().finally(() => (this.loading = undefined)));
+  }
+
+  private async readApps(): Promise<string[]> {
+    const first = !this.apps.length;
     this.apps = await this.platform.appNames().catch(() => []);
+    // Windows yardımcısının ilk okuması birkaç saniye sürer; bunu ilk mod beklemesin.
+    if (first && this.platform.kind === "desktop") void this.platform.act({ type: "snapshot" }).catch(() => {});
     return this.apps;
   }
 
@@ -148,7 +167,7 @@ export class Assistant {
     const s = this.store.state.settings;
     const { lang } = s;
     const events = {
-      onText: (t: string) => void this.heard(t),
+      onText: (t: string, again: Again) => void this.heard(t, again),
       onSpeech: () => {
         // Komut penceresi, kullanıcı konuşurken kapanmasın.
         if (this.phase() === "hearing" && s.wakeWord) this.openHearing(12_000);
@@ -223,32 +242,54 @@ export class Assistant {
       this.listener?.setMuted(false);
       const s = this.store.state.settings;
       if (this.listening && !this.busy && s.followUpSeconds > 0) this.openHearing(s.followUpSeconds * 1000);
+      this.answerWaiting();
       this.update();
     }, 250);
     this.update();
   }
 
-  private async heard(raw: string): Promise<void> {
+  private waiting?: { raw: string; again: Again; at: number };
+
+  private answerWaiting(): void {
+    const { waiting } = this;
+    if (!waiting || this.busy) return;
+    this.waiting = undefined;
+    if (!this.listening || Date.now() - waiting.at > WAITING_MS) return;
+    this.openHearing(1_000);
+    void this.heard(waiting.raw, waiting.again);
+  }
+
+  private async heard(raw: string, again: Again): Promise<void> {
     const text = raw.trim();
     const s = this.store.state.settings;
     if (isNoise(text) || this.speaker.audible) return;
     const command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
       if (STOP_WORDS.has(fold(command ?? text))) this.interrupt();
+      // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Jarvis'e söylenen.
+      else if (command !== null || !s.wakeWord) this.waiting = { raw: command ?? text, again, at: Date.now() };
       return;
     }
     if (command === null && this.phase() !== "hearing") return;
-    if (command === "") {
+    // Zaten dinlerken tek başına söylenen "Şerbis" de addır; adını beklerken bu kadar gevşek davranılmaz.
+    const called = command === null && !/\s/.test(text) && alike(text, s.assistantName) >= NAME_LIKE;
+    if (command === "" || called) {
       this.say(readyPhrase(s));
       if (!s.speakReplies) this.openHearing(12_000);
       return;
     }
-    await this.submit(s.lang === "tr" ? tidyHeard(command ?? text, this.apps) : (command ?? text));
+    if (s.lang !== "tr") return this.submit(command ?? text);
+    const others = async (): Promise<Hearing[]> => {
+      const list = await again(expectedWords(this.store.state, this.apps)).catch(() => []);
+      return list.map((h) => ({ ...h, text: withoutName(h.text, s.assistantName) })).filter((h) => h.text);
+    };
+    await this.submit(tidyHeard(command ?? text, this.apps), others);
   }
 
   // ---- Komut ----
 
   interrupt(): void {
+    this.waiting = undefined;
     this.busy?.abort();
     this.speaker.stop();
     this.update();
@@ -261,7 +302,15 @@ export class Assistant {
     if (this.store.state.settings.speakReplies) this.speaker.speak(text);
   }
 
-  async submit(raw: string): Promise<void> {
+  /** Modu başlatır ve yaptıklarını ekrana yazar. */
+  private async start(routine: Routine): Promise<void> {
+    const { done, failed } = await startMode(routine, this.tools);
+    if (done.length) this.ui.info(`${routine.name}: ${done.filter((d) => !d.startsWith("söylendi")).join(" ") || "tamam"}`);
+    if (failed.length) this.ui.error(failed.join(" "));
+  }
+
+  /** `others`: konuşulan söz anlaşılmazsa aynı sesin diğer yazılışları */
+  async submit(raw: string, others?: () => Promise<Hearing[]>): Promise<void> {
     const s = this.store.state.settings;
     // Yazarken de "Jarvis, ..." denebilir.
     const text = withoutName(raw, s.assistantName);
@@ -281,20 +330,30 @@ export class Assistant {
       if (routine) {
         // Kayıtlı komutlar Claude'a gitmeden, internetsiz ve anında çalışır.
         this.store.log("user", text);
-        const { done, failed } = await runRoutine(routine, this.tools);
-        if (done.length) this.ui.info(`${routine.name}: ${done.filter((d) => !d.startsWith("söylendi")).join(" ") || "tamam"}`);
-        if (failed.length) this.ui.error(failed.join(" "));
-        return;
+        return await this.start(routine);
       }
       const connected = await this.platform.hasKey();
       if (!this.apps.length) await this.loadApps();
       await this.loadScreens();
+      // Beklerken yeni bir söz geldiyse eskisi artık çalışmaz; yoksa ikisi birbirine karışır.
+      if (abort.signal.aborted) return;
       const sources: Source[] = [];
-      const local = await runLocal(text, { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: !connected, talk: this.talkState });
+      const local = await runLocal(text, {
+        tools: this.tools,
+        apps: this.apps,
+        screens: this.screens,
+        sources,
+        alone: !connected,
+        talk: this.talkState,
+        others,
+        onFix: (heard, say) => this.ui.info(`“${heard}” sözünü “${say}” olarak anladım.`),
+        start: (routine) => this.start(routine),
+      });
       if (abort.signal.aborted) return;
       if (local === null && connected) return await this.think(text, abort.signal);
       this.store.log("user", text);
-      this.say(local ?? this.cannot(text), sources);
+      // Boş cevap: mod kendi sözünü söyledi.
+      if (local !== "") this.say(local ?? this.cannot(text), sources);
     } catch (e) {
       this.ui.error(e instanceof Error ? e.message : String(e));
     } finally {
@@ -343,15 +402,25 @@ export class Assistant {
     }
   }
 
-  private setTimer(seconds: number, label: string): void {
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      const s = this.store.state.settings;
+  /** Sayaçlar kayıtta durur: Jarvis kapanıp açılsa da sürer, listeden silinen çalmaz. */
+  private watchTimers(): void {
+    clearTimeout(this.nextTimer);
+    const { timers } = this.store.state;
+    if (!timers.length) return;
+    // Bilgisayar uyursa bekleyen süre şaşar; bu yüzden ara ara saate bakılır.
+    const wait = Math.min(30_000, Math.max(0, Math.min(...timers.map((t) => t.at)) - Date.now()));
+    this.nextTimer = setTimeout(() => {
+      const now = Date.now();
+      const due = this.store.state.timers.filter((t) => t.at <= now);
+      if (!due.length) return this.watchTimers();
+      this.store.setTimers(this.store.state.timers.filter((t) => t.at > now));
+      const fresh = due.filter((t) => now - t.at < LATE_MS);
+      if (!fresh.length) return;
+      const { lang, honorific } = this.store.state.settings;
+      const labels = fresh.map((t) => t.label).filter(Boolean);
       chime();
-      const said = s.honorific ? `${s.honorific}, ${label}` : label;
-      this.say(said.charAt(0).toLocaleUpperCase(LANG_PROFILES[s.lang].locale) + said.slice(1));
-    }, seconds * 1000);
-    this.timers.add(timer);
+      this.say(`${[L[lang].up, honorific].filter(Boolean).join(", ")}${labels.length ? `: ${labels.join(", ")}` : ""}.`);
+    }, wait);
   }
 }
 

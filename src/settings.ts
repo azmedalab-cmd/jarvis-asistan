@@ -476,6 +476,15 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
             void render();
           } }, "Sil"))),
       ...(store.state.memory.length ? [] : [h("p", { className: "hint" }, "Henüz bir şey öğrenmedi.")]),
+      h("h3", {}, "Yanlış duyduklarının doğrusu"),
+      h("p", { className: "hint" }, "Jarvis yanlış duyarsa “Hayır, Spotify dedim” deyin; bir dahaki sefere kendisi düzeltir."),
+      ...store.state.fixes.toReversed().map((f) =>
+        h("div", { className: "item" }, h("p", {}, `“${f.heard}” duyunca: ${f.meant}`, ...(f.sure ? [] : [h("span", { className: "hint" }, " (önce sorar)")])),
+          h("button", { type: "button", className: "danger", "aria-label": `Düzeltmeyi sil: ${f.heard}`, onclick: () => {
+            store.unlearn(f.heard);
+            void render();
+          } }, "Sil"))),
+      ...(store.state.fixes.length ? [] : [h("p", { className: "hint" }, "Henüz bir düzeltme yok.")]),
     ];
   }
 

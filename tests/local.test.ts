@@ -43,19 +43,17 @@ function setup(alone = true) {
   const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
   const store = new Store("desktop", storage);
   const acts: DeviceAction[] = [];
-  const timers: [number, string][] = [];
   const tools = {
     store,
     act: async (a: DeviceAction) => (acts.push(a), { ok: true, message: a.type === "volume" ? `Ses düzeyi %${a.value}.` : "tamam" }),
     confirm: async () => true,
     say: () => {},
-    setTimer: (s: number, l: string) => void timers.push([s, l]),
     get: async (url: string) => answer(url),
     sleep: async () => {},
   };
   const now = new Date(2026, 11, 23, 21, 45);
   const sources: { title: string; url: string }[] = [];
-  return { store, storage, acts, timers, sources, ask: (t: string) => runLocal(t, { tools, apps: APPS, screens: SCREENS, sources, alone, now }) };
+  return { store, storage, acts, sources, ask: (t: string) => runLocal(t, { tools, apps: APPS, screens: SCREENS, sources, alone, now }) };
 }
 
 describe("ücretsiz komutlar: tek adım", () => {
@@ -295,9 +293,9 @@ describe("konum, hava, güneş ve haberler", () => {
   });
 
   it("zamanlayıcı ve uygulama komutlarıyla karışmaz", async () => {
-    const { ask, timers } = setup();
+    const { ask, store } = setup();
     await ask("10 dakika sonra bana haber ver");
-    expect(timers).toHaveLength(1);
+    expect(store.state.timers).toHaveLength(1);
   });
 });
 

@@ -42,7 +42,6 @@ function setup(about = NOTES.join("\n")) {
     act: async (a: DeviceAction) => (acts.push(a), { ok: true, message: "tamam" }),
     confirm: async () => true,
     say: () => {},
-    setTimer: () => {},
     get: async (url: string) => answer(url),
     sleep: async () => {},
   };

@@ -53,7 +53,7 @@ export function distance(a: string, b: string): number {
 }
 
 /** Komutlarda geçen kelimeler; yazım hatası bunlardan en yakınına düzeltilir. */
-const VOCABULARY = (
+export const VOCABULARY = (
   "kapat baslat calistir etkinlestir aktiflestir olustur kaydet hatirlat hatirla goster soyle listele artir azalt yukselt sessize durdur duraklat devam " +
   "sonraki onceki sarki sarkiyi muzik muzigi video ekran ekranda ekranimda ekrana ekranima birinci ikinci ucuncu soldaki sagdaki diger " +
   "hava havalar nasil durumu olacak derece yagmur yagacak yagiyor yarin bugun gunes dogumu batimi doguyor batiyor zaman kacta kac " +

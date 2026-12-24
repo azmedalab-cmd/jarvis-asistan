@@ -27,6 +27,7 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | İstek | Örnek |
 |---|---|
 | Mod çalıştırma | "Jarvis, oyun modunu etkinleştir" |
+| Modu bitirme | "Modu bitir", "Oyun modunu kapat" |
 | Mod oluşturma | "Jarvis, ders modu oluştur, VS Code'u aç, sesi 20 yap" |
 | Uygulama ve site | "Spotify'ı aç", "Chrome'u kapat", "YouTube'da lofi ara" |
 | Ekran seçme | "2. ekranımda Discord'u aç", "Chrome'u sol ekrana taşı" |
@@ -34,12 +35,17 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Hava ve güneş | "Yarın hava nasıl?", "İstanbul'da hava nasıl?", "Gün batımı ne zaman?" |
 | Haberler | "Günün haberleri", "Uzayla ilgili haberler", "Yerel haberler" |
 | Ses ve müzik | "Sesi 30 yap", "sesi kıs", "sonraki şarkı" |
-| Hatırlatıcı | "10 dakika sonra suyu kapatmayı hatırlat" |
+| Hatırlatıcı ve sayaç | "10 dakika sonra suyu kapatmayı hatırlat", "5 dakikalık sayaç kur", "Ne kadar kaldı?", "Sayacı iptal et", "Kronometreyi başlat" |
+| Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
 | Bilgi | "Saat kaç?", "Pil ne kadar?", "12 çarpı 7", "Atatürk kimdir?", "Dolar kaç lira?" |
 | Önceki soruyu sürdürme | "Doğum günüm ne zaman?" sonra "Kaç saat kaldı?"; "Atatürk kimdir?" sonra "Ne zaman doğdu?"; "Bugün hava nasıl?" sonra "Peki yarın?" |
 | Öneri ve sohbet | "Bugün ne izlesem?", "Mod yapmak için fikir ver", "Canım sıkılıyor", "Bana bir masal anlat" |
 | Kendini güncelleme | "Artık adın Friday olsun", "Bana patron de", "Almanca konuş" |
+
+"Modu bitir" deyince modun açtığı uygulamalar kapanır, kapattıkları yeniden açılır, ses ve güç modu eski hâline döner. Moddan önce zaten açık olan uygulamalara dokunulmaz.
+
+Jarvis bir sözü yanlış duyarsa sese en yakın komutu ya da modu bulur; emin değilse "Şunu mu demek istediniz?" diye sorar. "Evet" dediğinizde ya da "Hayır, … dedim" diye düzelttiğinizde bunu aklında tutar. Öğrendikleri Ayarlar, Hakkımda bölümünde görünür ve silinebilir.
 
 İstediğiniz kadar mod ekleyebilirsiniz. Ayarlar, Modlar bölümünden de eklenip düzenlenir. Adım olarak Chrome gibi bir tarayıcı seçerseniz altında açılacak siteyi, birden çok ekranınız varsa hangi ekranda açılacağını da seçebilirsiniz.
 

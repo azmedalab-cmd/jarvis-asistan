@@ -104,6 +104,44 @@ export interface LogEntry {
   at: string;
 }
 
+export interface HeardFix {
+  heard: string;
+  meant: string;
+  /** Kullanıcı onayladı ya da kendisi düzeltti: sorulmadan uygulanır */
+  sure: boolean;
+}
+
+export interface Countdown {
+  label: string;
+  at: number;
+}
+
+export interface ActiveMode {
+  names: string[];
+  /** Başladığı an (ms) */
+  at: number;
+  before: PcState;
+  /** Modun açtığı uygulamalar; `was`: mod başlamadan önce de açıktı */
+  opened: { name: string; was: boolean }[];
+  /** Modun kapattığı ve öncesinde açık olan uygulamalar */
+  closed: string[];
+  /** Mod başladıktan hemen sonra gelen, moda ait pencereler */
+  windows: string[];
+  /** Mod sesi ya da güç modunu değiştirdi mi; değiştirmediyse geri alınmaz */
+  volume: boolean;
+  power: boolean;
+}
+
+/** Bilgisayarın moddan önceki hâli */
+export interface PcState {
+  /** 0-100 */
+  level: number;
+  mute: boolean;
+  plan: string;
+  overlay: string;
+  windows: { hwnd: string; title: string; process: string; description: string }[];
+}
+
 export interface AppState {
   version: 1;
   /** Son kaydın zamanı (ms). */
@@ -115,6 +153,14 @@ export interface AppState {
   routines: Routine[];
   memory: MemoryItem[];
   place: Place | null;
+  /** Yanlış duyulan sözler için öğrenilen düzeltmeler */
+  fixes: HeardFix[];
+  /** Çalışan sayaçlar; Jarvis kapanıp açılsa da sürer */
+  timers: Countdown[];
+  /** Kronometrenin başladığı an (ms); çalışmıyorsa 0 */
+  stopwatch: number;
+  /** Açık mod ve bitince geri dönülecek durum */
+  active: ActiveMode | null;
   screens: SavedScreen[];
   log: LogEntry[];
 }
@@ -130,14 +176,23 @@ interface OnScreen {
   screenName?: string;
 }
 
+/** Site kendi penceresinde açılsın; mod bitince o pencere kapatılabilsin. */
+interface OwnWindow {
+  own?: boolean;
+}
+
 export type DeviceAction =
-  | ({ type: "open_app"; name: string; url?: string } & OnScreen)
+  | ({ type: "open_app"; name: string; url?: string } & OnScreen & OwnWindow)
   | { type: "close_app"; name: string }
   | ({ type: "move_app"; name: string } & OnScreen)
-  | ({ type: "open_url"; url: string } & OnScreen)
+  | ({ type: "open_url"; url: string } & OnScreen & OwnWindow)
   | { type: "volume"; value: string }
   | { type: "media"; value: string }
   | { type: "power_plan"; value: string }
+  /** Ses, güç modu ve açık pencereler; cevabın `message` alanı JSON'dur (`PcState`). */
+  | { type: "snapshot" }
+  | { type: "restore_power"; plan: string; overlay: string }
+  | { type: "close_windows"; hwnds: string[] }
   | { type: "system"; value: "lock" | "sleep" | "shutdown" | "restart" | "cancel_shutdown" }
   | { type: "status" };
 
