@@ -62,7 +62,7 @@
   body[data-awake="wake"] :is(#status, .stage-actions) { animation: rise var(--grand) var(--arrive) 80ms backwards; }
 
   /* Pencere gizliyken hiçbir hareket ilerlemez. */
-  body.asleep :is(*, ::before, ::after) { animation-play-state: paused !important; }
+  body.asleep *, body.asleep ::before, body.asleep ::after { animation-play-state: paused !important; }
 
   /* ---- Düğmeler: basınca içeri gider, üstüne gelince alttan ışık alır ---- */
 
