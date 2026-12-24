@@ -404,6 +404,7 @@ export class Atolye {
 
   /** Ekrana kısa süre yazar. Sunum sürerken altyazı zaten yazar. */
   tell(text: string, ms = 9000): void {
+    if (this.presenting && !this.caption.hidden && text === this.caption.textContent) return;
     clearTimeout(this.noteTimer);
     if (this.note.textContent !== text) this.note.textContent = text;
     this.noteTimer = setTimeout(() => (this.note.textContent = ""), ms);
@@ -450,6 +451,8 @@ export class Atolye {
       return this.answer(`Bu, ${title}. ${model.splits ? "Bir parçayı sormak için elinizi ya da fareyi üstüne getirin." : "Tek parça bir model."}`);
     }
     this.answer(p.known ? `${p.name}. ${p.note || "Ne işe yaradığını bilmiyorum."}` : /^Parça \d+$/.test(p.name) ? "Bu parçanın adı dosyada yazmıyor." : `Dosyada adı “${p.name}” olarak geçiyor; ne işe yaradığını bilmiyorum.`);
+    // Farenin altındaki başka parçanın adı ekranda kalmasın.
+    if (name !== undefined) this.setHover({ model, part: at });
     this.spotlight(model, at, false);
     clearTimeout(this.lit);
     this.lit = setTimeout(() => this.closed || this.presenting || !this.stage.models.includes(model) || this.spotlight(model), 6000);

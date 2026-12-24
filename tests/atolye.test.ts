@@ -434,7 +434,7 @@ describe("Atölye'de yazılan sözler", () => {
   });
 
   it("anlatılacak maddeyi modelin İngilizcesiyle doğrular", async () => {
-    const say = "Uzunca bir ilk cümle burada durur ve konuyu tanıtır. İkinci cümle de biraz ayrıntı verir. Üçüncü cümle parçalardan sonra söylenir.";
+    const say = `Uzunca bir ilk cümle burada durur ve konuyu tanıtır. İkinci cümle de biraz ayrıntı verir. ${"Dinlenmeyecek kadar uzun ".repeat(9)}bir cümle. Üçüncü cümle parçalardan sonra söylenir.`;
     const get = async (url: string) => {
       const u = new URL(url);
       const titles = u.searchParams.get("titles")!;

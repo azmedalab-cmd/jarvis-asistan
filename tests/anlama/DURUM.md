@@ -35,3 +35,16 @@ Gerçek konuşmadaki başarıya en yakın sayı "ilk karşılaşma" sütunudur; 
 ## Yerel dil modeli
 
 Önerilmiyor: Ryzen 5 3500U ve 10 GB bellekte yavaş kalır, bilmediğini uydurur. Hızı denenmedi, bu bir değerlendirme.
+
+## Atölye (2. tur)
+
+| Ölçüm | İlk karşılaşma | Düzeltmeden sonra |
+|---|---|---|
+| Tarafsız 45 söz (kodu görmeyen yazdı) | 21 | 44; kalan "atölyeyi aç ve bana bir drone göster" yine doğru işi yapar |
+| Tarafsız 40 şeyin 3D modeli | 22 | 31; kalan 9'un 7'sinde yakını sorulur, 2'sinde (Antikythera düzeneği, lahmacun) "bulamadım" denir |
+
+Model "bulundu" sayılması, modelin adının aranan şeyle eşleşmesi demektir; görüntüleri tek tek bakılmadı. Düzeltmelerden sonra yeni bir tarafsız liste denenmedi.
+
+Uygulamada denendi (güvenli kopya, yazarak): örnek motor, ayır, topla, sıfırla, parça sorma, Eyfel Kulesi ve motor anlatımı, "dur", bilgisayar modeli, yakın seçenekler. Denenmedi: gerçek mikrofon ve Jarvis sesi, kamera ve el, yeni model indirme.
+
+Bilinen sınır: Jarvis konuşurken mikrofon kapalıdır; anlatım sesle değil, düğme, el ya da yazıyla kesilir.

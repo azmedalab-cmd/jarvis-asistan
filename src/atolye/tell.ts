@@ -127,7 +127,8 @@ export async function storyOf(asked: string, words: string, lang: Lang, get: Fet
     }
   }
   if (!page) return null;
-  const all = sentencesOf(page.extract!).map((s) => s.trim()).filter((s) => s.length > 25 && s.length < 280 && !/[|{}=]|https?:|Vikipedi/.test(s));
+  // Tanım cümlesi uzun olabilir; sonrakilerin uzunu dinlenmez, atlanır.
+  const all = sentencesOf(page.extract!).map((s) => s.trim()).filter((s, i) => s.length > 25 && s.length < (i ? 180 : 280) && !/[|{}=]|https?:|Vikipedi/.test(s));
   if (!all.length) return { title: page.title, first: [brief(page.extract!, 300)], rest: [] };
   // Bir kerede iki cümleden çoğu söylenmez; aralarda model döner, parçalar görünür.
   const first = all.slice(0, 2);
