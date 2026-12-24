@@ -82,6 +82,7 @@ export async function startMode(routine: Routine, ctx: ToolContext): Promise<Mod
   const result = await runRoutine(routine, {
     say: ctx.say,
     sleep: ctx.sleep,
+    showMode: ctx.showMode,
     act: (a) => {
       const site = a.type === "open_url" || (a.type === "open_app" && a.url);
       const first = site && !own;

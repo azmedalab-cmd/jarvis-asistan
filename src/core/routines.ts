@@ -113,6 +113,7 @@ export interface RoutineDeps {
   act(action: DeviceAction): Promise<ActionResult>;
   say(text: string): void;
   sleep(ms: number): Promise<void>;
+  showMode?(routine: Routine, step?: number, ok?: boolean): void;
 }
 
 export const MAX_WAIT_SECONDS = 120;
@@ -121,21 +122,25 @@ export const MAX_WAIT_SECONDS = 120;
 export async function runRoutine(routine: Routine, deps: RoutineDeps): Promise<{ done: string[]; failed: string[] }> {
   const done: string[] = [];
   const failed: string[] = [];
-  for (const step of routine.steps) {
+  deps.showMode?.(routine);
+  for (const [i, step] of routine.steps.entries()) {
     if (step.action === "say") {
       deps.say(step.value);
       done.push(`söylendi: ${step.value}`);
+      deps.showMode?.(routine, i, true);
       continue;
     }
     if (step.action === "wait") {
       const seconds = Number(step.value.replace(",", "."));
       if (Number.isFinite(seconds) && seconds > 0) await deps.sleep(Math.min(seconds, MAX_WAIT_SECONDS) * 1000);
+      deps.showMode?.(routine, i, true);
       continue;
     }
     const result = await deps
       .act(toAction(step)!)
       .catch((e: unknown): ActionResult => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));
     (result.ok ? done : failed).push(result.message);
+    deps.showMode?.(routine, i, result.ok);
   }
   return { done, failed };
 }

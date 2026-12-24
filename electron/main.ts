@@ -80,6 +80,9 @@ function createWindow(): void {
     minHeight: 560,
     show: false,
     backgroundColor: "#070c13",
+    // Pencerenin başlık çubuğu, arayüzün üst çubuğudur (`.bar`); Windows yalnızca küçültme ve kapatma düğmelerini çizer.
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#070c13", symbolColor: "#9aacba", height: 55 },
     title: "JARVIS",
     icon: path.join(WEB_ROOT, "icons/icon-256.png"),
     autoHideMenuBar: true,

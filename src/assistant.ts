@@ -28,6 +28,7 @@ export interface AssistantUi {
   info(text: string): void;
   error(text: string, kind?: string): void;
   confirm(question: string): Promise<boolean>;
+  mode?(routine: Routine, step?: number, ok?: boolean): void;
 }
 
 const RETRY_MS = 5000;
@@ -88,6 +89,7 @@ export class Assistant {
       },
       say: (t) => this.say(t),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
     };
     this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps, screens: () => this.screens });
     this.tools = tools;
