@@ -64,6 +64,8 @@ describe("cihaz komutları", () => {
     ["fare ışığını mavi yap", "mouse_light mavi"],
     ["Farenin rengini kırmızı yap", "mouse_light kirmizi"],
     ["mouse ışığını kapat", "mouse_light kapat"],
+    ["fare ışığını normale döndür", "mouse_light normal"],
+    ["farenin rengini eski haline getir", "mouse_light normal"],
     ["kamerayı aç", "camera on"],
     ["Kamerayı kapat", "camera off"],
     ["el kontrolünü kapat", "camera hands_off"],
