@@ -45,6 +45,8 @@ interface Mark {
   model: Hologram;
   part?: number;
   el: HTMLElement;
+  /** Etiketin eni ve boyu; yazısı değişince yeniden ölçülür. */
+  size?: { w: number; h: number } | undefined;
 }
 
 /**
@@ -273,7 +275,26 @@ export class Atolye {
 
   private place(): void {
     if (this.hover) this.put(this.hover.el, this.stage.spot(this.hover.model, this.hover.part));
-    for (const l of this.labels) this.put(l.el, this.stage.spot(l.model, l.part));
+    if (this.labels.length) this.placeLabels();
+  }
+
+  /** Etiketler birbirini örtmez: aşağıdaki yerinde kalır, üstüne binen yukarı kayar. */
+  private placeLabels(): void {
+    const { clientWidth, clientHeight } = this.root;
+    const shown = this.labels.filter((l) => !l.el.hidden).map((l) => {
+      const at = this.stage.spot(l.model, l.part);
+      const { w, h } = (l.size ??= { w: l.el.offsetWidth, h: l.el.offsetHeight });
+      return { l, x: at.x * clientWidth, y: at.y * clientHeight, w, h };
+    }).sort((a, b) => b.y - a.y);
+    shown.forEach((a, i) => {
+      for (let k = 0; k < i; k++) {
+        const b = shown[k]!;
+        if (Math.abs(a.x - b.x) >= (a.w + b.w) / 2 + 4 || a.y <= b.y - b.h - 4 || a.y - a.h - 4 >= b.y) continue;
+        a.y = b.y - b.h - 4;
+        k = -1;
+      }
+      this.put(a.l.el, { x: a.x / clientWidth, y: a.y / clientHeight });
+    });
   }
 
   /** Elin altındaki ya da tutulan parçanın adı; "bu parça ne?" sorusu için */
@@ -322,13 +343,19 @@ export class Atolye {
     this.noteTimer = setTimeout(() => (this.note.textContent = ""), ms);
   }
 
-  reset(): void {
-    this.turn++;
+  /** Yeni istek: süren arama, seçenekler ve sunum bırakılır. */
+  private begin(): number {
     this.stopPresenting();
+    this.choose([], "");
+    delete this.root.dataset.busy;
+    return ++this.turn;
+  }
+
+  reset(): void {
+    this.begin();
     this.grips.release();
     this.setHover(null);
     for (const m of [...this.stage.models]) this.drop(m);
-    this.choose([], "");
     this.tell("");
     this.input.focus();
   }
@@ -379,8 +406,7 @@ export class Atolye {
 
   /** `what`: kullanıcının sözüyle aranacak şey */
   async show(what: string, fresh = false): Promise<void> {
-    const turn = ++this.turn;
-    this.choose([], "");
+    const turn = this.begin();
     this.tell(`“${what}” aranıyor.`, 60_000);
     this.root.dataset.busy = "";
     try {
@@ -410,7 +436,7 @@ export class Atolye {
     this.choices = found.length ? [{ found, asked }] : [];
     this.cards.hidden = !found.length;
     this.cards.replaceChildren(...found.map((f) =>
-      h("button", { type: "button", onclick: () => void this.load(f, asked, words, ++this.turn) },
+      h("button", { type: "button", onclick: () => void this.load(f, asked, words, this.begin()) },
         f.thumb ? h("img", { src: f.thumb, alt: "" }) : h("span", { className: "blank" }),
         h("strong", {}, f.name),
         h("span", {}, `${f.parts > 1 ? `${f.parts} parça` : "Tek parça"}${f.author ? `, ${f.author}` : ""}`))));
@@ -445,9 +471,9 @@ export class Atolye {
     const kind = file.name.split(".").at(-1)?.toLowerCase();
     if (kind !== "glb" && kind !== "obj" && kind !== "stl") return this.tell("Yalnızca GLB, OBJ ve STL dosyalarını açabilirim.");
     if (file.size > MAX_FILE) return this.tell("Bu dosya çok büyük; en çok 200 MB olabilir.");
-    const turn = ++this.turn;
-    this.stopPresenting();
+    const turn = this.begin();
     this.tell(`${file.name} açılıyor.`, 60_000);
+    this.root.dataset.busy = "";
     try {
       const data = await this.parse(kind, await file.arrayBuffer());
       if (turn !== this.turn) return;
@@ -455,6 +481,8 @@ export class Atolye {
       this.put3d({ title: file.name.replace(/\.\w+$/, ""), kind: "file" }, data.parts);
     } catch (e) {
       if (turn === this.turn) this.tell(messageOf(e), 15_000);
+    } finally {
+      if (turn === this.turn) delete this.root.dataset.busy;
     }
   }
 
@@ -490,17 +518,15 @@ export class Atolye {
   }
 
   showMotor(): void {
-    this.turn++;
-    this.choose([], "");
-    this.put3d({ title: "Örnek motor", kind: "motor" }, motor());
+    this.begin();
     this.tell("Parçalarına ayırmak için iki elinizi açın ya da “parçala” yazın.");
+    this.put3d({ title: "Örnek motor", kind: "motor" }, motor());
   }
 
   // ---- Bilgisayarın canlı modeli ----
 
   async showPc(): Promise<void> {
-    const turn = ++this.turn;
-    this.choose([], "");
+    const turn = this.begin();
     const old = this.stage.models.find((m) => m.info.kind === "pc");
     if (old) this.drop(old);
     this.tell("Bilgisayarınızın bilgileri okunuyor.", 20_000);
@@ -531,12 +557,16 @@ export class Atolye {
   private read(info: PcInfo): void {
     this.reads = [...this.reads, info.cpu].slice(-CPU_READS);
     this.pc = { ...info, cpu: Math.round(this.reads.reduce((a, b) => a + b, 0) / this.reads.length) };
-    for (const { model, part, el } of this.labels) {
+    for (const label of this.labels) {
+      const { model, part, el } = label;
       const p = model.parts[part!]!;
       const now = reading(p.live!, this.pc);
       el.hidden = !now;
       if (!now) continue;
-      if (el.lastElementChild!.textContent !== now.text) el.lastElementChild!.textContent = now.text;
+      if (el.lastElementChild!.textContent !== now.text) {
+        el.lastElementChild!.textContent = now.text;
+        label.size = undefined;
+      }
       el.classList.toggle("hot", now.heat > 0.5);
       p.heat.to = now.heat;
     }
@@ -544,6 +574,7 @@ export class Atolye {
       this.toldHeat = true;
       this.tell("Değerler canlı. Bu bilgisayar sıcaklığını vermiyor, o yüzden göstermiyorum.");
     }
+    this.place();
     this.stage.wake();
   }
 
