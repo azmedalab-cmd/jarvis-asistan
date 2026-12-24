@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src/camera/gestures";
+import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
 import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Nod, pickCamera, Presence } from "../src/camera/see";
 import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/store";
@@ -56,7 +57,7 @@ function player() {
 
 describe("el duruşları", () => {
   it.each([
-    [POINT, "point"], [SCROLL, "scroll"], [VOLUME, "volume"], [PALM, "palm"], [ROCK, "rock"], [CALL, "call"], [OK, "ok"], [{ thumb: "up" }, "thumb"], [{}, "rest"], [{ open: [1] }, "rest"],
+    [POINT, "point"], [SCROLL, "scroll"], [VOLUME, "volume"], [{ open: [0, 1, 3] }, "volume"], [PALM, "palm"], [ROCK, "rock"], [CALL, "call"], [OK, "ok"], [{ thumb: "up" }, "thumb"], [{}, "rest"], [{ open: [1] }, "rest"],
   ] as [Fingers, Pose][])("%o → %s", (fingers, want) => expect(poseOf(hand(0.5, 0.5, fingers), ASPECT)).toBe(want));
   it("tıklama ve sağ tıklama yalnızca imleci gösterirken başlar", () => {
     expect([PINCH, RIGHT].map((f) => poseOf(hand(0.5, 0.5, f), ASPECT, "point"))).toEqual(["pinch", "right"]);
@@ -72,7 +73,7 @@ describe("el duruşları", () => {
     expect(seen({ thumb: "index", half: 0, tip: -1.1 })).toBe("rest");
     // Başparmağı kapalı orta parmağın üstünde duran el imleci gösterir; orta parmak öne uzanınca sağ tıklar.
     const middle = (tip: number): Fingers => ({ thumb: "middle", open: [0], half: 1, tip });
-    expect([seen(middle(-1.0)), seen(middle(-1.2)), seen(middle(-1.0), "right")]).toEqual(["point", "right", "right"]);
+    expect([seen(middle(-1.0)), seen(middle(-1.09)), seen(middle(-1.2)), seen(middle(-1.0), "right")]).toEqual(["point", "right", "right", "right"]);
   });
   it("modelin gerçek çıktılarında duruşları tanır", () => {
     // Çizilmiş 3B elin farklı açı ve uzaklıklarda MediaPipe'tan geçirilmiş hâli
@@ -186,6 +187,27 @@ describe("el kontrolü", () => {
     p.play(10, () => [hand(0.5, 0.5, POINT)]);
     expect(p.of("button")).toEqual(["right"]);
   });
+  it("çift tıklarken orta parmağın yanından geçen başparmak sağ tıklamaz", () => {
+    const p = player();
+    p.play(12, () => [hand(0.5, 0.5, POINT)]);
+    for (let n = 0; n < 2; n++) {
+      p.play(5, () => [hand(0.5, 0.5, PINCH)]);
+      p.play(4, () => [hand(0.5, 0.5, RIGHT)]);
+    }
+    p.play(10, () => [hand(0.5, 0.5, POINT)]);
+    expect(p.of("button")).toEqual(["down", "up", "down", "up"]);
+    // Orta parmak değmeyi sürdürürse sağ tıklama yine olur.
+    p.play(6, () => [hand(0.5, 0.5, RIGHT)]);
+    expect(p.of("button").at(-1)).toBe("right");
+  });
+  it("açık elden işarete geçerken kapanan parmaklar sağ tıklamaz", () => {
+    const p = player();
+    p.play(12, () => [hand(0.5, 0.5, PALM)]);
+    p.play(4, () => [hand(0.5, 0.5, POINT)]);
+    p.play(4, () => [hand(0.5, 0.5, RIGHT)]);
+    p.play(12, () => [hand(0.5, 0.5, POINT)]);
+    expect(p.of("button")).toEqual([]);
+  });
   it("üç parmak yükselince sesi açar, alçalınca kısar", () => {
     const keys = (to: number) => {
       const p = player();
@@ -244,6 +266,23 @@ describe("el kontrolü", () => {
     p.play(4, (i) => [hand(0.5, 0.68 - i * 0.13, PALM)]);
     p.play(30, () => [hand(0.5, 0.3, PALM)]);
     expect(p.of("gesture")).toEqual(["swipe_down"]);
+  });
+  // Gerçek kamerayla ölçülen yollar: [ms, x, y]; yalnızca süre olan karede el görünmedi.
+  it.each([
+    ["sağa, neredeyse durmadan", "swipe_right", [[0, 0.31, 0.57], [78, 0.32, 0.59], [168, 0.38, 0.55], [256], [353, 0.59, 0.56], [450], [540, 0.33, 0.63], [660], [753, 0.51, 0.6], [850, 0.31, 0.63]]],
+    ["sola, giderken kaybolarak", "swipe_left", [[0, 0.94, 0.56], [100, 0.96, 0.58], [200], [300], [400], [500, 0.42, 0.6], [600], [700, 0.71, 0.63], [800, 0.75, 0.65], [900, 0.8, 0.64], [1000, 0.87, 0.68]]],
+    ["yukarı, önce aşağı gerilerek", "swipe_up", [[0, 0.64, 0.53], [98, 0.64, 0.53], [194, 0.62, 0.52], [290, 0.58, 0.59], [405, 0.57, 0.72], [514, 0.58, 0.69], [597, 0.59, 0.6], [677, 0.62, 0.52], [771, 0.61, 0.52], [868, 0.59, 0.76], [979, 0.62, 0.47], [1096, 0.62, 0.4], [1172], [1267, 0.62, 0.42]]],
+  ] as [string, string, number[][]][])("gerçek elin savurması: %s", (_, want, path) => {
+    const hands = new Hands();
+    const seen = path.map(([ms, x, y]) => hands.update({ hands: x === undefined ? [] : [hand(1 - x, y!, PALM)], aspect: ASPECT, at: 5000 + ms!, quiet: 60_000, blocked: [] }).event?.gesture);
+    expect(seen.filter(Boolean)).toEqual([want]);
+  });
+  it("alçaktan kaldırılan el yukarı savrulmuş sayılmaz", () => {
+    const p = player();
+    p.play(6, () => [hand(0.5, 0.88, PALM)]);
+    p.play(10, (i) => [hand(0.5, 0.86 - i * 0.04, PALM)]);
+    p.play(6, () => [hand(0.5, 0.48, PALM)]);
+    expect(p.of("gesture")).toEqual([]);
   });
   it("iki elden biri inince kalan el savurma sayılmaz", () => {
     const p = player();
@@ -515,5 +554,35 @@ describe("hareketlerin işi", () => {
   });
   it("her hareketin alışılmış işi vardır ve hiçbiri aynı değildir", () => {
     expect(new Set(HAND_GESTURES.map((g) => g.usual)).size).toBe(HAND_GESTURES.length);
+  });
+});
+
+describe("deneme kipi", () => {
+  it("denerken Windows'a hiçbir hareket gitmez, basılı düğme yine bırakılır", async () => {
+    vi.stubGlobal("navigator", {});
+    vi.stubGlobal("addEventListener", () => {});
+    const sent: object[] = [];
+    const done: string[] = [];
+    const deps = {
+      settings: () => DEFAULT_SETTINGS, modes: () => [], screen: () => undefined,
+      hand: async (move: object) => (sent.push(move), 60_000),
+      listen: () => done.push("listen"), silence: () => done.push("silence"), startMode: () => done.push("mode"), answer: () => done.push("answer"), speaking: () => false, question: () => null,
+    } as unknown as CameraDeps;
+    const camera = new Camera(deps);
+    const inner = camera as unknown as { perform(e: HandEvent): Promise<void>; ask(e: object): Promise<void> };
+    const moves: HandEvent[] = [{ zoom: 1 }, { wheel: 120 }, { x: 0.5, y: 0.5, button: "right" }, { key: "volume_up" }, { gesture: "ok" }, { gesture: "palm" }, { gesture: "call" }];
+    camera.practise(true);
+    for (const e of moves) await inner.perform(e);
+    // Buraya kadar gelen bir hareket olsa bile kapıda durur.
+    await inner.ask({ zoom: 1 });
+    expect([sent.filter((m) => Object.keys(m).length), done]).toEqual([[], []]);
+    await inner.ask({ button: "up" });
+    expect(sent.at(-1)).toEqual({ button: "up" });
+    // Kip kapanınca aynı hareketler gider: yukarıdaki sonuç boşuna değildir.
+    camera.practise(false);
+    sent.length = 0;
+    for (const e of moves) await inner.perform(e);
+    expect(sent.length).toBeGreaterThanOrEqual(5);
+    vi.unstubAllGlobals();
   });
 });

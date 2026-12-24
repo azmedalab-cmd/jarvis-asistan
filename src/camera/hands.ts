@@ -62,8 +62,14 @@ export const REST_MS = 1500;
 const ARM_MS = 350;
 /** Kamera eli kısa süre kaybederse sürükleme kopmasın. */
 const LOST_MS = 250;
-/** Hızla savrulan el görüntüde bulanıklaşır ve yarım saniyeye kadar kaybolur. */
-const BLUR_MS = 500;
+/** Hızla savrulan el görüntüde bulanıklaşır ve kaybolur; daha uzun kaybolan el başka yere götürülüyordur. */
+const BLUR_MS = 420;
+/** Tıklamadan ve imleci göstermeye başladıktan sonra sağ tıklama bu süre başlamaz. */
+const PASS_MS = 400;
+/** Savurma bu sürede biter. */
+const SWIPE_MS = 450;
+/** Aynı yöne iki savurma arası en az bu kadardır. */
+const AGAIN_MS = 500;
 /** İki elden biri inince kalan el bu süre savurma sayılmaz. */
 const PAIR_MS = 700;
 /** İki kare arası bundan uzunsa bilgisayar takılmıştır; aradaki süre "tutma" sayılmaz. */
@@ -126,13 +132,16 @@ export function poseOf(hand: Point[], aspect: number, now: Pose = "rest"): Pose 
   // Yumrukta da başparmak işarete yakındır; orada işaret parmağı daha kıvrıktır (gerçek elde 0,66-0,84; tıklarken 0,88 ve üstü).
   if (pointing && index > (now === "pinch" ? 0.8 : 0.86) && touch < (now === "pinch" ? 0.65 : 0.48) && touch <= touchMiddle) return "pinch";
   // İmleci gösterirken başparmak kapalı orta parmağın üstünde durabilir (oranı 0,75'in altında); sağ tıklamada orta parmak öne uzanır.
-  if (now === "right" && open[0] && middle > 0.66 && touchMiddle < 0.62) return "right";
-  if (pointing && open[0] && !open[2] && !open[3] && middle > 0.78 && touchMiddle < 0.43) return "right";
+  // Az uzatılan orta parmakta değmenin açıkça görülmesi gerekir. Sağ tıklarken başparmak işaret parmağından uzaktır
+  // (gerçek elde en az 0,95 el boyu); tıklamaya giderken orta parmağın yanından geçen başparmak ise işarete yakındır.
+  if (now === "right" && open[0] && middle > 0.66 && touchMiddle < 0.5) return "right";
+  if (pointing && open[0] && !open[2] && !open[3] && touch > 0.7 && (middle > 0.78 ? touchMiddle < 0.43 : middle > 0.72 && touchMiddle < 0.25)) return "right";
   // Tıklarken öbür parmaklar da açılabilir; imleci gösteren el için bu yine tıklamadır.
   if (touch < (now === "ok" ? 0.65 : 0.5) && others === 3) return pointing ? "pinch" : "ok";
   if (open[0] && !others) return "point";
   if (open[0] && open[1] && !open[2] && !open[3]) return "scroll";
-  if (open[0] && open[1] && open[2] && shut[3]) return "volume";
+  // Yüzük parmağını tek başına kaldırmak zordur; yerine serçe de olur.
+  if (open[0] && open[1] && ((open[2] && shut[3]) || (shut[2] && open[3]))) return "volume";
   if (open[0] && others === 3) return "palm";
   if (open[0] && shut[1] && shut[2] && open[3]) return "rock";
   if (shut[0] && shut[1] && shut[2] && open[3] && gap(h[4]!, h[9]!) / size > 0.8 && gap(h[4]!, h[17]!) / size > 1.1) return "call";
@@ -227,13 +236,16 @@ export class Hands {
 
   private wheel = 0;
   private repeatAt = 0;
+  /** Açık elin son yolu. Duruş yerleşmeden de tutulur: hızlı savurmada beklemeye vakit yoktur. */
   private trail: { x: number; y: number; at: number }[] = [];
-  private steady = false;
   private swiped?: { gesture: HandGesture; at: number };
   /** Dikey savurma, el görüntüde durunca sayılır: indirilen el "masaüstünü göster" demek değildir. */
-  private falling?: { gesture: HandGesture; at: number };
+  private falling?: { gesture: HandGesture; at: number; from: number; end: number };
   private zoom?: { since: number; seen: number; spread: number; base: number };
   private pairAt = -Infinity;
+  private pinchedAt = -Infinity;
+  /** İşaret parmağının imleci göstermeye başladığı an */
+  private pointedAt = -Infinity;
 
   /** Yalnızca tek ele bakmak yeter mi? İmleç, kaydırma ve ses tek elle yapılır; açık ele ikinci el katılabilir. */
   get solo(): boolean {
@@ -275,7 +287,7 @@ export class Hands {
     const free = this.free(f);
     const hand = free[0];
     if (!hand) {
-      if (this.since && f.at - this.seenAt < (this.pose === "palm" ? BLUR_MS : LOST_MS)) return { event: null, state: this.shown(f.at) };
+      if (this.since && f.at - this.seenAt < (this.trail.length ? BLUR_MS : LOST_MS)) return { event: null, state: this.shown(f.at) };
       return { event: this.reset(), state: "none" };
     }
     if (!this.since) this.since = f.at;
@@ -283,14 +295,24 @@ export class Hands {
     const palm = hand[9]!;
     this.last = { x: palm.x, y: palm.y };
     this.size = seenSize(hand, f.aspect);
+    // Uzaklıklar görüntünün boyuyla ölçülür; yatay ve dikey aynı birimde olsun.
+    const at = { x: (1 - palm.x) * f.aspect, y: palm.y, at: f.at };
+    let seen = poseOf(hand, f.aspect, this.pose);
+    // Tıkladıktan sonra açılan başparmak da, açık elden işarete geçerken kapanan parmaklar da bir an sağ tıklamaya benzer.
+    if (seen === "pinch") this.pinchedAt = f.at;
+    else if (seen === "right" && this.pose !== "right" && f.at - Math.max(this.pinchedAt, this.pointedAt) < PASS_MS) seen = "point";
+    if (seen === "palm") this.trail = [...this.trail.filter((p) => f.at - p.at < 1000), at];
     if (f.at - this.since < ARM_MS) return { event: null, state: "ready" };
 
     const zoom = this.both(free, f);
     if (zoom !== undefined) return { event: zoom ? { zoom } : null, state: "zoom" };
 
-    // Uzaklıklar görüntünün boyuyla ölçülür; yatay ve dikey aynı birimde olsun.
-    const at = { x: (1 - palm.x) * f.aspect, y: palm.y, at: f.at };
-    this.settle(poseOf(hand, f.aspect, this.pose), f.at, at);
+    this.settle(seen, f.at, at);
+    if (this.pose !== "palm" && this.pose !== "rest") this.trail = [];
+    else if (seen === "palm") {
+      const swipe = this.stroke(at, sizeOf(hand.map((p) => flat(p, f.aspect))));
+      if (swipe || this.falling) return { event: swipe, state: this.shown(f.at) };
+    }
     return { event: this.play(hand, f, dt, at), state: this.shown(f.at) };
   }
 
@@ -373,12 +395,12 @@ export class Hands {
     // Komut hareketinden çıkarken parmaklar bir an imleç gibi durur; imleç oraya uçmasın.
     const pointing = this.pose === "pinch" || this.pose === "right" || this.pose === "rest" || this.pose === "scroll";
     if (seen === "point" && !pointing && now - this.next.at < 250) return;
+    if (seen === "point" && this.pose !== "pinch" && this.pose !== "right") this.pointedAt = now;
     this.pose = seen;
     this.still = { ...at, at: now };
     this.anchor = at.y;
-    this.trail = [];
-    this.spent = this.steady = false;
-    this.falling = this.swiped = undefined;
+    this.spent = false;
+    this.falling = undefined;
     this.wheel = 0;
     this.repeatAt = now + HOLD_MS;
   }
@@ -393,7 +415,6 @@ export class Hands {
       return { button: "up" };
     }
     if (far(at, this.still) > 0.06) this.still = { ...at };
-    const size = sizeOf(hand.map((p) => flat(p, f.aspect)));
 
     switch (this.pose) {
       case "scroll": {
@@ -412,7 +433,9 @@ export class Hands {
         return { key: push > 0 ? "volume_up" : "volume_down" };
       }
       case "palm":
-        return this.palm(now, at, size);
+        if (this.spent || now - this.still.at < PALM_MS) return null;
+        this.spent = true;
+        return { gesture: "palm" };
       case "thumb": {
         if (now < this.repeatAt) return null;
         this.repeatAt = now + REPEAT_MS;
@@ -465,48 +488,71 @@ export class Hands {
     return moved && { ...moved };
   }
 
-  /** Açık el: durursa bir komut, savrulursa yönüne göre başka bir komut */
-  private palm(now: number, at: { x: number; y: number; at: number }, size: number): HandEvent | null {
+  /** Savurma bittiyse komutunu verir. Dikey savurma, el görüntüde durunca ya da geri dönünce sayılır. */
+  private stroke(at: { x: number; y: number; at: number }, size: number): HandEvent | null {
+    const now = at.at;
     if (now - this.pairAt < PAIR_MS) {
       this.trail = [];
-      this.steady = false;
       return null;
     }
-    const before = this.trail.at(-1);
-    const speed = before ? far(at, before) / Math.max(0.001, (at.at - before.at) / 1000) : 0;
-    this.trail = [...this.trail.filter((p) => now - p.at < 600), at];
-    if (now - this.still.at > 120) this.steady = true;
-
+    const before = this.trail.at(-2);
+    if (this.falling && now - this.falling.at > 700) this.falling = undefined;
     if (this.falling) {
-      const { gesture } = this.falling;
-      // Hemen geri dönen el de görüntüden çıkmıyordur.
-      const back = before && (at.y - before.y) * (gesture === "swipe_down" ? -1 : 1) > 0.03;
-      if (now - this.falling.at > 700) this.falling = undefined;
-      else if (speed < 0.35 || back) {
+      const { gesture, from, at: since } = this.falling;
+      const down = gesture === "swipe_down" ? 1 : -1;
+      if ((at.y - this.falling.end) * down > 0) this.falling.end = at.y;
+      const [way, back] = [Math.abs(this.falling.end - from), (this.falling.end - at.y) * down];
+      const speed = before ? far(at, before) / Math.max(0.001, (now - before.at) / 1000) : 0;
+      // Savurmadan önce el ters yöne biraz gerilir; asıl hareket ondan uzundur.
+      const wound = back > way * 1.25;
+      // Duran ya da geri dönen el görüntüden çıkmıyordur.
+      if (wound || speed < 0.35 || (back > 0.03 && now - since > 180)) {
         this.falling = undefined;
-        return this.swipe(gesture, now);
+        return this.swipe(wound ? (down > 0 ? "swipe_up" : "swipe_down") : gesture, at);
       }
       return null;
     }
-    const first = this.trail[0]!;
-    const [dx, dy] = [at.x - first.x, at.y - first.y];
     // Uzaktaki el görüntüde küçüktür ve daha az yol alır.
     const long = clamp(size * 1.3, 0.14, 0.3);
-    if (this.steady && Math.abs(dx) > long && Math.abs(dy) < Math.abs(dx) / 2) return this.swipe(dx > 0 ? "swipe_right" : "swipe_left", now);
-    if (this.steady && Math.abs(dy) > long * 0.9 && Math.abs(dx) < Math.abs(dy) / 2) {
-      this.falling = { gesture: dy > 0 ? "swipe_down" : "swipe_up", at: now };
+    for (const [i, from] of this.trail.entries()) {
+      const start = now - from.at <= SWIPE_MS && this.starts(i);
+      if (!start) continue;
+      const [dx, dy] = [at.x - from.x, at.y - from.y];
+      const across = Math.abs(dx) > long && Math.abs(dy) < Math.abs(dx) / 2;
+      if (!across && !(Math.abs(dy) > long * 0.9 && Math.abs(dx) < Math.abs(dy) / 2)) continue;
+      const gesture = across ? (dx > 0 ? "swipe_right" : "swipe_left") : dy > 0 ? "swipe_down" : "swipe_up";
+      // Sallanan el her dönüşte ters yöne gider; ters yöne savurmak için önce durmak gerekir.
+      if (start !== "still" && this.swiped && this.swiped.gesture !== gesture) continue;
+      // Aşağıdan görüntüye kaldırılan el yukarı savrulmuş değildir.
+      if (gesture === "swipe_up" && from.y > 0.78) continue;
+      if (across) return this.swipe(gesture, at);
+      this.falling = { gesture, at: now, from: from.y, end: at.y };
       return null;
     }
-    if (this.spent || now - this.still.at < PALM_MS) return null;
-    this.spent = true;
-    return { gesture: "palm" };
+    return null;
   }
 
-  private swipe(gesture: HandGesture, now: number): HandEvent | null {
-    this.trail = [];
+  /** Savurma, elin durduğu ya da yön değiştirdiği yerde başlar. Görüntüye hızla giren el savurma değildir. */
+  private starts(i: number): "still" | "rest" | "turn" | undefined {
+    const [before, from, after] = [this.trail[i - 1], this.trail[i]!, this.trail[i + 1]];
+    if (!before || !after) return undefined;
+    const near = this.trail.slice(0, i).filter((p, k, all) => from.at - p.at < 300 && all.slice(k).every((q) => far(q, from) < 0.06));
+    const stood = near.length ? from.at - near[0]!.at : 0;
+    if (stood >= 60) return stood >= 180 ? "still" : "rest";
+    const turn = (a: number, b: number, c: number) => (b - a) * (c - b) < 0 && Math.abs(b - a) > 0.05;
+    return turn(before.x, from.x, after.x) || turn(before.y, from.y, after.y) ? "turn" : undefined;
+  }
+
+  private swipe(gesture: HandGesture, at: { x: number; y: number; at: number }): HandEvent | null {
+    const now = at.at;
+    this.trail = [at];
+    const last = this.swiped;
+    if (last && now - last.at < (last.gesture === gesture ? AGAIN_MS : RETURN_MS)) return null;
+    // Savrulup duran el müziği durdurmasın.
+    this.pose = "palm";
+    this.next = { pose: "palm", at: now };
+    this.still = { ...at };
     this.spent = true;
-    const back = this.swiped && this.swiped.gesture !== gesture && now - this.swiped.at < RETURN_MS;
-    if (back) return null;
     this.swiped = { gesture, at: now };
     return { gesture };
   }

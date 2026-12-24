@@ -467,10 +467,6 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   // ---- Kamera ----
 
   let stopPreview = () => {};
-  /** Deneme yalnızca bu bölüm açıkken sürer. */
-  const leaveCamera = () => {
-    if (assistant.camera) assistant.camera.practice = false;
-  };
   async function cameraTab(): Promise<Node[]> {
     const camera = assistant.camera!;
     const [cameras, screens] = await Promise.all([devices("videoinput"), assistant.loadScreens()]);
@@ -514,8 +510,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       h("p", { className: "hint" }, "Kamera siz açana kadar kapalıdır. Görüntü yalnızca bu bilgisayarda işlenir, kaydedilmez ve hiçbir yere gönderilmez."),
       h("div", {}, button), note, seen,
       h("label", { className: "check" },
-        h("input", { type: "checkbox", checked: camera.practice, onchange: (e: Event) => (camera.practice = (e.target as HTMLInputElement).checked) }),
-        h("span", {}, "Yalnızca dene", h("span", {}, "Hareketleriniz yukarıda yazılır ama hiçbir şey yapılmaz. Bu bölümden çıkınca kapanır."))),
+        h("input", { type: "checkbox", checked: camera.practice, onchange: (e: Event) => camera.practise((e.target as HTMLInputElement).checked) }),
+        h("span", {}, "Yalnızca dene", h("span", {}, "Hareketleriniz yukarıda yazılır ama hiçbir şey yapılmaz. Siz kapatana kadar sürer."))),
       select("cameraDevice", "Hangi kamera", [["", "Kendiliğinden seç (önce takılı kamera)"], ...cameras.slice(1), ...gone], undefined, () => void camera.plugged()),
       check("handControl", "Elimle yönet", "Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar."),
       ...(screens.length > 1 ? [select("handScreen", "Elim hangi ekranı yönetsin", [["", "Windows'un ana ekranı"], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`])])] : []),
@@ -525,7 +521,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           move("İşaret ve başparmağı birleştirmek", "tıklar; iki kez yaparsanız çift tıklar, birleşik tutarsanız sürükler"),
           move("İşaret parmağı açıkken orta ve başparmağı birleştirmek", "sağ tıklar"),
           move("İki parmak (işaret ve orta)", "yukarı ya da aşağı kaydırır"),
-          move("Üç parmak (işaret, orta, yüzük)", "eliniz yükselince sesi açar, alçalınca kısar"),
+          move("Üç parmak (işaret, orta ve yüzük ya da serçe)", "eliniz yükselince sesi açar, alçalınca kısar"),
           move("İki açık el", "aralarını açmak yakınlaştırır, kapatmak uzaklaştırır"),
           move("Yumruk", "hiçbir şey yapmaz; eliniz dinlenir"))),
       h("h3", {}, "Hareketlerin işi"),
@@ -620,7 +616,6 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const b = h("button", { type: "button", role: "tab", onclick: () => {
       current = id;
       editing = null;
-      leaveCamera();
       panel.scrollTop = 0;
       void render();
     } }, label);
@@ -628,10 +623,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return b;
   }));
   $("close-settings").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => {
-    stopPreview();
-    leaveCamera();
-  });
+  dialog.addEventListener("close", () => stopPreview());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
 
   // Asistan kendi ayarını sesle değiştirirse açık paneli tazele; kullanıcı o sırada yazıyorsa dokunma.

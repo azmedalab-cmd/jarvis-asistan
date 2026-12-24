@@ -74,7 +74,10 @@ export class Camera {
   state: CameraState = "off";
   stream?: MediaStream;
   label = "";
-  /** Ayarlardaki deneme: hareketler yalnızca gösterilir, hiçbir şey yapılmaz. */
+  /**
+   * Ayarlardaki deneme: hareketler yalnızca gösterilir, hiçbir şey yapılmaz. Yalnızca kullanıcı kapatır:
+   * ayarlar kapanınca kendiliğinden bitseydi, denediğini sanan kullanıcının hareketleri gerçek olurdu.
+   */
   practice = false;
   /** Ayarlardaki önizleme elin noktalarını çizer. */
   onHands?: (hands: Point[][]) => void;
@@ -157,6 +160,15 @@ export class Camera {
 
   /** Düğmenin altında görünen tek satır */
   get text(): string {
+    return this.practice && this.state === "on" ? `Yalnızca deneme, hiçbir şey yapılmıyor. ${this.seeing}` : this.seeing;
+  }
+
+  practise(on: boolean): void {
+    this.practice = on;
+    this.changed();
+  }
+
+  private get seeing(): string {
     if (this.state === "off") return "";
     if (this.state === "opening") {
       const { ratio } = this.eyes[this.first];
@@ -629,7 +641,9 @@ export class Camera {
 
   private async ask(event: HandAsk): Promise<void> {
     const screen = this.deps.screen(this.deps.settings().handScreen);
-    this.quiet = await this.deps.hand({ ...event, ...(screen && { screen }) }).catch(() => 0);
+    // Denerken Windows'a hareket gitmez; yalnızca farenin boş olup olmadığı sorulur, basılı düğme bırakılır.
+    const move = this.practice && event.button !== "up" ? {} : event;
+    this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }) }).catch(() => 0);
     this.quietAt = performance.now();
     if (this.quiet >= REST_MS) return;
     // Yardımcı düğmeyi zaten bıraktı; el, fare ve klavye boş kalınca baştan başlar.
