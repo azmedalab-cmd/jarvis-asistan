@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runLocal } from "../src/core/local";
-import { COMMANDS, correction, corrected, findFix, replaceNear, type Hearing } from "../src/core/repair";
+import { COMMANDS, WORKSHOP, correction, corrected, findFix, replaceNear, type Hearing } from "../src/core/repair";
 import { alike } from "../src/core/sound";
 import { Store, reviveState } from "../src/core/store";
 import { newTalk } from "../src/core/talk";
@@ -92,6 +92,26 @@ describe("yanlış duyulan sözü düzeltme", () => {
     const x = setup();
     await x.ask(text);
     expect([x.fixed, x.started, x.acts]).toEqual([[], [], []]);
+  });
+
+  describe("doğru duyulmuş ama bilinmeyen söz başka bir işe çevrilmez", () => {
+    /** Komutların hepsi anlaşılıyormuş gibi; aday ne olursa olsun çıkar. */
+    const fix = (text: string) => {
+      const { state } = setup().store;
+      return findFix(text, [], { state, apps: ["Discord", "Spotify"], effect: async () => "act" });
+    };
+    it.each(["müziği kapat", "fotoşopu aç", "fragmanını aç", "ingilizce elma ne demek"])("%s", async (text) => expect(await fix(text)).toBeNull());
+    it.each([["müziği kapat", "müziği başlat"], ["sesi yükselt", "sesi kıs"], ["sayacı başlat", "sayacı iptal et"], ["parçalarına ayır", "geri topla"]])("%s zıttına dönmez", async (text, never) => expect((await fix(text))?.say).not.toBe(never));
+    it("bir sözü atacaksa önce sorar", async () => expect((await fix("youtubeda lofi aç"))?.sure ?? false).toBe(false));
+  });
+
+  describe("Atölye sözleri", () => {
+    const fix = (text: string, open: boolean, others: Hearing[] = []) =>
+      findFix(text, others, { state: setup().store.state, apps: [], effect: async (say) => (open && WORKSHOP.includes(say) ? "act" : "no") });
+    it.each([["parçaların ayır", "parçalarına ayır"], ["atelyeyi aç", "atölyeyi aç"], ["hepsini sıfır la", "hepsini sıfırla"], ["bilgisayarım göster", "bilgisayarımı göster"], ["sunum başlat", "sunumu başlat"]])("%s → %s", async (heard, say) =>
+      expect((await fix(heard, true))?.say).toBe(say));
+    it("Atölye kapalıyken önerilmez", async () => expect(await fix("parçaların ayır", false)).toBeNull());
+    it.each(["bana bir jet motoru göster", "kalp göster", "eyfel kulesi göster"])("aranan şey komuta çevrilmez: %s", async (text) => expect((await fix(text, true))?.sure ?? false).toBe(false));
   });
 
   it("tek başına “Film” modu başlatmadan önce sorar", async () => {

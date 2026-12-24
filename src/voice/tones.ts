@@ -183,6 +183,14 @@ const RECIPES = {
   boot: { db: -14, motion: "ignite", make: () => new Sheet(1.5).air(900, 5200, 0, 0.8, 0.22, 0.6).thump(76, 38, 0, 0.7, 0.8).glass(D5, 0.1, 0.4, 0.16, 0.3).glass(A5, 0.22, 0.4, 0.17, -0.4).glass(D6, 0.34, 0.4, 0.2, 0.4).glass(FS6, 0.46, 0.34, 0.24).room(0.45) },
   /** Pencere geri gelince */
   wake: { db: -20, motion: "ignite 500ms", make: () => new Sheet(0.7).air(400, 3000, 0, 0.36, 0.5, 0.5).glass(D5, 0.1, 0.4, 0.09, -0.3).glass(A5, 0.17, 0.4, 0.11, 0.3).room(0.4) },
+  /** Atölye: hologram belirince; ışık yükselir, biçim üstünde toplanır */
+  holoIn: { db: -18, motion: "atölye: belirme", make: () => new Sheet(1).air(500, 4600, 0, 0.5, 0.4, 0.6).thump(90, 45, 0, 0.3, 0.3).glass(D5, 0.06, 0.35, 0.08, 0, 0.02).glass(A5, 0.16, 0.4, 0.09, -0.4, 0.02).glass(D6, 0.26, 0.4, 0.11, 0.4, 0.02).glass(FS6, 0.38, 0.3, 0.15, 0, 0.02).room(0.4) },
+  /** Atölye: tutunca; kısa bir kavrama. Sık duyulur, bu yüzden en kısıklardandır. */
+  holoGrab: { db: -24, motion: "atölye: tutma", make: () => new Sheet(0.18).thump(150, 80, 0, 0.07, 0.7).glass(A5, 0.004, 0.6, 0.022).glass(D6, 0.03, 0.45, 0.026).room(0.15) },
+  /** Atölye: bırakınca; aynı ses, tersine */
+  holoDrop: { db: -26, motion: "atölye: bırakma", make: () => new Sheet(0.24).air(2400, 900, 0, 0.09, 0.3, 0.2).glass(A5, 0, 0.45, 0.024).glass(D5, 0.04, 0.6, 0.036).room(0.2) },
+  /** Atölye: hepsi kaldırılınca; ışık dağılır */
+  holoClear: { db: -19, motion: "atölye: sıfırlama", make: () => new Sheet(0.8).air(4400, 600, 0, 0.45, 0.5, 0.2).glass(D6, 0, 0.45, 0.05, 0.4).glass(A5, 0.09, 0.45, 0.06, -0.4).glass(D5, 0.19, 0.5, 0.09).room(0.35) },
   /** Sayaç çaldı; arayüz sesleri kapalıyken de duyulur */
   alarm: {
     db: -7,

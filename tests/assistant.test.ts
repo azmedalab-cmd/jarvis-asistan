@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   (globalThis as { window?: unknown }).window ??= globalThis;
@@ -9,6 +9,7 @@ import { answersNow } from "../src/core/local";
 import { Store } from "../src/core/store";
 import { newTalk } from "../src/core/talk";
 import type { Platform } from "../src/platform";
+import { WhisperListener } from "../src/voice/listener";
 
 type Heard = (raw: string, again: () => Promise<never[]>) => Promise<void>;
 
@@ -94,6 +95,38 @@ describe("uygulama listesi gelmeden", () => {
     const acted = vi.spyOn(tools, "act");
     expect(await answersNow(text, { tools, apps: [], screens: [], alone: true, talk: newTalk() })).toBe(now);
     expect(acted).not.toHaveBeenCalled();
+  });
+});
+
+describe("mikrofonun açılışı", () => {
+  /** Açılması süren ses tanıma; kaç mikrofonun açıldığı ve kapandığı sayılır. */
+  function opening() {
+    const { jarvis } = slow(true, "desktop");
+    Object.assign(jarvis, { listening: false });
+    const mics = { open: 0, stopped: 0 };
+    let go = () => {};
+    vi.spyOn(jarvis.whisper, "load").mockImplementation(() => new Promise<void>((r) => (go = r)));
+    vi.spyOn(WhisperListener.prototype, "start").mockImplementation(async () => void mics.open++);
+    vi.spyOn(WhisperListener.prototype, "stop").mockImplementation(() => void mics.stopped++);
+    return { jarvis, mics, go: () => go() };
+  }
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("açılırken yeniden istenirse ikinci mikrofon açılmaz", async () => {
+    const x = opening();
+    const both = [x.jarvis.startListening(), x.jarvis.startListening()];
+    x.go();
+    await Promise.all(both);
+    expect([x.mics.open, x.jarvis.isListening]).toEqual([1, true]);
+  });
+
+  it("açılırken kapatılırsa mikrofon açık kalmaz", async () => {
+    const x = opening();
+    const first = x.jarvis.startListening();
+    x.jarvis.stopListening();
+    x.go();
+    await first;
+    expect([x.mics.open - x.mics.stopped, x.jarvis.isListening]).toEqual([0, false]);
   });
 });
 

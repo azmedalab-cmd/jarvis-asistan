@@ -43,6 +43,28 @@ export const COMMANDS = [
   "modu bitir", "sayacı iptal et", "sayaç kur", "kronometreyi başlat", "kronometreyi durdur",
 ];
 
+/** Atölye'de söylenenler. O an anlaşılmıyorsa (Atölye kapalıysa) `effect` "no" döner ve hiçbiri önerilmez. */
+export const WORKSHOP = [
+  "atölyeyi aç", "atölyeyi kapat", "atölyeden çık", "bana bir motor göster", "örnek motor", "parçalarına ayır", "geri topla", "hepsini sıfırla", "hologramları kaldır",
+  "bilgisayarımı göster", "bunu anlat", "sunumu başlat", "sunumu durdur", "bu parça ne",
+];
+
+/** Zıt işler: "müziği kapat" hiçbir zaman "müziği başlat" olarak düzeltilmez. */
+const STARTS = /^(ac(ar|sana)?$|baslat|calistir|yukselt|artir|topla)/;
+const STOPS = /^(kapat|durdur|bitir|kis|azalt|sustur|ayir|dagit)/;
+function opposite(heard: string, say: string): boolean {
+  const has = (text: string, verb: RegExp) => fold(text).split(" ").some((w) => verb.test(w));
+  const [up, down] = [has(heard, STARTS), has(heard, STOPS)];
+  return up !== down && has(say, up ? STOPS : STARTS) && !has(say, up ? STARTS : STOPS);
+}
+
+/** Söylenenin bir parçası düzeltmede yok mu: "YouTube'da lofi aç" → "YouTube'u aç", "lofi"yi atar. O zaman sorulur. */
+function loses(heard: string, say: string): boolean {
+  const tokens = heard.trim().split(/\s+/);
+  const whole = alike(heard, say);
+  return tokens.length > 1 && tokens.some((t, i) => fold(t).length >= 4 && alike(tokens.filter((_, j) => j !== i).join(" "), say) > whole + 0.05);
+}
+
 const SURE_ANSWER = 0.82;
 const SURE_ACT = 0.9;
 const ASK = 0.72;
@@ -54,7 +76,7 @@ export function expectedWords({ settings, routines, memory, place }: World["stat
   const short = apps.filter((a) => /^\p{L}{4,}(?: \p{L}{3,})?$/u.test(a)).slice(0, 60);
   const modes = routines.flatMap((r) => [r.name, ...r.phrases]);
   const names = personNames([settings.about, ...memory.map((m) => m.text)].join("\n").split("\n"));
-  return [settings.assistantName, ...modes, ...SPOKEN_APPS, ...short, ...names, ...(place ? [place.name] : []), "etkinleştir", "hava nasıl", "nasılsın", "ismim ne", "adım ne", "sesi kıs"];
+  return [settings.assistantName, ...modes, ...SPOKEN_APPS, ...short, ...names, ...(place ? [place.name] : []), "etkinleştir", "atölye", "hologram", "parçalarına ayır", "geri topla", "hepsini sıfırla", "bilgisayarımı göster", "sunumu başlat", "hava nasıl", "nasılsın", "ismim ne", "adım ne", "sesi kıs"];
 }
 
 export async function findFix(heard: string, others: Hearing[], world: World): Promise<Fix | null> {
@@ -69,7 +91,7 @@ export async function findFix(heard: string, others: Hearing[], world: World): P
     return effects.get(key)!;
   };
   const judge = async (say: string, score: number, sureAct = SURE_ACT): Promise<boolean> => {
-    if (score < ASK || fold(say) === fold(heard)) return false;
+    if (score < ASK || fold(say) === fold(heard) || (score < 1 && opposite(heard, say))) return false;
     const effect = await effectOf(say);
     if (effect !== "no") found.push({ say, score, sure: score >= (effect === "act" ? sureAct : SURE_ANSWER) });
     return effect !== "no";
@@ -93,11 +115,15 @@ export async function findFix(heard: string, others: Hearing[], world: World): P
   for (const r of state.routines) near.push({ say: r.name, score: Math.max(...hearings.map((h) => modeScore(h.text, r) * h.trust)), mode: true, sureAt: ordered ? 0.78 : 0.86 });
   for (const say of COMMANDS) near.push({ say, score: Math.max(...hearings.map((h) => commandScore(h.text, say) * h.trust)), mode: false, sureAt: SURE_ACT });
   for (const h of hearings) for (const c of appCommands(h.text, apps)) near.push({ say: c.say, score: c.score * h.trust, mode: false, sureAt: SURE_ACT });
-  near.sort((a, b) => b.score - a.score);
-  for (const n of near.slice(0, 4)) {
+  const byScore = (a: { score: number }, b: { score: number }) => b.score - a.score;
+  // Ayrı durur: Atölye kapalıyken öbür adayların yerini almasın.
+  const workshop = WORKSHOP.map((say) => ({ say, score: Math.max(...hearings.map((h) => commandScore(h.text, say) * h.trust)), mode: false, sureAt: SURE_ACT })).sort(byScore);
+  near.sort(byScore);
+  for (const n of [...near.slice(0, 4), ...workshop.slice(0, 2)]) {
     // Yakın bir rakibi varsa emin sayılmaz: "film modu" ile "bilim modu".
     const rival = near.find((x) => x !== n && x.mode === n.mode && x.score > n.score - 0.05 && fold(x.say) !== fold(n.say) && alike(x.say, n.say) < 0.8);
-    await judge(n.say, rival ? Math.min(n.score, ASK + 0.04) : n.score, n.sureAt);
+    const unsure = rival || (!n.mode && loses(heard, n.say));
+    await judge(n.say, unsure ? Math.min(n.score, ASK + 0.04) : n.score, n.sureAt);
   }
 
   // 4. Tek tek kelimeler: "İstanbul'da hava nasıdı" → "nasıl"
@@ -131,6 +157,8 @@ function modeScore(heard: string, r: Routine): number {
   return best;
 }
 
+/** Doğru duyulan fiil tek başına puanı yükseltir; adın kendisi de benzemeli: "Photoshop" (0,67) "WhatsApp" değildir. */
+const NAME = 0.7;
 const VERBS = ["aç", "kapat", "başlat"];
 
 /** "Min taraftı başta" → "Minecraft'ı başlat": son söz fiile, öncesi bir uygulamaya benzemeli. */
@@ -144,7 +172,9 @@ function appCommands(heard: string, apps: string[]): { say: string; score: numbe
   if (verb.score < 0.6) return [];
   const said = tokens.slice(0, -1).join(" ");
   return names
-    .map((name) => ({ say: `${withSuffix(name)} ${verb.v}`, score: 0.75 * Math.max(alike(said, name), alike(said, `${name}i`)) + 0.25 * verb.score }))
+    .map((name) => ({ name, like: Math.max(alike(said, name), alike(said, `${name}i`)) }))
+    .filter(({ like }) => like >= NAME)
+    .map(({ name, like }) => ({ say: `${withSuffix(name)} ${verb.v}`, score: 0.75 * like + 0.25 * verb.score }))
     .filter((c) => c.score >= ASK);
 }
 
@@ -180,12 +210,15 @@ export function replaceNear(text: string, heard: string, meant: string): string 
 
 const EXTRA = "nasıl kaç saat hava kapat aç başlat bitir sayaç kur kaldı kalan gün dakika ismim adım nasılsın önerirsin izlememi haberleri".split(" ");
 
+/** Doğru duyulmuş, sık sözler; benzer bir komut sözüne çevrilmez: "ne demek" → "ne yemek" */
+const COMMON = "demek denir göster getir model modeli parça parçası motor motoru hologram atölye bilgisayarım".split(" ");
+
 function respell(text: string, state: World["state"], apps: string[]): { text: string; score: number }[] {
   const tokens = text.trim().split(/\s+/);
   if (tokens.length > 10) return [];
   const names = [...personNames([state.settings.about, ...state.memory.map((m) => m.text)].join("\n").split("\n")), ...(state.place ? [state.place.name] : []), ...SPOKEN_APPS, ...apps.filter((a) => /^\p{L}{5,}$/u.test(a))];
   const known = [...EXTRA, ...VOCABULARY, ...names];
-  const exact = new Set(known.map(fold));
+  const exact = new Set([...known, ...COMMON].map(fold));
   const better = tokens.map((token) => {
     const w = fold(token).split("'")[0]!;
     if (w.length < 4 || exact.has(w)) return null;

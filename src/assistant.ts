@@ -196,8 +196,20 @@ export class Assistant {
     this.update();
   }
 
-  private async openMic(onProgress: (ratio: number) => void): Promise<void> {
-    if (this.listening) return;
+  /** Süren açılış. Mikrofon düğmesine açılışta da basılabilir: ikinci mikrofon açılırsa her söz iki kez duyulup bozulur. */
+  private opening?: Promise<void> | undefined;
+
+  private openMic(onProgress: (ratio: number) => void): Promise<void> {
+    if (this.listening) return Promise.resolve();
+    if (this.opening) return this.opening;
+    const mine: Promise<void> = this.connectMic(onProgress, () => this.opening === mine).finally(() => {
+      if (this.opening === mine) this.opening = undefined;
+    });
+    return (this.opening = mine);
+  }
+
+  /** `current`: bu açılış hâlâ isteniyor mu; beklerken dinleme kapatılmış olabilir. */
+  private async connectMic(onProgress: (ratio: number) => void, current: () => boolean): Promise<void> {
     const s = this.store.state.settings;
     const { lang } = s;
     const events = {
@@ -220,11 +232,13 @@ export class Assistant {
       listener = new BrowserListener(events);
     } else {
       await this.whisper.load(localModel(s), onProgress);
+      if (!current()) return;
       listener = new WhisperListener(this.whisper, s.inputDevice, events);
     }
     listener.setLanguage(LANG_PROFILES[s.lang]);
     listener.setHints?.(this.hints());
     await listener.start();
+    if (!current()) return listener.stop();
     this.listener = listener;
     this.listening = true;
     if (this.speaker.audible) listener.setMuted(true);
@@ -243,6 +257,7 @@ export class Assistant {
   }
 
   private closeMic(): void {
+    this.opening = undefined;
     this.listener?.stop();
     this.listener = undefined;
     this.listening = false;

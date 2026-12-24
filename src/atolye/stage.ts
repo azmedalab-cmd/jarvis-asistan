@@ -25,7 +25,9 @@ export interface StageEvents {
   /** Kartların üstüne basıldı mı */
   press(x: number, y: number): boolean;
   /** Kullanıcı bir modeli eliyle ya da fareyle tuttu. */
-  grabbed(model: Hologram): void;
+  grabbed(model: Hologram, part?: number): void;
+  /** Modeli tutan el kalmadı. */
+  released(part?: number): void;
   whole(model: Hologram): void;
   /** Çizilen her kareden sonra: etiketler yerine konur. */
   drawn(): void;
@@ -287,7 +289,7 @@ export class Stage implements Table {
     m.held++;
     this.drags++;
     this.light(m, t.part);
-    this.on.grabbed(m);
+    this.on.grabbed(m, t.part);
     this.wake();
   }
   drop(t: Target): void {
@@ -298,6 +300,7 @@ export class Stage implements Table {
     if (!m.held) {
       m.letGo();
       this.light(m, undefined, 0);
+      this.on.released(t.part);
     }
     this.wake();
   }
