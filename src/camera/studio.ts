@@ -158,10 +158,10 @@ export class StudioHands {
   }
 }
 
-const sizeOf = (h: Point[], aspect: number) => (h.length === 21 ? distance(h[0]!, h[9]!, aspect) : 0);
-const palmOf = (h: Point[]) => (h.length === 21 ? middle({ points: h }) : { x: 0, y: 0 });
-const distance = (a: { x: number; y: number }, b: { x: number; y: number }, aspect: number) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
-function middle({ points }: { points: { x: number; y: number }[] }): { x: number; y: number } {
+export const sizeOf = (h: Point[], aspect: number) => (h.length === 21 ? distance(h[0]!, h[9]!, aspect) : 0);
+export const palmOf = (h: Point[]) => (h.length === 21 ? middle({ points: h }) : { x: 0, y: 0 });
+export const distance = (a: { x: number; y: number }, b: { x: number; y: number }, aspect: number) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+export function middle({ points }: { points: { x: number; y: number }[] }): { x: number; y: number } {
   const ids = [0, 5, 9, 13, 17];
   return { x: ids.reduce((t, i) => t + points[i]!.x, 0) / ids.length, y: ids.reduce((t, i) => t + points[i]!.y, 0) / ids.length };
 }

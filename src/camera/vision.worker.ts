@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import loader from "@mediapipe/tasks-vision/vision_wasm_module_internal.js?url";
 import binary from "@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url";
-import { FaceLandmarker, HandLandmarker, ObjectDetector } from "@mediapipe/tasks-vision";
+import { FaceLandmarker, HandLandmarker, ObjectDetector, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { cached } from "../voice/download";
 import type { Box, Point } from "./hands";
 import { headOf, motionBetween, type FaceReading, type Found } from "./see";
@@ -11,24 +11,33 @@ import { headOf, motionBetween, type FaceReading, type Found } from "./see";
  * Her model kendi işçisinde çalışır; yavaş olan (eşyalar) eli izlemeyi bekletmesin.
  * hands iki el arar: tek el görünürken bile ikincisini her karede yeniden aradığı için kare başına ~100 ms sürer.
  * hand bulunan tek eli izler (~37 ms); imleci gezdirirken bu kullanılır.
+ * body bütün vücuttur; yalnızca onu isteyen ekran açıkken yüklenir.
  */
-export type Model = "hands" | "hand" | "face" | "things";
+export type Model = "hands" | "hand" | "body" | "face" | "things";
 export type Look = Model | "motion";
-export type ToVision = { type: "load"; look: Model } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number };
+export type ToVision = { type: "load"; look: Model; cpu: boolean } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number; came: number };
 export interface Sight {
   type: "sight";
   at: number;
+  /** Görüntünün kameradan geldiği an; `at` ise ona bakılmaya başlanan andır. */
+  came: number;
   aspect: number;
   /** İşlemenin sürdüğü süre (ms) */
   took: number;
   hands?: Point[][];
   /** Modelin her ele verdiği puan (0-1) */
   scores?: number[];
+  /** Aynı ellerin metre olarak noktaları; parmak açıları kameranın bakışından etkilenmez. */
+  world?: Point[][];
+  /** Kullanıcının kendi sağ ya da sol eli */
+  sides?: { side: "left" | "right"; score: number }[];
   /** El, tek ele bakan modelden geldi */
   solo?: boolean;
   /** Yüz yoksa `null` */
   face?: FaceReading | null;
   things?: (Found & { box: Box })[];
+  /** Vücut yoksa `null` */
+  body?: { points: (Point & { seen: number })[]; world: Point[] } | null;
   motion?: number;
 }
 export type FromVision = Sight | { type: "loaded"; look: Model } | { type: "progress"; look: Model; got: number } | { type: "error"; message: string };
@@ -39,6 +48,7 @@ const FILES: Record<Model, string> = {
   hands: HAND,
   hand: HAND,
   face: "face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+  body: "pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
   things: "object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite",
 };
 
@@ -53,10 +63,11 @@ const post = (m: FromVision) => self.postMessage(m);
 /** Bir işçide yalnızca biri yüklenir. */
 let hands: HandLandmarker | undefined;
 let face: FaceLandmarker | undefined;
+let body: PoseLandmarker | undefined;
 let things: ObjectDetector | undefined;
 
-async function load(look: Model): Promise<void> {
-  if (hands || face || things) return;
+async function load(look: Model, cpu: boolean): Promise<void> {
+  if (hands || face || body || things) return;
   let got = 0;
   const bytes = await cached("jarvis-kamera", MODELS + FILES[look], (n) => post({ type: "progress", look, got: (got += n) })).catch(() => {
     throw new Error("Kamera dosyaları indirilemedi. İnternet bağlantısını kontrol edin.");
@@ -67,7 +78,8 @@ async function load(look: Model): Promise<void> {
   const base = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetBuffer: bytes.slice(), delegate }, runningMode: "VIDEO" as const });
   // İki el aranır: biri faredeyken havadaki öbür el de bulunabilsin, iki elle yakınlaştırılabilsin.
   if (look === "hands" || look === "hand") hands = await fastest((d) => HandLandmarker.createFromOptions(wasm(), { ...base(d), numHands: look === "hands" ? 2 : 1, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }));
-  else if (look === "face") face = await fastest((d) => FaceLandmarker.createFromOptions(wasm(), { ...base(d), numFaces: 1, outputFaceBlendshapes: true }));
+  else if (look === "face") face = await fastest((d) => FaceLandmarker.createFromOptions(wasm(), { ...base(d), numFaces: 1, outputFaceBlendshapes: true }), cpu);
+  else if (look === "body") body = await fastest((d) => PoseLandmarker.createFromOptions(wasm(), { ...base(d), numPoses: 1 }));
   else {
     things = await ObjectDetector.createFromOptions(wasm(), { ...base("CPU"), scoreThreshold: 0.3, maxResults: 25 });
     things.detectForVideo(blank(), 1);
@@ -81,8 +93,8 @@ const blank = () => {
 };
 
 /** Ekran kartı bu laptopta işlemciden 2-4 kat hızlıdır. İlk kare hazırlık istediğinden boş bir resimle burada ısıtılır. */
-async function fastest<T extends { detectForVideo(image: OffscreenCanvas, at: number): unknown }>(make: (delegate: "GPU" | "CPU") => Promise<T>): Promise<T> {
-  for (const delegate of ["GPU", "CPU"] as const) {
+async function fastest<T extends { detectForVideo(image: OffscreenCanvas, at: number): unknown }>(make: (delegate: "GPU" | "CPU") => Promise<T>, cpu = false): Promise<T> {
+  for (const delegate of cpu ? (["CPU"] as const) : (["GPU", "CPU"] as const)) {
     try {
       const task = await make(delegate);
       task.detectForVideo(blank(), 1);
@@ -116,17 +128,21 @@ async function motion(frame: VideoFrame): Promise<number> {
   return moved;
 }
 
-async function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>): Promise<Sight> {
+const plain = ({ x, y, z }: Point): Point => ({ x, y, z });
+
+async function look({ frame, looks, at, came }: Extract<ToVision, { type: "frame" }>): Promise<Sight> {
   const started = performance.now();
   const width = frame.displayWidth;
   const height = frame.displayHeight;
   const aspect = width / height;
-  const sight: Sight = { type: "sight", at, aspect, took: 0 };
+  const sight: Sight = { type: "sight", at, came, aspect, took: 0 };
   if (looks.includes("motion")) sight.motion = await motion(frame);
   if ((looks.includes("hands") || looks.includes("hand")) && hands) {
     const found = hands.detectForVideo(frame, at);
-    sight.hands = found.landmarks.map((h) => h.map(({ x, y, z }) => ({ x, y, z })));
+    sight.hands = found.landmarks.map((h) => h.map(plain));
     sight.scores = found.handedness.map((h) => h[0]?.score ?? 0);
+    sight.world = found.worldLandmarks.map((h) => h.map(plain));
+    sight.sides = found.handedness.map((h) => ({ side: h[0]?.categoryName === "Left" ? "left" : "right", score: h[0]?.score ?? 0 }));
   }
   if (looks.includes("hand")) sight.solo = true;
   if (looks.includes("face") && face) {
@@ -134,6 +150,13 @@ async function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>):
     const shapes = found.faceBlendshapes[0]?.categories;
     const points = found.faceLandmarks[0];
     sight.face = shapes && points ? { shapes: Object.fromEntries(shapes.map((c) => [c.categoryName, c.score])), ...headOf(points, aspect) } : null;
+  }
+  if (looks.includes("body") && body) {
+    const found = body.detectForVideo(frame, at);
+    const points = found.landmarks[0];
+    const world = found.worldLandmarks[0];
+    sight.body = points && world ? { points: points.map((p) => ({ ...plain(p), seen: p.visibility })), world: world.map(plain) } : null;
+    found.close();
   }
   if (looks.includes("things") && things) {
     sight.things = things.detectForVideo(frame, at).detections.flatMap((d) => {
@@ -149,6 +172,6 @@ async function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>):
 const problem = (e: unknown) => post({ type: "error", message: e instanceof Error ? e.message : String(e) });
 
 self.onmessage = ({ data }: MessageEvent<ToVision>) => {
-  if (data.type === "load") return void load(data.look).then(() => post({ type: "loaded", look: data.look }), problem);
+  if (data.type === "load") return void load(data.look, data.cpu).then(() => post({ type: "loaded", look: data.look }), problem);
   void look(data).then(post, problem).finally(() => data.frame.close());
 };

@@ -1,7 +1,7 @@
 import type { FromVision, Look, Model, Sight, ToVision } from "./vision.worker";
 
 /** Modellerin boyu; indirme yüzdesi için */
-const BYTES: Record<Model, number> = { hands: 7_819_105, hand: 7_819_105, face: 3_758_596, things: 7_515_971 };
+const BYTES: Record<Model, number> = { hands: 7_819_105, hand: 7_819_105, face: 3_758_596, body: 5_777_746, things: 7_515_971 };
 
 /** Tek bir modeli kendi işçisinde çalıştırır: yavaş olan öbürlerini bekletmez. */
 export class Eye {
@@ -11,6 +11,8 @@ export class Eye {
   saw = -1;
   /** İndirilen oran (0-1) */
   ratio = 0;
+  /** Ekran kartı yerine işlemcide çalışır. */
+  private cpu = false;
   private worker?: Worker;
   private loading?: Promise<void>;
   private settle?: { done(): void; fail(e: Error): void };
@@ -24,15 +26,22 @@ export class Eye {
     if (this.loaded) return Promise.resolve();
     return (this.loading ??= new Promise<void>((done, fail) => {
       this.settle = { done, fail };
-      this.send({ type: "load", look: this.model });
+      this.send({ type: "load", look: this.model, cpu: this.cpu });
     }).finally(() => (this.loading = this.settle = undefined)));
   }
 
-  look(frame: VideoFrame, looks: Look[], at: number): void {
+  /** Modelin çalışacağı yeri değiştirir; yüklüyse bellekten çıkar, gerekince yeni yerinde yüklenir. */
+  place(cpu: boolean): void {
+    if (this.cpu === cpu) return;
+    this.cpu = cpu;
+    this.stop();
+  }
+
+  look(frame: VideoFrame, looks: Look[], at: number, came: number): void {
     this.busy = true;
     this.saw = frame.timestamp;
     const copy = frame.clone();
-    this.send({ type: "frame", frame: copy, looks, at }, [copy]);
+    this.send({ type: "frame", frame: copy, looks, at, came }, [copy]);
   }
 
   stop(): void {

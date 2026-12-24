@@ -4,6 +4,7 @@ import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Found } from "./see";
+import { BodyTrack, Lips, StageHands, type StageFrame, type StageWants } from "./stage";
 import { StudioHands, type StudioFrame } from "./studio";
 import type { Look, Model, Sight } from "./vision.worker";
 
@@ -69,6 +70,12 @@ const SEEK_FAST_MS = 130;
 const IDLE_HAND_MS = 260;
 /** Açık ele ikinci elin katılıp katılmadığına bu aralıkla bakılır. */
 const PAIR_MS = 700;
+/** Ortak ekranda iki elden biri kaybolunca bu süre her karede ikisi de aranır: hızlı vuruşta bulanan el hemen geri gelsin. */
+const REFIND_MS = 700;
+/** Ortak ekranda eller ya da vücut da izlenirken dudağa bu aralıkla bakılır; ikisi aynı ekran kartını paylaşır. */
+const LIPS_MS = 45;
+/** Klavye ve fare kullanılıyor mu diye bu aralıkla sorulur; cevap beklenmez. */
+const BUSY_MS = 200;
 /** El bu kadar süre görünmezse yalnızca ele gereken modeller bellekten çıkar. */
 const UNUSED_MS = 3 * 60_000;
 /** Kapatılan kameranın modelleri kısa süre hazır bekler; hemen yeniden açılınca beklenmez. */
@@ -111,6 +118,10 @@ export class Camera {
   private pairAt = -Infinity;
   /** Atölye açıkken eller Windows'u değil, yalnızca o ekranı yönetir. */
   private studio?: { hands: StudioHands; send(frame: StudioFrame): void; opened: boolean; aspect: number };
+  /** Müzik, Spor ve Oyun ekranları: yalnızca istedikleri modeller çalışır, eller Windows'u yönetmez. */
+  private stage?: { wants: StageWants; hands: StageHands; body: BodyTrack; lips: Lips; send(frame: StageFrame): void; opened: boolean; aspect: number; busy: boolean; bodyAt: number; seenAt: number };
+  /** Eldeki karenin geldiği an */
+  private cameAt = 0;
   /** Pencere gizliyken yalnızca ekranda yazan bilgiler (ifade) seyrek okunur. */
   private visible = true;
   /** Tek ele bakan model yanlış eli bulduysa bu ana kadar iki el aranır. */
@@ -159,7 +170,7 @@ export class Camera {
       progress: () => this.changed(),
       error: (message: string) => this.scan?.done(no(message)),
     };
-    this.eyes = { hands: new Eye("hands", on), hand: new Eye("hand", on), face: new Eye("face", on), things: new Eye("things", on) };
+    this.eyes = { hands: new Eye("hands", on), hand: new Eye("hand", on), body: new Eye("body", on), face: new Eye("face", on), things: new Eye("things", on) };
     navigator.mediaDevices?.addEventListener("devicechange", () => void this.plugged());
     // Pencere yenilenirse ya da kapanırsa sürüklenen düğme basılı kalmasın.
     addEventListener("pagehide", () => this.release());
@@ -199,7 +210,8 @@ export class Camera {
   async openStudio(send: (frame: StudioFrame) => void): Promise<ActionResult> {
     this.release();
     this.handState = "none";
-    const opened = this.studio?.opened || !this.wanted;
+    const opened = this.studio?.opened || this.stage?.opened || !this.wanted;
+    this.dropStage();
     this.studio = { hands: new StudioHands(), send, opened, aspect: 4 / 3 };
     this.changed();
     return this.state === "on" ? ok("Atölye açık.") : this.wanted ? no(this.seeing) : this.open();
@@ -212,6 +224,61 @@ export class Camera {
     this.hands.reset();
     if (studio?.opened) this.close();
     else this.changed();
+  }
+
+  /**
+   * Müzik, Spor ve Oyun ekranlarının ortak kapısı (`stage.ts`). `wants` ile istenen modeller çalışır, gerisi durur; her
+   * yeni bilgide `send` çağrılır. Açıkken el imleci oynatmaz ve hiçbir hareket komut yapmaz. Kamera kapalıysa açılır.
+   * İstenen modeller hazır olunca `ok` döner; o arada `text` ne beklendiğini söyler (`onChange`). Görüntü `stream`
+   * alanındadır; ayna gibi çizin. Yeni ekran açılınca öncekinin yerini alır; başka bilgi isteyen ekran yeniden çağırabilir.
+   */
+  async openStage(wants: StageWants, send: (frame: StageFrame) => void): Promise<ActionResult> {
+    this.release();
+    this.handState = "none";
+    const opened = this.stage?.opened || this.studio?.opened || !this.wanted;
+    this.studio = undefined;
+    const stage = { wants, hands: new StageHands(), body: new BodyTrack(), lips: new Lips(), send, opened, aspect: 4 / 3, busy: false, bodyAt: -Infinity, seenAt: performance.now() };
+    this.stage = stage;
+    // Eller ve yüz ekran kartını paylaşınca eller 70 ms sürüyordu; yüz işlemciye geçince 48.
+    this.eyes.face.place(!!(wants.hands && wants.lips));
+    // Ekran kartının belleği de az: bu ekranın istemediği modeller bellekten çıkar, sonra kendiliğinden geri gelir.
+    for (const eye of Object.values(this.eyes)) if (eye.loaded && !this.staging.includes(eye.model) && eye.model !== "face") eye.stop();
+    this.changed();
+    if (this.state === "off") {
+      const result = await this.open();
+      if (!result.ok) return result;
+    } else if (this.state === "missing") return no(this.seeing);
+    try {
+      for (const model of this.staging) if (this.stage === stage && this.wanted) await this.eyes[model].load();
+    } catch (e) {
+      return no(e instanceof Error ? e.message : String(e));
+    }
+    this.changed();
+    return this.stage === stage && this.wanted ? ok("Kamera hazır.") : no("Ekran kapandı.");
+  }
+
+  /** Ekran kapandı: vücut modeli bellekten çıkar, el yine eskisi gibi çalışır. Kamerayı ekran açtıysa kamera da kapanır. */
+  closeStage(): void {
+    const { stage } = this;
+    if (!stage) return;
+    this.dropStage();
+    this.hands.reset();
+    if (stage.opened) return this.close();
+    this.changed();
+    void this.warm();
+  }
+
+  private dropStage(): void {
+    if (!this.stage) return;
+    this.stage = undefined;
+    this.eyes.body.stop();
+    this.eyes.face.place(false);
+  }
+
+  /** Ortak ekranın istediği modeller; ilki açılışta beklenir. */
+  private get staging(): Model[] {
+    const { hands, body, lips } = this.stage?.wants ?? {};
+    return [...(hands === 2 ? (["hands", "hand"] as const) : hands ? (["hand"] as const) : []), ...(body ? (["body"] as const) : []), ...(lips ? (["face"] as const) : [])];
   }
 
   get wanted(): boolean {
@@ -239,6 +306,10 @@ export class Camera {
     }
     if (this.state === "missing") return `${this.absent} Takınca kendiliğimden başlarım.`;
     if (this.studio) return "Atölye açık: eliniz yalnızca modelleri tutar.";
+    if (this.stage) {
+      const { hands, body, lips } = this.stage.wants;
+      return `Kamera bu ekran için çalışıyor: ${[hands && "ellerinizi", body && "vücudunuzu", lips && "dudaklarınızı"].filter(Boolean).join(", ")} izliyorum.`;
+    }
     const now = performance.now();
     if (this.told && now - this.told.at < TOLD_MS) return this.told.text;
     const parts = [
@@ -330,12 +401,12 @@ export class Camera {
   // ---- Açma ve kapama ----
 
   /** Açılışta beklenen tek model; öbürleri kamera çalışırken arkada hazırlanır. */
-  private get first(): "hands" | "face" {
-    return this.handsOn ? "hands" : "face";
+  private get first(): Model {
+    return this.staging[0] ?? (this.handsOn ? "hands" : "face");
   }
   /** Eller izlenecek mi? */
   private get handsOn(): boolean {
-    return this.studio !== undefined || this.deps.settings().handControl;
+    return this.stage ? !!this.stage.wants.hands : this.studio !== undefined || this.deps.settings().handControl;
   }
 
   private async open(): Promise<ActionResult> {
@@ -443,6 +514,7 @@ export class Camera {
   /** Kalan modeller sırayla, kamera çalışırken hazırlanır. Olmazsa gerektiğinde yeniden denenir. */
   private async warm(): Promise<void> {
     for (const model of ["hand", "face", "things"] as const) {
+      if (this.stage) return;
       const wanted = this.state === "on" && (model === "face" || this.handsOn);
       if (wanted) await this.eyes[model].load().catch(() => {});
     }
@@ -450,7 +522,7 @@ export class Camera {
 
   /** Uzun süre el görünmediyse yalnızca ele gereken modeller bellekten çıkar; el görününce arkada yeniden hazırlanır. */
   private tidy(now: number): void {
-    if (now - this.handAt < UNUSED_MS || this.scan || this.studio) return;
+    if (now - this.handAt < UNUSED_MS || this.scan || this.studio || this.stage) return;
     for (const eye of [this.eyes.hand, this.eyes.things]) if (eye.loaded && !eye.busy) eye.stop();
   }
 
@@ -484,6 +556,7 @@ export class Camera {
       }
       this.held?.close();
       this.held = frame;
+      this.cameAt = performance.now();
       this.pass();
     }
   }
@@ -495,7 +568,7 @@ export class Camera {
     for (const eye of Object.values(this.eyes)) {
       if (eye.busy || eye.saw === frame.timestamp) continue;
       const looks = this.due(eye, now);
-      if (looks.length) eye.look(frame, looks, now);
+      if (looks.length) eye.look(frame, looks, now, this.cameAt);
     }
   }
 
@@ -507,6 +580,8 @@ export class Camera {
   private due(eye: Eye, now: number): Look[] {
     const near = now - this.handAt < 1500;
     const stirred = now - this.stirredAt < 1500;
+    // Arkada oyun açıkken de kullanıcının önündeki ekran çalışır; oyuna dönülünce durur.
+    if (this.stage && (this.pace !== "game" || document.hasFocus())) return this.staged(this.stage, eye, now);
     if (this.pace === "game") return this.glance(eye, now);
     const tracked = this.studio ? this.studio.hands.count === 1 : this.hands.solo;
     const solo = this.eyes.hand.loaded && tracked && now > this.pairUntil;
@@ -566,6 +641,85 @@ export class Camera {
     return ["things"];
   }
 
+  /** Ortak ekran açıkken: istenen modeller her kareye bakar, aranan bir şey yokken seyrekleşir, gerisi hiç çalışmaz. */
+  private staged(stage: NonNullable<Camera["stage"]>, eye: Eye, now: number): Look[] {
+    if (!this.visible) return [];
+    const { wants, hands } = stage;
+    const found = hands.count > 0 || stage.body.body !== undefined;
+    const looks: Look[] = [];
+    if (eye.model === "hands" && now - this.motionAt > (found ? 1000 : 200)) {
+      this.motionAt = now;
+      looks.push("motion");
+    }
+    if (eye.model === "things") return eye.loaded && this.scan ? ["things"] : [];
+    const wanted = this.staging.includes(eye.model);
+    // Kimse görünmüyorken arada bir yüze bakılır: masadan kalkan kişi yine anlaşılsın.
+    if (eye.model === "face" && !wanted && eye.loaded && now - stage.seenAt > 3000 && now - this.faceAt > 3000) {
+      this.faceAt = now;
+      return ["face"];
+    }
+    if (!wanted) return looks;
+    if (!eye.loaded) {
+      void eye.load().catch(() => {});
+      return looks;
+    }
+    const stirred = now - this.stirredAt < 1500;
+    if (eye.model === "face") {
+      if (now - this.faceAt < (!this.faceBox ? 150 : wants.hands || wants.body ? LIPS_MS : 0)) return [];
+      this.faceAt = now;
+      return ["face"];
+    }
+    if (eye.model === "body") {
+      if (!stage.body.body && now - stage.bodyAt < (stirred ? 100 : 500)) return [];
+      stage.bodyAt = now;
+      return ["body"];
+    }
+    if (now - this.quietAt > BUSY_MS) {
+      // Cevap gelene kadar yeniden sorulmaz.
+      this.quietAt = now;
+      void this.ask({});
+    }
+    if (this.quiet < REST_MS) return looks;
+    const wait = hands.count || now - this.handAt < 1500 ? 0 : stirred ? 60 : 1000;
+    if (wants.hands === 1) {
+      if (now - this.handSentAt < wait) return [];
+      this.handSentAt = now;
+      return ["hand"];
+    }
+    // Tek el görünürken onu hızlı model izler; ikinciye öbürü arada bakar, hızlı olan onu beklemez.
+    const solo = this.eyes.hand.loaded && hands.count === 1 && now - hands.missingAt > REFIND_MS;
+    if (eye.model === "hand") return solo ? ["hand"] : [];
+    if (now - this.pairAt < (solo ? PAIR_MS : wait)) return looks;
+    this.pairAt = now;
+    return [...looks, "hands"];
+  }
+
+  /** Ortak ekrana yeni bilgiyi verir. */
+  private present(stage: NonNullable<Camera["stage"]>, s: Sight): void {
+    const { hands, body, lips } = stage;
+    const at = s.came;
+    stage.aspect = s.aspect;
+    if (s.hands) {
+      hands.update({ hands: s.hands, world: s.world, sides: s.sides, aspect: s.aspect, at, solo: s.solo, busy: stage.busy });
+      if (s.hands.length) this.handAt = s.at;
+    }
+    if (s.body !== undefined) body.update(s.body, at);
+    if (s.face !== undefined && stage.wants.lips) lips.update(s.face && { pucker: s.face.shapes.mouthPucker ?? 0, mouth: s.face.mouth }, at);
+    if (s.hands?.length || s.body) {
+      stage.seenAt = s.at;
+      this.back(s.at);
+      this.sat(s.at);
+    }
+    if (s.hands) this.report(stage, "hands", at);
+    if (s.body !== undefined) this.report(stage, "body", at);
+    if (s.face !== undefined && stage.wants.lips) this.report(stage, "lips", at);
+  }
+
+  private report(stage: NonNullable<Camera["stage"]>, fresh: StageFrame["fresh"], at: number): void {
+    const { hands, body, lips, aspect, send } = stage;
+    send({ fresh, at, lag: performance.now() - at, aspect, hands: hands.hands, busy: stage.busy, body: body.body, kiss: lips.kiss, kissing: lips.kissing });
+  }
+
   /** İki ele bakılırken iki bakış arasındaki süre */
   private seek(now: number, near: boolean): number {
     if (this.studio ? this.studio.hands.count : this.hands.solo || this.handState === "zoom") return 25;
@@ -608,7 +762,8 @@ export class Camera {
       // Uzaktan geçen biri değil, masadaki kişi: görüntünün en az üçte biri boyunda
       if (this.seats.size && this.seat.person(s.things.some((x) => x.label === "person" && x.score > 0.35 && x.box.height > 0.33), s.at)) this.seated(false);
     }
-    if (s.hands) await this.follow(s.hands, s);
+    if (this.stage) this.present(this.stage, s);
+    else if (s.hands) await this.follow(s.hands, s);
     if (this.text !== before) this.changed();
   }
 
@@ -649,6 +804,8 @@ export class Camera {
     this.face.update(face, at);
     if (face) this.back(at);
     if (this.seat.face(face !== null, at)) this.seated(true);
+    // Ortak ekranda dudak ve baş yalnızca o ekranındır: flüt çalarken öpücük komut, baş sallamak cevap sayılmaz.
+    if (this.stage) return;
     if (this.question(at)) {
       const answer = this.nod.update(face, at);
       if (answer) this.reply(answer === "yes", answer === "yes" ? "Başınızı salladınız: evet." : "Başınızı iki yana çevirdiniz: hayır.");
@@ -790,11 +947,17 @@ export class Camera {
   private async ask(event: HandAsk): Promise<void> {
     const screen = this.deps.screen(this.deps.settings().handScreen);
     // Denerken Windows'a hareket gitmez; yalnızca farenin boş olup olmadığı sorulur, basılı düğme bırakılır.
-    const move = (this.practice || this.studio) && event.button !== "up" ? {} : event;
+    const move = (this.practice || this.studio || this.stage) && event.button !== "up" ? {} : event;
     this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }) }).catch(() => 0);
     this.quietAt = performance.now();
-    if (this.quiet >= REST_MS) return;
-    const { studio } = this;
+    const { studio, stage } = this;
+    const busy = this.quiet < REST_MS;
+    if (stage?.wants.hands && stage.busy !== busy) {
+      stage.busy = busy;
+      if (busy) stage.hands.reset();
+      this.report(stage, "hands", this.quietAt);
+    }
+    if (!busy) return;
     if (studio?.hands.count) studio.send(studio.hands.update({ hands: [], aspect: studio.aspect, at: this.quietAt, busy: true, blocked: [] }));
     // Yardımcı düğmeyi zaten bıraktı; el, fare ve klavye boş kalınca baştan başlar.
     this.to = this.at = undefined;
