@@ -50,6 +50,8 @@ class Ease {
 export interface HoloPart {
   name: string;
   note: string;
+  /** Adı Türkçe ve biliniyor */
+  known: boolean;
   live?: string;
   mesh: Mesh;
   home: Vector3;
@@ -69,6 +71,8 @@ export interface HoloInfo {
   credit?: Credit;
   /** Kullanıcının yazdığı söz; anlatım bununla bulunur. */
   asked?: string;
+  /** Bulunduğu İngilizce söz; anlatımda doğru Vikipedi maddesini ayırır. */
+  words?: string;
   kind: "web" | "file" | "motor" | "pc";
 }
 
@@ -119,7 +123,7 @@ export class Hologram {
     mesh.position.copy(home);
     this.root.add(mesh);
     return {
-      name: p.name, note: "note" in p ? p.note : "", ...("live" in p && p.live && { live: p.live }),
+      name: p.name, note: ("note" in p && p.note) || "", known: "note" in p, ...("live" in p && p.live && { live: p.live }),
       mesh, home, uniforms, hold: new Vector3(), spin: new Quaternion(),
       away: "away" in p ? new Vector3(...p.away) : outward(home, i),
       box: new Box3(half.clone().multiplyScalar(-1), half),

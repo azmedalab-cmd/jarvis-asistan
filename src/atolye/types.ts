@@ -39,6 +39,8 @@ export interface PartData {
   center: [number, number, number];
   /** Kutunun yarısı */
   half: [number, number, number];
+  /** Adı biliniyorsa ne işe yaradığı */
+  note?: string;
 }
 
 /** En uzun kenarı 1 olan, ortası sıfırda bir model */

@@ -2,6 +2,7 @@ import "./styles.css";
 import "./atolye/atolye.css";
 import { Assistant, UNUSED_MS, type Phase } from "./assistant";
 import type { Atolye } from "./atolye/atolye";
+import { CLOSED, spoken } from "./atolye/words";
 import { Camera } from "./camera/camera";
 import type { Reply } from "./core/brain";
 import { safeUrl } from "./core/actions";
@@ -115,6 +116,8 @@ const assistant: Assistant = new Assistant(store, platform, {
   },
   done: (reply) => {
     live?.classList.remove("live");
+    // Sohbet, Atölye'nin arkasında kalır; cevap orada da yazar.
+    if (reply?.text) atolye?.tell(reply.text, 6000 + reply.text.length * 60);
     const sources = reply && sourcesOf(reply);
     if (sources) live?.append(sources);
     live = undefined;
@@ -122,6 +125,7 @@ const assistant: Assistant = new Assistant(store, platform, {
   info: (text) => append(message("info", text)),
   error: (text, kind) => {
     reactor.alert();
+    atolye?.tell(text);
     append(message("error", text));
     if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
   },
@@ -222,6 +226,7 @@ async function openAtolye(): Promise<Atolye> {
     get: platform.get,
     watchPc: platform.watchPc,
     say: (text) => assistant.say(text),
+    ask: (text) => void assistant.submit(text),
     speaking: () => assistant.speaker.active,
     silence: () => assistant.speaker.stop(),
     closed: () => {
@@ -232,6 +237,17 @@ async function openAtolye(): Promise<Atolye> {
   }));
 }
 atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", `Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
+
+// "Bana bir motor göster", "parçalarına ayır": söz önce burada anlaşılmaya çalışılır, Atölye kapalıysa açılır.
+assistant.studio = {
+  read: (text) => (s().lang === "tr" ? spoken(text, atolye?.view ?? CLOSED) : null),
+  run: async (wishes) => {
+    if (!window.jarvis) return assistant.say("Atölye yalnızca bilgisayardaki uygulamada çalışır.");
+    await (await openAtolye()).hear(wishes);
+  },
+  about: (text) => atolye?.about(text) ?? text,
+  hush: () => atolye?.stopPresenting(),
+};
 
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
 const look = setupLook(store, assistant);

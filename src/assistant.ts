@@ -1,7 +1,8 @@
+import type { Wish } from "./atolye/words";
 import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
-import { L, answersNow, runLocal, unclear } from "./core/local";
+import { L, answersNow, runLocal, unclear, understands } from "./core/local";
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
@@ -11,7 +12,7 @@ import { manyWishes } from "./core/split";
 import { LANG_PROFILES, type Store } from "./core/store";
 import { SentenceSplitter, afterWakeWord, fold, isNoise, mend, plainly, withoutName } from "./core/text";
 import { tidyHeard } from "./core/hear";
-import { newTalk } from "./core/talk";
+import { newTalk, YES } from "./core/talk";
 import type { ToolContext } from "./core/tools";
 import type { Routine, ScreenInfo } from "./core/types";
 import type { Platform } from "./platform";
@@ -32,6 +33,17 @@ export interface AssistantUi {
   mode?(routine: Routine, step?: number, ok?: boolean): void;
   /** Sayaç çaldı. */
   alarm?(): void;
+}
+
+/** Atölye'ye söylenenler (`main.ts` bağlar) */
+export interface Studio {
+  /** Sözün Atölye'deki işleri; ilgisi yoksa `null`. `sure` değilse önce sorulur. */
+  read(text: string): { wishes: Wish[]; sure: boolean } | null;
+  run(wishes: Wish[]): Promise<void>;
+  /** "Bunu kim yaptı?" sorusunda "bunu" yerine ekrandaki modelin adını koyar. */
+  about(text: string): string;
+  /** Süren anlatımı bırakır. */
+  hush(): void;
 }
 
 const RETRY_MS = 5000;
@@ -62,6 +74,7 @@ export class Assistant {
   micLevel = 0;
   /** Yalnızca masaüstünde */
   camera?: Camera;
+  studio?: Studio;
 
   constructor(
     private store: Store,
@@ -327,6 +340,7 @@ export class Assistant {
 
   interrupt(): void {
     this.waiting = undefined;
+    this.studio?.hush();
     this.busy?.abort();
     this.speaker.stop();
     this.update();
@@ -363,7 +377,7 @@ export class Assistant {
     if (this.busy || this.speaker.active) this.interrupt();
     this.ui.user(text);
 
-    if (STOP_WORDS.has(fold(text))) return;
+    if (STOP_WORDS.has(fold(text))) return this.studio?.hush();
 
     const abort = new AbortController();
     this.busy = abort;
@@ -379,13 +393,14 @@ export class Assistant {
         return await this.start(routine);
       }
       const connected = await this.platform.hasKey();
+      if (await this.inStudio(text, connected)) return;
       await this.loadScreens();
       // Uygulama listesi açılışta geç gelir; "saat kaç" gibi ona ihtiyacı olmayan sözler beklemez.
       if (!this.apps.length && !(await answersNow(text, { tools: this.tools, apps: [], screens: this.screens, alone: !connected, talk: this.talkState }))) await this.loadApps();
       // Beklerken yeni bir söz geldiyse eskisi artık çalışmaz; yoksa ikisi birbirine karışır.
       if (abort.signal.aborted) return;
       const sources: Source[] = [];
-      const local = await runLocal(text, {
+      const local = await runLocal(this.studio?.about(text) ?? text, {
         tools: this.tools,
         apps: this.apps,
         screens: this.screens,
@@ -408,6 +423,33 @@ export class Assistant {
       if (!this.speaker.active) this.afterSpeech();
       this.update();
     }
+  }
+
+  /** Atölye'ye söylenen sözü orada yapar. */
+  private async inStudio(text: string, connected: boolean): Promise<boolean> {
+    const { offer } = this.talkState;
+    // "Atölye'de göstereyim mi?" sorusuna "evet"
+    const said = offer?.kind === "command" && YES.test(fold(text)) ? offer.text : text;
+    const seen = this.studio?.read(said);
+    if (!seen) {
+      this.studio?.hush();
+      return false;
+    }
+    if (!seen.sure) {
+      // "Notlarımı göster" gibi sözün başka bir karşılığı varsa Atölye'ye gidilmez; Claude bağlıysa o karar verir.
+      const context = { tools: this.tools, apps: this.apps, screens: this.screens, alone: true, talk: this.talkState };
+      if (connected || (await understands(text, context))) return false;
+      const wish = seen.wishes[0]!;
+      if (wish.do !== "show") return false;
+      this.store.log("user", text);
+      this.propose(`“${wish.what}” için Atölye'de 3D model arayayım mı?`, `${wish.what} 3D modelini göster`);
+      return true;
+    }
+    this.talkState.offer = undefined;
+    this.store.log("user", text);
+    // Arama sürerken yeni söz söylenebilsin diye beklenmez.
+    void this.studio!.run(seen.wishes).catch((e) => this.ui.error(`Atölye açılamadı: ${e instanceof Error ? e.message : e}`));
+    return true;
   }
 
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */

@@ -609,6 +609,9 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
   return reply === null ? "no" : acts ? "act" : "answer";
 }
 
+/** Sözün burada bir karşılığı var mı? Yapılmadan denenir. */
+export const understands = async (text: string, ctx: LocalContext): Promise<boolean> => (await effectOf(text, ctx)) !== "no";
+
 /** Telefonda anlaşılan ama tarayıcının izin vermediği istek: parlaklık, ses düzeyi, mod bitirme... */
 function onlyOnPc(text: string): boolean {
   return [text, plainly(text)].some((x) => {
