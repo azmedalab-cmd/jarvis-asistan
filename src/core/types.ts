@@ -79,6 +79,9 @@ export interface Settings {
   speechRate: number;
   volume: number;
   jarvisEffect: boolean;
+  /** Düğme, pencere, mod ve uyarı sesleri */
+  uiSounds: boolean;
+  uiVolume: number;
   inputDevice: string;
   outputDevice: string;
   /** Boşsa takılı kamera, yoksa laptopunki. */

@@ -123,6 +123,7 @@ const assistant: Assistant = new Assistant(store, platform, {
   },
   confirm: askConfirm,
   mode: (routine, step, ok) => look.mode(routine, step, ok),
+  alarm: () => sounds.alarm(),
 });
 
 // ---- Kamera (yalnızca masaüstü; kullanıcı açana kadar kapalı) ----
@@ -160,7 +161,7 @@ cameraButton.addEventListener("click", async () => {
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
 const look = setupLook(store, assistant);
 setupMotion();
-setupUiSounds(store);
+const sounds = setupUiSounds(store, assistant);
 
 // ---- Mikrofon ve konuşma ----
 

@@ -333,6 +333,7 @@ const TOOLS: Tool[] = [
       wakeWord: { type: "boolean", description: "Adı söylenince uyanma açık mı" },
       speakReplies: { type: "boolean", description: "Cevaplar sesli okunsun mu" },
       jarvisEffect: { type: "boolean", description: "Ses efekti" },
+      uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
     } satisfies Partial<Record<keyof Settings, Schema>>,
     required: [],
     run: async (i, ctx) => {

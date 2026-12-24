@@ -9,6 +9,7 @@ import { LANG_PROFILES, newId, type Store } from "./core/store";
 import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
 import { browserSpeechAvailable } from "./voice/listener";
+import { onDevices } from "./voice/output";
 import { systemVoices } from "./voice/speaker";
 import { loadVoice, voiceDownloaded } from "./voice-setup";
 
@@ -109,14 +110,14 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
         after?.();
       } }),
       h("span", {}, label, h("span", {}, hint)));
-  const range = (key: "speechRate" | "volume" | "followUpSeconds", label: string, min: number, max: number, step: number, show: (n: number) => string, hint?: string) => {
+  const range = (key: "speechRate" | "volume" | "followUpSeconds" | "uiVolume", label: string, min: number, max: number, step: number, show: (n: number) => string, hint?: string) => {
     const out = h("output", {}, show(s()[key]));
     const input = h("input", { type: "range", min, max, step, value: String(s()[key]), oninput: (e: Event) => {
       set({ [key]: Number((e.target as HTMLInputElement).value) });
@@ -256,15 +257,22 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
 
   // ---- Ses ----
 
-  async function devices(kind: MediaDeviceKind): Promise<[string, string][]> {
+  /** Takılı olmayan cihazın adı da görünsün diye adlar bu cihazda saklanır. */
+  const NAMES = "jarvis.device-names";
+  async function devices(kind: MediaDeviceKind, chosen = ""): Promise<[string, string][]> {
     const all = (await navigator.mediaDevices?.enumerateDevices().catch(() => [])) ?? [];
     const named = all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-    return [["", "Windows varsayılanı"], ...named.map((d, i): [string, string] => [d.deviceId, d.label || `Cihaz ${i + 1}`])];
+    const list = named.map((d, i): [string, string] => [d.deviceId, d.label || `Cihaz ${i + 1}`]);
+    const names = { ...(JSON.parse(localStorage.getItem(NAMES) ?? "{}") as Record<string, string>), ...Object.fromEntries(named.filter((d) => d.label).map((d) => [d.deviceId, d.label])) };
+    localStorage.setItem(NAMES, JSON.stringify(names));
+    if (chosen && !list.some(([id]) => id === chosen)) list.push([chosen, `${names[chosen] ?? "Seçtiğiniz cihaz"} (takılı değil)`]);
+    return [["", "Windows varsayılanı"], ...list];
   }
 
   async function sound(): Promise<Node[]> {
     const restart = failing(() => assistant.restartListening());
-    const [inputs, outputs] = await Promise.all([devices("audioinput"), devices("audiooutput")]);
+    const [inputs, outputs] = await Promise.all([devices("audioinput", s().inputDevice), devices("audiooutput", s().outputDevice)]);
+    inputs[0]![1] = "Kendiliğinden seç";
     const canPick = s().sttEngine !== "browser";
     const engines: [string, string][] = [
       ...(s().lang === "tr"
@@ -277,12 +285,16 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return [
       group("Sizi dinlerken",
         h("div", { className: "two" },
-          canPick ? select("inputDevice", "Ses girişi", inputs, undefined, restart)
+          canPick ? select("inputDevice", "Ses girişi", inputs, assistant.micName ? `Şu an: ${assistant.micName}` : undefined, failing(async () => {
+            await assistant.restartListening();
+            void render();
+          }))
             : h("div", { className: "field" }, h("span", { className: "label" }, "Ses girişi"), h("p", { className: "hint" }, "Telefonun mikrofonu kullanılır.")),
           select("sttEngine", "Ses tanıma", engines, "Cihazda çalışan tanımada sesiniz internete gönderilmez.", () => {
             restart();
             void render();
           })),
+        assistant.isListening && hearingMeter(),
         check("wakeWord", "Adını söyleyince uyan", `Kapalıyken duyduğu her şeyi komut sayar. Şu an: “${s().assistantName}, …”`),
         range("followUpSeconds", "Cevaptan sonra dinleme", 0, 30, 1, (n) => (n ? `${n} saniye` : "kapalı"), "Bu sürede adını söylemeden konuşmaya devam edebilirsiniz.")),
       group("Konuşurken",
@@ -295,16 +307,29 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         h("div", { className: "two" },
           range("speechRate", "Konuşma hızı", 0.7, 1.5, 0.05, (n) => `${n.toFixed(2)}×`),
           range("volume", "Jarvis'in ses düzeyi", 0, 1, 0.05, (n) => `%${Math.round(n * 100)}`)),
-        "setSinkId" in AudioContext.prototype && jarvis
-          ? select("outputDevice", "Ses çıkışı", outputs, undefined, () => assistant.speaker.applySettings())
+        "setSinkId" in HTMLMediaElement.prototype && jarvis
+          ? select("outputDevice", "Ses çıkışı", outputs, assistant.speaker.output.missing ? "Takılana kadar Windows'un varsayılanı kullanılır." : undefined)
           : h("div", { className: "field" }, h("span", { className: "label" }, "Ses çıkışı"), h("p", { className: "hint" }, "Cihazın varsayılan hoparlörü kullanılır.")),
-        jarvis && check("jarvisEffect", "Jarvis efekti", "Sese hafif bir hoparlör yankısı ekler.", () => assistant.speaker.applySettings()),
+        jarvis && check("jarvisEffect", "Jarvis efekti", "Sese hafif bir hoparlör yankısı ekler."),
         h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => {
           assistant.speaker.stop();
-          assistant.speaker.applySettings();
           assistant.speaker.speak(SAMPLE[s().lang](s().honorific));
         } }, icon("speaker"), "Sesi dinle"))),
+      group("Arayüz sesleri",
+        check("uiSounds", "Düğme sesleri", "Düğmeler, pencereler, modlar ve uyarılar kısa sesler çıkarır. Jarvis konuşurken ve sizi dinlerken susar."),
+        range("uiVolume", "Düğme seslerinin düzeyi", 0, 1, 0.05, (n) => (n ? `%${Math.round(n * 100)}` : "kapalı"))),
     ];
+  }
+
+  /** Mikrofonun sizi duyup duymadığı görülsün; pencere kapanınca durur. */
+  function hearingMeter(): HTMLElement {
+    const bar = h("progress", { max: 1, value: 0, "aria-label": "Mikrofona gelen ses" });
+    let away = 0;
+    const timer = setInterval(() => {
+      if (bar.isConnected && dialog.open) bar.value = assistant.micLevel;
+      else if (++away > 10) clearInterval(timer);
+    }, 80);
+    return h("div", { className: "field" }, h("span", { className: "label" }, "Duyduğum ses"), bar);
   }
 
   function downloadVoice(done: () => void): HTMLElement {
@@ -627,6 +652,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   $("close-settings").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => stopPreview());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
+
+  // Takılan ya da çıkarılan mikrofon ve hoparlör listede hemen görünsün.
+  onDevices(() => dialog.open && current === "sound" && !panel.contains(document.activeElement) && void render());
 
   // Asistan kendi ayarını sesle değiştirirse açık paneli tazele; kullanıcı o sırada yazıyorsa dokunma.
   store.onChange(() => {

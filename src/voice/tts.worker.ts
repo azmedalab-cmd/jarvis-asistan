@@ -5,6 +5,7 @@ import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { cached as download } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
+import { polish } from "./pcm";
 import { cleanForTts } from "./tts-text";
 
 export interface Utterance {
@@ -125,7 +126,7 @@ async function synthesize({ text, lang, voice, speed }: Utterance): Promise<Floa
     latent = out.denoised_latent as typeof latent;
   }
   const { wav_tts } = await s.vocoder.run({ latent });
-  return (wav_tts!.data as Float32Array).slice(0, samples);
+  return polish((wav_tts!.data as Float32Array).slice(0, samples), sampleRate);
 }
 
 /** Sık söylenen kısa cümleler ("Buyrun, efendim.") yeniden üretilmesin. */

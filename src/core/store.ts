@@ -63,6 +63,8 @@ export const DEFAULT_SETTINGS: Settings = {
   speechRate: 1,
   volume: 0.9,
   jarvisEffect: true,
+  uiSounds: true,
+  uiVolume: 0.6,
   inputDevice: "",
   outputDevice: "",
   cameraDevice: "",
@@ -151,6 +153,7 @@ const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   followUpSeconds: [0, 60],
   speechRate: [0.7, 1.5],
   volume: [0, 1],
+  uiVolume: [0, 1],
 };
 
 /** Yalnızca bilinen alanları, doğru türde ve sınırlar içinde kabul eder. */

@@ -18,6 +18,8 @@ const WEB_ROOT = path.join(__dirname, "../dist");
 // Sesin arka plandayken de algılanması için.
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
+// Jarvis'in sözü Windows'ta "çalan müzik" sayılmasın; yoksa klavyenin müzik tuşları Spotify yerine ona gider.
+app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },

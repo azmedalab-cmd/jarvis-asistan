@@ -29,6 +29,8 @@ export interface AssistantUi {
   error(text: string, kind?: string): void;
   confirm(question: string): Promise<boolean>;
   mode?(routine: Routine, step?: number, ok?: boolean): void;
+  /** Sayaç çaldı. */
+  alarm?(): void;
 }
 
 const RETRY_MS = 5000;
@@ -65,6 +67,7 @@ export class Assistant {
       onStart: () => this.update(),
       onAudible: () => this.listener?.setMuted(true),
       onIdle: () => this.afterSpeech(),
+      onNote: (m) => ui.info(m),
       onError: (m) => ui.error(m),
     });
     const tools: ToolContext = {
@@ -98,6 +101,7 @@ export class Assistant {
     this.watchTimers();
     store.onChange(() => {
       this.watchTimers();
+      this.speaker.applySettings();
       // Dil konuşarak da değişebilir; her dilin ses tanıma modeli farklıdır.
       if (lang !== store.state.settings.lang) {
         lang = store.state.settings.lang;
@@ -155,6 +159,11 @@ export class Assistant {
   }
 
   // ---- Mikrofon ----
+
+  /** Şu an dinlenen mikrofonun adı */
+  get micName(): string {
+    return this.listener?.device ?? "";
+  }
 
   private retry?: ReturnType<typeof setTimeout>;
 
@@ -432,24 +441,8 @@ export class Assistant {
       if (!fresh.length) return;
       const { lang, honorific } = this.store.state.settings;
       const labels = fresh.map((t) => t.label).filter(Boolean);
-      chime();
+      this.ui.alarm?.();
       this.say(`${[L[lang].up, honorific].filter(Boolean).join(", ")}${labels.length ? `: ${labels.join(", ")}` : ""}.`);
     }, wait);
   }
-}
-
-function chime(): void {
-  const ctx = new AudioContext();
-  [660, 880].forEach((f, i) => {
-    const osc = new OscillatorNode(ctx, { frequency: f });
-    const gain = new GainNode(ctx, { gain: 0 });
-    osc.connect(gain).connect(ctx.destination);
-    const t = ctx.currentTime + i * 0.18;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.18, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    osc.start(t);
-    osc.stop(t + 0.55);
-  });
-  setTimeout(() => void ctx.close(), 1200);
 }
