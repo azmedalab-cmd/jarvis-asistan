@@ -7,6 +7,7 @@ import { setupModes } from "./core/devices";
 import { newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import type { LogEntry } from "./core/types";
 import { $, h } from "./dom";
+import { setupLook, showStatus } from "./look";
 import { setupMotion } from "./motion";
 import { platform } from "./platform";
 import { pendingLink } from "./platform/web";
@@ -28,7 +29,6 @@ if (window.jarvis) {
   });
 }
 const log = $("log");
-const status = $("status");
 const mic = $<HTMLButtonElement>("mic");
 const voice = $<HTMLButtonElement>("voice");
 const input = $<HTMLTextAreaElement>("text");
@@ -68,7 +68,7 @@ function showPhase(phase: Phase): void {
     thinking: "Düşünüyorum. Durdurmak için reaktöre dokunun.",
     speaking: "Konuşuyorum. Susturmak için reaktöre dokunun.",
   };
-  status.textContent = busyNote || texts[phase];
+  showStatus(busyNote || texts[phase], phase);
   $("orb").setAttribute("aria-label", phase === "thinking" || phase === "speaking" ? "Durdur" : "Konuş");
   mic.setAttribute("aria-pressed", String(assistant.isListening));
   mic.textContent = assistant.isListening ? "Mikrofon açık" : "Mikrofon kapalı";
@@ -117,10 +117,13 @@ const assistant: Assistant = new Assistant(store, platform, {
   },
   info: (text) => append(message("info", text)),
   error: (text, kind) => {
+    reactor.alert();
     append(message("error", text));
     if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
   },
   confirm: askConfirm,
+  mode: (routine, step, ok) => look.mode(routine, step, ok),
+  alarm: () => sounds.alarm(),
 });
 
 // ---- Kamera (yalnızca masaüstü; kullanıcı açana kadar kapalı) ----
@@ -174,8 +177,9 @@ cameraButton.addEventListener("click", async () => {
 });
 
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
+const look = setupLook(store, assistant);
 setupMotion();
-setupUiSounds(store);
+const sounds = setupUiSounds(store, assistant);
 
 // ---- Mikrofon ve konuşma ----
 

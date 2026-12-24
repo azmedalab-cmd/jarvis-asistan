@@ -1,7 +1,7 @@
 import type { Assistant } from "./assistant";
 import { actionOf, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, type Gesture } from "./camera/gestures";
 import type { Point } from "./camera/hands";
-import { $, h } from "./dom";
+import { $, h, icon } from "./dom";
 import { isBrowser } from "./core/apps";
 import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
 import { cleanRoutine } from "./core/routines";
@@ -11,6 +11,7 @@ import { LANG_PROFILES, newId, type Store } from "./core/store";
 import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
 import { browserSpeechAvailable } from "./voice/listener";
+import { onDevices } from "./voice/output";
 import { systemVoices } from "./voice/speaker";
 import { loadVoice, voiceDownloaded } from "./voice-setup";
 
@@ -25,6 +26,26 @@ const STEP_LABEL: Record<StepAction, string> = {
   say: "Jarvis söylesin",
   ...DEVICE_LABEL,
 };
+const STEP_ICON: Record<StepAction, string> = {
+  open_app: "app",
+  close_app: "app-close",
+  open_url: "globe",
+  volume: "speaker",
+  media: "music",
+  power_plan: "power",
+  wait: "clock",
+  say: "chat",
+  brightness: "sun",
+  screens: "screens",
+  screen_input: "plug",
+  audio_output: "headphones",
+  mic: "mic",
+  obs: "record",
+  mouse_light: "mouse",
+  camera: "camera",
+  lock: "lock",
+};
+export const stepIcon = (action: StepAction): string => STEP_ICON[action];
 const STEP_HINT: Partial<Record<StepAction, string>> = {
   open_url: "youtube.com",
   volume: "0-100, +10, -10 ya da kapat",
@@ -47,6 +68,17 @@ const SAMPLE: Record<Lang, (h: string) => string> = {
   de: (x) => `Guten Abend, ${x}. Alle Systeme laufen einwandfrei. Ich stehe zu Ihren Diensten.`,
   en: (x) => `Good evening, ${x}. All systems are operational, and I am at your service.`,
 };
+
+/** Adımın okunur hâli: ["Uygulama aç", "Steam, 2. ekranda"] */
+export function stepParts(x: Step): [string, string] {
+  if (x.action === "lock") return [STEP_LABEL.lock, ""];
+  if (x.action === "wait") return ["Bekle", `${x.value} saniye`];
+  const site = x.url ? ` (${x.url.replace(/^https?:\/\/(www\.)?|\/$/g, "")})` : "";
+  const on = x.screen ? `, ${x.screen}. ekranda` : "";
+  const choice = STEP_CHOICES[x.action]?.find(([v]) => v === x.value)?.[1].toLocaleLowerCase("tr").replace("hdmi", "HDMI");
+  const value = choice ?? (x.action === "open_url" ? x.value.replace(/^https?:\/\/(www\.)?|\/$/g, "") : /^\d+$/.test(x.value) ? `%${x.value}` : x.value);
+  return [STEP_LABEL[x.action], `${value}${site}${on}`];
+}
 
 export function setupSettings(store: Store, assistant: Assistant, platform: Platform, notify: (text: string) => void) {
   const dialog = $<HTMLDialogElement>("settings");
@@ -80,23 +112,25 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
         after?.();
       } }),
       h("span", {}, label, h("span", {}, hint)));
-  const range = (key: "speechRate" | "volume" | "followUpSeconds", label: string, min: number, max: number, step: number, show: (n: number) => string, hint?: string) => {
+  const range = (key: "speechRate" | "volume" | "followUpSeconds" | "uiVolume", label: string, min: number, max: number, step: number, show: (n: number) => string, hint?: string) => {
     const out = h("output", {}, show(s()[key]));
     const input = h("input", { type: "range", min, max, step, value: String(s()[key]), oninput: (e: Event) => {
       set({ [key]: Number((e.target as HTMLInputElement).value) });
       out.textContent = show(s()[key]);
     } });
     const f = field(label, input, hint);
-    f.querySelector("label")!.append(": ", out);
+    f.querySelector("label")!.append(" ", out);
     return f;
   };
+  const present = (nodes: (Node | false)[]) => nodes.filter((x): x is Node => !!x);
+  const group = (title: string, ...nodes: (Node | false)[]) => h("section", { className: "group" }, h("h3", {}, title), ...nodes);
   const failing = (fn: () => Promise<void>) => () => void fn().catch((e) => notify(e instanceof Error ? e.message : String(e)));
 
   // ---- Genel ----
@@ -105,32 +139,36 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const hasKey = await platform.hasKey();
     const autostart = desktop && (await window.jarvis!.getAutostart());
     return [
-      h("div", { className: "two" },
-        text("assistantName", "Asistanın adı", "Bu adı söyleyince sizi dinler."),
-        text("userName", "Sizin adınız")),
-      h("div", { className: "two" },
-        select("lang", "Dil", Object.entries(LANG_PROFILES).map(([k, p]) => [k, p.label]), "Hem anladığı hem konuştuğu dil.", () => {
-          assistant.brain.reset();
-          void render();
-        }),
-        text("honorific", "Size hitabı", "Örneğin efendim, patron, Sir.")),
-      placeField(),
-      field("Karakter", h("textarea", { rows: 3, value: s().persona, placeholder: "Boş bırakırsanız filmdeki gibi sakin, kibar ve esprili olur.",
-        onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) })),
-      // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
-      hasKey && select("effort", "Düşünme derinliği", [["low", "Hızlı"], ["medium", "Dengeli"], ["high", "Derin"]], "Derin düşünme daha geç cevap verir ve daha çok kredi harcar."),
-      hasKey && check("webSearch", "Claude internette arasın", "Güncel sorularda web'de arar. Claude hesabınızdan 1.000 arama için 10 dolar düşer.", () => assistant.brain.reset()),
-      keyField(hasKey, () => void render()),
-      desktop && h("label", { className: "check" },
-        h("input", { type: "checkbox", checked: autostart, onchange: (e: Event) => void window.jarvis!.setAutostart((e.target as HTMLInputElement).checked) }),
-        h("span", {}, "Windows ile başlat", h("span", {}, "Bilgisayar açılınca arka planda hazır bekler."))),
-      h("div", { className: "field" },
-        h("span", { className: "label" }, "Ayarları taşı"),
-        h("div", { className: "row" },
-          h("button", { type: "button", className: "ghost", onclick: exportFile }, "Dışa aktar"),
-          h("button", { type: "button", className: "ghost", onclick: importFile }, "İçe aktar")),
-        h("p", { className: "hint" }, "Ad, modlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz.")),
-    ].filter((x): x is HTMLDivElement => !!x);
+      group(s().assistantName,
+        h("div", { className: "two" },
+          text("assistantName", "Asistanın adı", "Bu adı söyleyince sizi dinler."),
+          select("lang", "Dil", Object.entries(LANG_PROFILES).map(([k, p]) => [k, p.label]), "Hem anladığı hem konuştuğu dil.", () => {
+            assistant.brain.reset();
+            void render();
+          })),
+        field("Karakter", h("textarea", { rows: 2, value: s().persona, placeholder: "Boş bırakırsanız filmdeki gibi sakin, kibar ve esprili olur.",
+          onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) }))),
+      group("Siz",
+        h("div", { className: "two" },
+          text("userName", "Adınız"),
+          text("honorific", "Size hitabı", "Örneğin efendim, patron, Sir.")),
+        placeField()),
+      group("Claude ile serbest sohbet",
+        keyField(hasKey, () => void render()),
+        // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
+        hasKey && select("effort", "Düşünme derinliği", [["low", "Hızlı"], ["medium", "Dengeli"], ["high", "Derin"]], "Derin düşünme daha geç cevap verir ve daha çok kredi harcar."),
+        hasKey && check("webSearch", "Claude internette arasın", "Güncel sorularda web'de arar. Claude hesabınızdan 1.000 arama için 10 dolar düşer.", () => assistant.brain.reset())),
+      group("Uygulama",
+        desktop && h("label", { className: "check" },
+          h("input", { type: "checkbox", checked: autostart, onchange: (e: Event) => void window.jarvis!.setAutostart((e.target as HTMLInputElement).checked) }),
+          h("span", {}, "Windows ile başlat", h("span", {}, "Bilgisayar açılınca arka planda hazır bekler."))),
+        h("div", { className: "field" },
+          h("span", { className: "label" }, "Ayarları taşı"),
+          h("div", { className: "row" },
+            h("button", { type: "button", className: "ghost", onclick: exportFile }, "Dışa aktar"),
+            h("button", { type: "button", className: "ghost", onclick: importFile }, "İçe aktar")),
+          h("p", { className: "hint" }, "Ad, modlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz."))),
+    ];
   }
 
   /** Konum isteğe bağlıdır; yalnızca hava, güneş saatleri ve yerel haberler için kullanılır. */
@@ -221,15 +259,22 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
 
   // ---- Ses ----
 
-  async function devices(kind: MediaDeviceKind): Promise<[string, string][]> {
+  /** Takılı olmayan cihazın adı da görünsün diye adlar bu cihazda saklanır. */
+  const NAMES = "jarvis.device-names";
+  async function devices(kind: MediaDeviceKind, chosen = ""): Promise<[string, string][]> {
     const all = (await navigator.mediaDevices?.enumerateDevices().catch(() => [])) ?? [];
     const named = all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-    return [["", "Windows varsayılanı"], ...named.map((d, i): [string, string] => [d.deviceId, d.label || `Cihaz ${i + 1}`])];
+    const list = named.map((d, i): [string, string] => [d.deviceId, d.label || `Cihaz ${i + 1}`]);
+    const names = { ...(JSON.parse(localStorage.getItem(NAMES) ?? "{}") as Record<string, string>), ...Object.fromEntries(named.filter((d) => d.label).map((d) => [d.deviceId, d.label])) };
+    localStorage.setItem(NAMES, JSON.stringify(names));
+    if (chosen && !list.some(([id]) => id === chosen)) list.push([chosen, `${names[chosen] ?? "Seçtiğiniz cihaz"} (takılı değil)`]);
+    return [["", "Windows varsayılanı"], ...list];
   }
 
   async function sound(): Promise<Node[]> {
     const restart = failing(() => assistant.restartListening());
-    const [inputs, outputs] = await Promise.all([devices("audioinput"), devices("audiooutput")]);
+    const [inputs, outputs] = await Promise.all([devices("audioinput", s().inputDevice), devices("audiooutput", s().outputDevice)]);
+    inputs[0]![1] = "Kendiliğinden seç";
     const canPick = s().sttEngine !== "browser";
     const engines: [string, string][] = [
       ...(s().lang === "tr"
@@ -240,34 +285,53 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const jarvis = s().ttsEngine === "jarvis";
     const ownVoices = systemVoices(s().lang).map((v): [string, string] => [v.name, v.name]);
     return [
-      h("div", { className: "two" },
-        canPick ? select("inputDevice", "Ses girişi", inputs, undefined, restart)
-          : h("div", { className: "field" }, h("span", { className: "label" }, "Ses girişi"), h("p", { className: "hint" }, "Telefonun mikrofonu kullanılır.")),
-        "setSinkId" in AudioContext.prototype && jarvis
-          ? select("outputDevice", "Ses çıkışı", outputs, undefined, () => assistant.speaker.applySettings())
-          : h("div", { className: "field" }, h("span", { className: "label" }, "Ses çıkışı"), h("p", { className: "hint" }, "Cihazın varsayılan hoparlörü kullanılır."))),
-      select("sttEngine", "Ses tanıma", engines, "Cihazda çalışan tanımada sesiniz internete gönderilmez.", () => {
-        restart();
-        void render();
-      }),
-      check("wakeWord", "Adını söyleyince uyan", `Kapalıyken duyduğu her şeyi komut sayar. Şu an: “${s().assistantName}, …”`),
-      range("followUpSeconds", "Cevaptan sonra dinleme", 0, 30, 1, (n) => (n ? `${n} saniye` : "kapalı"), "Bu sürede adını söylemeden konuşmaya devam edebilirsiniz."),
-      check("speakReplies", "Sesli cevap ver", "Kapalıyken cevaplar yalnızca yazılır."),
-      h("div", { className: "two" },
-        select("ttsEngine", "Konuşma motoru", [["jarvis", "Jarvis sesi"], ["system", "Cihazın kendi sesi"]], undefined, () => void render()),
-        jarvis ? select("voice", "Ses", VOICES)
-          : select("systemVoice", "Ses", [["", "Otomatik"], ...ownVoices], ownVoices.length ? undefined : `Bu cihazda ${LANG_PROFILES[s().lang].label} ses kurulu değil.`)),
-      jarvis && !assistant.speaker.jarvisReady && downloadVoice(() => void render()),
-      h("div", { className: "two" },
-        range("speechRate", "Konuşma hızı", 0.7, 1.5, 0.05, (n) => `${n.toFixed(2)}×`),
-        range("volume", "Jarvis'in ses düzeyi", 0, 1, 0.05, (n) => `%${Math.round(n * 100)}`)),
-      jarvis && check("jarvisEffect", "Jarvis efekti", "Sese hafif bir hoparlör yankısı ekler.", () => assistant.speaker.applySettings()),
-      h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => {
-        assistant.speaker.stop();
-        assistant.speaker.applySettings();
-        assistant.speaker.speak(SAMPLE[s().lang](s().honorific));
-      } }, "Sesi dinle")),
-    ].filter((x): x is HTMLDivElement => !!x);
+      group("Sizi dinlerken",
+        h("div", { className: "two" },
+          canPick ? select("inputDevice", "Ses girişi", inputs, assistant.micName ? `Şu an: ${assistant.micName}` : undefined, failing(async () => {
+            await assistant.restartListening();
+            void render();
+          }))
+            : h("div", { className: "field" }, h("span", { className: "label" }, "Ses girişi"), h("p", { className: "hint" }, "Telefonun mikrofonu kullanılır.")),
+          select("sttEngine", "Ses tanıma", engines, "Cihazda çalışan tanımada sesiniz internete gönderilmez.", () => {
+            restart();
+            void render();
+          })),
+        assistant.isListening && hearingMeter(),
+        check("wakeWord", "Adını söyleyince uyan", `Kapalıyken duyduğu her şeyi komut sayar. Şu an: “${s().assistantName}, …”`),
+        range("followUpSeconds", "Cevaptan sonra dinleme", 0, 30, 1, (n) => (n ? `${n} saniye` : "kapalı"), "Bu sürede adını söylemeden konuşmaya devam edebilirsiniz.")),
+      group("Konuşurken",
+        check("speakReplies", "Sesli cevap ver", "Kapalıyken cevaplar yalnızca yazılır."),
+        h("div", { className: "two" },
+          select("ttsEngine", "Konuşma motoru", [["jarvis", "Jarvis sesi"], ["system", "Cihazın kendi sesi"]], undefined, () => void render()),
+          jarvis ? select("voice", "Ses", VOICES)
+            : select("systemVoice", "Ses", [["", "Otomatik"], ...ownVoices], ownVoices.length ? undefined : `Bu cihazda ${LANG_PROFILES[s().lang].label} ses kurulu değil.`)),
+        jarvis && !assistant.speaker.jarvisReady && downloadVoice(() => void render()),
+        h("div", { className: "two" },
+          range("speechRate", "Konuşma hızı", 0.7, 1.5, 0.05, (n) => `${n.toFixed(2)}×`),
+          range("volume", "Jarvis'in ses düzeyi", 0, 1, 0.05, (n) => `%${Math.round(n * 100)}`)),
+        "setSinkId" in HTMLMediaElement.prototype && jarvis
+          ? select("outputDevice", "Ses çıkışı", outputs, assistant.speaker.output.missing ? "Takılana kadar Windows'un varsayılanı kullanılır." : undefined)
+          : h("div", { className: "field" }, h("span", { className: "label" }, "Ses çıkışı"), h("p", { className: "hint" }, "Cihazın varsayılan hoparlörü kullanılır.")),
+        jarvis && check("jarvisEffect", "Jarvis efekti", "Sese hafif bir hoparlör yankısı ekler."),
+        h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => {
+          assistant.speaker.stop();
+          assistant.speaker.speak(SAMPLE[s().lang](s().honorific));
+        } }, icon("speaker"), "Sesi dinle"))),
+      group("Arayüz sesleri",
+        check("uiSounds", "Düğme sesleri", "Düğmeler, pencereler, modlar ve uyarılar kısa sesler çıkarır. Jarvis konuşurken ve sizi dinlerken susar."),
+        range("uiVolume", "Düğme seslerinin düzeyi", 0, 1, 0.05, (n) => (n ? `%${Math.round(n * 100)}` : "kapalı"))),
+    ];
+  }
+
+  /** Mikrofonun sizi duyup duymadığı görülsün; pencere kapanınca durur. */
+  function hearingMeter(): HTMLElement {
+    const bar = h("progress", { max: 1, value: 0, "aria-label": "Mikrofona gelen ses" });
+    let away = 0;
+    const timer = setInterval(() => {
+      if (bar.isConnected && dialog.open) bar.value = assistant.micLevel;
+      else if (++away > 10) clearInterval(timer);
+    }, 80);
+    return h("div", { className: "field" }, h("span", { className: "label" }, "Duyduğum ses"), bar);
   }
 
   function downloadVoice(done: () => void): HTMLElement {
@@ -295,15 +359,15 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
 
   async function commands(): Promise<Node[]> {
     if (editing) return editor(editing);
-    return [
+    return present([
       h("p", { className: "hint" }, `“${s().assistantName}, oyun modunu etkinleştir” gibi söyleyin ya da yazın. Yeni modu ona sözle de öğretebilirsiniz.`),
       h("div", {}, h("button", { type: "button", onclick: () => {
         editing = { id: newId(), name: "", phrases: [], steps: [{ action: desktop ? "open_app" : "open_url", value: "" }] };
         void render();
-      } }, "Yeni mod")),
-      ...store.state.routines.map((r) =>
+      } }, icon("plus"), "Yeni mod")),
+      h("div", { className: "list" }, ...store.state.routines.map((r) =>
         h("div", { className: "item" },
-          h("div", {}, h("h3", {}, r.name), h("p", {}, r.steps.map(describe).join(" · "))),
+          h("div", {}, h("h3", {}, r.name), h("div", { className: "steps" }, ...r.steps.map((x) => h("span", {}, icon(stepIcon(x.action)), describe(x))))),
           h("div", { className: "row" },
             h("button", { type: "button", className: "ghost", "aria-label": `${r.name} düzenle`, onclick: () => {
               editing = structuredClone(r);
@@ -312,18 +376,12 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
             h("button", { type: "button", className: "danger", "aria-label": `${r.name} sil`, onclick: () => {
               store.removeRoutine(r.id);
               void render();
-            } }, "Sil")))),
+            } }, "Sil"))))),
       !store.state.routines.length && h("p", { className: "hint" }, "Henüz mod yok."),
-    ].filter((x): x is HTMLParagraphElement => !!x);
+    ]);
   }
 
-  const describe = (x: Step): string => {
-    const site = x.url ? ` (${x.url.replace(/^https?:\/\/(www\.)?|\/$/g, "")})` : "";
-    const on = x.screen ? `, ${x.screen}. ekranda` : "";
-    if (x.action === "lock") return STEP_LABEL.lock;
-    const value = DEVICE_CHOICES[x.action]?.find(([v]) => v === x.value)?.[1].toLocaleLowerCase("tr").replace("hdmi", "HDMI") ?? x.value;
-    return `${STEP_LABEL[x.action]}: ${value}${site}${on}`;
-  };
+  const describe = (x: Step): string => stepParts(x).filter(Boolean).join(": ");
 
   async function editor(r: Routine): Promise<Node[]> {
     const screens = desktop ? await assistant.loadScreens() : [];
@@ -397,7 +455,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       field("Modun adı", name),
       field("Başka nasıl söylenebilir", phrases, "Virgülle ayırın. İsteğe bağlı."),
       h("div", { className: "field" }, h("span", { className: "label" }, "Yapılacaklar"), steps,
-        h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => addStep({ action: allowed[0]!, value: "" }) }, "Adım ekle"))),
+        h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => addStep({ action: allowed[0]!, value: "" }) }, icon("plus"), "Adım ekle"))),
       ...(desktop ? [h("p", { className: "hint" }, "Listede Başlat menüsündeki bütün uygulamalar vardır. Eksik olanı Başlat menüsüne eklerseniz burada da çıkar.")] : []),
       error,
       h("div", { className: "row" },
@@ -559,72 +617,91 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   async function memory(): Promise<Node[]> {
     const input = h("input", { placeholder: "Örneğin: Kahvemi şekersiz içerim", maxLength: 300, "aria-label": "Yeni bilgi" });
     return [
-      field("Benim hakkımda bilmesi gerekenler", h("textarea", { rows: 6, value: s().about, maxLength: 2000,
+      field("Sizin hakkınızda bilmesi gerekenler", h("textarea", { rows: 6, value: s().about, maxLength: 2000,
         placeholder: "Örneğin:\nAdım Deniz, 17 yaşındayım.\nAnnemin doğum günü 5 Mart.\nEn sevdiğim oyun Minecraft.",
         onchange: (e: Event) => set({ about: (e.target as HTMLTextAreaElement).value.trim() }) }),
         "Her bilgiyi ayrı satıra yazın; “annemin doğum günü ne zaman?” diye sorabilirsiniz. Şifre ya da kart bilgisi yazmayın."),
-      h("h3", {}, "Konuşurken öğrendikleri"),
-      h("p", { className: "hint" }, "Konuşurken öğrendiği kalıcı bilgiler. “Bunu hatırla” diyerek de ekletebilirsiniz."),
-      h("form", { className: "row", onsubmit: (e: Event) => {
-        e.preventDefault();
-        store.remember(input.value);
-        assistant.brain.reset();
-        void render();
-      } }, input, h("button", { type: "submit" }, "Ekle")),
-      ...store.state.memory.map((m) =>
-        h("div", { className: "item" }, h("p", {}, m.text),
-          h("button", { type: "button", className: "danger", "aria-label": `Sil: ${m.text}`, onclick: () => {
-            store.forget(m.id);
-            assistant.brain.reset();
-            void render();
-          } }, "Sil"))),
-      ...(store.state.memory.length ? [] : [h("p", { className: "hint" }, "Henüz bir şey öğrenmedi.")]),
-      h("h3", {}, "Yanlış duyduklarının doğrusu"),
-      h("p", { className: "hint" }, "Jarvis yanlış duyarsa “Hayır, Spotify dedim” deyin; bir dahaki sefere kendisi düzeltir."),
-      ...store.state.fixes.toReversed().map((f) =>
-        h("div", { className: "item" }, h("p", {}, `“${f.heard}” duyunca: ${f.meant}`, ...(f.sure ? [] : [h("span", { className: "hint" }, " (önce sorar)")])),
-          h("button", { type: "button", className: "danger", "aria-label": `Düzeltmeyi sil: ${f.heard}`, onclick: () => {
-            store.unlearn(f.heard);
-            void render();
-          } }, "Sil"))),
-      ...(store.state.fixes.length ? [] : [h("p", { className: "hint" }, "Henüz bir düzeltme yok.")]),
+      group("Konuşurken öğrendikleri",
+        h("p", { className: "hint" }, "Konuşurken öğrendiği kalıcı bilgiler. “Bunu hatırla” diyerek de ekletebilirsiniz."),
+        h("form", { className: "row", onsubmit: (e: Event) => {
+          e.preventDefault();
+          store.remember(input.value);
+          assistant.brain.reset();
+          void render();
+        } }, input, h("button", { type: "submit" }, "Ekle")),
+        h("div", { className: "list" }, ...store.state.memory.map((m) =>
+          h("div", { className: "item" }, h("p", {}, m.text),
+            h("button", { type: "button", className: "danger", "aria-label": `Sil: ${m.text}`, onclick: () => {
+              store.forget(m.id);
+              assistant.brain.reset();
+              void render();
+            } }, "Sil")))),
+        !store.state.memory.length && h("p", { className: "hint" }, "Henüz bir şey öğrenmedi.")),
+      group("Yanlış duyduklarının doğrusu",
+        h("p", { className: "hint" }, "Jarvis yanlış duyarsa “Hayır, Spotify dedim” deyin; bir dahaki sefere kendisi düzeltir."),
+        h("div", { className: "list" }, ...store.state.fixes.toReversed().map((f) =>
+          h("div", { className: "item" }, h("p", {}, `“${f.heard}” duyunca: ${f.meant}`, ...(f.sure ? [] : [h("span", { className: "hint" }, " (önce sorar)")])),
+            h("button", { type: "button", className: "danger", "aria-label": `Düzeltmeyi sil: ${f.heard}`, onclick: () => {
+              store.unlearn(f.heard);
+              void render();
+            } }, "Sil")))),
+        !store.state.fixes.length && h("p", { className: "hint" }, "Henüz bir düzeltme yok.")),
     ];
   }
 
   // ---- Sekmeler ----
 
-  const TABS: [string, string, () => Promise<Node[]>][] = [
-    ["general", "Genel", general],
-    ["sound", "Ses", sound],
-    ["commands", "Modlar", commands],
-    ...(desktop ? [["screens", "Ekranlar", screensTab], ["camera", "Kamera", cameraTab]] as [string, string, () => Promise<Node[]>][] : []),
-    ["memory", "Hakkımda", memory],
+  const TABS: [string, string, () => Promise<Node[]>, string][] = [
+    ["general", "Genel", general, "settings"],
+    ["sound", "Ses", sound, "speaker"],
+    ["commands", "Modlar", commands, "modes"],
+    ...(desktop ? [["screens", "Ekranlar", screensTab, "screen"], ["camera", "Kamera", cameraTab, "camera"]] as [string, string, () => Promise<Node[]>, string][] : []),
+    ["memory", "Hakkımda", memory, "user"],
   ];
   let current = "general";
 
   async function render(): Promise<void> {
     const tab = TABS.find(([id]) => id === current)!;
     stopPreview();
-    for (const b of tabs.children) b.setAttribute("aria-selected", String((b as HTMLElement).dataset.tab === current));
+    for (const b of tabs.children as HTMLCollectionOf<HTMLElement>) {
+      const on = b.dataset.tab === current;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
     const nodes = await tab[2]();
     if (tab[0] !== current) return;
     panel.replaceChildren(...nodes);
     panel.setAttribute("aria-label", tab[1]);
+    $("panel-title").textContent = tab[1];
   }
 
-  tabs.append(...TABS.map(([id, label]) => {
-    const b = h("button", { type: "button", role: "tab", onclick: () => {
+  tabs.append(...TABS.map(([id, label, , image]) => {
+    const b = h("button", { type: "button", role: "tab", "aria-controls": "panel", onclick: () => {
       current = id;
       editing = null;
       panel.scrollTop = 0;
+      b.scrollIntoView({ block: "nearest", inline: "nearest" });
       void render();
-    } }, label);
+    } }, icon(image), label);
     b.dataset.tab = id;
     return b;
   }));
+  // Klavyede ok tuşları bölümler arasında gezer; Tab tuşu doğrudan içeriğe geçer.
+  tabs.addEventListener("keydown", (e) => {
+    const move = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    const list = [...tabs.children] as HTMLElement[];
+    const next = list[(list.findIndex((b) => b.dataset.tab === current) + move + list.length) % list.length]!;
+    next.focus();
+    next.click();
+  });
   $("close-settings").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => stopPreview());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
+
+  // Takılan ya da çıkarılan mikrofon ve hoparlör listede hemen görünsün.
+  onDevices(() => dialog.open && current === "sound" && !panel.contains(document.activeElement) && void render());
 
   // Asistan kendi ayarını sesle değiştirirse açık paneli tazele; kullanıcı o sırada yazıyorsa dokunma.
   store.onChange(() => {
@@ -635,7 +712,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     async open(tab = current): Promise<void> {
       current = tab;
       await render();
-      if (!dialog.open) dialog.showModal();
+      if (dialog.open) return;
+      dialog.showModal();
+      tabs.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
     },
     keyField,
     downloadVoice,

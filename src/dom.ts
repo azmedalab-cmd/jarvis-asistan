@@ -17,3 +17,6 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** `icons.css` içindeki simgelerden biri; rengini yazıdan alır. */
+export const icon = (name: string) => h("span", { className: "icon", style: `--icon: var(--i-${name})` });

@@ -1,0 +1,86 @@
+/** Ham sesle (PCM) yapılan işler. Tarayıcıya bağlı değildir; işçide de testte de çalışır. */
+
+const FRAME = 0.01;
+/** Jarvis'in cümlelerinin ortak düzeyi (konuşulan yerlerin ortalaması) ve tepe sınırı */
+const LOUDNESS = 0.11;
+const PEAK = 0.89;
+
+function frameLevels(pcm: Float32Array, size: number): Float32Array {
+  const out = new Float32Array(Math.ceil(pcm.length / size));
+  for (let f = 0; f < out.length; f++) {
+    const end = Math.min(pcm.length, (f + 1) * size);
+    let sum = 0;
+    for (let i = f * size; i < end; i++) sum += pcm[i]! * pcm[i]!;
+    out[f] = Math.sqrt(sum / (end - f * size));
+  }
+  return out;
+}
+
+/**
+ * Üretilen cümleyi çalınmaya hazırlar: baştaki ve sondaki boşluğu atar, bütün cümleleri aynı düzeye getirir,
+ * uçlarını yumuşatır. Boşluk cümleden cümleye değiştiği için aralar uzuyor, uçlar da çıtlıyordu.
+ */
+export function polish(pcm: Float32Array, rate: number): Float32Array {
+  const size = Math.round(rate * FRAME);
+  const levels = frameLevels(pcm, size);
+  const loudest = levels.reduce((a, b) => Math.max(a, b), 0);
+  if (loudest < 1e-4) return pcm;
+  const heard = (x: number) => x > Math.max(0.0008, loudest * 0.02);
+  // Söz başı 20 ms, sondaki "f", "s" gibi sönük sesler için 60 ms pay bırakılır.
+  const from = Math.max(0, levels.findIndex(heard) - 2) * size;
+  const to = Math.min(pcm.length, (levels.findLastIndex(heard) + 7) * size);
+
+  const voiced = levels.filter((x) => x > loudest * 0.15);
+  const mean = Math.sqrt(voiced.reduce((a, b) => a + b * b, 0) / voiced.length);
+  const out = pcm.slice(from, to);
+  const peak = out.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+  const gain = Math.min(PEAK / peak, Math.max(0.4, Math.min(4, LOUDNESS / mean)));
+  for (let i = 0; i < out.length; i++) out[i]! *= gain;
+  return softEdges(out, rate, 0.005, 0.02);
+}
+
+/** Uçları sıfırdan başlatıp sıfırda bitirir; aksi hâlde çıt sesi duyulur. */
+export function softEdges(pcm: Float32Array, rate: number, start: number, end: number): Float32Array {
+  const a = Math.min(pcm.length >> 1, Math.round(rate * start));
+  const b = Math.min(pcm.length >> 1, Math.round(rate * end));
+  const curve = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * x);
+  for (let i = 0; i < a; i++) pcm[i]! *= curve(i / a);
+  for (let i = 0; i < b; i++) pcm[pcm.length - 1 - i]! *= curve(i / b);
+  return pcm;
+}
+
+/** Reaktör sesle birlikte oynasın diye: saniyede `perSecond` kez tepe değer (0-1) */
+export function envelope(pcm: Float32Array, rate: number, perSecond: number): Float32Array {
+  const size = Math.round(rate / perSecond);
+  const out = new Float32Array(Math.ceil(pcm.length / size));
+  for (let i = 0; i < pcm.length; i++) {
+    const at = Math.floor(i / size);
+    out[at] = Math.max(out[at]!, Math.abs(pcm[i]!));
+  }
+  return out;
+}
+
+/** 16 bitlik WAV dosyası */
+export function wav(channels: Float32Array[], rate: number): Blob {
+  const n = channels[0]!.length;
+  const step = channels.length * 2;
+  const head = new DataView(new ArrayBuffer(44));
+  const word = (at: number, text: string) => [...text].forEach((c, i) => head.setUint8(at + i, c.charCodeAt(0)));
+  word(0, "RIFF");
+  head.setUint32(4, 36 + n * step, true);
+  word(8, "WAVEfmt ");
+  head.setUint32(16, 16, true);
+  head.setUint16(20, 1, true);
+  head.setUint16(22, channels.length, true);
+  head.setUint32(24, rate, true);
+  head.setUint32(28, rate * step, true);
+  head.setUint16(32, step, true);
+  head.setUint16(34, 16, true);
+  word(36, "data");
+  head.setUint32(40, n * step, true);
+  const body = new Int16Array(n * channels.length);
+  channels.forEach((pcm, c) => {
+    for (let i = 0, at = c; i < n; i++, at += channels.length) body[at] = Math.max(-1, Math.min(1, pcm[i]!)) * 32767;
+  });
+  return new Blob([head, body], { type: "audio/wav" });
+}

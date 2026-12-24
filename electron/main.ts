@@ -18,6 +18,8 @@ const WEB_ROOT = path.join(__dirname, "../dist");
 // Sesin arka plandayken de algılanması için.
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
+// Jarvis'in sözü Windows'ta "çalan müzik" sayılmasın; yoksa klavyenin müzik tuşları Spotify yerine ona gider.
+app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
@@ -80,6 +82,9 @@ function createWindow(): void {
     minHeight: 560,
     show: false,
     backgroundColor: "#070c13",
+    // Pencerenin başlık çubuğu, arayüzün üst çubuğudur (`.bar`); Windows yalnızca küçültme ve kapatma düğmelerini çizer.
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#070c13", symbolColor: "#9aacba", height: 55 },
     title: "JARVIS",
     icon: path.join(WEB_ROOT, "icons/icon-256.png"),
     autoHideMenuBar: true,

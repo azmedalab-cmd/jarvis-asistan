@@ -1,4 +1,4 @@
-import type { ActionResult, DeviceAction, Settings, Step } from "./types";
+import type { ActionResult, DeviceAction, Routine, Settings, Step } from "./types";
 import { DEVICE_ACTIONS, STEP_ACTIONS } from "./types";
 import type { ToolUnion } from "./claude";
 import type { Store } from "./store";
@@ -14,6 +14,8 @@ export interface ToolContext {
   confirm(question: string): Promise<boolean>;
   say(text: string): void;
   sleep(ms: number): Promise<void>;
+  /** Mod başlarken bir kez, sonra biten her adım için çağrılır; ekran modu gösterir. */
+  showMode?(routine: Routine, step?: number, ok?: boolean): void;
   /** Hava ve haber kaynaklarından metin okur. */
   get: Fetcher;
 }
@@ -331,6 +333,7 @@ const TOOLS: Tool[] = [
       wakeWord: { type: "boolean", description: "Adı söylenince uyanma açık mı" },
       speakReplies: { type: "boolean", description: "Cevaplar sesli okunsun mu" },
       jarvisEffect: { type: "boolean", description: "Ses efekti" },
+      uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
     } satisfies Partial<Record<keyof Settings, Schema>>,
     required: [],
     run: async (i, ctx) => {
