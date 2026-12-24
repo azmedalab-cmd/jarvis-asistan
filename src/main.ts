@@ -7,10 +7,12 @@ import { setupModes } from "./core/devices";
 import { newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import type { LogEntry } from "./core/types";
 import { $, h } from "./dom";
+import { setupMotion } from "./motion";
 import { platform } from "./platform";
 import { pendingLink } from "./platform/web";
 import { startReactor } from "./reactor";
 import { setupSettings } from "./settings";
+import { setupUiSounds } from "./ui-sounds";
 import { loadVoice, sttSize, voiceDownloaded } from "./voice-setup";
 
 if (window.jarvis) {
@@ -154,6 +156,8 @@ cameraButton.addEventListener("click", async () => {
 });
 
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
+setupMotion();
+setupUiSounds(store);
 
 // ---- Mikrofon ve konuşma ----
 
