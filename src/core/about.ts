@@ -85,6 +85,23 @@ export function daysUntil(d: FactDate, now: Date): number {
   return Math.round((next - today) / 86_400_000);
 }
 
+const DAY = 86_400_000;
+
+/** Kalan süre istenen birimle: "47 saat 12 dakika". `unit` yoksa gün, saat ve dakika. */
+export function span(ms: number, unit?: string): string {
+  const n = (x: number, name: string) => `${x.toLocaleString("tr-TR")} ${name}`;
+  const both = (big: number, a: string, small: number, b: string) => [big > 0 && n(big, a), (small > 0 || big <= 0) && n(small, b)].filter(Boolean).join(" ");
+  const minutes = Math.round(ms / 60_000);
+  const days = Math.floor(minutes / 1440);
+  if (unit === "saniye") return n(Math.floor(ms / 1000), "saniye");
+  if (ms < 60_000) return n(Math.max(0, Math.ceil(ms / 1000)), "saniye");
+  if (unit === "dakika") return n(minutes, "dakika");
+  if (unit === "saat") return both(Math.floor(minutes / 60), "saat", minutes % 60, "dakika");
+  if (unit === "hafta") return days < 7 ? `1 haftadan az, ${n(Math.ceil(ms / DAY), "gün")}` : both(Math.floor(days / 7), "hafta", days % 7, "gün");
+  if (unit === "ay") return days < 30 ? `1 aydan az, ${n(Math.ceil(ms / DAY), "gün")}` : `yaklaşık ${both(Math.floor(days / 30.44), "ay", Math.floor(days % 30.44), "gün")}`;
+  return [days && n(days, "gün"), Math.floor(minutes / 60) % 24 && n(Math.floor(minutes / 60) % 24, "saat"), minutes % 60 && n(minutes % 60, "dakika")].filter(Boolean).join(" ");
+}
+
 export function ageOf(d: FactDate, now: Date): number | undefined {
   if (!d.year) return undefined;
   const had = now.getMonth() + 1 > d.month || (now.getMonth() + 1 === d.month && now.getDate() >= d.day);
@@ -166,6 +183,39 @@ const same = (a: string, b: string) => {
   return short >= 5 && distance(x, y) <= 1;
 };
 
+const LEFT = /\bkac (saniye|dakika|saat|gun|gunu|hafta|ay)\b.*\b(var|kal\w+)\b|\bne kadar\b.*\b(var|kal\w+)\b/;
+const BIRTHDAY = /\bdogum ?gun\w*|\bdogum tarih\w*|\bne zaman dogdu\w*|\bdogumgun\w*/;
+const AGE = /\bkac yas\w*|\byasi(m|n)? (kac|ne)\b/;
+const TURNING = /\bkac yasina (gir|bas)\w*/;
+const NAMING = /\b(adi|ismi|isimleri|adlari) (ne|nedir|neydi)\b|\bkim(dir)?$/;
+const SELF = /\b(yasim|yasindayim|gunum|gunume|gunumu|gunumun|tarihim|dogdum|girecegim|giriyorum|basacagim|basiyorum)\b/;
+
+/** Cümlede kişiyi gösteren kelimeler, söylendiği gibi: "ortanca ablamın", "Zeynep'in", "benim" */
+export function whoIn(text: string, notes: string[]): string | null {
+  const names = readPeople(notes).flatMap((p) => (p.name ? [fold(p.name)] : []));
+  const tokens = text.trim().split(/\s+/).map((x) => x.replace(/[.,!?…]+$/u, "")).filter((x) => fold(x));
+  const w = tokens.map((x) => fold(x).split("'")[0]!);
+  const person = w.map((x) => !!kinOf(x) || names.some((n) => same(x, n)));
+  const who = tokens.filter((_, i) => person[i] || (WHICH.test(w[i]!) && person[i + 1]));
+  if (who.length) return who.join(" ");
+  return w.some((x) => /^(ben|benim|benimki)$/.test(x)) || SELF.test(w.join(" ")) ? "benim" : null;
+}
+
+/** Kişiyle ilgili sorunun kimi sorduğu ve kalanı; başka bir kişiyle yeniden sorulabilsin diye. */
+export function askedPerson(text: string, notes: string[]): { who: string; aspect: "birthday" | "age" | "name"; rest: string } | null {
+  const t = words(text).map((x) => x.split("'")[0]!).join(" ");
+  const who = whoIn(text, notes);
+  if (!who) return null;
+  const left = LEFT.exec(t);
+  if (BIRTHDAY.test(t)) {
+    const unit = left?.[1]?.replace(/^gunu?$/, "gün");
+    return { who, aspect: "birthday", rest: left ? `doğum gününe ${unit ? `kaç ${unit}` : "ne kadar"} kaldı` : "doğum günü ne zaman" };
+  }
+  // Yaştan sonra "kaç gün kaldı?" da doğum gününü sorar.
+  if (AGE.test(t)) return { who, aspect: "birthday", rest: TURNING.test(t) ? "kaç yaşına girecek" : "kaç yaşında" };
+  return NAMING.test(t) ? { who, aspect: "name", rest: /\bkim(dir)?$/.test(t) ? "kim" : "adı ne" } : null;
+}
+
 /** Sorunun cevabı; soru kişisel bilgiyle ilgili değilse `null`. */
 export function recall(text: string, notes: string[], now: Date, honorific: string): string | null {
   const w = words(text).map((x) => x.split("'")[0]!);
@@ -173,10 +223,11 @@ export function recall(text: string, notes: string[], now: Date, honorific: stri
   const sir = (s: string) => [s, honorific].filter(Boolean).join(", ") + ".";
   const people = readPeople(notes);
 
-  const left = /\bkac (gun|gunu)\b.*\b(var|kaldi|kalmis)\b|\bne kadar (var|kaldi)\b/.test(t);
-  const birthday = /\bdogum ?gun\w*|\bdogum tarih\w*|\bne zaman dogdu\w*|\bdogumgun\w*/.test(t);
-  const age = /\bkac yas\w*|\byasi(m|n)? (kac|ne)\b/.test(t);
-  const naming = /\b(adi|ismi|isimleri|adlari) (ne|nedir|neydi)\b|\bkim(dir)?$/.test(t);
+  const left = LEFT.exec(t);
+  const birthday = BIRTHDAY.test(t);
+  const age = AGE.test(t);
+  const turning = TURNING.test(t);
+  const naming = NAMING.test(t);
 
   const kins = w.map(kinOf);
   const kin = kins.find(Boolean);
@@ -185,7 +236,7 @@ export function recall(text: string, notes: string[], now: Date, honorific: stri
   const byName = people.filter((p) => p.name && w.some((x) => same(x, fold(p.name!)) && !kinOf(x)));
   const byKin = kin ? people.filter((p) => p.kin === kin && (!which || (p.which && fold(p.which) === which))) : [];
   const about = byName.length ? byName : byKin;
-  const mine = !about.length && !kin && (/\b(yasim|yasindayim|gunum|gunume|gunumu|tarihim|dogdum)\b/.test(t) || (birthday && /\bbenim\b/.test(t)));
+  const mine = !about.length && !kin && (SELF.test(t) || /\bbenim\b/.test(t));
 
   if (birthday || age) {
     const who = about.length ? about : mine ? people.filter((p) => p.self) : [];
@@ -194,10 +245,15 @@ export function recall(text: string, notes: string[], now: Date, honorific: stri
       const said = known.map((p) => {
         const d = p.birth!;
         const days = daysUntil(d, now);
+        if (turning) return `${p.self ? "" : `${called(p)} `}${days ? "" : "bugün "}${ageOf(d, now)! + (days ? 1 : 0)} yaşına ${p.self ? "gireceksiniz" : "girecek"}${days ? `, ${days} gün kaldı` : ""}`;
         if (age) return p.self ? `${ageOf(d, now)} yaşındasınız` : `${called(p)} ${ageOf(d, now)} yaşında`;
         const whose = p.self ? "Doğum gününüz" : `${owner(p)} doğum günü`;
         if (days === 0) return `${whose} bugün`;
-        if (left) return `${p.self ? "Doğum gününüze" : `${owner(p)} doğum gününe`} ${days} gün var`;
+        if (left) {
+          const ms = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).getTime() - now.getTime();
+          const inDays = left[1] ? /^gun/.test(left[1]) : days > 7 && !/\btam\b/.test(t);
+          return `${p.self ? "Doğum gününüze" : `${owner(p)} doğum gününe`} ${inDays ? `${days} gün` : span(ms, left[1])} var`;
+        }
         return `${whose} ${dayMonth(d)}${d.year ? ` ${d.year}` : ""}, ${days} gün kaldı`;
       });
       return sir(said.join(". "));

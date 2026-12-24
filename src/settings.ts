@@ -110,8 +110,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       placeField(),
       field("Karakter", h("textarea", { rows: 3, value: s().persona, placeholder: "Boş bırakırsanız filmdeki gibi sakin, kibar ve esprili olur.",
         onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) })),
-      select("effort", "Düşünme derinliği", [["low", "Hızlı"], ["medium", "Dengeli"], ["high", "Derin"]], "Derin düşünme daha geç cevap verir ve daha çok kredi harcar."),
-      check("webSearch", "İnternette arama", "Güncel sorularda web'de arar. 1.000 arama 10 dolardır.", () => assistant.brain.reset()),
+      // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
+      hasKey && select("effort", "Düşünme derinliği", [["low", "Hızlı"], ["medium", "Dengeli"], ["high", "Derin"]], "Derin düşünme daha geç cevap verir ve daha çok kredi harcar."),
+      hasKey && check("webSearch", "Claude internette arasın", "Güncel sorularda web'de arar. Claude hesabınızdan 1.000 arama için 10 dolar düşer.", () => assistant.brain.reset()),
       keyField(hasKey, () => void render()),
       desktop && h("label", { className: "check" },
         h("input", { type: "checkbox", checked: autostart, onchange: (e: Event) => void window.jarvis!.setAutostart((e.target as HTMLInputElement).checked) }),

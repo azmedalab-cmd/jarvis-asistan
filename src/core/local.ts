@@ -1,9 +1,10 @@
 import type { Lang, Place, ScreenInfo, Step } from "./types";
-import { recall } from "./about";
+import { recall, span } from "./about";
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
 import type { Source } from "./brain";
-import { exchange, exchangeOf, lookUp, topicOf } from "./knowledge";
+import { complete, type Known } from "./follow";
+import { exchange, exchangeOf, lifeAsked, lifeOf, lookUp, topicOf } from "./knowledge";
 import { findRoutine, toAction } from "./routines";
 import { screenTitle, takeScreen } from "./screens";
 import { guess } from "./guess";
@@ -40,8 +41,8 @@ const NUMBER_WORDS: Record<string, number> = {
 
 /** `i` konumunda başlayan sayıyı ve kapladığı kelime sayısını bulur: "otuz beş" → 35, 2. */
 function numberAt(w: string[], i: number): { value: number; size: number } | null {
-  const digits = /^(\d+)(?:'.*)?$/.exec(w[i] ?? "");
-  let value = digits ? Number(digits[1]) : NUMBER_WORDS[(w[i] ?? "").split("'")[0]!];
+  const digits = /^(eksi)?(\d+(?:virgul\d+)?)(?:'.*)?$/.exec(w[i] ?? "");
+  let value = digits ? Number(digits[2]!.replace("virgul", ".")) * (digits[1] ? -1 : 1) : NUMBER_WORDS[(w[i] ?? "").split("'")[0]!];
   if (value === undefined) return null;
   let size = 1;
   const unit = NUMBER_WORDS[w[i + 1] ?? ""];
@@ -262,7 +263,7 @@ const OPERATORS: Record<string, (a: number, b: number) => number> = {
 };
 
 function calculate(text: string): number | null {
-  const w = words(text.replace(/(\d)\s*[x×*]\s*(?=\d)/g, "$1 carpi ").replace(/(\d)\s*\+\s*(?=\d)/g, "$1 arti ").replace(/(\d)\s*[÷/]\s*(?=\d)/g, "$1 bolu "))
+  const w = words(text.replace(/(^|\s)-(?=\d)/g, "$1eksi").replace(/(\d),(?=\d)/g, "$1virgul").replace(/(\d)\s*[x×*]\s*(?=\d)/g, "$1 carpi ").replace(/(\d)\s*\+\s*(?=\d)/g, "$1 arti ").replace(/(\d)\s*[÷/]\s*(?=\d)/g, "$1 bolu "))
     .filter((x) => !/^(kac|eder|yapar|ne|was|ist|what|is|what's|durch|hesapla|esittir)$/.test(x));
   const a = numberAt(w, 0);
   const op = a && OPERATORS[w[a.size] ?? ""];
@@ -294,11 +295,55 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  */
 export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
   if (!ctx.alone) return understand(text, ctx);
+  const talk = (ctx.talk ??= newTalk());
+  const full = completed(text, ctx);
+  talk.asked = full ?? undefined;
+  if (full) return (await understand(full, ctx)) ?? (await lookedUp(full, ctx)) ?? (await understand(text, ctx));
   for (const said of new Set([text.trim(), plainly(text), plainly(mend(text))])) {
     const reply = await understand(said, ctx);
     if (reply !== null) return reply;
   }
   return (await lookedUp(text, ctx)) ?? (await guessed(text, ctx));
+}
+
+const notesOf = ({ settings, memory }: ToolContext["store"]["state"]): string[] =>
+  [...settings.about.split(/\n+|(?<=[.!?])\s+/), ...memory.map((m) => m.text)].map((n) => n.trim()).filter(Boolean);
+
+const MEMORY_MS = 6 * 3_600_000;
+
+/** Yarım soruyu son saatlerdeki sorulara bakarak tamamlar. Sorular kayıttan okunur; Jarvis kapanıp açılsa da unutulmaz. */
+function completed(text: string, ctx: LocalContext): string | null {
+  const { state } = ctx.tools.store;
+  if (state.settings.lang !== "tr") return null;
+  const now = (ctx.now ?? new Date()).getTime();
+  const known: Known = {
+    notes: notesOf(state),
+    sum: calculate,
+    timer: (x) => parseTimer(x) !== null,
+    app: (x) => {
+      const step = parseStep(x, ctx.apps, ctx.screens);
+      return step?.action === "open_app" || step?.action === "close_app" ? step.value : undefined;
+    },
+  };
+  const history: string[] = [];
+  for (const e of state.log.filter((x) => x.who === "user" && now - Date.parse(x.at) < MEMORY_MS).slice(-8)) history.unshift(complete(e.text, history, known) ?? e.text);
+  return complete(text, history, known) ?? complete(mend(text), history, known);
+}
+
+/** "Az önce ne sordum?", "Ne dedin?" */
+function remembered(text: string, ctx: LocalContext, sir: (s: string) => string): string | null {
+  const t = fold(text);
+  const said = (who: "user" | "assistant") => ctx.tools.store.state.log.filter((x) => x.who === who).map((x) => x.text);
+  if (/^(ne dedin|ne demistin|son ne dedin|az once ne dedin|anlamadim|duyamadim|tekrar (et|soyle|eder misin|soyler misin)|tekrarla|tekrarlar misin|bir daha soyle\w*)( jarvis)?$/.test(t)) return said("assistant").at(-1) ?? null;
+  if (/\b(onceki|eski|son) (sorularim|sorduklarim)\b|\bneler sor(dum|mustum)\b/.test(t)) {
+    const list = said("user").slice(-5);
+    return list.length ? `Son sorduklarınız: ${list.map((x) => `“${x}”`).join(", ")}.` : null;
+  }
+  if (/\b(az once|demin|en son|son olarak|once) ne (sor|de|soyle)(dim|dum|mistim|mustum)\b|\b(son|onceki) sorum (ne|neydi|nedir)$|^ne (sormustum|demistim)$/.test(t)) {
+    const last = said("user").at(-1);
+    return last ? sir(`“${last}” demiştiniz`) : null;
+  }
+  return null;
 }
 
 /** Son çare: bilinen bir isteğe benziyorsa onu yapar, emin değilse sorar. */
@@ -329,7 +374,15 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (timer) {
     const { seconds, label } = timer;
     await tool("set_timer", { seconds, label: label ? `${L[lang].up}: ${label}` : L[lang].up });
+    const talk = (ctx.talk ??= newTalk());
+    talk.timers = [...(talk.timers ?? []).filter((x) => x.at > now.getTime()), { label, at: now.getTime() + seconds * 1000 }];
     return sir(L[lang].timer);
+  }
+  const wait = /^(?:sureye|zamanlayiciya|hatirlaticiya|alarma|sure)(?: tam)? (?:kac (saniye|dakika|saat|gun)|ne kadar) (?:kaldi|var)$/.exec(t);
+  if (wait) {
+    const left = (ctx.talk?.timers ?? []).filter((x) => x.at > now.getTime()).sort((a, b) => a.at - b.at);
+    if (!left.length) return sir("Şu an çalışan bir hatırlatıcı yok");
+    return sir(left.map((x) => `${x.label ? `“${x.label}” için ` : ""}${span(x.at - now.getTime(), wait[1])} kaldı`).join(". "));
   }
   const sum = calculate(text);
   if (sum !== null) return sir(sum.toLocaleString(LOCALE[lang], { maximumFractionDigits: 4 }));
@@ -452,8 +505,9 @@ async function lookedUp(text: string, ctx: LocalContext): Promise<string | null>
       const n = (x: number) => x.toLocaleString(LOCALE[lang], { maximumFractionDigits: 2 });
       return `${n(money.amount)} ${money.from[1]} ${n(await exchange(money, get))} ${money.to[1]}${{ tr: " ediyor", de: "", en: "" }[lang]}${honorific ? `, ${honorific}` : ""}.`;
     }
+    const life = lang === "tr" ? lifeAsked(text) : null;
     const topic = topicOf(text);
-    const found = topic && (await lookUp(topic, lang, get));
+    const found = life ? await lifeOf(life, get, ctx.now ?? new Date()) : topic && (await lookUp(topic, lang, get, /\bdaha fazla\b/.test(fold(text))));
     if (!found) return null;
     ctx.sources?.push({ title: `Vikipedi: ${found.title}`, url: found.url });
     return found.text;
@@ -471,10 +525,10 @@ async function alone(
   tool: (name: string, input: unknown) => Promise<string>,
 ): Promise<string | null> {
   const { store } = ctx.tools;
-  const { settings, routines, memory } = store.state;
+  const { settings, routines } = store.state;
   const tokens = text.trim().replace(/[.!?]+$/, "").split(/\s+/);
 
-  const notes = [...settings.about.split(/\n+|(?<=[.!?])\s+/), ...memory.map((m) => m.text)].map((n) => n.trim()).filter(Boolean);
+  const notes = notesOf(store.state);
 
   const mode = parseMode(text, ctx.apps, ctx.screens);
   if (mode) {
@@ -557,7 +611,10 @@ async function alone(
       saveMode: (name, steps) => tool("save_routine", { name, steps }),
       search: async (q) => void (await ctx.tools.act({ type: "open_url", url: `https://www.google.com/search?q=${encodeURIComponent(q)}` })),
     });
-    if (said) return said;
+    const again = said ?? remembered(text, ctx, sir);
+    if (again) return again;
+    // Öncesinde bağlanacak bir soru yoksa tahmin etmek yerine sorar.
+    if (/^(tam )?(olarak )?(daha )?(kac (saniye|dakika|saat|gun|hafta|ay)|ne kadar)( zaman| sure)? (kaldi|kalmis)$/.test(t)) return "Neye ne kadar kaldığını soruyorsunuz? Örneğin “Doğum günüme kaç saat kaldı?” diyebilirsiniz.";
   }
   if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|\bne ise yar\w*|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir(HELP);
   return null;

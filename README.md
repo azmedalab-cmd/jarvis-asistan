@@ -37,6 +37,7 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Hatırlatıcı | "10 dakika sonra suyu kapatmayı hatırlat" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
 | Bilgi | "Saat kaç?", "Pil ne kadar?", "12 çarpı 7", "Atatürk kimdir?", "Dolar kaç lira?" |
+| Önceki soruyu sürdürme | "Doğum günüm ne zaman?" sonra "Kaç saat kaldı?"; "Atatürk kimdir?" sonra "Ne zaman doğdu?"; "Bugün hava nasıl?" sonra "Peki yarın?" |
 | Öneri ve sohbet | "Bugün ne izlesem?", "Mod yapmak için fikir ver", "Canım sıkılıyor", "Bana bir masal anlat" |
 | Kendini güncelleme | "Artık adın Friday olsun", "Bana patron de", "Almanca konuş" |
 

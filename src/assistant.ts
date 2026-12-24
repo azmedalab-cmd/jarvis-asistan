@@ -307,7 +307,7 @@ export class Assistant {
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
   private cannot(text: string): string {
     const { lang, honorific } = this.store.state.settings;
-    if (lang === "tr") this.talkState.offer = { kind: "search", query: text };
+    if (lang === "tr") this.talkState.offer = { kind: "search", query: this.talkState.asked ?? text };
     const sorry = { tr: "Bunu henüz bilmiyorum", de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
     const hint = { tr: "İnternette arayayım mı?", de: "Fragen Sie mich gern: Was kannst du?", en: "You may ask: what can you do?" }[lang];
     return `${[sorry, honorific].filter(Boolean).join(", ")}. ${hint}`;

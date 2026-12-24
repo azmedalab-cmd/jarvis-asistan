@@ -22,6 +22,7 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | Uçtan uca deneme: gerçek insan sesi ve mikrofonla (yapay sesle denendi) | Ses | bekliyor |
 | Gerçek telefonda deneme (canlı site telefon boyutunda tarayıcıda denendi: yüklenebiliyor, internetsiz açılıyor) | Yayın | bekliyor |
 | Daha zeki cevaplar: Hakkımda soruları, öneriler, Vikipedi, döviz, kibar ve farklı söylenen istekler | Beyin | bitti |
+| Önceki soruları aklında tutma ("Kaç saat kaldı?", "Peki yarın?", "Onu kapat") | Beyin | bitti |
 | Türkçeye özel ses tanıma, sözü kesmeme, uygulama adlarını düzeltme (yapay sesle denendi) | Ses | bitti |
 | Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe` kullanıcının bilgisayarına kurulu |
 | Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
@@ -68,7 +69,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Ses tanıma ipucunda mod adı olmaz** (`speechHints`): model, olmayan modu listedekine benzetip yanlışını çalıştırıyor.
 - **Türkçede ses tanıma `kulak` modelidir** (`src/voice/kulak.ts`), işlemcide çalışır. Whisper yalnızca Almanca ve İngilizce içindir: ekran kartı doluyken bir cümle yarım dakika sürebiliyor.
 - **Cümle sonu** sözlere bakılarak bulunur (`src/voice/pause.ts`): bitmiş komut ~0,5 sn, yarım kalan söz ~1,8 sn bekler.
-- **Claude yokken anlama sırası** (`runLocal`): kalıplar, kibar ekleri atılmış hali, yazım düzeltmesi, Vikipedi/döviz, benzetme (`guess.ts`). Bilgisayarı değiştiren benzetme hep sorulur.
+- **Claude yokken anlama sırası** (`runLocal`): önceki soruyla tamamlama (`follow.ts`), kalıplar, kibar ekleri atılmış hali, yazım düzeltmesi, Vikipedi/döviz, benzetme (`guess.ts`). Bilgisayarı değiştiren benzetme hep sorulur.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
 

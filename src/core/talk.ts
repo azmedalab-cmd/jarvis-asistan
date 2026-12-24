@@ -11,6 +11,10 @@ import type { Routine, Step } from "./types";
 export interface Talk {
   offer?: { kind: "mode"; name: string; steps: Step[] } | { kind: "search"; query: string } | { kind: "command"; text: string };
   topic?: Topic | "mode" | "joke";
+  /** Yarım sorunun önceki sorularla tamamlanmış hâli; cevap bulunamazsa internette bu aranır. */
+  asked?: string;
+  /** Kurulan hatırlatıcıların biteceği an (ms) */
+  timers?: { label: string; at: number }[];
   /** Bu oturumda söylenenler tekrar edilmesin. */
   used: Set<string>;
 }

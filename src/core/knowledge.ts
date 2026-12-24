@@ -1,3 +1,4 @@
+import { ageOf, dateIn, type FactDate } from "./about";
 import { fold } from "./text";
 import type { Lang } from "./types";
 import type { Fetcher } from "./world";
@@ -22,7 +23,7 @@ function askedTopic(text: string): string | null {
   const drop = (from: number, to = w.length) => tokens.slice(from, to).join(" ").replace(/['’]\p{L}+$/u, "");
   const start = /^(peki|bana|biraz|acaba|lutfen|jarvis)$/.test(w[0]!) ? 1 : 0;
   const tail: [RegExp, number][] = [
-    [/ (hakkinda|ile ilgili) (kisaca )?(bilgi|bir seyler?) (ver|verir|verebilir|anlat|soyle)( misin)?$/, 0],
+    [/ (hakkinda|ile ilgili) (kisaca |daha fazla )?(bilgi|bir seyler?) (ver|verir|verebilir|anlat|soyle)( misin)?$/, 0],
     [/ (hakkinda|ile ilgili) ne (biliyorsun|soyleyebilirsin)$/, 0],
     [/ ne ?dir$| kim ?dir$| ne demek(tir)?$| kimdi$| neydi$| kim$/, 0],
     [/ (anlat|anlatir misin|anlatabilir misin|acikla|aciklar misin|tanit)$/, 1],
@@ -69,11 +70,22 @@ function brief(extract: string, limit: number): string {
   return out.trim();
 }
 
-export async function lookUp(topic: string, lang: Lang, get: Fetcher, limit = 330): Promise<Article | null> {
+/** `more`: ilk cevapta söylenenden sonrası */
+export async function lookUp(topic: string, lang: Lang, get: Fetcher, more = false): Promise<Article | null> {
+  const page = await findPage(topic, lang, get, more ? 10 : 5);
+  if (!page) return null;
+  const first = brief(page.extract!, 330);
+  const text = more ? brief(page.extract!, 1100).slice(first.length).trim() || "Vikipedi'nin özetinde bundan fazlası yok." : first;
+  return { title: page.title, text, url: pageUrl(page, lang) };
+}
+
+const pageUrl = (page: Page, lang: Lang) => `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`;
+
+async function findPage(topic: string, lang: Lang, get: Fetcher, sentences: number): Promise<Page | null> {
   const read = async (generator: Record<string, string>): Promise<Page[]> => {
     const q = new URLSearchParams({
       action: "query", format: "json", formatversion: "2", origin: "*", redirects: "1",
-      prop: "extracts|pageprops", ppprop: "disambiguation", exintro: "1", explaintext: "1", exsentences: "5", exlimit: "5",
+      prop: "extracts|pageprops", ppprop: "disambiguation", exintro: "1", explaintext: "1", exsentences: String(sentences), exlimit: "5",
       ...generator,
     });
     const pages = JSON.parse(await get(`https://${lang}.wikipedia.org/w/api.php?${q}`))?.query?.pages;
@@ -90,8 +102,71 @@ export async function lookUp(topic: string, lang: Lang, get: Fetcher, limit = 33
       return key.length > 0 && key.every((k) => about.includes(k));
     });
   }
-  if (!page) return null;
-  return { title: page.title, text: brief(page.extract!, limit), url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}` };
+  return page ?? null;
+}
+
+const LIFE = /^(.+?) (?:(ne zaman|hangi yil(?:da)?|kac yilinda|nerede|nerde|kac yasinda) (dog(?:du|mus)|oldu|olmus|vefat et(?:ti|mis))|kac yasinda|nereli)$/;
+
+/** "Atatürk ne zaman doğdu?", "Messi kaç yaşında?" → kim ve ne sorulduğu */
+export function lifeAsked(text: string): { who: string; what: "when" | "where" | "age"; died: boolean; rest: string } | null {
+  const tokens = text.trim().replace(/[.!?…]+$/, "").split(/\s+/).filter((x) => fold(x));
+  const w = tokens.map(fold);
+  const start = /^(peki|acaba|jarvis)$/.test(w[0] ?? "") ? 1 : 0;
+  const m = LIFE.exec(w.slice(start).join(" "));
+  if (!m || w.length > 9) return null;
+  // "Fetih ne zaman oldu?" ölüm sorusu değildir; harfler Türkçe yazılmışsa ayırt edilir.
+  if (/(?<!\p{L})(oldu|olmuş)(?!\p{L})/iu.test(text) && /[ığüşöçİ]/i.test(text)) return null;
+  const size = m[1]!.split(" ").length;
+  const who = tokens.slice(start, start + size).join(" ").replace(/['’]\p{L}+$/u, "");
+  if (NOT_A_TOPIC.test(fold(who))) return null;
+  const what = /yasinda/.test(m[0]) ? "age" : /nere/.test(m[0]) ? "where" : "when";
+  return { who, what, died: /^(ol|v)/.test(m[3] ?? ""), rest: tokens.slice(start + size).join(" ") };
+}
+
+/** Maddenin başındaki parantezden doğum ve ölüm bilgisini okur: "(2 Ocak 1943, İstanbul - 1 Şubat 1999, İstanbul)" */
+export function lifeIn(extract: string): { born: Moment; died?: Moment } | null {
+  for (const [, inside] of extract.slice(0, 700).matchAll(/\(([^()]+)\)/g)) {
+    const part = inside!.split(/;\s*/).find((x) => /\d{3,4}/.test(x));
+    if (!part) continue;
+    const [a, b] = part.split(/\s+[-–—]\s+/).map(moment);
+    if (a && b) return { born: a, died: b };
+    if (a && !part.match(/\s[-–—]\s/) && /^\s*(d\.|doğum)/i.test(part)) return { born: a };
+  }
+  return null;
+}
+
+interface Moment {
+  date?: FactDate;
+  year: number;
+  place?: string;
+}
+
+function moment(text: string): Moment | null {
+  const m = /^\s*(?:d\.|ö\.|doğum:?|ölüm:?)?\s*((?:\d{1,2} \p{L}+ )?(\d{3,4}))(?:\s*,\s*(.+))?\s*$/iu.exec(text);
+  if (!m) return null;
+  const date = dateIn(m[1]!);
+  return { year: Number(m[2]), ...(date && { date: { ...date, year: Number(m[2]) } }), ...(m[3] && { place: m[3].trim() }) };
+}
+
+/** Kişinin doğum, ölüm ve yaş sorularını Vikipedi'den cevaplar; tarih bulunamazsa `null`. */
+export async function lifeOf(q: NonNullable<ReturnType<typeof lifeAsked>>, get: Fetcher, now: Date): Promise<Article | null> {
+  const page = await findPage(q.who, "tr", get, 5);
+  const life = page && lifeIn(page.extract!);
+  if (!life) return null;
+  const { born, died } = life;
+  const say = (m: Moment) => (m.date ? `${m.date.day} ${new Date(2000, m.date.month - 1, 1).toLocaleDateString("tr-TR", { month: "long" })} ${m.year}` : String(m.year));
+  const at = (m: Moment) => (m.date ? new Date(m.year, m.date.month - 1, m.date.day) : new Date(m.year, 11, 31));
+  const age = (end: Date) => `${born.date && (!died || died.date) ? "" : "yaklaşık "}${born.date ? ageOf(born.date, end) : end.getFullYear() - born.year}`;
+  let text: string | undefined;
+  if (q.what === "where") {
+    const place = q.died ? died?.place : born.place;
+    text = place && `${page.title}, ${q.died ? "ölüm" : "doğum"} yeri: ${place}.`;
+  } else if (q.what === "age") {
+    text = died ? `${page.title} ${say(died)} ${died.date ? "tarihinde" : "yılında"}, ${age(at(died))} yaşındayken vefat etti.` : `${page.title} ${age(now)} yaşında.`;
+  } else if (q.died) {
+    text = died ? `${page.title} ${say(died)} ${died.date ? "tarihinde" : "yılında"} vefat etti.` : `Vikipedi'de ${page.title} için bir ölüm tarihi yok.`;
+  } else text = `${page.title}, ${say(born)} doğumlu.`;
+  return text ? { title: page.title, text, url: pageUrl(page, "tr") } : null;
 }
 
 const MONEY: [RegExp, string, string][] = [
