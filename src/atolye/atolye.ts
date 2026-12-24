@@ -1,0 +1,645 @@
+import type { Bridge } from "../../electron/preload";
+import type { Camera } from "../camera/camera";
+import type { StudioFrame } from "../camera/studio";
+import type { Lang, PcInfo } from "../core/types";
+import type { Fetcher } from "../core/world";
+import { h, icon } from "../dom";
+import { Grips, LOOSE, place, type Hand } from "./grips";
+import type { Hologram, HoloInfo } from "./hologram";
+import { computer, motor, reading, type SamplePart } from "./samples";
+import { Stage } from "./stage";
+import { narrator, type Narrate } from "./tell";
+import type { FileKind, Found, ModelData, PartData, WorkerAnswer, WorkerAsk } from "./types";
+import { readWish, toEnglish, type Wish } from "./words";
+
+export interface AtolyeDeps {
+  camera: Camera;
+  models: Pick<Bridge, "findModels" | "loadModel" | "glass" | "isLaptop">;
+  lang(): Lang;
+  /** Vikipedi: çeviri ve sunum anlatımı */
+  get: Fetcher;
+  watchPc(show: (info: PcInfo) => void): () => void;
+  say(text: string): void;
+  speaking(): boolean;
+  silence(): void;
+  /** Sunumda söylenecekler; verilmezse parça adları ve Vikipedi kullanılır. */
+  narrate?: Narrate;
+  /** Ekran kapandı; bellek boşaldı. */
+  closed(): void;
+}
+
+/** Ekranda en çok bu kadar model durur ve hepsi birlikte bu kadar üçgenden oluşur; bilgisayar kasmasın. */
+const MAX_MODELS = 4;
+const MAX_TRIANGLES = 160_000;
+const PER_MODEL = 60_000;
+const MAX_FILE = 200_000_000;
+/** İşlemcinin anlık sıçramaları parçayı kızartmasın: son okumaların ortalaması */
+const CPU_READS = 4;
+const HINT = "Ne görmek istersiniz? (motor, Eyfel Kulesi, bilgisayarım)";
+const HELP = "Tutup çevirin, iki elle büyütün, yumruğunuzla taşıyın. İki elinizi açınca parçalarına ayrılır.";
+const HELP_MOUSE = "Sol tuşla çevirin, sağ tuşla taşıyın, tekerlekle büyütün. Çift tıklayınca parçalarına ayrılır.";
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface Mark {
+  model: Hologram;
+  part?: number;
+  el: HTMLElement;
+  /** Etiketin eni ve boyu; yazısı değişince yeniden ölçülür. */
+  size?: { w: number; h: number } | undefined;
+}
+
+/**
+ * Atölye ekranı: 3D modelleri kamera görüntüsünün üstünde elle ya da fareyle incelemek için. `main.ts` yalnızca açılırken
+ * yükler; `close` her şeyi bellekten çıkarır.
+ *
+ * Dışarıdan kullanım: `command("bana bir motor göster")` yazılmış gibi çalışır. Ayrı ayrı: `show`, `split`, `join`,
+ * `reset`, `showPc`, `present`, `partName`.
+ */
+export class Atolye {
+  private root: HTMLElement;
+  private video = h("video", { muted: true, autoplay: true, playsInline: true, "aria-hidden": "true" });
+  private canvas = h("canvas", { "aria-label": "3D modeller" });
+  private marks = h("div", { className: "at-marks", "aria-hidden": "true" });
+  private cards = h("div", { className: "at-cards", hidden: true });
+  private caption = h("p", { className: "at-caption", hidden: true });
+  private note = h("p", { className: "at-note", role: "status" });
+  private credit = h("p", { className: "at-credit" });
+  private input = h("input", { type: "text", placeholder: HINT, autocomplete: "off", spellcheck: false, "aria-label": "Ne görmek istersiniz?", enterkeyhint: "send" });
+  private picker = h("input", { type: "file", accept: ".glb,.obj,.stl", hidden: true });
+
+  private stage: Stage;
+  private grips: Grips;
+  private hands: Hand[] = [];
+  private cursors: { el: HTMLElement; x: number; y: number; id: number }[] = [];
+  private hover?: Mark;
+  private labels: Mark[] = [];
+  private choices: { found: Found[]; asked: string }[] = [];
+  /** Yeni istek gelince eskisi sonuç verse de kullanılmaz. */
+  private turn = 0;
+  private showing = 0;
+  private worker?: Worker;
+  private jobs = new Map<number, { done(m: ModelData): void; fail(e: Error): void }>();
+  private jobId = 0;
+  private unwatch?: () => void;
+  private reads: number[] = [];
+  private toldHeat = false;
+  private pc?: PcInfo;
+  private closed = false;
+  private off: (() => void)[] = [];
+  private noteTimer?: ReturnType<typeof setTimeout>;
+
+  constructor(private deps: AtolyeDeps) {
+    const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
+    this.root = h("section", { id: "atolye", "aria-label": "Atölye" },
+      this.video, this.canvas, this.marks,
+      h("div", { className: "at-bar" }, button("Sıfırla", "reset", () => this.reset()), button("Kapat", "close", () => this.close())),
+      h("div", { className: "at-foot" }, this.caption, this.cards, this.note,
+        h("form", { onsubmit: (e: Event) => this.submit(e) }, this.input, h("button", { type: "submit" }, "Gönder")), this.credit),
+      this.picker);
+    document.body.append(this.root);
+    document.body.dataset.atolye = "open";
+    this.stage = new Stage(this.canvas, {
+      press: (x, y) => this.press(x, y),
+      grabbed: () => this.presenting && this.stopPresenting("Sunumu durdurdum."),
+      whole: (m) => this.tell(`“${m.info.title}” tek parça, ayrılmıyor. Parçalı bir model için “örnek motor” yazın.`),
+      drawn: () => this.place(),
+      tick: (dt) => this.moveCursors(dt),
+    });
+    this.grips = new Grips(this.stage);
+    this.stage.mouse();
+    this.listen();
+    void this.deps.models.glass(true);
+    void this.openCamera();
+    this.input.focus();
+  }
+
+  private listen(): void {
+    const on = <T extends EventTarget>(target: T, type: string, fn: (e: any) => void, options?: AddEventListenerOptions) => {
+      target.addEventListener(type, fn, options);
+      this.off.push(() => target.removeEventListener(type, fn, options));
+    };
+    const size = new ResizeObserver(() => this.stage.resize());
+    size.observe(this.root);
+    this.off.push(() => size.disconnect(), this.deps.camera.onChange(() => this.showCamera()));
+    // Ana ekranın Esc tuşu (konuşmayı kes) araya girmesin.
+    on(window, "keydown", (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      e.stopImmediatePropagation();
+      this.close();
+    }, { capture: true });
+    on(this.root, "dragover", (e: DragEvent) => e.preventDefault());
+    on(this.root, "drop", (e: DragEvent) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files[0];
+      if (file) void this.openFile(file);
+    });
+    on(this.picker, "change", () => {
+      const file = this.picker.files?.[0];
+      this.picker.value = "";
+      if (file) void this.openFile(file);
+    });
+    on(this.canvas, "pointermove", (e: PointerEvent) => {
+      if (e.buttons) return;
+      const { x, y } = this.stage.under(e);
+      this.point(x, y);
+    });
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.turn++;
+    this.stopPresenting();
+    this.unwatch?.();
+    this.off.forEach((fn) => fn());
+    clearTimeout(this.noteTimer);
+    this.deps.camera.closeStudio();
+    this.video.srcObject = null;
+    this.stopWorker();
+    this.stage.dispose();
+    this.root.remove();
+    delete document.body.dataset.atolye;
+    void this.deps.models.glass(false);
+    this.deps.closed();
+  }
+
+  /** Pencere gizlenince ne çizilir ne de kamera kullanılır; geri gelince sürer. */
+  visible(on: boolean): void {
+    if (this.closed) return;
+    this.stage.sleep(!on);
+    if (on) return void this.openCamera();
+    this.stopPresenting();
+    this.deps.camera.closeStudio();
+    this.setHands([]);
+  }
+
+  // ---- Kamera ve eller ----
+
+  private async openCamera(): Promise<void> {
+    const result = await this.deps.camera.openStudio((frame) => this.see(frame));
+    if (this.closed) return this.deps.camera.closeStudio();
+    this.showCamera();
+    this.tell(result.ok ? HELP : `${result.message} ${HELP_MOUSE}`, 12_000);
+  }
+
+  private showCamera(): void {
+    const { stream, state, text } = this.deps.camera;
+    if (this.video.srcObject !== (stream ?? null)) this.video.srcObject = stream ?? null;
+    this.root.dataset.camera = stream ? "on" : "off";
+    if (state === "opening") this.tell(text, 60_000);
+    if (state !== "on" && this.hands.length) this.setHands([]);
+  }
+
+  private see(frame: StudioFrame): void {
+    if (this.closed) return;
+    const { aspect } = this.stage;
+    this.setHands(frame.hands.map(({ id, grip, roll, confidence, lost, ...hand }) => ({ id, grip, roll, confidence, lost, ...place(frame, hand, aspect) })), frame.at);
+  }
+
+  /** Elleri uygular; denemede kamera yerine buradan verilir. */
+  setHands(hands: Hand[], at = performance.now()): void {
+    this.hands = hands;
+    if (hands.length) this.stage.source = "hand";
+    this.grips.update(hands, at, this.stage.aspect);
+    const free = hands.find((x) => x.grip !== "pinch" && x.grip !== "fist" && !x.lost);
+    if (free && !this.grips.holding) this.point(free.x, free.y);
+    else if (!hands.length) this.setHover(null);
+    this.stage.wake();
+  }
+
+  private moveCursors(dt: number): boolean {
+    const { hands, cursors } = this;
+    while (cursors.length < hands.length) {
+      const el = h("i", { className: "at-hand" });
+      this.marks.append(el);
+      cursors.push({ el, x: 0, y: 0, id: -1 });
+    }
+    while (cursors.length > hands.length) cursors.pop()!.el.remove();
+    const k = 1 - Math.exp(-dt / 0.045);
+    let moving = false;
+    hands.forEach((hand, i) => {
+      const c = cursors[i]!;
+      if (c.id !== hand.id) Object.assign(c, { id: hand.id, x: hand.x, y: hand.y });
+      if (Math.abs(hand.x - c.x) + Math.abs(hand.y - c.y) > 0.0005) moving = true;
+      c.x += (hand.x - c.x) * k;
+      c.y += (hand.y - c.y) * k;
+      const grip = hand.lost ? "lost" : hand.grip;
+      if (c.el.dataset.grip !== grip) c.el.dataset.grip = grip;
+      this.put(c.el, c);
+    });
+    return moving;
+  }
+
+  private put(el: HTMLElement, { x, y }: { x: number; y: number }): void {
+    el.style.transform = `translate(${(x * this.root.clientWidth).toFixed(1)}px, ${(y * this.root.clientHeight).toFixed(1)}px)`;
+  }
+
+  /** Elle bir seçenek kartına dokunma */
+  private press(x: number, y: number): boolean {
+    const el = document.elementFromPoint(x * this.root.clientWidth, y * this.root.clientHeight)?.closest<HTMLButtonElement>(".at-cards button");
+    el?.click();
+    return !!el;
+  }
+
+  // ---- Etiketler ----
+
+  /** Elin ya da farenin üstünde durduğu parça aydınlanır, dağılmışsa adı yazar. */
+  private point(x: number, y: number): void {
+    if (this.presenting) return;
+    const hit = this.stage.at(x, y);
+    const model = hit && this.stage.byId(hit.model);
+    this.setHover(model ? { model, part: model.spread >= LOOSE ? hit.part : undefined } : null);
+  }
+
+  private setHover(to: { model: Hologram; part?: number | undefined } | null): void {
+    if (this.hover?.model === to?.model && this.hover?.part === to?.part) return;
+    if (this.hover) this.shine(this.hover.model, this.hover.part, 0);
+    this.hover?.el.remove();
+    this.hover = undefined;
+    if (!to) return;
+    this.shine(to.model, to.part, 0.3);
+    const p = to.part === undefined ? undefined : to.model.parts[to.part];
+    const el = h("span", { className: "at-label" }, p && !this.labels.some((l) => l.model === to.model) ? p.name : "");
+    if (!el.textContent) el.hidden = true;
+    this.marks.append(el);
+    this.hover = { model: to.model, ...(to.part !== undefined && { part: to.part }), el };
+    this.place();
+  }
+
+  private shine(model: Hologram, part: number | undefined, glow: number): void {
+    if (model.held) return;
+    model.parts.forEach((p, i) => (p.glow.to = part === undefined || i === part ? glow : 0));
+    this.stage.wake();
+  }
+
+  private place(): void {
+    if (this.hover) this.put(this.hover.el, this.stage.spot(this.hover.model, this.hover.part));
+    if (this.labels.length) this.placeLabels();
+  }
+
+  /** Etiketler birbirini örtmez: aşağıdaki yerinde kalır, üstüne binen yukarı kayar. */
+  private placeLabels(): void {
+    const { clientWidth, clientHeight } = this.root;
+    const shown = this.labels.filter((l) => !l.el.hidden).map((l) => {
+      const at = this.stage.spot(l.model, l.part);
+      const { w, h } = (l.size ??= { w: l.el.offsetWidth, h: l.el.offsetHeight });
+      return { l, x: at.x * clientWidth, y: at.y * clientHeight, w, h };
+    }).sort((a, b) => b.y - a.y);
+    shown.forEach((a, i) => {
+      for (let k = 0; k < i; k++) {
+        const b = shown[k]!;
+        if (Math.abs(a.x - b.x) >= (a.w + b.w) / 2 + 4 || a.y <= b.y - b.h - 4 || a.y - a.h - 4 >= b.y) continue;
+        a.y = b.y - b.h - 4;
+        k = -1;
+      }
+      this.put(a.l.el, { x: a.x / clientWidth, y: a.y / clientHeight });
+    });
+  }
+
+  /** Elin altındaki ya da tutulan parçanın adı; "bu parça ne?" sorusu için */
+  get partName(): string | null {
+    const { hover } = this;
+    return hover?.part === undefined ? null : hover.model.parts[hover.part]!.name;
+  }
+
+  // ---- Sözler ----
+
+  private submit(e: Event): void {
+    e.preventDefault();
+    const text = this.input.value.trim();
+    if (!text) return;
+    this.input.value = "";
+    void this.command(text);
+  }
+
+  /** Yazılan ya da söylenen sözü yapar; Atölye'yle ilgisi yoksa `false`. */
+  async command(text: string): Promise<boolean> {
+    const wish = readWish(text, !this.cards.hidden);
+    if (!wish) return false;
+    await this.act(wish);
+    return true;
+  }
+
+  async act(wish: Wish): Promise<void> {
+    if (wish.do !== "present" && wish.do !== "stop") this.stopPresenting();
+    if (wish.do === "show") return this.show(wish.what, wish.fresh);
+    if (wish.do === "pick") return this.pick(wish.n - 1);
+    if (wish.do === "reset") return this.reset();
+    if (wish.do === "close") return this.close();
+    if (wish.do === "split") return this.split();
+    if (wish.do === "join") return this.join();
+    if (wish.do === "pc") return this.showPc();
+    if (wish.do === "motor") return this.showMotor();
+    if (wish.do === "file") return this.picker.click();
+    if (wish.do === "present") return this.present();
+    this.stopPresenting("Durdum.");
+    this.deps.silence();
+  }
+
+  private tell(text: string, ms = 9000): void {
+    clearTimeout(this.noteTimer);
+    if (this.note.textContent !== text) this.note.textContent = text;
+    this.noteTimer = setTimeout(() => (this.note.textContent = ""), ms);
+  }
+
+  /** Yeni istek: süren arama, seçenekler ve sunum bırakılır. */
+  private begin(): number {
+    this.stopPresenting();
+    this.choose([], "");
+    delete this.root.dataset.busy;
+    return ++this.turn;
+  }
+
+  reset(): void {
+    this.begin();
+    this.grips.release();
+    this.setHover(null);
+    for (const m of [...this.stage.models]) this.drop(m);
+    this.tell("");
+    this.input.focus();
+  }
+
+  split(): void {
+    const m = this.stage.focus;
+    if (!m) return this.tell("Ekranda model yok. Görmek istediğinizi yazın.");
+    if (!m.splits) return this.stage.whole(m.id);
+    m.stop();
+    this.stage.spread(m.id, 1);
+  }
+  join(): void {
+    if (this.stage.focus) this.stage.spread(this.stage.focus.id, 0);
+  }
+
+  // ---- Modeller ----
+
+  private drop(m: Hologram): void {
+    this.grips.forget(m.id);
+    if (this.hover?.model === m) this.setHover(null);
+    this.labels = this.labels.filter((l) => l.model !== m || void l.el.remove());
+    this.stage.remove(m);
+    if (m.info.kind === "pc") {
+      this.unwatch?.();
+      this.unwatch = undefined;
+    }
+    this.showCredit();
+  }
+
+  private put3d(info: HoloInfo, parts: (PartData | SamplePart)[]): Hologram {
+    const size = parts.reduce((n, p) => n + p.index.length / 3, 0);
+    const { models } = this.stage;
+    let gone = 0;
+    while (models.length && (models.length >= MAX_MODELS || this.stage.triangles + size > MAX_TRIANGLES)) {
+      this.drop(models[0]!);
+      gone++;
+    }
+    if (gone) this.tell(`Bilgisayar yavaşlamasın diye en eski ${gone > 1 ? `${gone} modeli` : "modeli"} kaldırdım.`);
+    const model = this.stage.add(info, parts);
+    this.showCredit();
+    return model;
+  }
+
+  private showCredit(): void {
+    const lines = this.stage.models.flatMap(({ info: { credit } }) => (credit ? [`${credit.name}, ${credit.author || "adı yok"} (${credit.license}, Sketchfab)`] : []));
+    this.credit.textContent = [...new Set(lines)].join(" · ");
+  }
+
+  /** `what`: kullanıcının sözüyle aranacak şey */
+  async show(what: string, fresh = false): Promise<void> {
+    const turn = this.begin();
+    this.tell(`“${what}” aranıyor.`, 60_000);
+    this.root.dataset.busy = "";
+    try {
+      const words = await toEnglish(what, this.deps.lang(), this.deps.get);
+      if (turn !== this.turn) return;
+      const slow = setTimeout(() => turn === this.turn && this.tell(`“${what}” aranıyor. İlk aramada model listesi de iniyor (20 MB), biraz sürebilir.`, 120_000), 4500);
+      const { found, near } = await this.deps.models.findModels(words, fresh).finally(() => clearTimeout(slow));
+      if (turn !== this.turn) return;
+      if (found.length === 1) return await this.load(found[0]!, what, words, turn);
+      if (found.length) {
+        this.tell("Hangisini getireyim?", 60_000);
+        return this.choose(found, what, words);
+      }
+      if (!near.length) return this.tell(`“${what}” için 3D model bulamadım. Daha genel bir söz deneyin${what === words ? "" : ` (İngilizcesiyle aradım: ${words})`}.`, 15_000);
+      this.tell(`“${what}” modelini bulamadım. Bunlar yakın olabilir.`, 60_000);
+      this.choose(near, what, words);
+    } catch (e) {
+      if (turn !== this.turn) return;
+      console.error(e);
+      this.tell(`Model kaynağına ulaşamadım. İnternetinizi kontrol edip yeniden deneyin.${/motor/i.test(what) ? " İnternetsiz “örnek motor” açılır." : ""}`, 15_000);
+    } finally {
+      if (turn === this.turn) delete this.root.dataset.busy;
+    }
+  }
+
+  private choose(found: Found[], asked: string, words = ""): void {
+    this.choices = found.length ? [{ found, asked }] : [];
+    this.cards.hidden = !found.length;
+    this.cards.replaceChildren(...found.map((f) =>
+      h("button", { type: "button", onclick: () => void this.load(f, asked, words, this.begin()) },
+        f.thumb ? h("img", { src: f.thumb, alt: "" }) : h("span", { className: "blank" }),
+        h("strong", {}, f.name),
+        h("span", {}, `${f.parts > 1 ? `${f.parts} parça` : "Tek parça"}${f.author ? `, ${f.author}` : ""}`))));
+  }
+
+  private async pick(n: number): Promise<void> {
+    const f = this.choices[0]?.found[n];
+    if (!f) return this.tell("O sırada bir seçenek yok.");
+    (this.cards.children[n] as HTMLElement).click();
+  }
+
+  private async load(f: Found, asked: string, words: string, turn: number): Promise<void> {
+    this.choose([], "");
+    this.tell(`${f.name} ${f.saved ? "açılıyor" : "indiriliyor"}.`, 60_000);
+    this.root.dataset.busy = "";
+    try {
+      const { bytes, credit } = await this.deps.models.loadModel(f.id, words);
+      if (turn !== this.turn) return;
+      const data = await this.parse("glb", bytes.slice().buffer as ArrayBuffer);
+      if (turn !== this.turn) return;
+      this.tell("");
+      this.put3d({ title: f.name, credit, asked, kind: "web" }, data.parts);
+      if (!f.saved && data.parts.length === 1) this.tell("Bu model tek parça; çevirebilir ve büyütebilirsiniz ama parçalarına ayrılmaz.");
+    } catch (e) {
+      if (turn === this.turn) this.tell(messageOf(e), 15_000);
+    } finally {
+      if (turn === this.turn) delete this.root.dataset.busy;
+    }
+  }
+
+  async openFile(file: File): Promise<void> {
+    const kind = file.name.split(".").at(-1)?.toLowerCase();
+    if (kind !== "glb" && kind !== "obj" && kind !== "stl") return this.tell("Yalnızca GLB, OBJ ve STL dosyalarını açabilirim.");
+    if (file.size > MAX_FILE) return this.tell("Bu dosya çok büyük; en çok 200 MB olabilir.");
+    const turn = this.begin();
+    this.tell(`${file.name} açılıyor.`, 60_000);
+    this.root.dataset.busy = "";
+    try {
+      const data = await this.parse(kind, await file.arrayBuffer());
+      if (turn !== this.turn) return;
+      this.tell("");
+      this.put3d({ title: file.name.replace(/\.\w+$/, ""), kind: "file" }, data.parts);
+    } catch (e) {
+      if (turn === this.turn) this.tell(messageOf(e), 15_000);
+    } finally {
+      if (turn === this.turn) delete this.root.dataset.busy;
+    }
+  }
+
+  private parse(kind: FileKind, bytes: ArrayBuffer): Promise<ModelData> {
+    this.worker ??= this.startWorker();
+    const id = ++this.jobId;
+    return new Promise((done, fail) => {
+      this.jobs.set(id, { done, fail });
+      this.worker!.postMessage({ id, kind, bytes, budget: PER_MODEL } satisfies WorkerAsk, [bytes]);
+    });
+  }
+  private startWorker(): Worker {
+    const worker = new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }: MessageEvent<WorkerAnswer>) => {
+      const job = this.jobs.get(data.id);
+      this.jobs.delete(data.id);
+      if ("model" in data) job?.done(data.model);
+      else job?.fail(new Error(data.error));
+      // Büyük dosyanın belleği işçiyle birlikte boşalır.
+      if (!this.jobs.size) this.stopWorker();
+    };
+    worker.onerror = () => {
+      const jobs = [...this.jobs.values()];
+      this.stopWorker();
+      for (const j of jobs) j.fail(new Error("Model açılamadı."));
+    };
+    return worker;
+  }
+  private stopWorker(): void {
+    this.worker?.terminate();
+    this.worker = undefined;
+    this.jobs.clear();
+  }
+
+  showMotor(): void {
+    this.begin();
+    this.tell("Parçalarına ayırmak için iki elinizi açın ya da “parçala” yazın.");
+    this.put3d({ title: "Örnek motor", kind: "motor" }, motor());
+  }
+
+  // ---- Bilgisayarın canlı modeli ----
+
+  async showPc(): Promise<void> {
+    const turn = this.begin();
+    const old = this.stage.models.find((m) => m.info.kind === "pc");
+    if (old) this.drop(old);
+    this.tell("Bilgisayarınızın bilgileri okunuyor.", 20_000);
+    this.toldHeat = false;
+    this.reads = [];
+    const laptop = await this.deps.models.isLaptop().catch(() => true);
+    let model: Hologram | undefined;
+    if (turn !== this.turn || this.closed) return;
+    this.unwatch?.();
+    this.unwatch = this.deps.watchPc((info) => {
+      if (this.closed || (model && !this.stage.models.includes(model))) return;
+      if (!model) {
+        if (turn !== this.turn) return;
+        model = this.put3d({ title: "Bilgisayarınız", kind: "pc" }, computer(info, laptop));
+        this.stage.spread(model.id, 1);
+        this.labels = model.parts.flatMap((p, part) => {
+          if (!p.live) return [];
+          const el = h("span", { className: "at-label live" }, h("b", {}, p.name), h("span", {}));
+          this.marks.append(el);
+          return [{ model: model!, part, el }];
+        });
+        this.tell("Değerler canlı. Dolan ya da ısınan parça kırmızı yanar.");
+      }
+      this.read(info);
+    });
+  }
+
+  private read(info: PcInfo): void {
+    this.reads = [...this.reads, info.cpu].slice(-CPU_READS);
+    this.pc = { ...info, cpu: Math.round(this.reads.reduce((a, b) => a + b, 0) / this.reads.length) };
+    for (const label of this.labels) {
+      const { model, part, el } = label;
+      const p = model.parts[part!]!;
+      const now = reading(p.live!, this.pc);
+      el.hidden = !now;
+      if (!now) continue;
+      if (el.lastElementChild!.textContent !== now.text) {
+        el.lastElementChild!.textContent = now.text;
+        label.size = undefined;
+      }
+      el.classList.toggle("hot", now.heat > 0.5);
+      p.heat.to = now.heat;
+    }
+    if (info.temperature === null && !this.toldHeat) {
+      this.toldHeat = true;
+      this.tell("Değerler canlı. Bu bilgisayar sıcaklığını vermiyor, o yüzden göstermiyorum.");
+    }
+    this.place();
+    this.stage.wake();
+  }
+
+  // ---- Sunum ----
+
+  private presenting = 0;
+
+  /** Model yavaşça döner, parçaları sırayla öne çıkar ve anlatılır. */
+  async present(): Promise<void> {
+    const model = this.stage.focus;
+    if (!model) return this.tell("Önce bir model getirin, sonra sunumu başlatayım.");
+    this.stopPresenting();
+    const run = (this.presenting = ++this.showing);
+    const on = () => this.presenting === run && !this.closed;
+    this.setHover(null);
+    this.root.dataset.presenting = "";
+    this.stage.spinning = model;
+    this.stage.wake();
+    const lines = await (this.deps.narrate ?? narrator(this.deps.lang, this.deps.get))(model);
+    for (const line of lines) {
+      if (!on()) return;
+      this.spotlight(model, line.part);
+      this.caption.textContent = line.text;
+      this.caption.hidden = false;
+      this.deps.say(line.text);
+      // Sesli cevap kapalıysa okuyacak kadar beklenir; ses varsa bitmesi.
+      const until = performance.now() + Math.max(2600, line.text.length * 60);
+      await pause(900);
+      while (on() && (this.deps.speaking() || performance.now() < until)) await pause(150);
+    }
+    if (on()) this.stopPresenting();
+  }
+
+  private spotlight(model: Hologram, part?: number): void {
+    if (part !== undefined && model.splits && model.spread < 1) this.stage.spread(model.id, 1);
+    model.parts.forEach((p, i) => {
+      p.glow.to = i === part ? 1 : 0;
+      p.fade.to = part === undefined || i === part ? 1 : 0.35;
+      p.hold.set(0, 0, 0);
+    });
+    this.stage.front = part;
+    this.stage.wake();
+  }
+
+  stopPresenting(text?: string): void {
+    if (!this.presenting) return;
+    this.presenting = 0;
+    const model = this.stage.spinning;
+    this.stage.spinning = this.stage.front = undefined;
+    delete this.root.dataset.presenting;
+    this.caption.hidden = true;
+    this.deps.silence();
+    if (model) {
+      this.spotlight(model);
+      // Bilgisayarın değerleri dağılmışken okunur; öbürleri toplanır.
+      if (model.info.kind !== "pc" && !text) this.stage.spread(model.id, 0);
+    }
+    if (text) this.tell(text);
+  }
+
+  /** Denemede bakılır. */
+  get debug() {
+    const { stage } = this;
+    return { models: stage.models, triangles: stage.triangles, stats: stage.stats, quality: stage.quality, pc: this.pc };
+  }
+}
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "") : String(e));

@@ -1,5 +1,7 @@
 import "./styles.css";
+import "./atolye/atolye.css";
 import { Assistant, UNUSED_MS, type Phase } from "./assistant";
+import type { Atolye } from "./atolye/atolye";
 import { Camera } from "./camera/camera";
 import type { Reply } from "./core/brain";
 import { safeUrl } from "./core/actions";
@@ -206,6 +208,31 @@ cameraButton.addEventListener("click", async () => {
   if (!result.ok) append(message("error", result.message));
 });
 
+// ---- Atölye: 3D modeller; kodu ve Three.js yalnızca açılınca yüklenir ----
+
+let atolye: Atolye | undefined;
+const atolyeButton = $<HTMLButtonElement>("atolye-open");
+atolyeButton.hidden = !window.jarvis;
+async function openAtolye(): Promise<Atolye> {
+  const [{ Atolye }] = await Promise.all([import("./atolye/atolye"), assistant.loadScreens()]);
+  return (atolye ??= new Atolye({
+    camera: assistant.camera!,
+    models: window.jarvis!,
+    lang: () => s().lang,
+    get: platform.get,
+    watchPc: platform.watchPc,
+    say: (text) => assistant.say(text),
+    speaking: () => assistant.speaker.active,
+    silence: () => assistant.speaker.stop(),
+    closed: () => {
+      atolye = undefined;
+      reactor.wake();
+      atolyeButton.focus();
+    },
+  }));
+}
+atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", `Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
+
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
 const look = setupLook(store, assistant);
 setupMotion();
@@ -292,6 +319,7 @@ $("new-chat").addEventListener("click", () => {
 let windowVisible = true;
 window.jarvis?.onVisible((on) => {
   windowVisible = on;
+  atolye?.visible(on);
   if (on) reactor.wake();
 });
 window.jarvis?.onTalk(() => void talk());
@@ -377,7 +405,7 @@ store.onChange(parkVoice);
 const reactor = startReactor($<HTMLCanvasElement>("reactor"), () => ({
   phase: assistant.phase(),
   level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
-  hidden: !windowVisible,
+  hidden: !windowVisible || !!atolye,
   light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
 }));
 showSettings();
