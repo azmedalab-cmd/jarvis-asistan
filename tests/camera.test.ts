@@ -807,8 +807,14 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
     const { go } = play();
     const [first] = go(10, (i) => [{ side: "right", x: 0.4, y: 0.4 + i * 0.03 }]);
     expect(first!.vy).toBeGreaterThan(0.4);
-    const [lost] = go(3, () => []);
+    // Kaybolan el bir an gidişini sürdürür.
+    const [falling] = go(2, () => []);
+    expect([falling!.lost, falling!.vy]).toEqual([true, first!.vy]);
+    expect(falling!.fingers[1]!.y).toBeGreaterThan(first!.fingers[1]!.y + 0.03);
+    // Sonra durur; geri de sıçramaz, yoksa aynı vuruş iki kez sayılır.
+    const [lost] = go(4, () => []);
     expect([lost!.id, lost!.lost, lost!.vy, lost!.fingers[1]!.vy]).toEqual([first!.id, true, 0, 0]);
+    expect(lost!.fingers[1]!.y).toBeGreaterThanOrEqual(falling!.fingers[1]!.y);
     expect(go(1, () => [{ side: "right", x: 0.4, y: 0.75 }])[0]!.id).toBe(first!.id);
     expect(go(9, () => [])).toEqual([]);
   });

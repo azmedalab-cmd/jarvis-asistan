@@ -53,7 +53,7 @@ export interface StageHand extends Moving {
   size: number;
   /** 0-1. Yarıdan azken yeni bir şey başlatmayın. */
   confidence: number;
-  /** El bir an görünmüyor; bilgiler son hâlidir ve hız sıfırdır. */
+  /** El bir an görünmüyor. Hareket hâlindeyse ~0,1 saniye gidişini sürdürür (aynı vuruş iki kez sayılmasın), sonra durur. */
   lost: boolean;
   /** Baş, işaret, orta, yüzük, serçe */
   fingers: Finger[];
@@ -116,6 +116,9 @@ const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
 
 /** Bundan uzağı tahmin edilmez: insan eli saniyede birkaç kez yön değiştirir. */
 const FAR_MS = 110;
+
+/** Kaybolan el bu kadar süre gidişini sürdürür. */
+const COAST_MS = 130;
 
 /** Noktanın `ms` sonraki yeri */
 export function ahead(p: Moving, ms: number): { x: number; y: number } {
@@ -279,6 +282,8 @@ const UNCROSSED = 0.5;
 
 interface Track {
   hand: StageHand;
+  /** Elin en son gerçekten görülen hâli */
+  sure: StageHand;
   seenAt: number;
   firstAt: number;
   palm: Spot;
@@ -325,7 +330,7 @@ export class StageHands {
     const pairs = this.tracks
       .flatMap((track) => {
         // Hızlı el bir karede çok yol alır; son yerinde değil, gittiği yerde aranır.
-        const now = ahead(track.hand, f.at - track.seenAt);
+        const now = ahead(track.sure, f.at - track.seenAt);
         return seen.map((h) => ({ track, h, d: distance({ x: 1 - h.palm.x, y: h.palm.y }, now, f.aspect) }));
       })
       .sort((a, b) => a.d - b.d);
@@ -339,20 +344,22 @@ export class StageHands {
     }
     for (const track of this.tracks) {
       if (done.has(track) || f.at <= track.seenAt || (f.solo && this.tracks.length > 1)) continue;
-      const { hand } = track;
-      if (!hand.lost) {
-        const points = track.spots.map((s) => s.rest());
-        track.hand = { ...hand, ...track.palm.rest(), lost: true, points, fingers: hand.fingers.map((p, i) => ({ ...p, ...points[JOINTS[i]![3]!]! })) };
-      }
-      track.hand = { ...track.hand, confidence: track.hand.confidence * 0.7 };
+      // Hızlı inen eli model gözden kaçırır, 0,15-0,3 saniye sonra aşağıda bulur. El bu arada son yerinde dursaydı, tahminle
+      // çalınan vuruş el bulununca bir daha sayılırdı; gidişini sürdürür.
+      const passed = f.at - track.seenAt;
+      const go = <T extends Moving>(p: T): T => ({ ...p, ...ahead(p, passed), ...(passed >= COAST_MS && { vx: 0, vy: 0 }) });
+      const { sure } = track;
+      if (!track.hand.lost) [track.palm, ...track.spots].forEach((s) => s.rest());
+      track.hand = { ...go(sure), lost: true, points: sure.points.map(go), fingers: sure.fingers.map(go), confidence: track.hand.confidence * 0.7 };
     }
     const before = this.tracks.length;
     this.tracks = this.tracks.filter((t) => f.at - t.seenAt < LOST_MS);
     if (this.tracks.length < before) this.missingAt = f.at;
     for (const h of [...free].sort((a, b) => b.size - a.size)) {
       if (this.tracks.length >= 2) break;
+      const hand: StageHand = { id: this.nextId++, x: 0, y: 0, vx: 0, vy: 0, side: "right", facing: "palm", turn: 1, grip: "none", roll: 0, size: 0, confidence: 0, lost: false, fingers: [], points: [] };
       const track: Track = {
-        hand: { id: this.nextId++, x: 0, y: 0, vx: 0, vy: 0, side: "right", facing: "palm", turn: 1, grip: "none", roll: 0, size: 0, confidence: 0, lost: false, fingers: [], points: [] },
+        hand, sure: hand,
         seenAt: f.at, firstAt: f.at, palm: new Spot(), spots: Array.from({ length: 21 }, () => new Spot()), bends: FINGERS.map(() => new Motion()), vote: 0, turn: 0,
       };
       this.move(track, h, f);
@@ -410,6 +417,7 @@ export class StageHands {
       const side = track.vote > (other?.vote ?? 0) || (track.vote === other?.vote && track.hand.id < other.hand.id) ? "right" : "left";
       const turn = side === "left" ? track.turn : -track.turn;
       track.hand = { ...track.hand, side, turn, facing: turn > BACK ? "palm" : turn < -BACK ? "back" : "edge" };
+      if (!track.hand.lost) track.sure = track.hand;
     }
   }
 }
