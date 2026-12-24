@@ -82,4 +82,7 @@ export function digits(text: string): string {
 }
 
 /** Ses tanımadan gelen sözü komutların anlayacağı hale getirir. */
-export const tidyHeard = (text: string, apps: string[] = []): string => nameApps(digits(text), apps);
+export const tidyHeard = (text: string, apps: string[] = []): string => nameApps(digits(text.replace(APART, "parçalarına ")), apps);
+
+/** "Parçalarına ayır" çoğu kez "parçalarını ayır" ya da "parçaların ayır" diye duyulur. */
+const APART = /parçaların[ıi]?\s+(?=ay[ıi]r)/giu;

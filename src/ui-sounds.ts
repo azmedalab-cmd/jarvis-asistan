@@ -10,6 +10,8 @@ import workerUrl from "./voice/tones.worker?worker&url";
 const THINK_MS = 450;
 /** Art arda gelen adım ve kaydırıcı sesleri arasındaki en kısa süre (ms) */
 const GAP_MS = 75;
+/** Bundan kısa tutuş (boş tıklama, elin titremesi) bırakma sesi çıkarmaz (ms). */
+const HELD_MS = 160;
 /** Açılış sesi en çok bu kadar (sn) geç başlayabilir; daha da gecikirse hiç çalmaz. */
 const LATE = 0.7;
 /** Cevaptan sonra yeniden dinlemeye geçince ses daha kısıktır; her cevapta duyulur. */
@@ -41,7 +43,11 @@ void loadTones();
 export interface UiSounds {
   /** Sayaç çaldı; arayüz sesleri kapalıyken de duyulur. */
   alarm(): void;
+  atolye: AtolyeSound;
 }
+
+/** Atölye'de olan şey. `fine`: modelin tamamı değil, tek parçası; sesi daha incedir. */
+export type AtolyeSound = (what: "in" | "grab" | "drop" | "clear", fine?: boolean) => void;
 
 /**
  * Düğme ve arayüz sesleri. Bu dosya Ses ajanınındır (bkz. AJANLAR.md); `main.ts` açılışta bir kez çağırır.
@@ -205,7 +211,30 @@ export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
     woken = performance.now();
   });
 
+  // ---- Atölye ----
+
+  let grabbedAt = -Infinity;
+  let droppedAt = -Infinity;
+  const atolye: AtolyeSound = (what, fine = false) => {
+    const now = performance.now();
+    if (what === "grab") {
+      // El bir an açılıp yeniden kapandıysa aynı tutuş sürüyordur.
+      if (now - droppedAt < HELD_MS) return;
+      grabbedAt = now;
+      play("holoGrab", { rate: fine ? 1.33 : 1 });
+    } else if (what === "drop") {
+      droppedAt = now;
+      if (now - grabbedAt >= HELD_MS) play("holoDrop", { rate: fine ? 1.33 : 1 });
+    } else if (what === "in") play("holoIn");
+    else {
+      // Sıfırlarken eldeki model de bırakılır; yalnızca sıfırlama duyulsun.
+      players.get("holoDrop")?.pause();
+      play("holoClear");
+    }
+  };
+
   return {
+    atolye,
     alarm: () => start("alarm", Math.max(0.5, store.state.settings.volume)),
   };
 }

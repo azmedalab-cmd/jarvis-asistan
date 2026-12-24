@@ -224,6 +224,7 @@ async function openAtolye(): Promise<Atolye> {
     say: (text) => assistant.say(text),
     speaking: () => assistant.speaker.active,
     silence: () => assistant.speaker.stop(),
+    sound: sounds.atolye,
     closed: () => {
       atolye = undefined;
       reactor.wake();

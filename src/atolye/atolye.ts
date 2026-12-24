@@ -4,6 +4,7 @@ import type { StudioFrame } from "../camera/studio";
 import type { Lang, PcInfo } from "../core/types";
 import type { Fetcher } from "../core/world";
 import { h, icon } from "../dom";
+import type { AtolyeSound } from "../ui-sounds";
 import { Grips, LOOSE, place, type Hand } from "./grips";
 import type { Hologram, HoloInfo } from "./hologram";
 import { computer, motor, reading, type SamplePart } from "./samples";
@@ -22,6 +23,7 @@ export interface AtolyeDeps {
   say(text: string): void;
   speaking(): boolean;
   silence(): void;
+  sound: AtolyeSound;
   /** Sunumda söylenecekler; verilmezse parça adları ve Vikipedi kullanılır. */
   narrate?: Narrate;
   /** Ekran kapandı; bellek boşaldı. */
@@ -101,7 +103,11 @@ export class Atolye {
     document.body.dataset.atolye = "open";
     this.stage = new Stage(this.canvas, {
       press: (x, y) => this.press(x, y),
-      grabbed: () => this.presenting && this.stopPresenting("Sunumu durdurdum."),
+      grabbed: (_, part) => {
+        this.deps.sound("grab", part !== undefined);
+        if (this.presenting) this.stopPresenting("Sunumu durdurdum.");
+      },
+      released: (part) => this.deps.sound("drop", part !== undefined),
       whole: (m) => this.tell(`“${m.info.title}” tek parça, ayrılmıyor. Parçalı bir model için “örnek motor” yazın.`),
       drawn: () => this.place(),
       tick: (dt) => this.moveCursors(dt),
@@ -354,6 +360,7 @@ export class Atolye {
   reset(): void {
     this.begin();
     this.grips.release();
+    if (this.stage.models.length) this.deps.sound("clear");
     this.setHover(null);
     for (const m of [...this.stage.models]) this.drop(m);
     this.tell("");
@@ -395,6 +402,7 @@ export class Atolye {
     }
     if (gone) this.tell(`Bilgisayar yavaşlamasın diye en eski ${gone > 1 ? `${gone} modeli` : "modeli"} kaldırdım.`);
     const model = this.stage.add(info, parts);
+    this.deps.sound("in");
     this.showCredit();
     return model;
   }
