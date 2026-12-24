@@ -87,6 +87,13 @@ export class WhisperEngine {
     return this.loading;
   }
 
+  /** Modeli bellekten çıkarır; sıradaki `load` onu bu cihazdaki kopyadan yeniden yükler. */
+  unload(): void {
+    this.worker?.terminate();
+    this.worker = this.loading = undefined;
+    this.model = "";
+  }
+
   send(m: SttIn, transfer: Transferable[] = []): void {
     this.worker?.postMessage(m, transfer);
   }

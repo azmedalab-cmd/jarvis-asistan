@@ -1,3 +1,4 @@
+import type { Pace } from "../core/activity";
 import type { ActionResult, Settings } from "../core/types";
 import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
@@ -126,6 +127,8 @@ export class Camera {
   private scan?: { frames: Found[][]; done(r: ActionResult): void };
   private guard?: Guard;
   private presence = new Presence(0);
+  /** Oyun açıkken el, eşya ve mimik aranmaz; tam ekran uygulamada aramalar seyrekleşir. `main.ts` yazar. */
+  pace: Pace = "full";
 
   constructor(private deps: CameraDeps) {
     const on = {
@@ -431,6 +434,8 @@ export class Camera {
     const { handControl } = this.deps.settings();
     const near = now - this.handAt < 1500;
     const stirred = now - this.stirredAt < 1500;
+    if (this.pace === "game") return this.glance(eye, now);
+    const slow = this.pace === "light" ? 2.5 : 1;
 
     const solo = this.eyes.hand.loaded && this.hands.solo && now > this.pairUntil;
     if (eye.model === "hand") {
@@ -439,7 +444,7 @@ export class Camera {
     }
     if (eye.model === "hands") {
       const looks: Look[] = [];
-      if (now - this.motionAt > (near ? 600 : 200)) {
+      if (now - this.motionAt > (near ? 600 : 200 * slow)) {
         looks.push("motion");
         this.motionAt = now;
       }
@@ -450,7 +455,7 @@ export class Camera {
         return looks;
       }
       if (now - this.quietAt > 600) void this.ask({});
-      if (!solo && !this.eyes.hand.busy && this.quiet >= REST_MS && now - this.handSentAt >= (near ? 25 : 130)) {
+      if (!solo && !this.eyes.hand.busy && this.quiet >= REST_MS && now - this.handSentAt >= (near ? 25 : 130 * slow)) {
         looks.push("hands");
         this.handSentAt = now;
       }
@@ -459,7 +464,7 @@ export class Camera {
 
     if (!eye.loaded) return [];
     if (eye.model === "face") {
-      const wait = this.question(now) || now < this.faceUntil ? 80 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 : near ? 1500 : stirred ? 700 : 3000;
+      const wait = this.question(now) || now < this.faceUntil ? 80 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 * slow : near ? 1500 : stirred ? 700 : 3000;
       if (now - this.faceAt < wait) return [];
       this.faceAt = now;
       return ["face"];
@@ -469,6 +474,20 @@ export class Camera {
       this.deskAt = now;
     }
     return ["things"];
+  }
+
+  /** Oyun oynanırken yalnızca masada biri var mı diye, seyrek bakılır. Açıkça istenen tarama ve sorular yine çalışır. */
+  private glance(eye: Eye, now: number): Look[] {
+    if (this.hands.dragging) this.release();
+    if (eye.model === "hands" && now - this.motionAt > 1000) {
+      this.motionAt = now;
+      return ["motion"];
+    }
+    if (eye.model === "face" && eye.loaded && now - this.faceAt > (now < this.faceUntil ? 80 : 5000)) {
+      this.faceAt = now;
+      return ["face"];
+    }
+    return eye.model === "things" && eye.loaded && this.scan ? ["things"] : [];
   }
 
   private async use(s: Sight): Promise<void> {
@@ -497,7 +516,7 @@ export class Camera {
     }
     if (this.guard?.update(motion, Date.now())) this.deps.say("Odada hareket algıladım.");
     // Nöbette odanın boş kalması beklenen şeydir.
-    if (this.guard || !this.deps.settings().awayAction || !this.presence.doubtful(at)) return;
+    if (this.guard || !this.presence.doubtful(at)) return;
     await this.ask({});
     if (this.presence.check(at, this.quiet)) this.deps.away(true);
   }

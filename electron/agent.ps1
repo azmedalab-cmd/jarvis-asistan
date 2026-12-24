@@ -122,6 +122,39 @@ public static class Native {
       return MonitorFromWindow(h, 2) == target;
     } finally { SetThreadDpiAwarenessContext(old); }
   }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, uint flags, StringBuilder s, ref int n);
+
+  public class FrontWin { public uint pid; public string path = "", title = ""; public bool full, exclusive; }
+  // The window in front. "full" means it covers the whole monitor including the taskbar; the desktop itself does not count.
+  public static FrontWin Front() {
+    IntPtr h = GetForegroundWindow();
+    if (h == IntPtr.Zero) return null;
+    var f = new FrontWin();
+    GetWindowThreadProcessId(h, out f.pid);
+    var s = new StringBuilder(512);
+    GetWindowText(h, s, 512); f.title = s.ToString();
+    GetClassName(h, s, 512); string kind = s.ToString();
+    IntPtr p = OpenProcess(0x1000, false, f.pid);
+    if (p != IntPtr.Zero) {
+      var name = new StringBuilder(1024); int n = 1024;
+      if (QueryFullProcessImageName(p, 0, name, ref n)) f.path = name.ToString();
+      CloseHandle(p);
+    }
+    IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+    try {
+      RECT r; var info = new MONITORINFO(); info.size = Marshal.SizeOf(typeof(MONITORINFO));
+      f.full = kind != "Progman" && kind != "WorkerW" && !IsZoomed(h) && GetWindowRect(h, out r) && GetMonitorInfo(MonitorFromWindow(h, 2), ref info)
+        && r.L <= info.all.L && r.T <= info.all.T && r.R >= info.all.R && r.B >= info.all.B;
+    } finally { SetThreadDpiAwarenessContext(old); }
+    int state;
+    f.exclusive = f.full && SHQueryUserNotificationState(out state) == 0 && state == 3;
+    return f;
+  }
   public static void Close(long hwnd) { PostMessage(new IntPtr(hwnd), 0x0010, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
@@ -164,6 +197,22 @@ function Invoke-Request($r) {
           @{ name = [string]$key.GetValue(''); exe = $exe; isDefault = ($default.IndexOf($exe, [StringComparison]::OrdinalIgnoreCase) -ge 0) }
         }
       })
+    }
+    'front' { Import-Native; return [Native]::Front() }
+    'games' {
+      # The programs Windows itself treats as games (Game Bar).
+      return @(Get-ChildItem 'HKCU:\System\GameConfigStore\Children' -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.GetValue('MatchedExeFullPath') } | Where-Object { $_ })
+    }
+    'disks' {
+      return @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object {
+        @{ name = $_.Name.TrimEnd('\'); used = $_.TotalSize - $_.TotalFreeSpace; total = $_.TotalSize }
+      })
+    }
+    'temperature' {
+      # Tenths of a kelvin. Many computers do not report it at all; then there is no value.
+      $t = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | ForEach-Object { $_.HighPrecisionTemperature / 10 - 273.15 } | Where-Object { $_ -gt 5 -and $_ -lt 120 })
+      if (-not $t.Count) { return $null }
+      return [int]($t | Measure-Object -Maximum).Maximum
     }
     'getvolume' { Import-Native; return @{ level = [Native]::Volume; mute = [Native]::Mute } }
     'setvolume' {

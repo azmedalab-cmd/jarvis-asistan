@@ -1,4 +1,4 @@
-import type { ActionResult, DeviceAction, Display } from "../core/types";
+import type { ActionResult, DeviceAction, Display, PcInfo } from "../core/types";
 import type { Setup } from "../core/devices";
 import type { StreamFn } from "../core/brain";
 import type { Bridge } from "../../electron/preload";
@@ -26,6 +26,8 @@ export interface Platform {
   displays(): Promise<Display[]>;
   /** Her ekranda kısa süre büyük bir yazı gösterir. */
   identify(labels: { id: string; text: string }[]): Promise<void>;
+  /** Bilgisayarın canlı bilgileri; yalnızca izleyen varken okunur. Dönen işlev izlemeyi bitirir. */
+  watchPc(show: (info: PcInfo) => void): () => void;
   /** Onay gibi durumlarda pencereyi öne getirir. */
   show(): Promise<void>;
 }

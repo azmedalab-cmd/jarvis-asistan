@@ -103,7 +103,7 @@ const ok = (message: string): ActionResult => ({ ok: true, message });
 const no = (message: string): ActionResult => ({ ok: false, message });
 
 export class WindowsActions {
-  private agent: Agent;
+  readonly agent: Agent;
   private apps: InstalledApp[] = [];
   private appsAt = 0;
 
