@@ -9,14 +9,14 @@ Dört söz listesi `npx vitest run --dir tests anlama` ile koşar; biri bozulurs
 | Ana liste (214) | 59 | - | 214 |
 | Ayrı liste (80) | 17 | 65 | 80 |
 | Tarafsız 1 (60, kodu görmeyen yazdı, elle sayıldı) | 21 | 27 | teste alınan 44 sözün 44'ü |
-| Tarafsız 2 (50, kodu görmeyen yazdı, elle sayıldı) | - | 22 | kalıcı teste eklenmedi |
+| Tarafsız 2 (50, kodu görmeyen yazdı, elle sayıldı) | - | 22 | teste alınan 24 sözün 24'ü |
 
 Gerçek konuşmadaki başarıya en yakın sayı "ilk karşılaşma" sütunudur; son sütundaki sözler görülüp düzeltildi. Son düzeltmelerden sonra yeni bir tarafsız ölçüm yapılmadı.
 
 ## Kalan işler
 
 1. Uygulamada deneme yapılmadı. Komutlar bilgisayarda gerçekten çalışır: derlemenin kopyasında `device:act` ve `shell.openExternal` kesilerek denenmeli.
-2. Tarafsız 2'nin sözlerini `tarafsiz-liste.ts`'e eklemek; `split.ts`, `ask.ts`, `chat.ts`, `casual` ve `share` için ayrı birim testleri.
+2. `split.ts`, `ask.ts`, `chat.ts`, `casual` ve `share` için ayrı birim testleri.
 3. Cevaplanamayanlar: "çitalar saatte kaç km koşar", "mavi balinanın kalbi ne kadar büyük" (Vikipedi girişinde kanıt bulunamayınca bilmiyorum der).
 4. "Alarm kur yarın sabah" saat yerine süre soruyor.
 5. Yeni bir tarafsız liste yazdırıp ilk karşılaşmayı ölçmek.
