@@ -22,6 +22,8 @@ export interface Sight {
   /** İşlemenin sürdüğü süre (ms) */
   took: number;
   hands?: Point[][];
+  /** Modelin her ele verdiği puan (0-1) */
+  scores?: number[];
   /** El, tek ele bakan modelden geldi */
   solo?: boolean;
   /** Yüz yoksa `null` */
@@ -121,7 +123,11 @@ async function look({ frame, looks, at }: Extract<ToVision, { type: "frame" }>):
   const aspect = width / height;
   const sight: Sight = { type: "sight", at, aspect, took: 0 };
   if (looks.includes("motion")) sight.motion = await motion(frame);
-  if ((looks.includes("hands") || looks.includes("hand")) && hands) sight.hands = hands.detectForVideo(frame, at).landmarks.map((h) => h.map(({ x, y, z }) => ({ x, y, z })));
+  if ((looks.includes("hands") || looks.includes("hand")) && hands) {
+    const found = hands.detectForVideo(frame, at);
+    sight.hands = found.landmarks.map((h) => h.map(({ x, y, z }) => ({ x, y, z })));
+    sight.scores = found.handedness.map((h) => h[0]?.score ?? 0);
+  }
   if (looks.includes("hand")) sight.solo = true;
   if (looks.includes("face") && face) {
     const found = face.detectForVideo(frame, at);
