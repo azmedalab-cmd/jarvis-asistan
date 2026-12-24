@@ -130,6 +130,8 @@ export function ahead(p: Moving, ms: number): { x: number; y: number } {
  * Nokta kaç ms sonra `y` yüksekliğine iner ya da çıkar? Sayım karenin anından (`at`) başlar; oraya gitmiyorsa `Infinity`.
  * Vuruşta sesi beklemeden başlatmak için: `at + arrival(parmak, y) - performance.now()` ses kartının gecikmesinden azsa
  * çalın, ~45 ms'den uzaksa sonraki kareyi bekleyin.
+ * Gerçek denemede kullanıcının vuruşları ekranın yalnızca onda biri kadardı ve sabit çizginin (0,60) hemen üstünde durup
+ * sayılmayanlar oldu: çalgının yüzeyi elin dinlendiği yere yakın olsun ya da inişin durması da vuruş sayılsın.
  */
 export function arrival(p: Moving, y: number): number {
   const ms = ((y - p.y) / p.vy) * 1000;
