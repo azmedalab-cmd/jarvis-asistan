@@ -73,6 +73,10 @@ export const DEFAULT_SETTINGS: Settings = {
   handScreen: "",
   gestures: {},
   awayAction: "",
+  awayMinutes: 1,
+  greet: false,
+  lightMode: true,
+  gameSummary: true,
 };
 
 export function newId(): string {
@@ -139,6 +143,7 @@ export function initialState(kind: "desktop" | "web"): AppState {
     stopwatch: 0,
     light: "",
     active: null,
+    lastMode: "",
     screens: [],
     log: [],
   };
@@ -158,6 +163,7 @@ const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   speechRate: [0.7, 1.5],
   volume: [0, 1],
   uiVolume: [0, 1],
+  awayMinutes: [1, 60],
 };
 
 /** Yalnızca bilinen alanları, doğru türde ve sınırlar içinde kabul eder. */
@@ -230,6 +236,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     stopwatch: Number(r.stopwatch) || 0,
     light: text(r.light) ? r.light.slice(0, 40) : "",
     active: reviveMode(r.active),
+    lastMode: text(r.lastMode) ? r.lastMode : "",
     screens: Array.isArray(r.screens)
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
       : [],
@@ -352,6 +359,11 @@ export class Store {
     this.save();
   }
 
+  setLastMode(id: string): void {
+    this.state.lastMode = id;
+    this.save();
+  }
+
   setScreens(screens: SavedScreen[]): void {
     this.state.screens = screens.map(({ id, label, name }) => ({ id, label, name }));
     this.save();
@@ -403,7 +415,7 @@ export class Store {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
     next.settings = {
       ...next.settings,
@@ -412,6 +424,8 @@ export class Store {
       cameraDevice: own.cameraDevice,
       handScreen: own.handScreen,
       awayAction: own.awayAction,
+      awayMinutes: own.awayMinutes,
+      greet: own.greet,
       systemVoice: own.systemVoice,
       sttEngine: own.sttEngine,
       ttsEngine: own.ttsEngine,

@@ -38,7 +38,9 @@ const ALARM: Rgb = [255, 112, 98];
 const ALARM_SECONDS = 2;
 
 /** İki çizim arasındaki en kısa süre (ms): 30 ve 20 kare/sn göze yeter, zayıf ekran kartını yormaz. */
-const GAP = { live: 30, waiting: 46, calm: 120 };
+const GAP = { live: 30, waiting: 46, calm: 120, light: 250 };
+/** Çizim, ekranın sıradaki karesini bekler; ortalama yarım kare */
+const FRAME_MS = 8;
 /** Hareketsiz durumda çizim durur; durum değişti mi diye bu aralıkla bakılır (ms). */
 const REST_MS = 150;
 
@@ -47,7 +49,7 @@ const COILS = 10;
 const TICKS = 90;
 
 /** Gizliyken hiç kare istemez, `wake` yeniden başlatır. `alert`: kısa süre kırmızı yanar. */
-export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Phase; level: number; hidden: boolean }): { wake(): void; alert(): void } {
+export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Phase; level: number; hidden: boolean; /** Oyun ya da tam ekran uygulama açık */ light?: boolean }): { wake(): void; alert(): void } {
   const g = canvas.getContext("2d")!;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const now: Look = { ...LOOK.off, color: [...LOOK.off.color] };
@@ -236,8 +238,7 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Pha
       return;
     }
     const still = state.phase === "off" || state.phase === "lost";
-    const gap = calm.matches ? GAP.calm : state.phase === "waiting" ? GAP.waiting : GAP.live;
-    if (time - last < gap) return void requestAnimationFrame(frame);
+    const gap = state.light ? GAP.light : calm.matches ? GAP.calm : state.phase === "waiting" ? GAP.waiting : GAP.live;
     const dt = Math.min(0.1, (time - last) / 1000);
     last = time;
     const arrived = settle(LOOK[state.phase], still ? 0 : state.level, dt);
@@ -253,8 +254,13 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => { phase: Pha
       stale = false;
     }
     if (still && arrived && !alarm && level < 0.01 && !stale) rest();
-    else requestAnimationFrame(frame);
+    else next(gap);
   };
+
+  /** Sıradaki çizim; aradaki ekran karelerinde sayfa hiç uyandırılmaz. */
+  function next(gap: number): void {
+    setTimeout(() => requestAnimationFrame(frame), Math.max(0, gap - FRAME_MS - (performance.now() - last)));
+  }
 
   /** Mikrofon kapalıyken resim değişmez: hiç çizilmez, yalnızca durum yoklanır. */
   function rest(): void {

@@ -410,3 +410,6 @@ dialog::backdrop { background: rgb(2 5 9 / 0.72); }
 @media (max-height: 640px) and (min-width: 821px) { .stage { gap: 12px; padding-bottom: 20px; } #orb { width: min(100%, 44vh); } }
 @media (prefers-reduced-motion: reduce) { .msg.live::after { animation: none; } }
 @media (forced-colors: active) { .icon, button.toggle::before, .msg.info::before, .msg.error::before { forced-color-adjust: none; background: CanvasText; } }
+
+/* Oyun ya da tam ekran uygulama açıkken bilgisayarın gücü ona kalır: hareketler sonucuna atlar (main.ts, data-pace). */
+body:is([data-pace="light"], [data-pace="game"]) *, body:is([data-pace="light"], [data-pace="game"]) *::before, body:is([data-pace="light"], [data-pace="game"]) *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; }

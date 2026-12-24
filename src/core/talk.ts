@@ -246,7 +246,7 @@ const TEXTS: [RegExp, string[]][] = [
   ]],
 ];
 
-const YES = /^(evet|olur|tamam|ekle|kaydet|kur|ara|aynen|tabii?|lutfen|hadi|isterim|yap|olsun|ok|okey|okay)( (evet|ekle|kaydet|lutfen|olur|olsun|ara|yap|kur|onu|bunu|efendim|jarvis))*$|^(bunu|onu|bu modu|o modu) (ekle|kaydet|kur)$/;
+export const YES = /^(evet|olur|tamam|ekle|kaydet|kur|ara|aynen|tabii?|lutfen|hadi|isterim|yap|olsun|ok|okey|okay)( (evet|ekle|kaydet|lutfen|olur|olsun|ara|yap|kur|onu|bunu|efendim|jarvis))*$|^(bunu|onu|bu modu|o modu) (ekle|kaydet|kur)$/;
 const MORE = /^(baska|baska bir (sey|tane|film|oyun|fikir)|baska (film|oyun|fikir|oner|var mi)|bir (tane )?daha|bunu (izledim|oynadim|okudum|begenmedim)|begenmedim|daha)( (oner|soyle|ver|var mi|anlat))?$/;
 const NO = /^(hayir|yok|istemiyorum|istemem|gerek yok|bosver|kalsin|vazgec)( (tesekkurler|sag ol|jarvis))?$/;
 

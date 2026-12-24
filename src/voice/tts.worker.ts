@@ -5,6 +5,7 @@ import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { cached as download } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
+import { WEIGHTS, splitWeights } from "./onnx";
 import { polish } from "./pcm";
 import { cleanForTts } from "./tts-text";
 
@@ -60,9 +61,11 @@ async function load(device: Device): Promise<void> {
       done += n;
       post({ type: "progress", loaded: done, total: MODEL_BYTES });
     });
-    sessions[name] = await ort.InferenceSession.create(bytes, {
+    const { model, data } = splitWeights(bytes);
+    sessions[name] = await ort.InferenceSession.create(model, {
       executionProviders: [device],
       graphOptimizationLevel: "all",
+      externalData: [{ path: WEIGHTS, data }],
     });
   }
   const cfg = await json("onnx/tts.json");
