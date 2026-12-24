@@ -614,6 +614,10 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
 /** Sözün burada bir karşılığı var mı? Yapılmadan denenir. */
 export const understands = async (text: string, ctx: LocalContext): Promise<boolean> => (await effectOf(text, ctx)) !== "no";
 
+/** Söz, bilinen bir isteğin yanlış duyulmuşu olabilir mi? Ses yeniden dinlenmez, yalnızca yazılışa bakılır. */
+export const misheard = async (text: string, ctx: LocalContext): Promise<boolean> =>
+  (await findFix(text, [], { state: ctx.tools.store.state, apps: ctx.apps, effect: (say) => effectOf(say, ctx) })) !== null;
+
 /** Telefonda anlaşılan ama tarayıcının izin vermediği istek: parlaklık, ses düzeyi, mod bitirme... */
 function onlyOnPc(text: string): boolean {
   return [text, plainly(text)].some((x) => {

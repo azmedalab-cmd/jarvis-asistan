@@ -2,7 +2,7 @@ import type { Wish } from "./atolye/words";
 import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
-import { L, answersNow, runLocal, unclear, understands } from "./core/local";
+import { L, answersNow, runLocal, unclear, misheard, understands } from "./core/local";
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { arrange, resolveScreen } from "./core/screens";
@@ -407,7 +407,7 @@ export class Assistant {
         sources,
         alone: !connected,
         talk: this.talkState,
-        studio: { hears: (say) => !!this.studio?.read(say)?.sure, run: (say) => this.runStudio(this.studio!.read(say)!.wishes) },
+        studio: this.studioLink(),
         others,
         onFix: (heard, say) => this.ui.info(`“${heard}” sözünü “${say}” olarak anladım.`),
         start: (routine) => this.start(routine),
@@ -438,8 +438,9 @@ export class Assistant {
     }
     if (!seen.sure) {
       // "Notlarımı göster" gibi sözün başka bir karşılığı varsa Atölye'ye gidilmez; Claude bağlıysa o karar verir.
-      const context = { tools: this.tools, apps: this.apps, screens: this.screens, alone: true, talk: this.talkState };
-      if (connected || (await understands(text, context))) return false;
+      const context = { tools: this.tools, apps: this.apps, screens: this.screens, alone: true, talk: this.talkState, studio: this.studioLink() };
+      // "Geri topa" bir model adı değil, yanlış duyulmuş "geri topla"dır.
+      if (connected || (await understands(text, context)) || (await misheard(text, context))) return false;
       const wish = seen.wishes[0]!;
       if (wish.do !== "show") return false;
       this.store.log("user", text);
@@ -451,6 +452,9 @@ export class Assistant {
     this.runStudio(seen.wishes);
     return true;
   }
+
+  /** Düzeltilmiş ya da bölünmüş söz de Atölye'de yapılabilsin. */
+  private studioLink = () => ({ hears: (say: string) => !!this.studio?.read(say)?.sure, run: (say: string) => this.runStudio(this.studio!.read(say)!.wishes) });
 
   /** Arama sürerken yeni söz söylenebilsin diye beklenmez. */
   private runStudio(wishes: Wish[]): void {
