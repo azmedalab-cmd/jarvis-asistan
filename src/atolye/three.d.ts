@@ -110,7 +110,7 @@ declare module "three" {
   export class Material { dispose(): void }
   export interface Uniform<T> { value: T }
   export class ShaderMaterial extends Material {
-    constructor(p: { uniforms: Record<string, Uniform<any>>; vertexShader: string; fragmentShader: string; transparent?: boolean; depthWrite?: boolean; side?: number; blending?: number; premultipliedAlpha?: boolean });
+    constructor(p: { uniforms: Record<string, Uniform<any>>; vertexShader: string; fragmentShader: string; transparent?: boolean; depthTest?: boolean; depthWrite?: boolean; side?: number; blending?: number; premultipliedAlpha?: boolean });
     uniforms: Record<string, Uniform<any>>;
   }
   export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }

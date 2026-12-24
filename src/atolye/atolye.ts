@@ -205,7 +205,14 @@ export class Atolye {
     const free = hands.find((x) => x.grip !== "pinch" && x.grip !== "fist" && !x.lost);
     if (free && !this.grips.holding) this.point(free.x, free.y);
     else if (!hands.length) this.setHover(null);
+    if (!this.cards.hidden) this.aim(free);
     this.stage.wake();
+  }
+
+  /** Elin üstünde durduğu seçenek kartı, fareyle gelinmiş gibi aydınlanır. */
+  private aim(hand?: Hand): void {
+    const over = hand && this.cardAt(hand.x, hand.y);
+    for (const card of this.cards.children) card.classList.toggle("aim", card === over);
   }
 
   private moveCursors(dt: number): boolean {
@@ -237,9 +244,12 @@ export class Atolye {
 
   /** Elle bir seçenek kartına dokunma */
   private press(x: number, y: number): boolean {
-    const el = document.elementFromPoint(x * this.root.clientWidth, y * this.root.clientHeight)?.closest<HTMLButtonElement>(".at-cards button");
+    const el = this.cardAt(x, y);
     el?.click();
     return !!el;
+  }
+  private cardAt(x: number, y: number): HTMLButtonElement | null | undefined {
+    return document.elementFromPoint(x * this.root.clientWidth, y * this.root.clientHeight)?.closest<HTMLButtonElement>(".at-cards button");
   }
 
   // ---- Etiketler ----
