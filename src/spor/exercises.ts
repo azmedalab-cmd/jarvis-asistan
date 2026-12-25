@@ -143,6 +143,8 @@ export interface Exercise {
   needs(r: Reading, view: View): BodyPart[];
   /** Görünürse daha çok hata bulunur; görünmüyorsa yalnızca söylenir. */
   wants?(r: Reading): BodyPart[];
+  /** Öbür yönden de sayılır ama bu yönden daha çok hata bulunur; öyle duruyorsa söylenir. */
+  turn?: string;
   /** 0 başlangıç, 1 doğru yapılışın en uç noktası */
   progress(r: Reading, view: View): number;
   /** Yarım kalan tekrarda söylenen; dönüşü yarım kalan için `back` */
@@ -220,8 +222,8 @@ export const EXERCISES: Record<ExerciseId, Exercise> = {
     checks: [
       {
         id: "flare", text: "Dirseğinizi gövdenize yaklaştırın", view: "front", needs: () => [...armParts("left"), ...armParts("right")],
-        wrong: (r) => Math.max(flared(r, "left"), flared(r, "right")) / 32,
-        limbs: (r) => (["left", "right"] as const).filter((s) => flared(r, s) > 24).map(upperArm),
+        wrong: (r) => Math.max(flared(r, "left"), flared(r, "right")) / 36,
+        limbs: (r) => (["left", "right"] as const).filter((s) => flared(r, s) > 27).map(upperArm),
         push: (r) => inward(r, part(wider(r, (s) => flared(r, s)), "Elbow")),
       },
       {
@@ -274,7 +276,8 @@ export const EXERCISES: Record<ExerciseId, Exercise> = {
 
   squat: {
     id: "squat", name: "Squat", unit: "rep", view: "side", anyView: true, amount: 10,
-    start: "Ayaklarınızı omuz genişliğinde açın, dik durun",
+    start: "Yan dönün, ayaklarınızı omuz genişliğinde açın",
+    turn: "Hazır. Yan dönerseniz sırtınıza da bakarım.",
     needs: () => TRUNK_PARTS,
     wants: (r) => legParts(r.near),
     // Masadaki kamerada dizler çoğu zaman görünmez; o zaman iniş omuzlardan ölçülür (`Body.crouch`). Yandan uyluk
