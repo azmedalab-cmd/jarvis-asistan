@@ -19,7 +19,6 @@ import { dataFolder, fromJarvis, OLD_NAME } from "./home";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
-import { savePicture } from "./pictures";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
 
@@ -346,7 +345,6 @@ async function openRecordings(): Promise<ActionResult> {
 const running = new Map<string, AbortController>();
 
 function registerIpc(): void {
-  handle("picture:save", (bytes: unknown) => savePicture(app.getPath("pictures"), bytes));
   handle("key:has", async (): Promise<Provider | null> => {
     const c = await getChat();
     return c ? (typeof c === "string" ? "groq" : "claude") : null;

@@ -190,22 +190,3 @@ export const GAMES: Game[] = [
     },
   },
 ];
-
-/** Boyamanın çizimi: parmaklar birleşince çizer, ayrılınca kalem kalkar. */
-export function paintDemo(g: CanvasRenderingContext2D, time: number): void {
-  const t = time % 4.4;
-  const at = (k: number) => ({ x: 90 + k * 290, y: 120 - Math.sin(k * Math.PI * 2) * 48 });
-  const k = go(t, 0.7, 2, 0, 1);
-  g.strokeStyle = "#ff7fbf";
-  g.lineWidth = 15;
-  g.lineCap = g.lineJoin = "round";
-  if (k > 0) {
-    g.beginPath();
-    for (let i = 0; i <= 40 * k; i++) g.lineTo(at(i / 40).x, at(i / 40).y);
-    g.lineTo(at(k).x, at(k).y);
-    g.stroke();
-  }
-  const lift = go(t, 3, 0.5, 0, 1) - go(t, 3.9, 0.5, 0, 1);
-  const p = t > 3.9 ? at(1 - go(t, 3.9, 0.5, 0, 1)) : at(k);
-  hand(g, p.x, p.y - lift * 26, 76, t > 0.5 && t < 2.85 ? "pinch" : "open", 0.1);
-}

@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { loosely } from "../src/core/loose";
-import { stageWish, GAME_NAMES, type PaintWish, type StageView } from "../src/core/stage";
+import { stageWish, GAME_NAMES, type StageView } from "../src/core/stage";
 import { form, runStage, type OyunScreen, type SporScreen, type StageDeps } from "../src/core/stage-run";
 import { initialState, Store } from "../src/core/store";
 import { GAMES } from "../src/oyun/liste";
-import { PAGES } from "../src/oyun/sayfalar";
 import { allDone, midSet, setDone, type SporNow } from "../src/spor/hoca";
 import { dayKey, defaultSpor, withSet } from "../src/spor/program";
 
 const HOME: StageView = {};
 const TRAIN: StageView = { spor: "train" };
-const PAINT: StageView = { oyun: "paint" };
 const GAME: StageView = { oyun: "game" };
 const read = (text: string, view = HOME) => stageWish(text, view);
 
@@ -26,29 +24,21 @@ describe("ekran sözleri", () => {
     ["programda squat 3 set 12 tekrar olsun", HOME, { to: "spor", do: "set", id: "squat", sets: 3, amount: 12 }],
     ["Duruşumu takip et", HOME, { to: "posture", do: "on" }],
     ["duruşumu takip etmeyi bırak", HOME, { to: "posture", do: "off" }],
-    ["Boyama aç", HOME, { to: "paint", do: "open" }],
     ["devam edelim", TRAIN, { to: "spor", do: "resume" }],
-    ["kırmızıyla çizeceğim", PAINT, { to: "paint", do: "use", use: { do: "color", name: "Kırmızı" } }],
-    ["daha kalın çiz", PAINT, { to: "paint", do: "use", use: { do: "size", by: 1 } }],
-    ["kediyi boyayalım", PAINT, { to: "paint", do: "use", use: { do: "page", page: "kedi" } }],
-    ["oyunu kapat", PAINT, { to: "oyun", do: "close" }],
-    ["oyundan çık", PAINT, { to: "oyun", do: "close" }],
+    ["oyunu kapat", GAME, { to: "oyun", do: "close" }],
     ["bir daha oynayalım", GAME, { to: "oyun", do: "again" }],
-    ["kaydetme", { oyun: "paint", asking: true }, { to: "oyun", do: "drop" }],
-    ["evet kaydet", { oyun: "paint", asking: true }, { to: "paint", do: "use", use: { do: "save" } }],
   ])("%s", (text, view, wish) => expect(read(text, view)).toEqual(wish));
 
   // Başka bir işe ait sözler ekranlara gitmez.
   it.each([
     "oyun modunu aç", "bana bir oyun öner", "Valorant'ı aç", "yarın sınavım var", "sınav çalışalım", "squat dizlere zararlı mı", "plank ne işe yarar", "yarın 7'de spor yapmayı hatırlat",
-    "YouTube'dan biceps videosu aç", "balon kaç lira", "kedi modeli göster", "spor haberleri", "kapat", "devam", "geri al", "dur", "kaydet", "spor yapmak istemiyorum", "ev ne zaman satılır", "sırtım ağrıyor ne yapayım", "motoru parçalarına ayır",
+    "YouTube'dan biceps videosu aç", "balon kaç lira", "kedi modeli göster", "spor haberleri", "kapat", "devam", "geri al", "dur", "kaydet", "spor yapmak istemiyorum", "ev ne zaman satılır", "boyama aç", "kırmızıyla çizeceğim", "sırtım ağrıyor ne yapayım", "motoru parçalarına ayır",
   ])("ekran kapalıyken: %s", (text) => expect(read(text)).toBeNull());
-  it.each<[string, StageView]>([["saat kaç", TRAIN], ["müzik aç", TRAIN], ["yarın hava nasıl", TRAIN], ["10 dakikalık sayaç kur", TRAIN], ["gökkuşağında kaç renk var", PAINT], ["sesi kıs", GAME], ["Discord'u aç", GAME]])("ekran açıkken: %s", (text, view) => expect(read(text, view)).toBeNull());
+  it.each<[string, StageView]>([["saat kaç", TRAIN], ["müzik aç", TRAIN], ["yarın hava nasıl", TRAIN], ["10 dakikalık sayaç kur", TRAIN], ["sesi kıs", GAME], ["Discord'u aç", GAME]])("ekran açıkken: %s", (text, view) => expect(read(text, view)).toBeNull());
 
-  it("oyun ve sayfa adları ekrandakilerle aynı", () => {
+  it("oyun adları ekrandakilerle aynı", () => {
     expect(GAMES.map((g) => [g.id, g.name])).toEqual(expect.arrayContaining(Object.entries(GAME_NAMES)));
     expect(Object.keys(GAME_NAMES)).toHaveLength(GAMES.length);
-    for (const p of PAGES) expect(read(`${p.name} sayfasını aç`, PAINT)).toMatchObject({ use: { do: "page", page: p.id } });
   });
 });
 
@@ -63,7 +53,7 @@ function stage(now: SporNow | null, desktop = true) {
     now, today: () => (did.push("today"), true), one: (id, own) => void did.push(`one ${id} ${JSON.stringify(own)}`), pause: (on) => void did.push(`pause ${on}`),
     skip: () => void did.push("skip"), menu: () => void did.push("menu"), close: () => void did.push("close"),
   };
-  const oyun = { current: { id: "balon", name: "Balon patlatma" }, asking: false, painting: false, open: (id: string) => (did.push(`open ${id}`), true), again: () => true, home: () => {}, quit: () => false, answer: (x: string) => void did.push(x), draw: (w: PaintWish) => void did.push(w.do) } satisfies OyunScreen;
+  const oyun = { current: { id: "balon", name: "Balon patlatma" }, open: (id: string) => (did.push(`open ${id}`), true), again: () => true, home: () => {}, close: () => void did.push("kapandı") } satisfies OyunScreen;
   const deps: StageDeps = {
     store, desktop, spor: () => (now ? spor : undefined), oyun: () => undefined, openSpor: async () => spor, openOyun: async () => oyun,
     camera: () => "off", openPosture: () => void did.push("settings"), now: () => new Date(2026, 11, 25, 18),
@@ -116,11 +106,13 @@ describe("ekran sözlerini yapma", () => {
     expect(await x.say("duruş takibini kapat")).toMatch(/artık takip etmiyorum/);
     expect(x.store.state.settings.postureWatch).toBe(false);
   });
-  it("kaydedilmemiş resim sorulur", async () => {
+  it("oyunu kapatır, açık oyun yoksa söyler", async () => {
     const x = stage(null);
-    expect(await runStage({ to: "oyun", do: "close" }, { ...x.deps, oyun: () => x.oyun })).toBe("Resminizi kaydedeyim mi?");
+    expect(await runStage({ to: "oyun", do: "close" }, { ...x.deps, oyun: () => x.oyun })).toBe("");
+    expect(x.did).toEqual(["kapandı"]);
+    expect(await runStage({ to: "oyun", do: "again" }, x.deps)).toMatch(/açık bir oyun yok/);
   });
-  it("telefonda olmadığını söyler", async () => expect(await stage(null, false).say("boyama aç")).toMatch(/yalnızca bilgisayardaki/));
+  it("telefonda olmadığını söyler", async () => expect(await stage(null, false).say("balon patlatma oyna")).toMatch(/yalnızca bilgisayardaki/));
 });
 
 describe("hoca sözleri", () => {

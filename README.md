@@ -47,7 +47,7 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Görünüm ve küre | "Ultron görünümünü aç", "Ultron'un yüzünü göster", "Ultron rengi mavi olsun", "Normal görünümüne dön", "Küreyi gizle", "Küreyi göster" |
 | Bilgisayar bakımı | "Bilgisayarım neden yavaş?", "En çok yer kaplayanlar neler?", "Geçici dosyaları temizle", "Başlangıçta neler açılıyor?" |
 | Duruş | "Duruşumu takip et", "Duruş takibini kapat" |
-| Boyama ve oyun | "Boyama aç", "Kırmızıyla çiz", "Silgi", "Geri al", "Kaydet", "Balon patlatma oyna", "Rekorum kaç?", "Bir daha" |
+| Oyun | "Balon patlatma oyna", "Rekorum kaç?", "Bir daha" |
 | Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
 | Bilgi | "Saat kaç?", "Pil ne kadar?", "12 çarpı 7", "Atatürk kimdir?", "Dolar kaç lira?" |

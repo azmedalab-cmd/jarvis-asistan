@@ -1,12 +1,10 @@
 import type { Camera } from "../camera/camera";
 import type { StageFrame, StageWants } from "../camera/stage";
-import type { PaintWish } from "../core/stage";
-import type { ActionResult, GameRecord } from "../core/types";
+import type { GameRecord } from "../core/types";
 import { h, icon } from "../dom";
-import { Boyama } from "./boyama";
 import { Reader } from "./eller";
 import { clamp, Skill, type Hand, type Input, type Round } from "./kit";
-import { GAMES, paintDemo, type Game } from "./liste";
+import { GAMES, type Game } from "./liste";
 import { DEMO } from "./ogret";
 import { cursor, dropSprites, Effects, write } from "./resim";
 import { Sounds, type SoundDeps } from "./sesler";
@@ -16,14 +14,13 @@ export interface OyunDeps {
   sound: SoundDeps;
   records(): Record<string, GameRecord>;
   setRecord(id: string, record: GameRecord): void;
-  savePicture(png: Uint8Array): Promise<ActionResult>;
   /** Görüntü pencere düğmelerinin altında da sürsün. */
   glass(on: boolean): Promise<void>;
   /** Ekran kapandı; bellek boşaldı. */
   closed(): void;
 }
 
-type Phase = "menu" | "ready" | "count" | "play" | "end" | "paint";
+type Phase = "menu" | "ready" | "count" | "play" | "end";
 
 /** Saniyede ~60 kareden çok çizilmez. Ölçüldü: 60 karede el ve vücut okuması 30 karedekinden seyrek değil. */
 const FRAME_MS = 1000 / 60;
@@ -45,10 +42,10 @@ const MENU_WANTS: StageWants = { hands: 2 };
 const BAR_PX = 80;
 
 /**
- * Oyun ekranı: elle boyama ve elle, vücutla oynanan oyunlar. `main.ts` yalnızca açılırken yükler; `close` her şeyi
+ * Oyun ekranı: elle ve vücutla oynanan oyunlar. `main.ts` yalnızca açılırken yükler; `close` her şeyi
  * bellekten çıkarır. Bütün düğmelere elle de basılır: üstüne gelip baş ve işaret parmağını birleştirerek.
  *
- * Dışarıdan kullanım: `open("boyama")`, `open("balon")` (kimlikler `liste.ts` içinde), `tell`.
+ * Dışarıdan kullanım: `open("balon")` (kimlikler `liste.ts` içinde), `tell`.
  */
 export class Oyun {
   private root: HTMLElement;
@@ -68,7 +65,6 @@ export class Oyun {
   private phase: Phase = "menu";
   private game?: Game | undefined;
   private round?: Round | undefined;
-  private paint?: Boyama | undefined;
   private demo?: { g: CanvasRenderingContext2D; draw: Game["demo"]; from: number } | undefined;
   private bar?: HTMLElement | undefined;
 
@@ -94,11 +90,11 @@ export class Oyun {
   constructor(private deps: OyunDeps) {
     this.sounds = new Sounds(deps.sound);
     const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
-    this.toMenu = button("Oyunlar", "oy-grid", () => this.leave(() => this.menu()));
+    this.toMenu = button("Oyunlar", "oy-grid", () => this.menu());
     this.hudBox = h("div", { className: "oy-hud", hidden: true }, h("div", {}, this.hud.score, this.hud.chain), h("div", { className: "time" }, this.hud.time), this.hud.hearts);
     this.root = h("section", { id: "oyun", "aria-label": "Oyun" },
       this.video, this.canvas, this.hudBox, this.panel,
-      h("div", { className: "oy-bar" }, button("Kapat", "close", () => this.leave(() => this.close())), this.toMenu),
+      h("div", { className: "oy-bar" }, button("Kapat", "close", () => this.close()), this.toMenu),
       this.note, this.marks);
     document.body.append(this.root);
     document.body.dataset.oyun = "open";
@@ -122,7 +118,7 @@ export class Oyun {
     on(window, "keydown", (e: KeyboardEvent) => {
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       e.stopImmediatePropagation();
-      this.leave(() => this.close());
+      this.close();
     }, { capture: true });
     const point = (e: PointerEvent) => {
       const onButton = e.target instanceof Element && !!e.target.closest("button");
@@ -138,7 +134,6 @@ export class Oyun {
     this.size = { w, h: high, scale };
     this.canvas.width = Math.round(w * scale);
     this.canvas.height = Math.round(high * scale);
-    this.paint?.resize();
   }
 
   // ---- Kamera ----
@@ -189,11 +184,10 @@ export class Oyun {
 
   // ---- Bölümler ----
 
-  /** Kimliğiyle bir oyunu ya da boyamayı açar; yoksa `false` */
+  /** Kimliğiyle bir oyunu açar; yoksa `false` */
   open(id: string): boolean {
-    if (id === "boyama") return this.startPaint(), true;
     const game = GAMES.find((x) => x.id === id);
-    if (game) this.leave(() => this.ready(game));
+    if (game) this.ready(game);
     return !!game;
   }
 
@@ -202,29 +196,12 @@ export class Oyun {
   get current(): Game | null {
     return this.game ?? null;
   }
-  get painting(): boolean {
-    return this.phase === "paint";
-  }
-  /** "Resminizi kaydedeyim mi?" sorusu ekranda */
-  get asking(): boolean {
-    return this.phase === "paint" && !this.panel.hidden;
-  }
   again(): boolean {
     if (this.game) this.ready(this.game);
     return !!this.game;
   }
   home(): void {
-    if (this.phase !== "menu") this.leave(() => this.menu());
-  }
-  quit(): boolean {
-    this.leave(() => this.close());
-    return !this.asking;
-  }
-  answer(how: "save" | "drop" | "back"): void {
-    if (this.asking) this.panel.querySelector<HTMLButtonElement>(`[data-answer="${how}"]`)?.click();
-  }
-  draw(wish: PaintWish): void {
-    this.paint?.use(wish);
+    if (this.phase !== "menu") this.menu();
   }
 
   private go(phase: Phase): void {
@@ -233,14 +210,10 @@ export class Oyun {
     this.phaseAt = performance.now();
     this.demo = this.bar = undefined;
     this.aimed.clear();
-    this.panel.hidden = phase === "count" || phase === "play" || phase === "paint";
+    this.panel.hidden = phase === "count" || phase === "play";
     this.hudBox.hidden = phase !== "count" && phase !== "play";
     this.toMenu.hidden = phase === "menu";
     if (phase !== "count" && phase !== "play") this.sounds.hush();
-    if (phase !== "paint") {
-      this.paint?.dispose();
-      this.paint = undefined;
-    }
     this.clear();
   }
 
@@ -249,24 +222,15 @@ export class Oyun {
     this.go("menu");
     void this.want(MENU_WANTS);
     const records = this.deps.records();
-    const card = (name: string, note: string, demo: Game["demo"], still: number, run: () => void) => {
+    const card = (g: Game) => {
       const picture = h("canvas", { width: DEMO.w, height: DEMO.h });
-      demo(picture.getContext("2d")!, still);
-      return h("button", { type: "button", onclick: run }, picture, h("strong", {}, name), h("span", {}, note));
+      g.demo(picture.getContext("2d")!, g.still);
+      const best = records[g.id]?.best;
+      return h("button", { type: "button", onclick: () => this.ready(g) }, picture, h("strong", {}, g.name), h("span", {}, best ? `Rekorunuz ${best}` : "Henüz oynamadınız"));
     };
     this.panel.replaceChildren(h("h2", {}, "Ne oynayalım?"),
-      h("div", { className: "oy-cards" },
-        card("Boyama", "Parmağınızla resim yapın", paintDemo, 2.2, () => this.startPaint()),
-        ...GAMES.map((g) => card(g.name, records[g.id]?.best ? `Rekorunuz ${records[g.id]!.best}` : "Henüz oynamadınız", g.demo, g.still, () => this.ready(g)))),
+      h("div", { className: "oy-cards" }, ...GAMES.map(card)),
       h("p", { className: "how" }, "Seçmek için parmağınızı üstüne getirin, baş ve işaret parmağınızı birleştirin."));
-  }
-
-  private startPaint(): void {
-    this.round = this.game = undefined;
-    this.go("paint");
-    void this.want(MENU_WANTS);
-    this.paint = new Boyama({ play: (s) => this.sounds.play(s), tell: (t) => this.tell(t, 6000), save: this.deps.savePicture });
-    this.root.insertBefore(this.paint.root, this.panel);
   }
 
   /** Tanıtım: ne yapılacağı canlı çizimle gösterilir; oyuncu görününce oyun kendiliğinden başlar. */
@@ -313,22 +277,6 @@ export class Oyun {
       h("div", { className: "row" }, button("Yeniden oyna", "again", () => this.ready(game)), button("Oyunlar", "ghost", () => this.menu())));
   }
 
-  /** Kaydedilmemiş resim varsa önce sorulur; ikinci kez istenince gidilir. */
-  private leave(then: () => void): void {
-    if (!this.paint?.dirty || !this.panel.hidden) return then();
-    const button = (text: string, answer: string, run: () => void) => h("button", { type: "button", className: answer === "save" ? "again" : "ghost", "data-answer": answer, onclick: run }, text);
-    const back = () => {
-      this.panel.hidden = true;
-      this.paint!.root.inert = false;
-    };
-    this.paint.root.inert = true;
-    this.panel.hidden = false;
-    this.panel.replaceChildren(h("h2", {}, "Resminizi kaydedeyim mi?"),
-      h("div", { className: "row" },
-        button("Kaydet", "save", () => void this.paint!.save().then((ok) => (ok ? then() : back()))),
-        button("Kaydetme", "drop", then), button("Boyamaya dön", "back", back)));
-  }
-
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -336,7 +284,6 @@ export class Oyun {
     cancelAnimationFrame(this.raf);
     this.off.forEach((fn) => fn());
     clearTimeout(this.noteTimer);
-    this.paint?.dispose();
     this.sounds.hush();
     if (!this.asleep) this.deps.camera.closeStage();
     this.video.srcObject = null;
@@ -376,8 +323,7 @@ export class Oyun {
       if (this.closed || (this.phase !== "count" && this.phase !== "play")) return;
       return this.playing({ now: at, dt, width, hands, player: this.reader.player(at) });
     }
-    const used = this.useButtons(hands);
-    if (this.phase === "paint" && this.panel.hidden) this.paint?.frame(hands, at, dt, high, used);
+    this.useButtons(hands);
     this.showCursors(hands);
     if (this.phase === "ready") this.waiting(hands, at);
     if (this.demo) this.showDemo(at);
@@ -475,8 +421,7 @@ export class Oyun {
 
   // ---- Elle basılan düğmeler ----
 
-  private useButtons(hands: Hand[]): Set<number> {
-    const used = new Set<number>();
+  private useButtons(hands: Hand[]): void {
     const aimed = new Set<Element>();
     for (const x of hands) {
       // Farenin kendi tıklaması vardır.
@@ -484,24 +429,18 @@ export class Oyun {
       const button = this.under(x);
       if (!button) continue;
       aimed.add(button);
-      if (!x.pressed) continue;
-      used.add(x.id);
-      button.click();
+      if (x.pressed) button.click();
     }
     for (const b of this.aimed) if (!aimed.has(b)) b.classList.remove("aim");
     for (const b of aimed) b.classList.add("aim");
     this.aimed = aimed;
-    return used;
   }
 
   private under(p: Hand): HTMLButtonElement | undefined {
     const [x, y] = [p.x * this.size.h, p.y * this.size.h];
     for (const [dx, dy] of [[0, 0], [0, -SLACK], [0, SLACK], [-SLACK, 0], [SLACK, 0]] as const) {
-      const el = document.elementFromPoint(x + dx, y + dy);
-      const button = el?.closest<HTMLButtonElement>("#oyun button");
+      const button = document.elementFromPoint(x + dx, y + dy)?.closest<HTMLButtonElement>("#oyun button");
       if (button && !button.disabled) return button;
-      // Kağıdın kenarında çizerken yandaki düğme kapılmasın.
-      if (el?.closest(".by-paper")) return undefined;
     }
     return undefined;
   }

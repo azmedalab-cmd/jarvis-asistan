@@ -57,7 +57,7 @@ export interface Input {
   song?: number | undefined;
 }
 
-export type Sound = "pop" | "gold" | "bad" | "slice" | "whoosh" | "star" | "hit" | "tick" | "go" | "win" | "end" | "brush" | "fill" | "save" | "undo" | "tok" | "zil";
+export type Sound = "pop" | "gold" | "bad" | "slice" | "whoosh" | "star" | "hit" | "tick" | "go" | "win" | "end" | "undo" | "tok" | "zil";
 
 /** Ekranda kısa süre uçuşan yazı ve parçacıklar için haberler; oyun mantığı onları çizmez. */
 export interface Effect extends Vec {

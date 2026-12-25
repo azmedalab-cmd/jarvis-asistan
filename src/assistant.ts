@@ -51,7 +51,7 @@ export interface Studio {
   /** Süren anlatımı bırakır. `stop`: kullanıcı "dur" dedi; spor da ara verir. */
   hush(stop?: boolean): void;
 }
-/** `stage`: spor, oyun, boyama ve duruş sözleri (`core/stage.ts`) */
+/** `stage`: spor, oyun ve duruş sözleri (`core/stage.ts`) */
 export type StudioWish = Wish | { do: "stage"; stage: StageWish };
 
 const RETRY_MS = 5000;

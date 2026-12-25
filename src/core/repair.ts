@@ -47,9 +47,9 @@ export const COMMANDS = [
 export const WORKSHOP = [
   "atölyeyi aç", "atölyeyi kapat", "atölyeden çık", "bana bir motor göster", "örnek motor", "parçalarına ayır", "geri topla", "hepsini sıfırla", "hologramları kaldır",
   "bilgisayarımı göster", "bunu anlat", "sunumu başlat", "sunumu durdur", "bu parça ne",
-  // Spor, oyun, boyama ve duruş (`stage.ts`)
+  // Spor, oyun ve duruş (`stage.ts`)
   "biceps çalışalım", "omuz açma yapalım", "squat yapalım", "lunge yapalım", "şınav çekelim", "plank yapalım", "bugünkü sporu başlat", "spor ekranını aç", "sporu kapat", "kaç tekrar yaptım", "kaç set kaldı",
-  "doğru mu yapıyorum", "duruşumu takip et", "duruş takibini kapat", "boyama aç", "oyun ekranını aç", "balon patlatma oyna", "meyve kesme oyna", "geri al",
+  "doğru mu yapıyorum", "duruşumu takip et", "duruş takibini kapat", "oyun ekranını aç", "balon patlatma oyna", "meyve kesme oyna", "geri al",
 ];
 
 /** Zıt işler: "müziği kapat" hiçbir zaman "müziği başlat" olarak düzeltilmez. */

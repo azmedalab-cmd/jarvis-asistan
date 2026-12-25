@@ -275,7 +275,7 @@ async function openAtolye(): Promise<Atolye> {
 }
 atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", `Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
 
-// ---- Oyun: elle boyama, elle ve vücutla oynanan oyunlar; kodu yalnızca açılınca yüklenir ----
+// ---- Oyun: elle ve vücutla oynanan oyunlar; kodu yalnızca açılınca yüklenir ----
 
 let oyun: Oyun | undefined;
 const oyunButton = $<HTMLButtonElement>("oyun-open");
@@ -294,7 +294,6 @@ async function openOyun(): Promise<Oyun> {
     },
     records: () => store.state.games,
     setRecord: (id, record) => store.setGame(id, record),
-    savePicture: window.jarvis!.savePicture,
     glass: window.jarvis!.glass,
     closed: () => {
       oyun = undefined;
@@ -334,8 +333,7 @@ sporButton.addEventListener("click", () => void openSpor().catch((e) => append(m
 /** Kısa sözün anlamı açık ekrana bağlıdır: "geri al", "kaç oldu", "devam". */
 const stageView = (): StageView => ({
   spor: spor && (spor.now ? "train" : "menu"),
-  oyun: oyun && (oyun.painting ? "paint" : oyun.current ? "game" : "menu"),
-  asking: oyun?.asking,
+  oyun: oyun && (oyun.current ? "game" : "menu"),
 });
 const stageDeps: StageDeps = {
   store,

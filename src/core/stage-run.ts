@@ -2,7 +2,7 @@ import { EXERCISES } from "../spor/exercises";
 import type { ExerciseId } from "../spor/figure";
 import { amountOf, type SporNow } from "../spor/hoca";
 import { amountLimits, dayKey, LIMITS, tasksOf, week, type SporState } from "../spor/program";
-import { GAME_NAMES, moveName, type GameId, type PaintWish, type StageWish } from "./stage";
+import { GAME_NAMES, moveName, type GameId, type StageWish } from "./stage";
 import type { Store } from "./store";
 
 /** `stageWish` ile anlaşılan sözü yapar ve söylenecek cevabı döndürür. Boş cevap: ekran kendisi konuşuyor ya da gösteriyor. */
@@ -21,13 +21,7 @@ export interface OyunScreen {
   readonly current: { id: string; name: string } | null;
   again(): boolean;
   home(): void;
-  /** Kaydedilmemiş resim varsa önce sorar; sorduysa `false` */
-  quit(): boolean;
-  /** "Resminizi kaydedeyim mi?" sorusunun cevabı */
-  answer(how: "save" | "drop" | "back"): void;
-  readonly asking: boolean;
-  readonly painting: boolean;
-  draw(wish: PaintWish): void;
+  close(): void;
 }
 export interface StageDeps {
   store: Store;
@@ -43,7 +37,7 @@ export interface StageDeps {
   now?: () => Date;
 }
 
-const PHONE = "Spor, oyun ve boyama yalnızca bilgisayardaki uygulamada çalışır";
+const PHONE = "Spor ve oyun yalnızca bilgisayardaki uygulamada çalışır";
 const BLIND = "Kamera kapalı, bu yüzden göremiyor ve sayamıyorum. Modelle birlikte yapın, bitince “set bitti” deyin.";
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} ve ${names.at(-1)}` : (names[0] ?? ""));
 const clamp = (n: number, [min, max]: readonly [number, number]) => Math.min(max, Math.max(min, n));
@@ -55,15 +49,6 @@ export async function runStage(wish: StageWish, deps: StageDeps): Promise<string
   if (wish.to === "posture") return posture(wish.do, deps, sir);
   if (wish.to === "spor") return spor(wish, deps, sir);
 
-  if (wish.to === "paint") {
-    const open = deps.oyun();
-    if (wish.do === "use" && open?.asking) return open.answer(wish.use.do === "save" ? "save" : "back"), "";
-    const screen = open ?? (await deps.openOyun());
-    if (!screen.painting) screen.open("boyama");
-    if (wish.do === "use") screen.draw(wish.use);
-    return "";
-  }
-
   if (wish.do === "record") return sir(record(wish.id ?? (deps.oyun()?.current?.id as GameId | undefined), deps.store));
   if (wish.do === "open" || wish.do === "play") {
     const screen = deps.oyun() ?? (await deps.openOyun());
@@ -73,10 +58,9 @@ export async function runStage(wish: StageWish, deps: StageDeps): Promise<string
   }
   const screen = deps.oyun();
   if (!screen) return sir("Şu an açık bir oyun yok");
-  if (wish.do === "drop" || wish.do === "back") return screen.answer(wish.do), "";
   if (wish.do === "menu") return screen.home(), "";
   if (wish.do === "again") return screen.again() ? "" : sir("Önce bir oyun seçin");
-  return screen.quit() ? "" : "Resminizi kaydedeyim mi?";
+  return screen.close(), "";
 }
 
 function record(id: GameId | undefined, store: Store): string {
