@@ -259,7 +259,7 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
       return;
     }
     const still = state.phase === "off" || state.phase === "lost";
-    const gap = state.light ? GAP.light : calm.matches ? GAP.calm : state.phase === "waiting" ? GAP.waiting : GAP.live;
+    const gap = state.light ? GAP.light : calm.matches ? GAP.calm : state.phase === "waiting" || still ? GAP.waiting : GAP.live;
     // Karenin saati, `rest` içinde okunan saatten bir an geride olabilir; eksi süre çizimi bozup durduruyordu.
     const dt = Math.min(0.1, Math.max(0, time - last) / 1000);
     last = time;
@@ -291,9 +291,9 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
     setTimeout(() => requestAnimationFrame(frame), Math.max(0, gap - FRAME_MS - (performance.now() - last)));
   }
 
-  /** Mikrofon kapalıyken resim değişmez: hiç çizilmez, yalnızca durum yoklanır. */
+  /** Mikrofon kapalıyken resim değişmez: hiç çizilmez, yalnızca durum yoklanır. Kamera kullanıcıyı görünce göz uyanır. */
   function rest(): void {
-    const key = ({ phase, working, skin }: ReactorState) => `${phase} ${working} ${skinKey(skin)}`;
+    const key = ({ phase, working, skin, gaze }: ReactorState) => `${phase} ${working} ${skinKey(skin)} ${phase === "off" && !!gaze}`;
     const before = key(read());
     const look = () => {
       const state = read();

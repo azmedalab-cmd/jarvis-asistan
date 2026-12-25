@@ -205,7 +205,8 @@ export class VelmorEye implements Figure {
   step(phase: Phase, level: number, working: boolean, passed: number, still = false): boolean {
     const dt = Math.max(0, passed);
     const { now } = this;
-    const quiet = phase === "off" || phase === "lost";
+    // Mikrofon kapalıyken de kamera açıksa göz kullanıcıya bakar; kopan mikrofonda ortada durur.
+    const quiet = phase === "lost" || (phase === "off" && !this.gaze);
     const to = MOOD[phase];
     const ease = Math.min(1, dt * 7);
     let far = this.flash;

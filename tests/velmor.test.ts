@@ -36,6 +36,22 @@ describe("Velmor'un gözü", () => {
     expect([run("off"), run("waiting"), run("off")]).toEqual([true, false, true]);
   });
 
+  it("mikrofon kapalıyken de kameranın gördüğü kişiye bakar; kopan mikrofonda ortada durur", () => {
+    const eye = new VelmorEye();
+    const x = () => (eye as unknown as { x: number }).x;
+    const run = (phase: (typeof PHASES)[number]) => Array.from({ length: 120 }, () => eye.step(phase, 0, false, 0.05)).at(-1);
+    eye.gaze = { x: 0.6, y: 0 };
+    // Bakarken çizim durulmaz, yoksa göz kişinin ardında kalır.
+    expect(run("off")).toBe(false);
+    expect(x()).toBeCloseTo(0.6);
+    expect(run("lost")).toBe(true);
+    expect(x()).toBeCloseTo(0);
+    run("off");
+    eye.gaze = undefined;
+    expect(run("off")).toBe(true);
+    expect(x()).toBeCloseTo(0);
+  });
+
   it("eksi süre ve boş tuval bozmaz", () => {
     const eye = new VelmorEye();
     expect(() => (eye.step("speaking", 0, false, -0.05), eye.draw(paper().g, 0, 0))).not.toThrow();
