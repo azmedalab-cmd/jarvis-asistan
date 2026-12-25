@@ -7,6 +7,7 @@ import { isBrowser } from "./core/apps";
 import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
 import { cleanRoutine } from "./core/routines";
 import { screenTitle } from "./core/screens";
+import { lookFields } from "./look-settings";
 import { findPlaces } from "./core/world";
 import { LANG_PROFILES, newId, type Store } from "./core/store";
 import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
@@ -150,6 +151,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           })),
         field("Karakter", h("textarea", { rows: 2, value: s().persona, placeholder: "Boş bırakırsanız filmdeki gibi sakin, kibar ve esprili olur.",
           onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) }))),
+      group("Görünüş", ...lookFields(store)),
       group("Siz",
         h("div", { className: "two" },
           text("userName", "Adınız"),

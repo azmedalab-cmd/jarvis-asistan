@@ -1,10 +1,12 @@
 import type { Phase } from "./assistant";
 import type { Bridge } from "../electron/preload";
+import type { ReactorState } from "./reactor";
+import { Ultron, ULTRON_COLORS } from "./ultron";
 
 /**
  * Masaüstünde yüzen küre: her zaman üstte duran küçük Jarvis. Tıklanınca dinler (cevap sırasında susturur), sürüklenir,
  * sağ tıklanınca Jarvis'in penceresi açılır. Penceresi ana pencereyle aynı süreçte açılır, bu yüzden ayrı bir tarayıcı
- * süreci kadar bellek istemez. Görünümü `public/kure.html` içindedir.
+ * süreci kadar bellek istemez. Her zamanki görünümü `public/kure.html` içindedir; Ultron seçiliyse sayfadaki tuvale çizilir.
  */
 const PLACE_KEY = "jarvis.kure";
 /** Bundan az oynayan basış tıklamadır (nokta). */
@@ -37,10 +39,12 @@ export class Orb {
   private phase: Phase = "off";
   private shown = false;
   private beat?: ReturnType<typeof setInterval>;
+  private ultron?: Ultron | undefined;
 
   constructor(
     private bridge: Pick<Bridge, "orbPlace" | "orbDrag" | "orbShow" | "show">,
     private talk: () => unknown,
+    private state: () => Pick<ReactorState, "skin" | "level">,
   ) {}
 
   /** `on`: ayarda açık mı · `rest`: oyun ya da tam ekran uygulama önde, küre çekilsin */
@@ -116,13 +120,42 @@ export class Orb {
     body.dataset.phase = this.phase;
     const button = body.querySelector("button");
     if (button) button.title = HINT[this.phase];
+    const { look, ultronColor } = this.state().skin;
+    body.dataset.look = look === "reactor" ? "" : "ultron";
+    if (look === "reactor") {
+      this.ultron = undefined;
+      for (const name of ["--arc", "--ember"]) body.style.removeProperty(name);
+    } else {
+      for (const name of ["--arc", "--ember"]) body.style.setProperty(name, `rgb(${ULTRON_COLORS[ultronColor].rgb.join(" ")})`);
+      if (this.ultron?.shape !== look || this.ultron.color !== ultronColor) this.ultron = new Ultron(look, ultronColor, true);
+      // Beklerken hareket yoktur: yeni hâline bir kerede geçer.
+      if (!MOVING.includes(this.phase)) for (let i = 0; i < 25; i++) this.ultron.step(this.phase, 0, false, 0.08);
+      this.paint();
+    }
     this.move();
+  }
+
+  private paint(): void {
+    const canvas = this.page?.document.querySelector("canvas");
+    if (!canvas || !this.ultron) return;
+    const size = Math.round(canvas.clientWidth * (this.page!.devicePixelRatio || 1));
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const g = canvas.getContext("2d")!;
+    g.clearRect(0, 0, size, size);
+    this.ultron.draw(g, size);
+  }
+
+  private tick(): void {
+    if (this.ultron) {
+      this.ultron.step(this.phase, this.state().level, false, 1 / FRAMES);
+      this.paint();
+    } else this.page?.document.body?.style.setProperty("--t", (performance.now() / 1000).toFixed(2));
   }
 
   private move(): void {
     const on = this.shown && MOVING.includes(this.phase) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (on === !!this.beat) return;
     clearInterval(this.beat);
-    this.beat = on ? setInterval(() => this.page?.document.body?.style.setProperty("--t", (performance.now() / 1000).toFixed(2)), 1000 / FRAMES) : undefined;
+    this.beat = on ? setInterval(() => this.tick(), 1000 / FRAMES) : undefined;
   }
 }

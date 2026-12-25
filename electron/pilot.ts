@@ -212,6 +212,9 @@ class Pointer {
   async glide(to: { x: number; y: number }): Promise<boolean> {
     const w = await this.window();
     if (w.isDestroyed()) return false;
+    // Ultron görünümü seçiliyse imleç de onun rengindedir; ayar arada değişmiş olabilir (`src/look-settings.ts`).
+    await w.webContents.executeJavaScript("document.body.style.setProperty('--c', localStorage.getItem('jarvis.renk') || '')").catch(() => {});
+    if (w.isDestroyed()) return false;
     clearTimeout(this.fading);
     const start = screen.getCursorScreenPoint();
     const end = screen.screenToDipPoint({ x: Math.round(to.x), y: Math.round(to.y) });

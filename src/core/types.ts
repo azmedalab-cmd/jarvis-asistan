@@ -110,7 +110,12 @@ export interface Settings {
   pilot: boolean;
   /** Masaüstünde her zaman üstte duran küre (`src/orb.ts`) */
   orb: boolean;
+  /** Ekrandaki yüzü: "reactor" her zamanki, öbürleri Ultron görünümü (`src/ultron.ts`) */
+  look: "reactor" | "sphere" | "face";
+  /** Ultron görünümünün rengi */
+  ultronColor: UltronColor;
 }
+export type UltronColor = "red" | "orange" | "gold" | "green" | "blue" | "purple" | "silver";
 
 /** Hava, güneş saatleri ve yerel haberler için seçilen yer. */
 export interface Place {

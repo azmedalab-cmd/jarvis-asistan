@@ -11,10 +11,10 @@ body[data-atolye] > :is(header, main) { display: none; }
    * Araçlar da modeller gibi koyu mavi cam ve ışıklı kenardır. Görüntü aydınlık olabilir: zemin yazı okunacak kadar koyu kalır.
    * Arkayı bulandırma (backdrop-filter) yok: canlı görüntünün üstünde her karede yeniden hesaplanır ve kasar.
    */
-  --at-glass: rgb(4 17 28 / 0.84);
-  --at-glass-lit: rgb(12 52 74 / 0.94);
-  --at-edge: rgb(111 216 247 / 0.42);
-  --at-soft: #b4cbd8;
+  --at-glass: var(--glass);
+  --at-glass-lit: var(--glass-lit);
+  --at-edge: var(--glass-edge);
+  --at-soft: var(--glass-soft);
   position: fixed;
   inset: 0;
   overflow: hidden;

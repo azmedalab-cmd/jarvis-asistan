@@ -13,9 +13,15 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
       button { position: absolute; inset: 6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; --c: var(--arc); outline: none; }
       i { position: absolute; border-radius: 50%; box-sizing: border-box; }
+      canvas { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); display: none; }
+      /* Ultron görünümü: içi tuvale çizilir (src/ultron.ts), yalnızca koyu zemin ve kenar burada kalır. */
+      [data-look="ultron"] canvas { display: block; }
+      [data-look="ultron"] :is(.ring, .core, .wave) { display: none; }
+      [data-look="ultron"] .shell { background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 16%, #070c13), #070c13 74%); }
       .shell { inset: 0; background: radial-gradient(circle at 50% 42%, #16283a, #070c13 72%); border: 1.5px solid color-mix(in srgb, var(--c) 55%, #070c13); }
-      .ring { inset: 9px; border: 3px solid color-mix(in srgb, var(--c) 80%, transparent); border-right-color: transparent; border-left-color: transparent; }
-      .core { inset: 23px; background: radial-gradient(circle, #fff, var(--c) 55%, transparent 78%); }
+      .ring { inset: 9px; border: 2.5px solid color-mix(in srgb, var(--c) 85%, transparent); border-right-color: transparent; border-left-color: transparent; }
+      .ring::after { content: ""; position: absolute; inset: 3px; border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); border-radius: 50%; }
+      .core { inset: 21px; background: radial-gradient(circle, #fff 12%, var(--c) 46%, color-mix(in srgb, var(--c) 28%, transparent) 62%, transparent 72%); }
       .wave { inset: 0; border: 2px solid var(--c); opacity: 0; }
       button:hover .shell { border-color: var(--c); }
       [data-phase="off"] button { --c: var(--off); }
@@ -29,6 +35,6 @@
     </style>
   </head>
   <body data-phase="off">
-    <button type="button" aria-label="Jarvis"><i class="shell"></i><i class="wave"></i><i class="ring"></i><i class="core"></i></button>
+    <button type="button" aria-label="Jarvis"><i class="shell"></i><i class="wave"></i><i class="ring"></i><i class="core"></i><canvas></canvas></button>
   </body>
 </html>

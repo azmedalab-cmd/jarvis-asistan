@@ -9,12 +9,14 @@ type P = readonly [x: number, y: number];
 
 export const GOOD = "#45e08a";
 export const WRONG = "#ff4438";
-const ARC = "#6fd8f7";
+/** Hareketin yolu. Beyaza yakındır: Ultron'un kırmızısında "yanlış" sanılmasın. */
+const WAY = "#e6f6fc";
 /** [açık, asıl, gölge] */
 type Tone = readonly [string, string, string];
-const SKIN: Tone = ["#f3c3a1", "#dfa27d", "#b97a58"];
-const SHIRT: Tone = ["#79cbe6", "#3f9fc4", "#256d8c"];
-const SHORTS: Tone = ["#4a627b", "#2b3f55", "#1a2838"];
+// Yanyana parçalar tek beden gibi görünsün diye açıkla gölge arası dardır.
+const SKIN: Tone = ["#f1c4a4", "#e2aa87", "#c48a68"];
+const SHIRT: Tone = ["#5fb7d6", "#3f9cc0", "#2b7896"];
+const SHORTS: Tone = ["#40566d", "#2f4358", "#213143"];
 const SHOE: Tone = ["#ffffff", "#dfe8ee", "#9fb0bd"];
 const HAIR: Tone = ["#3f3028", "#35281f", "#2b2018"];
 const CHAIR: Tone = ["#5d7185", "#42566a", "#2c3b4a"];
@@ -54,12 +56,16 @@ function hull(points: P[]): P[] {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
-/** Uçları yuvarlak, bir ucu öbüründen kalın çubuk */
-function rod(g: G, [ax, ay]: P, [bx, by]: P, ra: number, rb: number): void {
+/** Uçları yuvarlak, bir ucu öbüründen kalın çubuk; `swell` başa yakın yerdeki kas kabarıklığıdır. */
+function rod(g: G, [ax, ay]: P, [bx, by]: P, ra: number, rb: number, swell = 0): void {
   const a = Math.atan2(by - ay, bx - ax);
+  const [nx, ny] = [Math.sin(a), -Math.cos(a)];
+  const [mx, my, r] = [ax + (bx - ax) * 0.36, ay + (by - ay) * 0.36, ra + (rb - ra) * 0.36 + swell * 2];
   g.beginPath();
   g.arc(ax, ay, ra, a + Math.PI / 2, a - Math.PI / 2);
+  if (swell) g.quadraticCurveTo(mx + nx * r, my + ny * r, bx + nx * rb, by + ny * rb);
   g.arc(bx, by, rb, a - Math.PI / 2, a + Math.PI / 2);
+  if (swell) g.quadraticCurveTo(mx - nx * r, my - ny * r, ax - nx * ra, ay - ny * ra);
   g.closePath();
 }
 
@@ -82,8 +88,8 @@ export function drawFigure(g: G, id: ExerciseId, t: number, size: number, look: 
   if (!look.path || !key) return;
   const way = Array.from({ length: 11 }, (_, i) => flat(key(jointsOf(POSES[id](i / 10)))).at);
   // Yol modelin yanından geçsin ki üstünü örtmesin.
-  const aside = id === "squat" || id === "lunge" ? size * 0.2 * (look.yaw > 20 ? -1 : 1) : 0;
-  arrow(g, way.map(([x, y]) => [x + aside, y - (floor ? size * 0.11 : 0)]), ARC, size * 0.011, true);
+  const aside = id === "squat" || id === "lunge" ? size * 0.2 * (look.yaw > 20 ? -1 : 1) : id === "curl" && Math.abs(look.yaw) < 20 ? size * -0.12 : 0;
+  arrow(g, way.map(([x, y]) => [x + aside, y - (floor ? size * 0.11 : 0)]), WAY, size * 0.011, true);
 }
 
 /** Sandalyede oturan model, yandan; `bent` 0 dik, 1 kambur */
@@ -106,11 +112,12 @@ function draw(g: G, j: Joints, size: number, scale: number, center: V, look: Loo
   const ground = floor ? 1.05 : 0.42;
   const mat = Array.from({ length: 28 }, (_, i) => (i / 28) * Math.PI * 2).map((a) => flat([Math.cos(a) * 0.42, 0, (floor ? -0.02 : 0) + Math.sin(a) * ground]).at);
   trace(g, mat);
-  g.fillStyle = "rgb(111 216 247 / 0.13)";
+  g.fillStyle = "rgb(170 205 224 / 0.1)";
   g.fill();
-  g.strokeStyle = "rgb(111 216 247 / 0.35)";
-  g.lineWidth = 1;
-  g.stroke();
+  // Ayakların altı koyudur: model havada durmaz.
+  trace(g, mat.map(([x, y]): P => [size / 2 + (x - size / 2) * 0.7, mat[7]![1] + (mat[21]![1] - mat[7]![1]) / 2 + (y - (mat[7]![1] + mat[21]![1]) / 2) * 0.7]));
+  g.fillStyle = "rgb(2 8 14 / 0.4)";
+  g.fill();
 
   const parts: { z: number; draw(): void }[] = [];
   const paint = (tone: Tone, from: P, to: P) => {
@@ -119,10 +126,10 @@ function draw(g: G, j: Joints, size: number, scale: number, center: V, look: Loo
     g.fillStyle = fill;
     g.fill();
   };
-  const limb = (a: V, b: V, ra: number, rb: number, tone: Tone, nearer = 0) => {
+  const limb = (a: V, b: V, ra: number, rb: number, tone: Tone, nearer = 0, swell = 0) => {
     const [p, q] = [flat(a), flat(b)];
     parts.push({ z: (p.z + q.z) / 2 + nearer, draw: () => {
-      rod(g, p.at, q.at, ra * scale, rb * scale);
+      rod(g, p.at, q.at, ra * scale, rb * scale, swell * scale);
       // Işık sol üstten gelir; kemiğin enine doğru koyulaşır.
       const angle = Math.atan2(q.at[1] - p.at[1], q.at[0] - p.at[0]) + Math.PI / 2;
       const flip = Math.cos(angle) + Math.sin(angle) > 0 ? 1 : -1;
@@ -145,8 +152,8 @@ function draw(g: G, j: Joints, size: number, scale: number, center: V, look: Loo
 
   const along = (k: number) => add(j.pelvis, j.up, k);
   const middle = flat(along(0.25)).z;
-  solid([...ring(along(0.08), 0.15, 0.1), ...ring(along(0.2), 0.135, 0.09), ...ring(along(0.38), 0.17, 0.11), ...ring(along(0.49), 0.175, 0.075), ...ring(along(0.545), 0.075, 0.05)], SHIRT, middle);
-  solid([...ring(along(-0.07), 0.15, 0.1), ...ring(along(0.1), 0.153, 0.103)], SHORTS, middle - 0.01);
+  solid([...ring(along(0.08), 0.15, 0.1), ...ring(along(0.2), 0.135, 0.09), ...ring(along(0.38), 0.172, 0.108), ...ring(along(0.47), 0.196, 0.08), ...ring(along(0.52), 0.165, 0.062), ...ring(along(0.55), 0.07, 0.05)], SHIRT, middle);
+  solid([...ring(along(-0.09), 0.145, 0.098), ...ring(along(-0.02), 0.166, 0.106), ...ring(along(0.1), 0.15, 0.1)], SHORTS, middle - 0.01);
   limb(along(0.52), add(j.head, j.up, -0.07), 0.05, 0.046, SKIN, -0.02);
 
   // Baş: yandan bakınca öne doğru uzar; burun baktığı yönü gösterir.
@@ -179,16 +186,20 @@ function draw(g: G, j: Joints, size: number, scale: number, center: V, look: Loo
     } });
   }
 
+  /** Giysi, bacak ya da kol bakana doğru uzansa da onun önünde kalsın; `middle` giysinin kemikteki orta yeridir. */
+  const worn = (a: V, b: V, middle: number) => (flat(b).z - flat(a).z) * (0.5 - middle) + 0.012;
   for (const i of [0, 1] as const) {
     const sleeve = mix(j.shoulders[i], j.elbows[i], 0.45);
-    limb(j.shoulders[i], j.elbows[i], 0.05, 0.039, SKIN);
-    limb(j.shoulders[i], sleeve, 0.06, 0.054, SHIRT, 0.012);
-    limb(j.elbows[i], j.wrists[i], 0.04, 0.027, SKIN, 0.006);
-    limb(j.wrists[i], j.hands[i], 0.029, 0.03, SKIN, 0.008);
-    limb(j.hips[i], j.knees[i], 0.078, 0.053, SKIN);
-    limb(j.hips[i], mix(j.hips[i], j.knees[i], 0.55), 0.088, 0.078, SHORTS, 0.012);
-    limb(j.knees[i], j.ankles[i], 0.055, 0.033, SKIN, 0.004);
-    limb(j.heels[i], j.toes[i], 0.038, 0.03, SHOE, 0.01);
+    limb(j.shoulders[i], j.elbows[i], 0.05, 0.036, SKIN, 0, 0.006);
+    limb(j.shoulders[i], sleeve, 0.061, 0.056, SHIRT, worn(j.shoulders[i], j.elbows[i], 0.225));
+    limb(j.elbows[i], j.wrists[i], 0.037, 0.025, SKIN, 0.006, 0.007);
+    limb(j.wrists[i], mix(j.wrists[i], j.hands[i], 0.85), 0.027, 0.033, SKIN, 0.008);
+    limb(j.hips[i], j.knees[i], 0.078, 0.049, SKIN);
+    limb(j.hips[i], mix(j.hips[i], j.knees[i], 0.6), 0.088, 0.077, SHORTS, worn(j.hips[i], j.knees[i], 0.3));
+    limb(j.knees[i], j.ankles[i], 0.048, 0.03, SKIN, 0.004, 0.011);
+    // Beyaz çorap ve ayakkabı
+    limb(mix(j.knees[i], j.ankles[i], 0.84), j.ankles[i], 0.036, 0.034, SHOE, worn(j.knees[i], j.ankles[i], 0.92));
+    limb(j.heels[i], j.toes[i], 0.039, 0.031, SHOE, 0.01);
     if (!bar) continue;
     const across: V = bar === "side" ? [1, 0, 0] : [0, 0, 1];
     const end = (k: number) => add(j.hands[i], across, k);

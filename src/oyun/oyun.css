@@ -13,10 +13,10 @@ body[data-oyun] > :is(header, main) { display: none; }
   --i-oy-page: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9h.01'/%3E%3C/svg%3E");
   --i-oy-save: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7.5 11l4.5 4.5 4.5-4.5M4 20h16'/%3E%3C/svg%3E");
   /* Zemin yazı okunacak kadar koyudur. Arkayı bulandırma yok: canlı görüntünün üstünde her karede yeniden hesaplanır ve kasar. */
-  --oy-glass: rgb(4 17 28 / 0.86);
-  --oy-lit: rgb(12 52 74 / 0.95);
-  --oy-edge: rgb(111 216 247 / 0.42);
-  --oy-soft: #b4cbd8;
+  --oy-glass: var(--glass);
+  --oy-lit: var(--glass-lit);
+  --oy-edge: var(--glass-edge);
+  --oy-soft: var(--glass-soft);
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -46,16 +46,17 @@ body[data-oyun] > :is(header, main) { display: none; }
 
 /* ---- Seçim, tanıtım ve sonuç ---- */
 
-.oy-panel { position: absolute; inset: 55px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: 8px 28px 56px; overflow: auto; background: rgb(4 13 22 / 0.72); text-align: center; }
-.oy-panel h2 { font: 600 clamp(26px, 4.4vh, 40px)/1.15 var(--display); }
+.oy-panel { position: absolute; inset: 55px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: 8px 28px 56px; overflow: auto; background: rgb(4 13 22 / 0.8); text-align: center; }
+.oy-panel h2 { font: 400 clamp(26px, 4.4vh, 40px)/1.15 var(--display); }
 .oy-panel .how { color: var(--oy-soft); font-size: 17px; }
 .oy-panel .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
-.oy-panel .row button { min-height: 72px; min-width: 200px; padding: 0 30px; border: 1px solid var(--oy-edge); border-radius: 16px; font: 600 21px/1.2 var(--display); }
+.oy-panel .row button { min-height: 72px; min-width: 200px; padding: 0 30px; border: 1px solid var(--oy-edge); border-radius: 16px; font: 400 23px/1.2 var(--display); }
 .oy-panel .again { background: var(--arc); color: var(--arc-ink); }
-.oy-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; width: min(100%, 1120px); }
-.oy-cards button { display: grid; justify-items: start; gap: 2px; padding: 10px 10px 14px; border: 1px solid var(--oy-edge); border-radius: 18px; background: var(--oy-glass); color: var(--ink); text-align: left; }
+/* Son sıradaki az kart ortada durur. */
+.oy-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; width: min(100%, 1120px); }
+.oy-cards button { flex: 0 1 max(220px, 25% - 12px); display: grid; justify-items: start; gap: 2px; padding: 10px 10px 14px; border: 1px solid var(--oy-edge); border-radius: 18px; background: var(--oy-glass); color: var(--ink); text-align: left; }
 .oy-cards canvas { width: 100%; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 11px; background: #14344a; }
-.oy-cards strong { padding-inline: 4px; font: 600 20px/1.25 var(--display); }
+.oy-cards strong { padding-inline: 4px; font: 400 21px/1.25 var(--display); }
 .oy-cards span { padding-inline: 4px; color: var(--oy-soft); font-size: 15px; font-weight: 400; }
 .demo { width: min(100%, 86vh, 720px); aspect-ratio: 16 / 9; border: 1px solid var(--oy-edge); border-radius: 20px; background: #14344a; }
 .oy-panel .line { max-width: 44ch; font-size: 21px; text-wrap: balance; }

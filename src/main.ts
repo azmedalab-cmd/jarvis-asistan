@@ -16,11 +16,12 @@ import { newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import type { LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { setupLook, showStatus } from "./look";
+import { applySkin } from "./look-settings";
 import { setupMotion } from "./motion";
 import { Orb } from "./orb";
 import { platform } from "./platform";
 import { pendingLink } from "./platform/web";
-import { startReactor } from "./reactor";
+import { startReactor, type ReactorState } from "./reactor";
 import { followPosture } from "./spor/durus";
 import type { Spor } from "./spor/spor";
 import { setupSettings } from "./settings";
@@ -73,17 +74,18 @@ const floating = window.jarvis && new Orb(window.jarvis, async () => {
   const answering = assistant.phase() === "thinking" || assistant.phase() === "speaking";
   await talk();
   if (!answering && assistant.phase() === "off") await platform.show();
-});
+}, () => ({ skin: s(), level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel }));
 let busyNote = "";
 function showPhase(phase: Phase): void {
   const name = s().assistantName;
+  const me = { reactor: "reaktöre", sphere: "küreye", face: "yüzüme" }[s().look];
   const texts: Record<Phase, string> = {
-    off: "Mikrofon kapalı. Konuşmak için reaktöre dokunun ya da yazın.",
+    off: `Mikrofon kapalı. Konuşmak için ${me} dokunun ya da yazın.`,
     lost: "Mikrofona ulaşamıyorum. Bağlanınca kendiliğimden dinlemeye devam ederim.",
     waiting: `“${name}” demenizi bekliyorum.`,
     hearing: "Sizi dinliyorum.",
-    thinking: "Düşünüyorum. Durdurmak için reaktöre dokunun.",
-    speaking: "Konuşuyorum. Susturmak için reaktöre dokunun.",
+    thinking: `Düşünüyorum. Durdurmak için ${me} dokunun.`,
+    speaking: `Konuşuyorum. Susturmak için ${me} dokunun.`,
   };
   showStatus(busyNote || texts[phase], phase);
   $("orb").setAttribute("aria-label", phase === "thinking" || phase === "speaking" ? "Durdur" : "Konuş");
@@ -93,6 +95,7 @@ function showPhase(phase: Phase): void {
 }
 
 function showSettings(): void {
+  applySkin(s());
   $("name").textContent = s().assistantName;
   document.title = s().assistantName;
   voice.setAttribute("aria-pressed", String(s().speakReplies));
@@ -505,12 +508,18 @@ function parkVoice(): void {
   }
 }
 store.onChange(parkVoice);
-const reactor = startReactor($<HTMLCanvasElement>("reactor"), () => ({
-  phase: assistant.phase(),
-  level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
-  hidden: !windowVisible || !!atolye || !!oyun || !!spor,
-  light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
-}));
+function reactorState(): ReactorState {
+  const moment = $("moment");
+  return {
+    phase: assistant.phase(),
+    level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
+    hidden: !windowVisible || !!atolye || !!oyun || !!spor,
+    light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
+    skin: s(),
+    working: document.body.dataset.pilot === "on" || (!moment.hidden && moment.dataset.state === "start"),
+  };
+}
+const reactor = startReactor($<HTMLCanvasElement>("reactor"), reactorState);
 showSettings();
 for (const e of store.state.log) append(message(e.who, e.text));
 log.scrollTop = log.scrollHeight;

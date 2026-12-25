@@ -24,12 +24,22 @@
   --solid: #dfeaf1;
   --solid-ink: #0a131c;
   --live: #68809a;
+  /*
+   * Kamera görüntüsünün üstündeki araçlar (Atölye, Spor, Oyun): koyu cam ve ışıklı kenar. Görüntü aydınlık olabilir, zemin
+   * yazı okunacak kadar koyudur. Arkayı bulandırma yok: canlı görüntünün üstünde her karede yeniden hesaplanır ve kasar.
+   */
+  --glass: rgb(4 17 28 / 0.85);
+  --glass-soft: #b4cbd8;
   --r-control: 10px;
   --r-surface: 18px;
   --display: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
   --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   color-scheme: dark;
 }
+/* Kenarlar seçilen renge uyar; :root'ta yazılırsa Ultron'un rengi buraya ulaşmaz. */
+body { --glass-edge: color-mix(in srgb, var(--arc) 42%, transparent); --glass-lit: color-mix(in srgb, var(--arc) 24%, rgb(4 17 28 / 0.96)); }
+/* Ultron tek renktir: düşünürken açık tonu yanar, mikrofon yokken renksizdir. */
+body[data-look] { --ember: color-mix(in srgb, var(--arc) 55%, #fff); --rust: #8e9aa6; }
 body[data-phase="waiting"], body[data-phase="hearing"], body[data-phase="speaking"] { --live: var(--arc); }
 body[data-phase="thinking"] { --live: var(--ember); }
 body[data-phase="lost"] { --live: var(--rust); }
@@ -169,6 +179,12 @@ main { position: relative; flex: 1; min-height: 0; display: grid; grid-template:
 #camera-note:empty { display: none; }
 
 .stage-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 138px); gap: 8px; justify-content: center; width: 100%; }
+/* Altı düğme varken üçü aç/kapa, üçü ekran: iki sıra, simge yazının yanında */
+@media (min-width: 821px) {
+  .stage-actions:has(#spor-open:not([hidden])) { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 176px)); }
+  .stage-actions:has(#spor-open:not([hidden])) > button.toggle { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 50px; padding: 8px 12px; text-align: left; }
+  .stage-actions:has(#spor-open:not([hidden])) > button.toggle::before { flex: none; }
+}
 button.toggle { flex-direction: column; gap: 6px; min-height: 68px; padding: 10px 6px; border-radius: 14px; background: var(--raised); color: var(--soft); font-size: 13px; font-weight: 500; line-height: 1.25; }
 button.toggle:hover { background: var(--lift); color: var(--ink); }
 button.toggle::before { content: ""; width: 22px; height: 22px; background: currentColor; mask: var(--icon) center / contain no-repeat; }
@@ -328,6 +344,23 @@ dialog::backdrop { background: rgb(2 5 9 / 0.72); }
 .check input { appearance: none; flex: none; width: 42px; height: 24px; min-height: 0; margin: 1px 0 0; padding: 0; border: 0; border-radius: 12px; background: radial-gradient(circle at 12px 12px, var(--ink) 7.5px, transparent 8.5px) var(--edge); cursor: pointer; }
 .check input:checked { background: radial-gradient(circle at 30px 12px, var(--arc-ink) 7.5px, transparent 8.5px) var(--arc); }
 .check input:focus-visible { outline-offset: 2px; }
+
+/* Görünüş: resimli üç seçenek ve yedi renk */
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset[hidden] { display: none; }
+.colors legend { margin-bottom: 9px; font-weight: 500; font-size: 14.5px; }
+.looks > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.looks label { position: relative; display: grid; justify-items: center; gap: 8px; padding: 12px 8px 11px; border: 1px solid var(--line); border-radius: 14px; background: #050910; color: var(--soft); font: 400 16px/1.2 var(--display); text-align: center; cursor: pointer; }
+.looks label:hover { border-color: var(--edge); color: var(--ink); }
+.looks :is(img, canvas) { width: min(100%, 130px); height: auto; aspect-ratio: 1; }
+.looks label:has(:checked) { border-color: var(--arc); box-shadow: inset 0 0 0 1px var(--arc); color: var(--ink); }
+.looks label:has(:focus-visible), .colors label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.colors > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.colors label { position: relative; display: grid; justify-items: center; gap: 6px; padding: 8px 2px; border-radius: var(--r-control); color: var(--soft); font-size: 13px; cursor: pointer; }
+.colors label:hover { background: var(--raised); color: var(--ink); }
+.colors i { width: 30px; height: 30px; border-radius: 50%; background: var(--c); }
+.colors label:has(:checked) { color: var(--ink); }
+.colors label:has(:checked) i { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--c); }
 
 .item { display: flex; gap: 14px; justify-content: space-between; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .item > :first-child { min-width: 0; }
