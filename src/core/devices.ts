@@ -217,6 +217,8 @@ const CAMERA: [RegExp, string][] = [
   [/^(?:nobet tut|nobete basla|nobeti baslat|(?:odaya|odama) (?:goz kulak ol|bak|dikkat et)|(?:odayi|odami) (?:izle|koru|gozetle))$/, "guard_on"],
   [/^(?:nobeti (?:bitir|birak|durdur|kapat)|(?:odayi|odami) izlemeyi birak)$/, "guard_off"],
   [/^(?:(?:odayi|odami|mobilyalari|esyalari|mobilyalarimi|esyalarimi|etrafi)(?: \S+)? (?:tara|incele)|(?:odada|odamda|etrafta|kamerada)(?: hangi)? (?:ne|neler|esyalar|mobilyalar)(?: \S+)? (?:var|goruyorsun|gorunuyor)|(?:ne|neler) goruyorsun)$/, "scan"],
+  [/^(?:beni|kendimi|yuzumu) (?:bana )?goster$|^kendimi gormek istiyorum$|^ayna(?:yi)? (?:ac|goster)$|^(?:zeig mich|show me myself|open the mirror)$/, "show"],
+  [/^(?:beni|kendimi|yuzumu) (?:gizle|gosterme)$|^ayna(?:yi)? (?:kapat|gizle)$|^(?:close the mirror|spiegel aus)$/, "hide"],
   [/^(?:nasil gorunuyorum|yuzum nasil(?: gorunuyor)?|(?:mimigim|yuz ifadem|suratim) nasil|(?:yuzume|mimigime|suratima) bak|gulumsuyor muyum)$/, "face"],
   [/^(?:(?:hangi|ne|tum|butun) )?(?:el )(?:hareket|isaret)(?:leri|lerini|lerin|ler)? (?:neler|nelerdir|ne|var|say|anlat|goster|listele)$|^(?:hangi|ne tur|tum) el (?:hareket|isaret)(?:leri|lerini|ler|i)? (?:var|taniyorsun|biliyorsun|anliyorsun|yapabilirim)$/, "moves"],
   [/^(?:beni gor(?:uyor|ebiliyor) musun|(?:(?:odada|kamerada) )?kimse var mi|(?:odada|kamerada) (?:kim var|(?:biri|birisi|hareket) var mi))$/, "who"],

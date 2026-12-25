@@ -120,6 +120,9 @@ const GREETINGS = new Set(["hey", "hei", "ey", "hi", "ok", "okay", "tamam", "sel
 const FORMER = "Jarvis";
 export const namesOf = (name: string): string[] => (phonetic(name) === "velmor" ? [name, FORMER] : [name]);
 
+/** "Jarvis görünümüne geç", "Velmor sesine dön": ad seslenme değil, sözün parçasıdır. */
+const partOfWish = (rest: string): boolean => /^(?:gorunum\w*|gorunus\w*) (?:ac|don|gec|goster|sec|kullan|getir)$|^sesi(?:ne|nle|ni) (?:don|gec|konus|kullan)$/.test(fold(rest).replace(/[.!?]+$/, ""));
+
 /**
  * Metinde asistanın adı geçiyorsa addan sonraki komutu döndürür.
  * `null`: ad yok. `""`: yalnızca ad söylenmiş.
@@ -127,7 +130,7 @@ export const namesOf = (name: string): string[] => (phonetic(name) === "velmor" 
 export function afterWakeWord(text: string, name: string): string | null {
   for (const n of namesOf(name)) {
     const command = afterName(text, n);
-    if (command !== null) return command;
+    if (command !== null) return partOfWish(command) ? text.trim() : command;
   }
   return null;
 }
@@ -178,7 +181,10 @@ export function withoutName(text: string, name: string): string {
   const isName = (part: string[]) => part.length > 0 && afterWakeWord(part.join(" "), name) === "";
   let from = 0;
   while (from < tokens.length - 1 && GREETINGS.has(fold(tokens[from]!))) from++;
-  if (isName(tokens.slice(from, from + n)) && tokens.length > from + n) return tokens.slice(from + n).join(" ").replace(/^[\s,.;:!?-]+/, "");
+  if (isName(tokens.slice(from, from + n)) && tokens.length > from + n) {
+    const rest = tokens.slice(from + n).join(" ").replace(/^[\s,.;:!?-]+/, "");
+    return partOfWish(rest) ? tokens.slice(from).join(" ") : rest;
+  }
   if (tokens.length > n && isName(tokens.slice(-n))) return tokens.slice(0, -n).join(" ").replace(/[\s,;:-]+$/, "");
   return text.trim();
 }

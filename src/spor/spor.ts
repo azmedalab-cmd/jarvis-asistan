@@ -10,6 +10,7 @@ import { allDone, midSet, setDone, type SetDone, type SporNow } from "./hoca";
 import { amountText, blocks, demo, Menu } from "./menu";
 import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
 import { t } from "../i18n";
+import { showPicture } from "../camera/picture";
 
 export interface SporDeps {
   camera: Camera;
@@ -345,7 +346,7 @@ export class Spor {
   private showCamera(): void {
     if (!this.workout) return;
     const { stream, state } = this.deps.camera;
-    if (this.video.srcObject !== (stream ?? null)) this.video.srcObject = stream ?? null;
+    showPicture(this.video, stream);
     this.root.dataset.camera = stream ? "on" : "off";
     // Kamera sonradan takıldıysa kendiliğinden sayılmaya başlanır.
     if (state === "on") this.blind = false;

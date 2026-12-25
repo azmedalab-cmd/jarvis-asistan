@@ -1,30 +1,34 @@
 import type { Store } from "./core/store";
 import type { Settings } from "./core/types";
 import { h } from "./dom";
-import { Ultron, ULTRON_COLORS } from "./ultron";
+import { ULTRON_COLORS } from "./ultron";
+import { figureOf, type Skin } from "./velmor";
 import { t, translated } from "./i18n";
 
 /** Yüzen küre ve Pilot'un imleci de aynı renkte olsun diye saklanır; onların sayfaları ayarı okuyamaz. */
 const COLOR_KEY = "jarvis.renk";
 
-/** Seçilen görünüşün rengini bütün arayüze verir. Her zamanki görünüşte hiçbir şey değişmez. */
-export function applySkin({ look, ultronColor }: Settings): void {
+const ultronLook = (look: Settings["look"]): boolean => look === "sphere" || look === "face";
+
+/** Seçilen görünüşün ışık rengi; reaktörünki biçim dosyalarındadır. */
+export const colorOf = ({ look, ultronColor }: Skin): string => (look === "reactor" ? "" : look === "velmor" ? "rgb(185 164 245)" : `rgb(${ULTRON_COLORS[ultronColor].rgb.join(" ")})`);
+
+/** Seçilen görünüşü bütün arayüze verir. Renkler `styles.css` içindedir; yalnızca Ultron'unki ayardan gelir. */
+export function applySkin(settings: Settings): void {
   const { style, dataset } = document.body;
-  if (look === "reactor") {
-    style.removeProperty("--arc");
-    delete dataset.look;
-    return localStorage.removeItem(COLOR_KEY);
-  }
-  const color = `rgb(${ULTRON_COLORS[ultronColor].rgb.join(" ")})`;
-  style.setProperty("--arc", color);
-  dataset.look = look;
-  localStorage.setItem(COLOR_KEY, color);
+  const color = colorOf(settings);
+  dataset.look = settings.look;
+  dataset.picture = settings.cameraPicture ? "on" : "off";
+  if (ultronLook(settings.look)) style.setProperty("--arc", color);
+  else style.removeProperty("--arc");
+  if (color) localStorage.setItem(COLOR_KEY, color);
+  else localStorage.removeItem(COLOR_KEY);
 }
 
-const LOOKS: [Settings["look"], string][] = translated([["reactor", "Reaktör"], ["sphere", "Ultron küresi"], ["face", "Ultron'un yüzü"]]);
+const LOOKS: [Settings["look"], string][] = translated([["velmor", "Velmor'un gözü"], ["reactor", "Reaktör"], ["sphere", "Ultron küresi"], ["face", "Ultron'un yüzü"]]);
 const PREVIEW = 220;
 
-/** Görünüş seçimi: üç resimli seçenek; Ultron seçiliyse yedi renk. Seçilen hemen uygulanır. */
+/** Görünüş seçimi: dört resimli seçenek; Ultron seçiliyse yedi renk. Seçilen hemen uygulanır. */
 export function lookFields(store: Store): HTMLElement[] {
   const s = () => store.state.settings;
   const pictures = new Map<Settings["look"], HTMLCanvasElement>();
@@ -32,17 +36,17 @@ export function lookFields(store: Store): HTMLElement[] {
     for (const [look, canvas] of pictures) {
       if (look === "reactor") continue;
       const g = canvas.getContext("2d")!;
-      const ultron = new Ultron(look, s().ultronColor);
-      for (let i = 0; i < 30; i++) ultron.step("waiting", 0, false, 0.05);
+      const figure = figureOf({ look, ultronColor: s().ultronColor })!;
+      for (let i = 0; i < 30; i++) figure.step("waiting", 0, false, 0.05);
       g.clearRect(0, 0, PREVIEW, PREVIEW);
-      ultron.draw(g, PREVIEW);
+      figure.draw(g, PREVIEW, PREVIEW);
     }
   };
   /** Klavyede ok tuşları da çalışsın diye tek seçimlik kutulardır. */
   const radio = (name: string, value: string, checked: boolean, pick: () => void) =>
     h("input", { type: "radio", className: "sr", name, value, checked, onchange: pick });
 
-  const colors = h("fieldset", { className: "field colors", hidden: s().look === "reactor" }, h("legend", {}, t("Rengi")),
+  const colors = h("fieldset", { className: "field colors", hidden: !ultronLook(s().look) }, h("legend", {}, t("Rengi")),
     h("div", {}, ...Object.entries(ULTRON_COLORS).map(([id, { label, rgb }]) =>
       h("label", { title: label, style: `--c: rgb(${rgb.join(" ")})` },
         radio("ultron-color", id, s().ultronColor === id, () => {
@@ -55,8 +59,8 @@ export function lookFields(store: Store): HTMLElement[] {
       if (id !== "reactor") pictures.set(id, canvas);
       return h("label", {}, radio("look", id, s().look === id, () => {
         store.patchSettings({ look: id });
-        colors.hidden = id === "reactor";
-      }), id === "reactor" ? h("img", { src: "./icons/icon-192.png", alt: "" }) : canvas, h("span", {}, label));
+        colors.hidden = !ultronLook(id);
+      }), id === "reactor" ? h("img", { src: "./reaktor.png", alt: "" }) : canvas, h("span", {}, label));
     })));
   paint();
   return [looks, colors];

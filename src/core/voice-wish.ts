@@ -6,7 +6,8 @@ const COLORS: Record<string, UltronColor> = { kirmizi: "red", turuncu: "orange",
 /** "Ultron görünümünü aç", "Ultron'un yüzünü göster", "Ultron rengi mavi olsun", "normal görünümüne dön" */
 function lookWish(t: string): Partial<Settings> | null {
   const said = t.replace(/'\w*/g, "");
-  if (/^(?:normal|eski|her zamanki|jarvis|reaktor) (?:gorunum\w*|gorunus\w*|hal\w*)(?: (?:don|gec|ac|sec|kullan|getir))$|^ultron (?:gorunum\w*|gorunus\w*) (?:kapat|birak|kaldir)$/.test(said)) return { look: "reactor" };
+  if (/^(?:jarvis|reaktor) (?:gorunum\w*|gorunus\w*)(?: (?:ac|don|gec|goster|sec|kullan|getir))$|^reaktoru? (?:ac|don|gec|goster|sec|kullan|getir)$/.test(said)) return { look: "reactor" };
+  if (/^(?:normal|eski|her zamanki|kendi|velmor) (?:gorunum\w*|gorunus\w*|hal\w*)(?: (?:don|gec|ac|sec|kullan|getir))$|^ultron (?:gorunum\w*|gorunus\w*) (?:kapat|birak|kaldir)$/.test(said)) return { look: "velmor" };
   if (/^(?:ultron(?:un)? yuz\w*|hologram yuz\w*|insansi gorunum\w*) (?:ac|goster|gec|sec|kullan|don)$/.test(said)) return { look: "face" };
   if (/^(?:ultron (?:gorunum\w*|gorunus\w*|kure\w*)(?: (?:ac|goster|gec|sec|kullan|don))?|(?:gorunumunu|gorunusunu) ultron yap)$/.test(said)) return { look: "sphere" };
   const color = /^ultron(?:un)? (?:reng\w* )?(\w+)(?: renk)?(?: (?:yap|olsun))$/.exec(said)?.[1];
@@ -46,10 +47,10 @@ export function voiceWish(t: string, { store, teachVoice }: ToolContext, sir: (s
   }
   const look = lookWish(said);
   if (look) {
-    const hidden = look.ultronColor && store.state.settings.look === "reactor";
+    const hidden = look.ultronColor && !["sphere", "face"].includes(store.state.settings.look);
     // Renk yalnızca Ultron görünümünde görünür.
     store.patchSettings({ ...look, ...(hidden && { look: "sphere" as const }) });
-    return sir(look.look === "reactor" ? "Her zamanki görünüşüme döndüm" : look.ultronColor ? "Rengimi değiştirdim" : "Yeni görünüşüm bu. “Normal görünümüne dön” derseniz eskisine dönerim");
+    return sir(look.look === "velmor" ? "Her zamanki görünüşüme döndüm" : look.ultronColor ? "Rengimi değiştirdim" : "Yeni görünüşüm bu. “Normal görünümüne dön” derseniz eskisine dönerim");
   }
   return null;
 }

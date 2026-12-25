@@ -17,8 +17,10 @@ import { setupModes } from "./core/devices";
 import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
-import { setupLook, showStatus } from "./look";
+import { setupLook, setupSaid, showStatus } from "./look";
 import { applySkin } from "./look-settings";
+import { Aurora } from "./aurora";
+import { mirror } from "./camera/picture";
 import { setupMotion } from "./motion";
 import { Orb } from "./orb";
 import { platform } from "./platform";
@@ -80,16 +82,20 @@ function sourcesOf(reply: Reply): HTMLElement | null {
 
 // ---- Durum ----
 
+const aurora = new Aurora();
+
 /** Masaüstünde yüzen küre. Mikrofon açılamazsa ana pencere gelir ki nedeni okunsun. */
 const floating = window.jarvis && new Orb(window.jarvis, async () => {
   const answering = assistant.phase() === "thinking" || assistant.phase() === "speaking";
   await talk();
   if (!answering && assistant.phase() === "off") await platform.show();
-}, () => ({ skin: s(), level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel }));
+}, () => ({ skin: s(), level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, camera: seeing() }));
+/** Kamera şu an görüntü alıyor mu? */
+const seeing = () => !!assistant.camera?.stream;
 let busyNote = "";
 function showPhase(phase: Phase): void {
   const name = s().assistantName;
-  const me = { reactor: t("reaktöre"), sphere: t("küreye"), face: t("yüzüme") }[s().look];
+  const me = { velmor: t("göze"), reactor: t("reaktöre"), sphere: t("küreye"), face: t("yüzüme") }[s().look];
   const texts: Record<Phase, string> = {
     off: t`Mikrofon kapalı. Konuşmak için ${me} dokunun ya da yazın.`,
     lost: t("Mikrofona ulaşamıyorum. Bağlanınca kendiliğimden dinlemeye devam ederim."),
@@ -107,6 +113,7 @@ function showPhase(phase: Phase): void {
 
 function showSettings(): void {
   applySkin(s());
+  aurora.show(s().look === "velmor");
   $("name").textContent = s().assistantName;
   document.title = s().assistantName;
   voice.setAttribute("aria-pressed", String(s().speakReplies));
@@ -134,6 +141,7 @@ const assistant: Assistant = new Assistant(store, platform, {
     spor?.tell(`“${text}”`, 4000);
     append(message("user", text));
     log.scrollTop = log.scrollHeight;
+    said.heard(text);
   },
   delta: (text) => {
     if (!live) {
@@ -143,6 +151,7 @@ const assistant: Assistant = new Assistant(store, platform, {
     }
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     live.append(text);
+    said.add(text);
     if (atEnd) log.scrollTop = log.scrollHeight;
   },
   done: (reply) => {
@@ -155,12 +164,12 @@ const assistant: Assistant = new Assistant(store, platform, {
   },
   info: (text) => {
     (atolye ?? oyun ?? spor)?.tell(text);
-    append(message("info", text));
+    tell("info", text);
   },
   error: (text, kind) => {
     reactor.alert();
     (atolye ?? oyun ?? spor)?.tell(text);
-    append(message("error", text));
+    tell("error", text);
     if (kind === "auth") append(message("info", t("Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.")));
   },
   confirm: askConfirm,
@@ -185,12 +194,17 @@ function showCamera(): void {
   const camera = assistant.camera;
   cameraButton.hidden = !camera;
   if (!camera) return;
-  cameraButton.setAttribute("aria-pressed", String(camera.wanted));
-  cameraButton.textContent = camera.wanted ? t("Kamera açık") : t("Kamera kapalı");
+  const on = camera.wanted || seeing();
+  cameraButton.setAttribute("aria-pressed", String(on));
+  cameraButton.querySelector(".label")!.textContent = on ? t("Kamera açık") : t("Kamera kapalı");
+  // Atölye, Spor ve Oyun üst çubuğu örter; kameranın açık olduğu orada bu işaretten belli olur.
+  $("camera-mark").hidden = !seeing();
+  floating?.tell(assistant.phase());
   if (cameraNote.textContent !== camera.text) cameraNote.textContent = camera.text;
 }
 if (window.jarvis) {
   const bridge = window.jarvis;
+  const glass = mirror(() => assistant.camera!);
   assistant.camera = new Camera({
     settings: s,
     hand: bridge.hand,
@@ -207,6 +221,7 @@ if (window.jarvis) {
     question: () => assistant.question,
     answer: (yes) => void assistant.submit(yes ? "evet" : "hayır"),
     away: (gone) => desk.presence(!gone),
+    mirror: (on) => glass.show(on),
   });
   assistant.camera.onChange(() => {
     showCamera();
@@ -215,7 +230,7 @@ if (window.jarvis) {
 
   platform.pilot?.watch((on, why) => {
     document.body.dataset.pilot = on ? "on" : "";
-    if (why === "stop") append(message("info", t("Pilot durdu.")));
+    if (why === "stop") tell("info", t("Pilot durdu."));
   });
 
   // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
@@ -258,7 +273,7 @@ cameraButton.addEventListener("click", async () => {
   if (camera.wanted) return camera.close();
   await assistant.loadScreens();
   const result = await camera.act("on");
-  if (!result.ok) append(message("error", result.message));
+  if (!result.ok) tell("error", result.message);
 });
 
 // ---- Atölye: 3D modeller; kodu ve Three.js yalnızca açılınca yüklenir ----
@@ -288,7 +303,7 @@ async function openAtolye(): Promise<Atolye> {
     },
   }));
 }
-atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", t`Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
+atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => tell("error", t`Atölye açılamadı: ${e instanceof Error ? e.message : e}`)));
 
 // ---- Oyun: elle ve vücutla oynanan oyunlar; kodu yalnızca açılınca yüklenir ----
 
@@ -317,7 +332,7 @@ async function openOyun(): Promise<Oyun> {
     },
   }));
 }
-oyunButton.addEventListener("click", () => void openOyun().catch((e) => append(message("error", t`Oyun açılamadı: ${e instanceof Error ? e.message : e}`))));
+oyunButton.addEventListener("click", () => void openOyun().catch((e) => tell("error", t`Oyun açılamadı: ${e instanceof Error ? e.message : e}`)));
 
 // ---- Spor: hareket düzeltme ve spor programı; kodu yalnızca açılınca yüklenir ----
 
@@ -343,7 +358,7 @@ async function openSpor(): Promise<Spor> {
     },
   }));
 }
-sporButton.addEventListener("click", () => void openSpor().catch((e) => append(message("error", t`Spor açılamadı: ${e instanceof Error ? e.message : e}`))));
+sporButton.addEventListener("click", () => void openSpor().catch((e) => tell("error", t`Spor açılamadı: ${e instanceof Error ? e.message : e}`)));
 
 /** Kısa sözün anlamı açık ekrana bağlıdır: "geri al", "kaç oldu", "devam". */
 const stageView = (): StageView => ({
@@ -385,10 +400,29 @@ assistant.studio = {
   },
 };
 
-const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
+const settings = setupSettings(store, assistant, platform, (text) => tell("info", text));
 const look = setupLook(store, assistant);
 setupMotion();
 const sounds = setupUiSounds(store, assistant);
+
+// ---- Sohbet: ana ekranda kapalıdır, "Sohbet" düğmesiyle yanda açılır ----
+
+const TALK_KEY = "velmor.sohbet";
+const talkOpen = $<HTMLButtonElement>("talk-open");
+/** `keep`: kullanıcının seçimi; bir sonraki açılışta da öyle gelir. */
+function showTalk(on: boolean, keep = true): void {
+  document.body.toggleAttribute("data-talk", on);
+  talkOpen.setAttribute("aria-expanded", String(on));
+  if (keep) localStorage.setItem(TALK_KEY, on ? "1" : "");
+  if (on) log.scrollTop = log.scrollHeight;
+}
+talkOpen.addEventListener("click", () => showTalk(!document.body.hasAttribute("data-talk")));
+const said = setupSaid(store, () => showTalk(true));
+/** Uygulamanın kendi sözü: hem sohbete hem ana ekrana yazılır; sohbet kapalıyken gözden kaçmasın. */
+function tell(who: "info" | "error", text: string): void {
+  said.write(text, who === "error");
+  append(message(who, text));
+}
 
 // ---- Mikrofon ve konuşma ----
 
@@ -402,7 +436,7 @@ async function withProgress(work: (onProgress: (r: number) => void) => Promise<v
     });
     return true;
   } catch (e) {
-    append(message("error", e instanceof Error ? e.message : String(e)));
+    tell("error", e instanceof Error ? e.message : String(e));
     return false;
   } finally {
     busyNote = "";
@@ -481,6 +515,7 @@ window.jarvis?.onTalk(() => void talk());
 pendingLink.addEventListener("link", (e) => {
   const url = (e as CustomEvent<string>).detail;
   append(h("p", { className: "msg" }, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, t("Bağlantıyı aç"))));
+  showTalk(true, false);
 });
 
 // ---- İlk kurulum ----
@@ -525,11 +560,16 @@ async function refreshSetup(): Promise<void> {
         store.save();
         setupCard?.remove();
         setupCard = undefined;
+        showTalk(false);
         input.focus();
       } }, t("Kurulumu bitir"))));
 
   if (setupCard?.isConnected) setupCard.replaceWith(card);
-  else log.prepend(card);
+  else {
+    log.prepend(card);
+    showTalk(true, false);
+    log.scrollTop = 0;
+  }
   setupCard = card;
 }
 
@@ -570,10 +610,10 @@ function reactorState(): ReactorState {
     working: document.body.dataset.pilot === "on" || (!moment.hidden && moment.dataset.state === "start"),
   };
 }
-const reactor = startReactor($<HTMLCanvasElement>("reactor"), reactorState);
+const reactor = startReactor($<HTMLCanvasElement>("reactor"), reactorState, (seconds) => aurora.move(seconds));
 showSettings();
 for (const e of store.state.log) append(message(e.who, e.text));
-log.scrollTop = log.scrollHeight;
+showTalk(localStorage.getItem(TALK_KEY) === "1", false);
 
 async function boot(): Promise<void> {
   await refreshSetup();
@@ -584,7 +624,7 @@ async function boot(): Promise<void> {
   if (platform.kind === "desktop" && store.state.listening) await withProgress((p) => assistant.startListening(p));
   void refreshSetup();
   if (s().ttsEngine === "jarvis" && voiceDownloaded()) {
-    await loadVoice(assistant, () => {}).catch((e) => append(message("error", t`Velmor sesi yüklenemedi: ${e.message}`)));
+    await loadVoice(assistant, () => {}).catch((e) => tell("error", t`Velmor sesi yüklenemedi: ${e.message}`));
     void refreshSetup();
   }
 }

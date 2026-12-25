@@ -36,6 +36,8 @@ export interface CameraDeps {
   answer(yes: boolean): void;
   /** Kişi masadan kalktı ya da döndü. */
   away(gone: boolean): void;
+  /** Kullanıcının kendi görüntüsünü köşede küçük gösterir ya da kaldırır. */
+  mirror(on: boolean): void;
 }
 
 const HAND_TEXT: Record<HandState, string> = translated({
@@ -460,6 +462,10 @@ export class Camera {
       this.changed();
       return guard ? ok(guard.report(clock)) : no(t("Şu an nöbet tutmuyorum."));
     }
+    if (value === "hide") {
+      this.deps.mirror(false);
+      return ok(t("Görüntünüzü kaldırdım."));
+    }
     if (value === "hands_off") return ok(t("El kontrolü kapalı."));
     if (value === "moves") return ok(describeGestures(this.deps.settings(), this.deps.modes()));
     if (value === "guard_on" || value === "hands_on") {
@@ -471,6 +477,11 @@ export class Camera {
       this.guard = new Guard(Date.now() + LEAVE_MS);
       this.changed();
       return ok(t("Nöbete başlıyorum. Odadan çıkmanız için 20 saniye bekleyip hareketi izleyeceğim"));
+    }
+    // Görüntü, eller daha hazırlanırken de gösterilebilir.
+    if (value === "show" && this.stream) {
+      this.deps.mirror(true);
+      return ok(t("Buyurun, buradasınız. Yarım dakika sonra kendim kaldırırım."));
     }
     if (this.state !== "on") return no(t("Kamera kapalı. Önce “kamerayı aç” deyin."));
     if (value === "scan") return this.look();

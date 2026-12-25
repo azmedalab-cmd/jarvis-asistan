@@ -271,4 +271,9 @@ export default {
   "0-100, +10 ya da -10": ["0-100, +10 oder -10", "0-100, +10 or -10"],
   "solda": ["links", "on the left"],
   "ortada": ["in der Mitte", "in the middle"],
+  "Velmor'un gözü": ["Velmors Auge", "Velmor's eye"],
+  "Görüntümü gizle": ["Mein Bild ausblenden", "Hide my picture"],
+  "Beni göster": ["Zeig mich", "Show me"],
+  "Atölye, Spor ve Oyunlar'da görüntümü göster": ["Mein Bild in Werkstatt, Sport und Spielen zeigen", "Show my picture in the workshop, sport and games"],
+  "Kapalıyken kendinizi görmezsiniz; eliniz ve vücudunuz çizgiyle gösterilir.": ["Wenn es aus ist, sehen Sie sich nicht; Hand und Körper werden als Linien gezeigt.", "When this is off you don't see yourself; your hands and body are drawn as lines."],
 } satisfies Words;

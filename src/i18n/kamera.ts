@@ -199,4 +199,6 @@ export default {
   "kravat": ["Krawatte", "tie"],
   "kedi": ["Katze", "cat"],
   "{0} görüyorum.": ["Ich sehe: {0}.", "I can see: {0}."],
+  "Görüntünüzü kaldırdım.": ["Ihr Bild ist wieder weg.", "Your picture is gone."],
+  "Buyurun, buradasınız. Yarım dakika sonra kendim kaldırırım.": ["Bitte sehr, das sind Sie. In einer halben Minute blende ich es wieder aus.", "There you are. I will put it away again in half a minute."],
 } satisfies Words;

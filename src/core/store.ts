@@ -86,7 +86,8 @@ export const DEFAULT_SETTINGS: Settings = {
   gameSummary: true,
   pilot: true,
   orb: true,
-  look: "reactor",
+  cameraPicture: false,
+  look: "velmor",
   ultronColor: "red",
 };
 
@@ -183,7 +184,7 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   ttsEngine: ["jarvis", "system"],
   voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
   awayAction: ["", "screens", "lock"],
-  look: ["reactor", "sphere", "face"],
+  look: ["velmor", "reactor", "sphere", "face"],
   ultronColor: ["red", "orange", "gold", "green", "blue", "purple", "silver"],
 };
 
@@ -225,11 +226,14 @@ export function mergeSettings(current: Settings, patch: Record<string, unknown>)
 }
 
 /**
- * Jarvis'ten kalan kayıt ya da yedek: yalnızca "Jarvis" olan ad Velmor olur, kullanıcının koyduğu ad kalır. Bir kez yapılır;
- * kullanıcı sonradan yeniden "Jarvis" yazarsa ona dokunulmaz.
+ * Jarvis'ten kalan kayıt ya da yedek: yalnızca "Jarvis" olan ad Velmor olur, kullanıcının koyduğu ad kalır; reaktör
+ * görünüşü de Velmor'un gözü olur, Ultron seçilmişse kalır. Bir kez yapılır; kullanıcı sonradan eskisini seçerse ona dokunulmaz.
  */
 function renamed(old: Partial<Settings> | undefined): Partial<Settings> {
-  return typeof old?.assistantName === "string" && fold(old.assistantName) === "jarvis" ? { assistantName: DEFAULT_SETTINGS.assistantName } : {};
+  return {
+    ...(typeof old?.assistantName === "string" && fold(old.assistantName) === "jarvis" && { assistantName: DEFAULT_SETTINGS.assistantName }),
+    ...(old?.look === "reactor" && { look: DEFAULT_SETTINGS.look }),
+  };
 }
 
 /** Diskten ya da yedek dosyasından gelen veriyi doğrular; bozuk kısımlar varsayılana döner. */

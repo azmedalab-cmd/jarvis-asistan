@@ -14,15 +14,19 @@
       button { position: absolute; inset: 6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; --c: var(--arc); outline: none; }
       i { position: absolute; border-radius: 50%; box-sizing: border-box; }
       canvas { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); display: none; }
-      /* Ultron görünümü: içi tuvale çizilir (src/ultron.ts), yalnızca koyu zemin ve kenar burada kalır. */
-      [data-look="ultron"] canvas { display: block; }
-      [data-look="ultron"] :is(.ring, .core, .wave) { display: none; }
+      /* Velmor ve Ultron: içi tuvale çizilir (src/velmor.ts, src/ultron.ts), yalnızca koyu zemin ve kenar burada kalır. */
+      :is([data-look="velmor"], [data-look="ultron"]) canvas { display: block; }
+      :is([data-look="velmor"], [data-look="ultron"]) :is(.ring, .core, .wave) { display: none; }
+      [data-look="velmor"] .shell { background: radial-gradient(circle at 50% 42%, #1b0d3a, #05020b 74%); }
       [data-look="ultron"] .shell { background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 16%, #070c13), #070c13 74%); }
       .shell { inset: 0; background: radial-gradient(circle at 50% 42%, #16283a, #070c13 72%); border: 1.5px solid color-mix(in srgb, var(--c) 55%, #070c13); }
       .ring { inset: 9px; border: 2.5px solid color-mix(in srgb, var(--c) 85%, transparent); border-right-color: transparent; border-left-color: transparent; }
       .ring::after { content: ""; position: absolute; inset: 3px; border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); border-radius: 50%; }
       .core { inset: 21px; background: radial-gradient(circle, #fff 12%, var(--c) 46%, color-mix(in srgb, var(--c) 28%, transparent) 62%, transparent 72%); }
       .wave { inset: 0; border: 2px solid var(--c); opacity: 0; }
+      /* Kamera açık: pencere gizliyken de belli olsun. */
+      .seeing { top: 3px; right: 3px; width: 11px; height: 11px; border: 2px solid #05020b; background: #f1ecff; display: none; }
+      [data-camera="on"] .seeing { display: block; }
       button:hover .shell { border-color: var(--c); }
       [data-phase="off"] button { --c: var(--off); }
       [data-phase="lost"] button { --c: var(--bad); }
@@ -35,6 +39,6 @@
     </style>
   </head>
   <body data-phase="off">
-    <button type="button" aria-label="Velmor"><i class="shell"></i><i class="wave"></i><i class="ring"></i><i class="core"></i><canvas></canvas></button>
+    <button type="button" aria-label="Velmor"><i class="shell"></i><i class="wave"></i><i class="ring"></i><i class="core"></i><canvas></canvas><i class="seeing"></i></button>
   </body>
 </html>

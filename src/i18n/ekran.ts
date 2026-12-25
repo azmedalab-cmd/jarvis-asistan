@@ -137,4 +137,7 @@ export default {
   "Görüşmek üzere, efendim.": ["Auf Wiedersehen, Sir.", "Until next time, sir."],
   "Siz: ": ["Sie: ", "You: "],
   " hazır": [" fertig", " ready"],
+  "göze": ["das Auge", "the eye"],
+  "Tamamını göster": ["Ganz anzeigen", "Show all of it"],
+  "Bölümler": ["Bereiche", "Sections"],
 } satisfies Words;

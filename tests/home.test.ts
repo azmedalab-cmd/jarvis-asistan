@@ -71,6 +71,11 @@ describe("Jarvis'ten Velmor'a geçiş", () => {
     expect(store.state.memory).toHaveLength(1);
   });
 
+  it("reaktör görünüşü göze döner, Ultron kalır; sonradan seçilen reaktöre dokunulmaz", () => {
+    const look = (look: string, version = 1) => reviveState({ ...old(), version, settings: { ...old().settings, look } }, "desktop").settings.look;
+    expect([look("reactor"), look("face"), look("reactor", 2)]).toEqual(["velmor", "face", "reactor"]);
+  });
+
   it("yalnızca Jarvis'ten kalma sağlam kaydın kopyası ayrılır", () => {
     expect(fromJarvis(JSON.stringify(old()))).toBe(true);
     expect(fromJarvis(JSON.stringify(initialState("desktop")))).toBe(false);
@@ -86,6 +91,15 @@ describe("yeni ad", () => {
     expect(afterWakeWord("yarın hava nasıl olacak", "Velmor")).toBeNull();
     expect(withoutName("Jarvis, oyun modu", "Velmor")).toBe("oyun modu");
     expect(withoutMisheardName("Velnur yarın hava nasıl", "Velmor")).toBe("yarın hava nasıl");
+  });
+
+  it("görünüş ve ses sözünde ad atılmaz, öbürlerinde atılır", () => {
+    for (const cut of [afterWakeWord, withoutName]) {
+      expect(cut("Jarvis görünümüne geç", "Velmor")).toBe("Jarvis görünümüne geç");
+      expect(cut("Velmor sesine dön", "Velmor")).toBe("Velmor sesine dön");
+      expect(cut("Jarvis sesini aç", "Velmor")).toBe("sesini aç");
+      expect(cut("Velmor görünümünü ultron yap", "Velmor")).toBe("görünümünü ultron yap");
+    }
   });
 
   it("kullanıcının koyduğu adda Jarvis uyandırmaz", () => {

@@ -114,8 +114,10 @@ export interface Settings {
   pilot: boolean;
   /** Masaüstünde her zaman üstte duran küre (`src/orb.ts`) */
   orb: boolean;
-  /** Ekrandaki yüzü: "reactor" her zamanki, öbürleri Ultron görünümü (`src/ultron.ts`) */
-  look: "reactor" | "sphere" | "face";
+  /** Atölye, Spor ve Oyunlar'ın arkasında kamera görüntüsü dursun mu; kapalıyken el ve vücut çizgiyle gösterilir. */
+  cameraPicture: boolean;
+  /** Ekrandaki yüzü: "velmor" gözü (`src/velmor.ts`), "reactor" Jarvis'in reaktörü, öbürleri Ultron (`src/ultron.ts`) */
+  look: "velmor" | "reactor" | "sphere" | "face";
   /** Ultron görünümünün rengi */
   ultronColor: UltronColor;
 }

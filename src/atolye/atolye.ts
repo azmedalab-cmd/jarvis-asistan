@@ -15,6 +15,7 @@ import { partInfo } from "./parts";
 import { forJarvis, readWish, spoken, toEnglish, type View, type Wish } from "./words";
 import { t } from "../i18n";
 import { mark } from "../i18n/mark";
+import { showPicture } from "../camera/picture";
 
 export interface AtolyeDeps {
   /** Yazı kutusuna yazılan soru ya da istek Velmor'a gider: "hava nasıl" */
@@ -202,7 +203,7 @@ export class Atolye {
 
   private showCamera(): void {
     const { stream, state, text } = this.deps.camera;
-    if (this.video.srcObject !== (stream ?? null)) this.video.srcObject = stream ?? null;
+    showPicture(this.video, stream);
     this.root.dataset.camera = stream ? "on" : "off";
     if (state === "opening") this.tell(text, 60_000);
     if (state !== "on" && this.hands.length) this.setHands([]);

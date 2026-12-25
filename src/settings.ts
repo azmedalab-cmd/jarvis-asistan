@@ -122,7 +122,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet" | "postureWatch", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet" | "cameraPicture" | "postureWatch", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -568,7 +568,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     stopPreview();
     const video = h("video", { muted: true, autoplay: true, playsInline: true, className: "preview", "aria-label": t("Kameranın gördüğü") });
     const dots = h("canvas", { width: 320, height: 240, "aria-hidden": "true" });
+    // Kendi görüntüsü yalnızca istenince gelir; ellerin çizgisi her zaman görünür.
+    let shown = false;
     const seen = h("div", { className: "seen" }, video, dots);
+    const look = h("button", { type: "button", className: "ghost", onclick: () => ((shown = !shown), show()) });
     const button = h("button", { type: "button", onclick: () => {
       if (camera.wanted) return camera.close();
       void camera.act("on").then((r) => !r.ok && (note.textContent = r.message));
@@ -577,8 +580,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const show = () => {
       button.textContent = camera.wanted ? t("Kamerayı kapat") : t("Kamerayı aç");
       note.textContent = camera.text || t("Kamera kapalı. İlk açılışta tanıma dosyaları bir kez indirilir (19 MB).");
-      seen.hidden = !camera.stream;
-      if (video.srcObject !== (camera.stream ?? null)) video.srcObject = camera.stream ?? null;
+      seen.hidden = look.hidden = !camera.stream;
+      look.textContent = shown ? t("Görüntümü gizle") : t("Beni göster");
+      const stream = (shown && camera.stream) || null;
+      if (video.srcObject !== stream) video.srcObject = stream;
     };
     show();
     const off = camera.onChange(show);
@@ -604,11 +609,12 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const move = (what: string, does: string) => h("li", {}, h("b", {}, what), `: ${does}`);
     return [
       h("p", { className: "hint" }, t("Kamera siz açana kadar kapalıdır. Görüntü yalnızca bu bilgisayarda işlenir, kaydedilmez ve hiçbir yere gönderilmez.")),
-      h("div", {}, button), note, seen,
+      h("div", { className: "row" }, button, look), note, seen,
       h("label", { className: "check" },
         h("input", { type: "checkbox", checked: camera.practice, onchange: (e: Event) => camera.practise((e.target as HTMLInputElement).checked) }),
         h("span", {}, t("Yalnızca dene"), h("span", {}, t("Hareketleriniz yukarıda yazılır ama hiçbir şey yapılmaz. Siz kapatana kadar sürer.")))),
       select("cameraDevice", t("Hangi kamera"), [["", t("Kendiliğinden seç (önce takılı kamera)")], ...cameras.slice(1), ...gone], undefined, () => void camera.plugged()),
+      check("cameraPicture", t("Atölye, Spor ve Oyunlar'da görüntümü göster"), t("Kapalıyken kendinizi görmezsiniz; eliniz ve vücudunuz çizgiyle gösterilir.")),
       check("handControl", t("Elimle yönet"), t("Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar.")),
       ...(screens.length > 1 ? [select("handScreen", t("Elim hangi ekranı yönetsin"), [["", t("Windows'un ana ekranı")], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`])])] : []),
       h("div", { className: "field" }, h("span", { className: "label" }, t("İmleç ve ses")),

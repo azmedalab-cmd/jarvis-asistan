@@ -9,6 +9,7 @@ import { DEMO } from "./ogret";
 import { cursor, dropSprites, Effects, write } from "./resim";
 import { Sounds, type SoundDeps } from "./sesler";
 import { t } from "../i18n";
+import { showPicture } from "../camera/picture";
 
 export interface OyunDeps {
   camera: Camera;
@@ -157,7 +158,7 @@ export class Oyun {
 
   private showCamera(): void {
     const { stream, state, text } = this.deps.camera;
-    if (this.video.srcObject !== (stream ?? null)) this.video.srcObject = stream ?? null;
+    showPicture(this.video, stream);
     this.root.dataset.camera = stream ? "on" : "off";
     if (state === "opening") this.tell(text, 60_000);
     else if (this.note.dataset.opening) this.tell("");

@@ -136,7 +136,7 @@ export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
     });
 
   function watchScreen(): void {
-    attribute(document.querySelector(".stage-actions")!, "aria-pressed", (el) => play(el.getAttribute("aria-pressed") === "true" ? "on" : "off"), true);
+    for (const box of document.querySelectorAll(".stage-actions, .bar-actions")) attribute(box, "aria-pressed", (el) => play(el.getAttribute("aria-pressed") === "true" ? "on" : "off"), true);
 
     let thinking: ReturnType<typeof setTimeout> | undefined;
     let spokeAt = -Infinity;

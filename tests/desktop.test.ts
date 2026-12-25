@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { runLocal } from "../src/core/local";
 import { initialState, Store } from "../src/core/store";
+import { parseDevice } from "../src/core/devices";
 import { newTalk } from "../src/core/talk";
 import type { ToolContext } from "../src/core/tools";
 import { upkeepWish } from "../src/core/upkeep";
-import { spoken } from "../src/atolye/words";
+import { CLOSED, spoken } from "../src/atolye/words";
 
 function desk(more: Partial<ToolContext> = {}) {
   const saved = new Map<string, string>();
@@ -38,9 +39,20 @@ describe("Ultron görünümü ve Pilot sözle", () => {
     await x.say("ultron rengi mavi olsun");
     expect(look()).toEqual(["face", "blue"]);
     await x.say("normal görünümüne dön");
+    expect(look()).toEqual(["velmor", "blue"]);
+    await x.say("Jarvis görünümüne geç");
     expect(look()).toEqual(["reactor", "blue"]);
+    await x.say("Velmor görünümüne dön");
+    expect(look()).toEqual(["velmor", "blue"]);
     await x.say("ultron rengini yeşil yap");
     expect(look()).toEqual(["sphere", "green"]);
+  });
+
+  it("“beni göster” aynayı açar, Atölye'de model aratmaz", () => {
+    for (const [text, value] of [["beni göster", "show"], ["Kendimi göster", "show"], ["aynayı aç", "show"], ["beni gizle", "hide"], ["aynayı kapat", "hide"]] as const) {
+      expect(parseDevice(text), text).toEqual({ action: "camera", value });
+      expect(spoken(text, CLOSED), text).toBeNull();
+    }
   });
 
   it("“pilot modu” pili söylemez, Pilot'u açar", async () => {

@@ -15,6 +15,44 @@ export function showStatus(text: string, phase: Phase): void {
   el.replaceChildren(h("strong", {}, head), ...(rest ? [h("span", {}, rest)] : []));
 }
 
+/** Selam, günün saatine göre */
+function greeting(honorific: string): string {
+  const hour = new Date().getHours();
+  const hello = hour < 5 ? t("İyi geceler") : hour < 12 ? t("Günaydın") : hour < 18 ? t("İyi günler") : t("İyi akşamlar");
+  return `${[hello, honorific].filter(Boolean).join(", ")}.`;
+}
+
+/** Gözün altındaki söz: Velmor'un son cevabı, henüz yoksa selamı. Sığmayan cevabın tamamı Sohbet'tedir. */
+export function setupSaid(store: Store, openTalk: () => void): { heard(text: string): void; write(text: string, bad?: boolean): void; add(text: string): void } {
+  const [box, heard, line, more] = [$("said"), $("heard"), $("said-text"), $("said-more")];
+  let empty = true;
+  const fit = () => (more.hidden = line.scrollHeight <= line.clientHeight + 2);
+  const greet = () => {
+    if (empty) line.textContent = `${greeting(store.state.settings.honorific)} ${t("Sizin için ne yapabilirim?")}`;
+  };
+  const write = (text: string, bad = false) => {
+    empty = false;
+    box.dataset.bad = String(bad);
+    line.textContent = text;
+    fit();
+  };
+  more.addEventListener("click", openTalk);
+  new ResizeObserver(fit).observe(line);
+  store.onChange(greet);
+  greet();
+  return {
+    write,
+    heard(text) {
+      heard.textContent = `“${text}”`;
+      write("");
+    },
+    add(text) {
+      line.append(text);
+      fit();
+    },
+  };
+}
+
 const ASKS: Record<Lang, (place: boolean) => string[]> = {
   tr: (place) => [place ? "Yarın hava nasıl?" : "Saat kaç?", "Günün haberleri", "10 dakikalık sayaç kur", "Neler yapabilirsin?"],
   de: (place) => [place ? "Wie wird das Wetter morgen?" : "Wie spät ist es?", "Was kannst du?"],
@@ -41,14 +79,13 @@ export function setupLook(store: Store, assistant: Assistant): Look {
   let drawn = "";
   function drawWelcome(): void {
     const { routines, place, settings } = store.state;
-    const hour = new Date().getHours();
-    const hello = hour < 5 ? t("İyi geceler") : hour < 12 ? t("Günaydın") : hour < 18 ? t("İyi günler") : t("İyi akşamlar");
+    const hello = greeting(settings.honorific);
     const modes = routines.slice(0, 6);
-    const key = JSON.stringify([hello, modes, !!place, settings.lang, settings.honorific]);
+    const key = JSON.stringify([hello, modes, !!place, settings.lang]);
     if (key === drawn) return;
     drawn = key;
     welcome.replaceChildren(
-      h("div", {}, h("h2", {}, `${[hello, settings.honorific].filter(Boolean).join(", ")}.`), h("p", {}, t("Sizin için ne yapabilirim?"))),
+      h("div", {}, h("h2", {}, hello), h("p", {}, t("Sizin için ne yapabilirim?"))),
       ...(modes.length ? [h("div", {}, h("h3", {}, t("Modlarınız")), h("div", { className: "modes" }, ...modes.map((r) =>
         h("button", { type: "button", "aria-label": t`${r.name}, başlat`, onclick: () => send(r.name) },
           h("span", { className: "name" }, r.name),

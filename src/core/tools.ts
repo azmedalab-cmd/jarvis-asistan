@@ -96,7 +96,7 @@ export function validate(value: unknown, schema: Schema, path = "girdi"): void {
 const DEVICE_VALUES =
   "brightness: 0-100, +10 ya da -10. screens: off, on (bütün ekranlar). screen_input: hdmi1, hdmi2, dp1, dp2, usbc. audio_output: çıkışın adı, ör. JBL, kulaklık, monitör, laptop. " +
   "mic: mute, unmute (Windows genelinde). obs: start, stop (ekran kaydı). mouse_light: mavi, turkuaz, kirmizi, yesil, mor, pembe, turuncu, sari, beyaz, kapat, normal (farenin kendi rengi) ya da #rrggbb. " +
-  "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı), moves (tanınan el hareketleri).";
+  "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı), show ve hide (kullanıcının kendi görüntüsünü köşede göster, gizle), moves (tanınan el hareketleri).";
 
 const STEP_SCHEMA: Schema = {
   type: "object",
@@ -531,7 +531,8 @@ const TOOLS: Tool[] = [
       pilot: { type: "boolean", description: "Öndeki programı senin kullanmana izin" },
       orb: { type: "boolean", description: "Masaüstünde yüzen küre görünsün mü" },
       uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
-      look: { type: "string", enum: ["reactor", "sphere", "face"], description: "Ekrandaki görünüşün: reactor her zamanki, sphere Ultron küresi, face Ultron'un hologram yüzü" },
+      cameraPicture: { type: "boolean", description: "Atölye, Spor ve Oyunlar'ın arkasında kamera görüntüsü görünsün" },
+      look: { type: "string", enum: ["velmor", "reactor", "sphere", "face"], description: "Ekrandaki görünüşün: velmor kendi gözün (her zamanki), reactor Jarvis'in reaktörü, sphere Ultron küresi, face Ultron'un hologram yüzü" },
       ultronColor: { type: "string", enum: ["red", "orange", "gold", "green", "blue", "purple", "silver"], description: "Ultron görünümünün rengi" },
     } satisfies Partial<Record<keyof Settings, Schema>>,
     required: [],
