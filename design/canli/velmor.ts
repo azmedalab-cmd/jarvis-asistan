@@ -1,11 +1,14 @@
 import { Dust, DUST_FLOATS, type Air } from "./dust";
+import { program, type Program, type Uniforms } from "./gl";
 import { Life } from "./life";
 import { ball, BALL_FLOATS, LINE_COUNT, LINE_FLOATS, lines, STRIP } from "./lids";
 import { clamp, ease, LOOKS, mix, reach, smooth, type Look, type Mood } from "./look";
 import { glint, iris, noise, sclera } from "./paint";
 import * as glsl from "./shaders";
+import { PLAIN, Tint, unit as rgb, type Theme } from "./tint";
 
 export type { Mood } from "./look";
+export type { Theme } from "./tint";
 export type Pace = "full" | "light" | "game";
 
 export interface VelmorOptions {
@@ -33,6 +36,11 @@ const OPENING = 2.7;
 const DIVE = { in: 1.05, out: 0.95 };
 /** Gözbebeğinin dalarkenki büyüklüğü */
 const WIDE = 1.35;
+/**
+ * Moda giriş (sn): göz ağırca kırpar; kapanırken renk gözden yayılmaya başlar, kapalıyken gözün hâli değişir, göz
+ * açıldığında ışıklar yeni renge dönmüştür.
+ */
+const SHIFT = { slow: 2.1, light: [0.08, 0.6], eye: [0.12, 0.26], all: 0.78 } as const;
 
 /**
  * Velmor'un canlı sahnesi: kutup ışıkları, ışık tozları ve göz, tek bir WebGL tuvalinde. Yazı ve düğmeler HTML olarak
@@ -41,6 +49,7 @@ const WIDE = 1.35;
  *     const velmor = createVelmor(canvas);      // WebGL2 yoksa null
  *     velmor.open();                            // açılış
  *     velmor.mood = "hearing";                  // hâl; geçiş kendiliğinden yumuşaktır
+ *     velmor.theme = { light: [r, g, b], power: 0.6, lid: 0.4, pupil: 1.1 };   // açık mod; null: modsuz
  *     velmor.level = 0.6;                       // ses gücü 0-1 (Velmor'un ya da kullanıcının sesi)
  *     velmor.look(0.3, -0.1);                   // bakılacak yer, -1..1; `lookAt` tuvaldeki piksel; `lookAway` bırakır
  *     await velmor.enter();                     // gözün içinden geçer, bitince öbür ekran gösterilir
@@ -56,21 +65,15 @@ export function createVelmor(canvas: HTMLCanvasElement, options: VelmorOptions =
   return gl && new Velmor(canvas, gl, options);
 }
 
-type Uniforms = (name: string) => WebGLUniformLocation | null;
-interface Program {
-  use(): Uniforms;
-  /** Derlemesi bitti mi; sormak beklemez. */
-  done(): boolean;
-  /** Derlemeyi bekler, hatasını söyler. */
-  finish(): void;
-}
-
 export class Velmor {
   /** 0-1; her karede okunur. */
   level = 0;
 
   private to: Mood = "waiting";
   private now: Look = { ...LOOKS.waiting };
+  /** Hâlin görünüşü, modun göz hâliyle birlikte */
+  private pose: Look = { ...LOOKS.waiting };
+  private tint = new Tint(PLAIN, SHIFT.all);
   private life: Life;
   private dust!: Dust;
   private random: () => number;
@@ -157,6 +160,17 @@ export class Velmor {
     if (mood === this.to) return;
     this.to = mood;
     if (mood === "error" && !this.calm) this.life.flinch();
+    this.wake();
+  }
+  /** Açık modun ışığı ve göz hâli; `null` modsuz. Moda girerken ve çıkarken göz bir kez kırpar. */
+  set theme(theme: Theme | null) {
+    // İlk kareden önce: uygulama açık bir modla başlıyorsa açılış doğrudan o renkle yapılır.
+    if (!this.ready) this.tint.jump(theme ?? PLAIN);
+    else if (this.tint.set(theme ?? PLAIN)) this.shift();
+  }
+  private shift(): void {
+    if (!this.calm) this.life.shift(SHIFT.slow);
+    this.idle = 0;
     this.wake();
   }
   get calm(): boolean {
@@ -287,7 +301,7 @@ export class Velmor {
   }
 
   private get quiet(): boolean {
-    return this.idle > QUIET_AFTER && !this.dive.way && !this.life.moving;
+    return this.idle > QUIET_AFTER && !this.dive.way && !this.tint.busy && !this.life.moving;
   }
 
   /** Yarım saniyenin ortalamasına bakar: yetişemiyorsa çizimi küçültür, rahatsa geri büyütür. */
@@ -321,11 +335,17 @@ export class Velmor {
     const level = clamp(this.level);
     this.idle = rested && !level && (this.to === "waiting" || this.to === "off" || this.to === "lost") ? this.idle + dt : 0;
     this.voice += (level - this.voice) * reach(dt, level > this.voice ? 0.035 : 0.11);
-    if (calm) life.still(now);
+    if (this.tint.step(dt)) this.shift();
+    const eye = smooth(this.tint.part(...SHIFT.eye));
+    const { from, to } = this.tint;
+    const pose = Object.assign(this.pose, now);
+    pose.lid += mix(from.lid, to.lid, eye) * now.bond;
+    pose.pupil *= 1 + (mix(from.pupil, to.pupil, eye) - 1) * now.bond;
+    if (calm) life.still(pose);
     else {
       this.clock += dt;
       this.skyClock += dt * now.flow;
-      life.step(dt, now, this.voice);
+      life.step(dt, pose, this.voice);
       this.turn(dt);
       this.sing(dt);
       this.flash(dt);
@@ -333,7 +353,7 @@ export class Velmor {
       this.opening = Math.min(OPENING, this.opening + dt);
     }
     this.draw(calm ? 0 : dt);
-    return rested && Math.abs(level - this.voice) < 0.01;
+    return rested && !this.tint.busy && Math.abs(level - this.voice) < 0.01;
   }
 
   /** Düşünürken irisin iki halkası ayrı yöne döner; bitince birbirine yeniden kenetlenir. */
@@ -466,6 +486,16 @@ export class Velmor {
     frame(u, scale);
     gl.uniform2f(u("uEye"), ...eyeUv);
     gl.uniform1f(u("uDeep"), deep);
+    const { tint } = this;
+    const turn = smooth(tint.part(...SHIFT.light));
+    // Az harekette renk yayılmaz, olduğu yerde değişir.
+    const [from, next] = [rgb(tint.from.light), rgb(tint.to.light)];
+    const flat = from.map((x, i) => mix(x, next[i]!, turn));
+    const power = mix(tint.from.power, tint.to.power, turn);
+    gl.uniform3fv(u("uLight"), this.calm ? flat : from);
+    gl.uniform3fv(u("uNext"), this.calm ? flat : next);
+    gl.uniform2f(u("uPower"), this.calm ? power : tint.from.power, this.calm ? power : tint.to.power);
+    gl.uniform1f(u("uTurn"), turn);
     gl.uniform1f(u("uShade"), visible ? reveal * (1 - smooth(at * 1.8)) : 0);
     gl.uniform1f(u("uRed"), now.red);
     gl.uniform1f(u("uHalo"), visible ? (0.02 * now.glow + 0.075 * voice * now.voice + 0.05 * now.red + 0.12 * flash) * (1 - smooth(at * 1.8)) : 0);
@@ -515,6 +545,8 @@ export class Velmor {
     u = this.programs.dust.use();
     // Tozlar gözle birlikte büyümez; yanından akıp geçer.
     frame(u, unit * dense);
+    const [old, fresh] = [rgb(tint.from.dust ?? tint.from.light), rgb(tint.to.dust ?? tint.to.light)];
+    gl.uniform3fv(u("uLight"), old.map((x, i) => mix(x, fresh[i]!, turn)));
     gl.uniform1f(u("uStreak"), 0.02 + 0.05 * Math.min(1, Math.abs(rush)));
     const { vao, buffer } = this.meshes.dust;
     gl.bindVertexArray(vao);
@@ -571,12 +603,13 @@ export class Velmor {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textures[0]!, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
+    const make = (vertex: string, fragment: string, samplers: Record<string, number>) => program(gl, vertex, fragment, samplers, () => this.textures);
     this.programs = {
-      sky: this.program(glsl.FULL, glsl.SKY, { uNoise: 1 }),
-      back: this.program(glsl.FULL, glsl.BACK, { uSky: 0, uNoise: 1 }),
-      ball: this.program(glsl.BALL_VERTEX, glsl.BALL, { uWhite: 2, uIris: 3, uGlint: 4 }),
-      line: this.program(glsl.LINE_VERTEX, glsl.LINE, {}),
-      dust: this.program(glsl.DUST_VERTEX, glsl.DUST, {}),
+      sky: make(glsl.FULL, glsl.SKY, { uNoise: 1 }),
+      back: make(glsl.FULL, glsl.BACK, { uSky: 0, uNoise: 1 }),
+      ball: make(glsl.BALL_VERTEX, glsl.BALL, { uWhite: 2, uIris: 3, uGlint: 4 }),
+      line: make(glsl.LINE_VERTEX, glsl.LINE, {}),
+      dust: make(glsl.DUST_VERTEX, glsl.DUST, {}),
     };
     this.meshes = {
       none: { vao: gl.createVertexArray()! },
@@ -603,38 +636,5 @@ export class Velmor {
     }, 0);
     gl.bindVertexArray(null);
     return { vao, buffer };
-  }
-
-  private program(vertex: string, fragment: string, samplers: Record<string, number>): Program {
-    const { gl } = this;
-    const program = gl.createProgram()!;
-    const shaders = ([[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const).map(([type, source]) => {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-      return shader;
-    });
-    gl.linkProgram(program);
-    const parallel = gl.getExtension("KHR_parallel_shader_compile");
-    const known = new Map<string, WebGLUniformLocation | null>();
-    const find: Uniforms = (name) => (known.has(name) ? known.get(name)! : (known.set(name, gl.getUniformLocation(program, name)), known.get(name)!));
-    return {
-      done: () => !parallel || gl.isContextLost() || !!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR),
-      finish: () => {
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`Gölgelendirici: ${gl.getProgramInfoLog(program)} ${shaders.map((s) => gl.getShaderInfoLog(s)).join(" ")}`);
-        for (const s of shaders) gl.deleteShader(s);
-        gl.useProgram(program);
-        for (const [name, unit] of Object.entries(samplers)) gl.uniform1i(find(name), unit);
-      },
-      use: () => {
-        gl.useProgram(program);
-        for (const unit of Object.values(samplers)) {
-          gl.activeTexture(gl.TEXTURE0 + unit);
-          gl.bindTexture(gl.TEXTURE_2D, this.textures[unit]!);
-        }
-        return find;
-      },
-    };
   }
 }

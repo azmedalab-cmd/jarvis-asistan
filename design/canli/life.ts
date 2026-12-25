@@ -23,6 +23,8 @@ export class Life {
   private blinkAt = -1;
   private nextBlink = 2.2;
   private depth = 1;
+  /** 1 olağan kırpma; büyüdükçe ağırlaşır. */
+  private slow = 1;
   private shock = 0;
   private clock = 0;
 
@@ -46,6 +48,14 @@ export class Life {
     if (this.blinkAt >= 0) return;
     this.blinkAt = 0;
     this.depth = depth;
+    this.slow = 1;
+  }
+  /** Moda girerken: ağır, tam bir kırpma. Süren kırpma varsa kaldığı yerden kapanır. */
+  shift(slow: number): void {
+    const closed = this.blinkAt < 0 ? 0 : this.closed();
+    this.blinkAt = BLINK.shut * closed;
+    this.depth = 1;
+    this.slow = slow;
   }
   /** Hata anında irkilir: yarım kırpar, başını iki yana sallar gibi bakar. */
   flinch(): void {
@@ -80,14 +90,17 @@ export class Life {
       if (this.nextBlink > 0) return 0;
       this.blink();
     }
-    this.blinkAt += dt;
-    const { shut, hold, open } = BLINK;
-    const t = this.blinkAt;
-    if (t >= open) {
+    this.blinkAt += dt / this.slow;
+    if (this.blinkAt >= BLINK.open) {
       this.blinkAt = -1;
       this.nextBlink = this.random() < DOUBLE ? 0.12 : Math.min(9, 1.6 - Math.log(1 - this.random()) * 2.8);
       return 0;
     }
+    return this.closed();
+  }
+  private closed(): number {
+    const { shut, hold, open } = BLINK;
+    const t = this.blinkAt;
     return this.depth * (t < shut ? smooth(t / shut) : t < hold ? 1 : 1 - smooth(Math.pow((t - hold) / (open - hold), 0.8)));
   }
 

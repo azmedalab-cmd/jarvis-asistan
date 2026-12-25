@@ -9,6 +9,9 @@ float echo(float d) {
   float i = clamp(d / 30.0 + uEchoAt, 0.0, ${ECHO - 2}.0); int k = int(i);
   return mix(uEcho[k], uEcho[k + 1], fract(i)) * exp(-d / 620.0);
 }`;
+const NOISE_GLSL = `
+uniform sampler2D uNoise;
+vec4 n(float x, float y) { vec2 p = vec2(x, y), i = floor(p), f = p - i; return texture(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0); }`;
 const HEAD = `#version 300 es
 precision highp float;
 `;
@@ -19,14 +22,14 @@ void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.
 
 /**
  * Kutup ışığı: küçük bir resme çizilir, sonra ekrana büyütülür. Biçimi Görsel'in üç perdesidir (taban, dalga, sıklık, boy);
- * burada kıvrılır, eğilir ve ışınları yer değiştirir. Renk hep aynı mordur, yalnızca gücü değişir. Kesinleşen koyuluk:
+ * burada kıvrılır, eğilir ve ışınları yer değiştirir. Burada yalnızca gücü vardır, rengi `BACK` verir. Kesinleşen koyuluk:
  * güç 1,3, üs 3,2. Karekökü saklanır: koyu yerde 8 bit yetsin.
  */
 export const SKY = `${HEAD}in vec2 v; out vec4 o;
-uniform sampler2D uNoise; uniform float uTime, uGain, uReveal, uPulse, uPulseAt; uniform vec4 uFlare[2]; uniform vec2 uEye, uSize;
+uniform float uTime, uGain, uReveal, uPulse, uPulseAt; uniform vec4 uFlare[2]; uniform vec2 uEye, uSize;
 ${ECHO_GLSL}
+${NOISE_GLSL}
 const float POWER = 0.30;
-vec4 n(float x, float y) { vec2 p = vec2(x, y), i = floor(p), f = p - i; return texture(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0); }
 float curtain(vec2 p, vec4 a, vec3 b, float t) {
   vec4 bend = n(p.x * 3.0 + b.z, t * 0.1 + b.z);
   float u = p.x + 0.07 * (bend.r - 0.5) + (p.y - a.x) * 0.00032 * (bend.g - 0.5) * 2.0;
@@ -55,17 +58,20 @@ void main() {
 
 /** Zemin, büyütülen kutup ışığı, gözün arkasındaki koyuluk, ışıma ve renk basamaklarını gizleyen kumlama */
 export const BACK = `${HEAD}out vec4 o;
-uniform sampler2D uSky, uNoise; uniform vec2 uRes, uEye, uCenter; uniform float uDeep, uScale, uShade, uRed, uHalo;
+uniform sampler2D uSky, uNoise; uniform vec2 uRes, uEye, uCenter; uniform float uDeep, uScale, uShade, uRed, uHalo, uTurn; uniform vec3 uLight, uNext; uniform vec2 uPower;
 void main() {
   vec2 f = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 uv = uEye + (f / uRes - uEye) * uDeep;
   float a = texture(uSky, vec2(uv.x, 1.0 - uv.y)).r; a *= a;
-  vec3 c = mix(vec3(0.0196, 0.0078, 0.0431), mix(vec3(0.502, 0.188, 1.0), vec3(0.85, 0.12, 0.42), uRed * 0.45), a);
+  // Yeni modun rengi gözden dışarı yayılır.
+  float turn = smoothstep(0.0, 0.35, uTurn * 1.6 - length((f - uCenter) / uRes.y));
+  vec3 light = mix(uLight, uNext, turn); a *= mix(uPower.x, uPower.y, turn);
+  vec3 c = mix(vec3(0.0196, 0.0078, 0.0431), mix(light, vec3(0.85, 0.12, 0.42), uRed * 0.45), a);
   vec2 q = (f - uCenter) / uScale;
   float far = length((q - vec2(19.0, 0.0)) / vec2(478.0, 294.0));
   c = mix(c, vec3(0.0235, 0.0078, 0.051), uShade * (far < 0.6 ? mix(0.8, 0.45, far / 0.6) : mix(0.45, 0.0, min(1.0, (far - 0.6) / 0.4))));
   float g = length(q / vec2(1.25, 0.8)) / 330.0;
-  c += mix(vec3(0.34, 0.16, 0.85), vec3(0.85, 0.1, 0.22), uRed) * uHalo * exp(-g * g * 1.6);
+  c += mix(light * 0.85, vec3(0.85, 0.1, 0.22), uRed) * uHalo * exp(-g * g * 1.6);
   c += vec3(0.0118, 0.0083, 0.0176) * texelFetch(uNoise, ivec2(gl_FragCoord.xy) & 255, 0).a;
   o = vec4(c, 1.0);
 }`;
@@ -157,11 +163,43 @@ void main() {
   q = corner; light = b.y / (1.0 + stretch / size * 0.35); gold = b.z; big = step(12.0, b.x);
   vec2 c = at / uRes * 2.0 - 1.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
 }`;
-export const DUST = `${HEAD}in vec2 q; in float light, gold, big; out vec4 o;
+export const DUST = `${HEAD}in vec2 q; in float light, gold, big; out vec4 o; uniform vec3 uLight;
 float grain(vec2 p) { return fract(52.98 * fract(dot(p, vec2(0.0671, 0.00584)))) - 0.5; }
 void main() {
   float d = dot(q, q); if (d > 1.0) discard;
   float halo = (1.0 - d) * (1.0 - d), core = smoothstep(0.16, 0.05, d) * (1.0 - big);
-  vec3 c = mix(vec3(0.545, 0.361, 0.965), vec3(0.95, 0.70, 0.30), gold) * halo * mix(0.42, 1.0, big) + mix(vec3(0.79, 0.706, 1.0), vec3(1.0, 0.9, 0.66), gold) * core;
+  vec3 c = mix(uLight, vec3(0.95, 0.70, 0.30), gold) * halo * mix(0.42, 1.0, big) + mix(mix(uLight, vec3(1.0), 0.55), vec3(1.0, 0.9, 0.66), gold) * core;
   o = vec4(max(c * light + big * halo * grain(gl_FragCoord.xy) / 200.0, 0.0), 0.0);
+}`;
+
+/**
+ * Ekranın köşelerinden çıkan ışık. `e`, en yakın köşeye iki eksende uzaklıktır: dört köşe aynı hesapla çizilir. Kenar
+ * boyunca kısa ışınlar, kutup ışığı gibi yer değiştirir. Saydamdır: arkadaki programın üstüne biner.
+ */
+export const CORNERS = `${HEAD}in vec2 v; out vec4 o;
+uniform vec2 uSize; uniform float uUnit, uTime, uShow, uLevel, uTurn; uniform vec3 uLight, uNext;
+${ECHO_GLSL}
+${NOISE_GLSL}
+vec2 edge(float along, float depth, float seed) {
+  float fall = exp(-pow(along / (300.0 + 210.0 * uLevel), 1.7));
+  float ray = 0.35 + 1.3 * n(along / 46.0 - uTime * 0.9, uTime * 0.8 + seed).r * n(along / 150.0 + uTime * 0.3, uTime * 0.35 + seed).g * 1.6;
+  // Köşenin içi hep doludur; ışınlar ondan uzaklaştıkça ayrışır.
+  ray = mix(1.15, ray, smoothstep(50.0, 210.0, along));
+  float loud = 0.34 + 1.25 * echo(along * 1.5);
+  float deep = (9.0 + 74.0 * fall) * (0.55 + 0.65 * uLevel) * ray;
+  return vec2(exp(-depth / deep) * 0.62, exp(-depth / 3.2)) * fall * loud;
+}
+void main() {
+  vec2 p = v * uSize, e = min(p, uSize - p) / uUnit;
+  vec2 side = step(0.5, v);
+  float seed = side.x * 13.0 + side.y * 29.0;
+  vec2 a = edge(e.x, e.y, seed), b = edge(e.y * 1.25, e.x, seed + 7.0);
+  float glow = exp(-length(e) / (92.0 + 80.0 * uLevel)) * (0.30 + 0.5 * uLevel);
+  float soft = 1.0 - (1.0 - min(a.x, 1.0)) * (1.0 - min(b.x, 1.0)) * (1.0 - glow);
+  float line = min(1.0, max(a.y, b.y));
+  float turn = smoothstep(0.0, 0.35, uTurn * 1.35 - length(e) / 900.0);
+  vec3 c = mix(mix(uLight, uNext, turn), vec3(1.0), 0.06 + 0.2 * line);
+  float grain = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5;
+  float alpha = clamp(min(0.86, soft * 0.82 + line * 0.5) * uShow + grain / 220.0 * uShow * smoothstep(0.0, 0.02, soft), 0.0, 1.0);
+  o = vec4(c * alpha, alpha);
 }`;
