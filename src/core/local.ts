@@ -5,7 +5,7 @@ import { aboutEvent, birthday, clarify, forbids, listen, solve, unfinished, wron
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
 import { agenda, agendaWish, briefing, wantsBriefing } from "./agenda";
-import { desktopWish } from "./desktop";
+import { desktopWish, rehearsal } from "./desktop";
 import { parseDevice } from "./devices";
 import type { Source } from "./brain";
 import { askFact, asksSecret, current, forgets, isQuestion, keyOf, learned, mentions, secret } from "./facts";
@@ -627,6 +627,7 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     ...(ctx.tools.upkeep && {
       upkeep: { programs: async () => (touched(), []), memory: async () => (touched(), []), startup: async () => (touched(), []), setStartup: async () => (touched(), false), temp: async () => (touched(), { size: 0, count: 0 }), cleanTemp: async () => (touched(), { size: 0, count: 0 }), bin: async () => (touched(), { size: 0, count: 0 }), emptyBin: async () => (touched(), false), open: async () => touched() },
     }),
+    ...rehearsal(ctx.tools, touched),
     ...(ctx.tools.events && { events: async () => (touched(), []) }),
     ...(ctx.tools.readScreen && { readScreen: async () => (touched(), "") }),
     ...(ctx.tools.pilot && {

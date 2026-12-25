@@ -1,4 +1,4 @@
-import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
+import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, Layout, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
 import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
@@ -172,6 +172,7 @@ export function initialState(kind: "desktop" | "web"): AppState {
     active: null,
     lastMode: "",
     screens: [],
+    layouts: [],
     voice: null,
     games: {},
     spor: defaultSpor(),
@@ -289,11 +290,30 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     screens: Array.isArray(r.screens)
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
       : [],
+    layouts: cleanLayouts(r.layouts),
     voice: cleanVoice(r.voice),
     games: reviveGames(r.games),
     spor: cleanSpor(r.spor),
     log: Array.isArray(r.log) ? r.log.filter((e) => e && text(e.text) && text(e.who)).slice(-LOG_LIMIT) : [],
   };
+}
+
+const LAYOUT_LIMIT = 12;
+
+function cleanLayouts(raw: unknown): Layout[] {
+  if (!Array.isArray(raw)) return [];
+  const share = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+  return raw
+    .filter((x) => x && typeof x.name === "string" && x.name.trim() && Array.isArray(x.windows))
+    .map((x) => ({
+      name: x.name.slice(0, 40),
+      windows: (x.windows as Layout["windows"])
+        .filter((w) => w && typeof w.app === "string" && typeof w.process === "string" && [w.x, w.y, w.w, w.h].every(share))
+        .map((w) => ({ app: w.app.slice(0, 60), process: w.process.slice(0, 60), screen: Number.isInteger(w.screen) && w.screen > 0 ? w.screen : 1, max: w.max === true, x: w.x, y: w.y, w: w.w, h: w.h }))
+        .slice(0, 12),
+    }))
+    .filter((x) => x.windows.length)
+    .slice(-LAYOUT_LIMIT);
 }
 
 function reviveGames(raw: unknown): Record<string, GameRecord> {
@@ -409,6 +429,11 @@ export class Store {
 
   setTimers(timers: Countdown[]): void {
     this.state.timers = timers;
+    this.save();
+  }
+
+  setLayouts(layouts: Layout[]): void {
+    this.state.layouts = layouts.slice(-LAYOUT_LIMIT);
     this.save();
   }
 

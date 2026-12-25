@@ -14,7 +14,7 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
  * Claude'a ve Groq'a giden yönergeler, Türkçe arama sözlükleri.
  */
 const TURKISH_ONLY = new Set([
-  ...["about", "actions", "agenda", "apps", "ask", "brain", "chat", "clip", "desktop", "facts", "follow", "guess", "hear", "knowledge", "local", "loose", "numbers", "onscreen", "pilot", "reckon", "reminders", "repair",
+  ...["about", "actions", "agenda", "apps", "ask", "brain", "chat", "clip", "desktop", "facts", "files", "follow", "guess", "hear", "knowledge", "layout", "local", "loose", "numbers", "onscreen", "pc-settings", "pilot", "reckon", "reminders", "repair",
     "session", "sound", "split", "stage", "stage-run", "talk", "text", "tools", "types", "upkeep", "voice-wish", "world"].map((x) => `src/core/${x}.ts`),
   "src/atolye/dictionary.ts", "src/atolye/names.ts", "src/atolye/parts.ts", "src/atolye/words.ts", "src/voice/kulak.ts", "src/voice/pause.ts", "src/voice/tts-text.ts", "src/voice/tones.ts",
 ]);

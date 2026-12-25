@@ -9,16 +9,28 @@ import { endMode, startMode } from "./session";
 import type { CalendarEvent } from "./ical";
 import type { Copied } from "./clip";
 import { tellUpkeep, type Upkeep } from "./upkeep";
+import type { FileHands, Shown } from "./files";
+import type { WindowHands } from "./layout";
+import type { PcChange, SettingsHands } from "./pc-settings";
 import { paragraphs, type ScreenText } from "./onscreen";
 import { nextOn, reminderText } from "./reminders";
 import { fly, inBrowser, mayEnter, mayPress, PILOT_KEYS, playFirst, SETTINGS_OFF, type Order, type PilotHands, type PilotWish, type Seen } from "./pilot";
 import { findPlaces, forecast, headlines, newsPage, placeNames, type Fetcher } from "./world";
 
+/** Masaüstü işlerinin kısa hafızası; kayda yazılmaz. */
+export interface Desk {
+  shown?: Shown;
+  /** Geri alınabilecek son iş ve zamanı */
+  done?: { kind: "files" | "windows" | "settings"; at: number };
+  /** Son değişen Windows ayarının önceki hâli */
+  settings?: PcChange;
+}
+
 export interface ToolContext {
   store: Store;
   act(action: DeviceAction): Promise<ActionResult>;
   /** Geri alınması zor işlemler için ekranda onay ister. */
-  confirm(question: string): Promise<boolean>;
+  confirm(question: string, lines?: string[]): Promise<boolean>;
   say(text: string): void;
   /** Kullanıcının sesini öğrenmeyi ekranda başlatır. */
   teachVoice?(): void;
@@ -31,6 +43,13 @@ export interface ToolContext {
   pilot?: PilotHands;
   /** Bilgisayar bakımı ve pano. Yalnızca masaüstünde. */
   upkeep?: Upkeep;
+  /** Kullanıcının dosyaları; yalnızca masaüstünde */
+  files?: FileHands;
+  /** Pencere yerleşimi ve Windows ayarları; yalnızca masaüstünde */
+  windows?: WindowHands;
+  settings?: SettingsHands;
+  /** Az önce gösterilenler: "ikincisini aç", "geri al" */
+  desk?: Desk;
   clipboard?: { read(): Promise<Copied>; clear(): Promise<void> };
   /** Takvimdeki etkinlikler; okunamadıysa nedeni. Yalnızca masaüstünde. */
   events?: (from: number, to: number) => Promise<CalendarEvent[] | string>;

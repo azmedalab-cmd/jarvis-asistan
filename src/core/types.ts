@@ -229,6 +229,13 @@ export interface PcState {
   windows: { hwnd: string; title: string; process: string; description: string }[];
 }
 
+/** Kaydedilmiş pencere düzeni. Pencere başlıkları kayda girmez. */
+export interface Layout {
+  name: string;
+  /** Yer, ekranın kullanılabilir alanının oranıdır (0-1); `screen`: ekranın numarası */
+  windows: { app: string; process: string; screen: number; max: boolean; x: number; y: number; w: number; h: number }[];
+}
+
 export interface AppState {
   /** 1: uygulamanın adı Jarvis iken; 2: Velmor (`store.ts`, `renamed`) */
   version: 2;
@@ -256,6 +263,7 @@ export interface AppState {
   /** En son başlatılan modun kimliği */
   lastMode: string;
   screens: SavedScreen[];
+  layouts: Layout[];
   /** Kullanıcının sesinin izi (`src/voice/who.ts`); yedek dosyasına yazılmaz. */
   voice: number[] | null;
   /** Oyun ekranındaki rekorlar; anahtarı oyunun kimliği */

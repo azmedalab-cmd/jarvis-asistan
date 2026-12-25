@@ -19,7 +19,8 @@ export interface ActivityNews {
 }
 
 /** PowerShell tek elemanlı listeyi liste olmadan, boş listeyi `null` olarak gönderir. */
-const list = <T>(x: T | T[] | null | undefined): T[] => (Array.isArray(x) ? x : x === null || x === undefined ? [] : [x]);
+/** PowerShell tek öğelik listeyi düz değere çevirir. */
+export const list = <T>(x: T | T[] | null | undefined): T[] => (Array.isArray(x) ? x : x === null || x === undefined ? [] : [x]);
 
 function alive(pid: number): boolean {
   try {

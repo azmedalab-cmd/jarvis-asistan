@@ -1,4 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { PlacedWindow, WindowMove } from "../src/core/layout";
+import type { PageName, PcChange, PcSettings } from "../src/core/pc-settings";
+import type { FileOrder, FilePlan, FileQuery, Folder, Found, LastJob } from "../src/core/files";
 import type { Setup } from "../src/core/devices";
 import type { Copied } from "../src/core/clip";
 import type { Junk, Program, Startup } from "../src/core/upkeep";
@@ -54,6 +57,27 @@ const bridge = {
     bin: (): Promise<Junk> => ipcRenderer.invoke("upkeep:bin"),
     emptyBin: (): Promise<boolean> => ipcRenderer.invoke("upkeep:empty-bin"),
     open: (page: "apps" | "startup"): Promise<void> => ipcRenderer.invoke("upkeep:open", page),
+  },
+  // Dosyalar: arayüz yolu bilmez, ana sürecin verdiği numarayı söyler
+  files: {
+    find: (query: FileQuery): Promise<Found> => ipcRenderer.invoke("files:find", query),
+    open: (id: string): Promise<"open" | "shown" | "gone" | "failed"> => ipcRenderer.invoke("files:open", id),
+    reveal: (id: string): Promise<boolean> => ipcRenderer.invoke("files:reveal", id),
+    openPlace: (place: Folder): Promise<boolean> => ipcRenderer.invoke("files:place", place),
+    plan: (order: FileOrder): Promise<FilePlan> => ipcRenderer.invoke("files:plan", order),
+    apply: (plan: string): Promise<{ done: number; left: number }> => ipcRenderer.invoke("files:apply", plan),
+    last: (): Promise<LastJob | null> => ipcRenderer.invoke("files:last"),
+    undo: (): Promise<{ done: number; left: number }> => ipcRenderer.invoke("files:undo"),
+  },
+  windows: {
+    read: (): Promise<PlacedWindow[]> => ipcRenderer.invoke("layout:read"),
+    apply: (moves: WindowMove[]): Promise<{ done: number; left: number }> => ipcRenderer.invoke("layout:apply", moves),
+    undo: (): Promise<number> => ipcRenderer.invoke("layout:undo"),
+  },
+  settings: {
+    read: (): Promise<PcSettings> => ipcRenderer.invoke("settings:read"),
+    set: (change: PcChange): Promise<boolean> => ipcRenderer.invoke("settings:set", change),
+    open: (page: PageName): Promise<boolean> => ipcRenderer.invoke("settings:open", page),
   },
   clipboard: {
     read: (): Promise<Copied> => ipcRenderer.invoke("clipboard:read"),

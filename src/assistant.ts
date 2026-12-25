@@ -34,7 +34,8 @@ export interface AssistantUi {
   done(reply: Reply | null): void;
   info(text: string): void;
   error(text: string, kind?: string): void;
-  confirm(question: string): Promise<boolean>;
+  /** `lines`: sorunun altında gösterilecek ayrıntı, ör. taşınacak dosyalar */
+  confirm(question: string, lines?: string[]): Promise<boolean>;
   mode?(routine: Routine, step?: number, ok?: boolean): void;
   /** "Sesimi öğren" dendi: ayarlarda öğrenme başlasın. */
   teachVoice?(): void;
@@ -122,9 +123,9 @@ export class Assistant {
         return result;
       },
       get: (url) => platform.get(url),
-      confirm: async (q) => {
+      confirm: async (q, lines) => {
         await platform.show();
-        return ui.confirm(q);
+        return ui.confirm(q, lines);
       },
       say: (t) => this.say(t),
       teachVoice: () => ui.teachVoice?.(),
@@ -132,6 +133,10 @@ export class Assistant {
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
       events: platform.events,
       upkeep: platform.upkeep,
+      files: platform.files,
+      windows: platform.windows,
+      settings: platform.settings,
+      desk: {},
       clipboard: platform.clipboard,
       pilot: platform.pilot,
       readScreen: platform.readScreen,

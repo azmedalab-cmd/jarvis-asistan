@@ -138,8 +138,12 @@ function showSettings(): void {
 }
 
 const confirmDialog = $<HTMLDialogElement>("confirm");
-function askConfirm(question: string): Promise<boolean> {
+const confirmLines = h("ul", { id: "confirm-lines" });
+$("confirm-text").after(confirmLines);
+function askConfirm(question: string, lines: string[] = []): Promise<boolean> {
   $("confirm-text").textContent = question;
+  confirmLines.hidden = !lines.length;
+  confirmLines.replaceChildren(...lines.map((x) => h("li", {}, x)));
   confirmDialog.returnValue = "";
   confirmDialog.showModal();
   return new Promise((resolve) => confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "yes"), { once: true }));
