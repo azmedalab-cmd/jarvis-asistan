@@ -242,6 +242,51 @@ describe("el kontrolü", () => {
     p.play(8, () => [hand(0.5, 0.63, PINCH)]);
     expect(p.of("button")).toEqual(["down"]);
   });
+  /** Modelin gerçek çıktısından iki duruşun arası; `shake`: noktaların okuma gürültüsü */
+  const between = (to: string, k: number, y = 0.5, shake = 0) => {
+    const [a, b] = ["point", to].map((pose) => samples.find((s) => s.pose === pose && s.view === "{}")!.points) as [number[], number[]];
+    return Array.from({ length: 21 }, (_, i): Point => {
+      const [px, py, pz] = [0, 1, 2].map((c) => (a[i * 3 + c]! - a[27 + c]! + (b[i * 3 + c]! - b[27 + c]! - a[i * 3 + c]! + a[27 + c]!) * k) / 1000) as [number, number, number];
+      return { x: 0.5 + px + shake, y: y + py - shake, z: pz };
+    });
+  };
+  it("durduğu yerde birden kapanan parmaklar tam değmese de tıklar; yavaş yaklaşan ve tam kapanmayan başparmak tıklamaz", () => {
+    const quick = player();
+    quick.play(15, () => [between("pinch", 0)]);
+    // Değme oranı en yakın anda 0,53: eskiden 0,48'in altı istenirdi. Dokunuş iki kare sürer.
+    quick.play(14, (i) => [between("pinch", [0.4, 0.82, 0.82, 0.3][i] ?? 0)]);
+    expect(quick.of("button")).toEqual(["down", "up"]);
+    const blink = player();
+    blink.play(15, () => [between("pinch", 0)]);
+    blink.play(14, (i) => [between("pinch", [0.45, 0.85, 0.4][i] ?? 0)]);
+    expect(blink.of("button")).toEqual(["down", "up"]);
+    const slow = player();
+    slow.play(15, () => [between("pinch", 0)]);
+    slow.play(60, (i) => [between("pinch", 0.8 * Math.min(1, i / 30))]);
+    slow.play(20, () => [between("pinch", 0)]);
+    slow.play(20, (i) => [between("pinch", [0.35, 0.6, 0.6, 0.3][i] ?? 0)]);
+    expect(slow.of("button")).toEqual([]);
+  });
+  it("gösterirken yumruğa kapanan el tıklamaz", () => {
+    for (const frames of [3, 5, 8]) {
+      const p = player();
+      p.play(15, () => [between("point", 0)]);
+      p.play(30, (i) => [between("rest", Math.min(1, (i + 1) / frames))]);
+      expect(p.of("button"), `${frames} kare`).toEqual([]);
+    }
+  });
+  it("titreyen elde imleç yatışır, hedefe yine varır", () => {
+    let n = 11;
+    const noise = () => ((n = (n * 16807) % 2147483647) / 2147483647 - 0.5) * 0.016;
+    const p = player();
+    p.play(40, () => [hand(0.5 + noise(), 0.5 + noise(), POINT)]);
+    const before = p.moves().length;
+    p.play(60, () => [hand(0.5 + noise(), 0.5 + noise(), POINT)]);
+    const still = p.moves().slice(before).map((e) => e.x!);
+    expect(Math.max(0, ...still) - Math.min(1, ...still)).toBeLessThan(0.012);
+    p.play(30, (i) => [hand(0.5 - 0.2 * Math.min(1, i / 12) + noise(), 0.5 + noise(), POINT)]);
+    expect(p.moves().at(-1)!.x!).toBeGreaterThan(0.82);
+  });
   it("iki kez birleştirmek aynı yere çift tıklar", () => {
     const p = player();
     p.play(20, () => [hand(0.5, 0.5, POINT)]);
@@ -450,6 +495,20 @@ describe("eller klavyede ya da faredeyken", () => {
     const p = player();
     p.play(40, () => [hand(0.5, 0.6, POINT)], { blocked: [{ x: 0.3, y: 0.5, width: 0.4, height: 0.3 }] });
     expect(p.events).toEqual([]);
+  });
+  it("masada dinlenen el, bir kez kaldırılmadan yönetmez; kaldırıldıktan sonra aşağı inebilir", () => {
+    const p = player();
+    p.play(40, (i) => [hand(0.5 + i * 0.002, 0.82, POINT)]);
+    expect(p.events).toEqual([]);
+    expect(p.states.at(-1)).toBe("busy");
+    p.play(12, (i) => [hand(0.5, 0.82 - i * 0.02, POINT)]);
+    p.play(20, (i) => [hand(0.5, 0.6 + i * 0.011, POINT)]);
+    const before = p.moves().length;
+    expect(p.moves().at(-1)!.y!).toBeGreaterThan(0.9);
+    // Alttaki düğmeye giderken bir an kaybolan el yeniden kaldırılmaz.
+    p.play(8, () => []);
+    p.play(20, (i) => [hand(0.5 - i * 0.01, 0.8, POINT)]);
+    expect(p.moves().length).toBeGreaterThan(before);
   });
   it("bir el klavyedeyken havadaki öbür el çalışır", () => {
     const p = player();
