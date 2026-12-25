@@ -1,4 +1,5 @@
 import type { SporState } from "../spor/program";
+import type { ModeColor } from "./mode-color";
 
 export type Lang = "tr" | "de" | "en";
 export type Effort = "low" | "medium" | "high";
@@ -48,6 +49,8 @@ export interface Routine {
   name: string;
   phrases: string[];
   steps: Step[];
+  /** Mod açıkken ışığın rengi (`mode-color.ts`); seçilmediyse yoktur */
+  color?: ModeColor;
 }
 
 export interface MemoryItem {

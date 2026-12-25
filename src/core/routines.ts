@@ -2,6 +2,7 @@ import type { ActionResult, DeviceAction, Lang, Routine, Step } from "./types";
 import { DEVICE_ACTIONS, SCREEN_ACTIONS, STEP_ACTIONS, type DeviceStep } from "./types";
 import { toSite } from "./actions";
 import { isBrowser } from "./apps";
+import { cleanColor } from "./mode-color";
 import { distance, words } from "./text";
 import { t } from "../i18n";
 
@@ -159,7 +160,7 @@ function cleanStep({ action, value, screen, url }: Step): Step {
   return step;
 }
 
-export function cleanRoutine(input: { name: string; phrases?: string[]; steps: Step[] }, id: string): Routine {
+export function cleanRoutine(input: { name: string; phrases?: string[]; steps: Step[]; color?: string }, id: string): Routine {
   const name = input.name.trim();
   if (!name) throw new Error(t("Komutun bir adı olmalı."));
   const steps = input.steps
@@ -168,5 +169,6 @@ export function cleanRoutine(input: { name: string; phrases?: string[]; steps: S
     .map(cleanStep);
   if (!steps.length) throw new Error(t("Komutun en az bir adımı olmalı."));
   const phrases = [...new Set((input.phrases ?? []).map((p) => p.trim()).filter(Boolean))];
-  return { id, name, phrases, steps };
+  const color = cleanColor(input.color);
+  return { id, name, phrases, steps, ...(color && { color }) };
 }

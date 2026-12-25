@@ -101,7 +101,9 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Kamera arka planda çalışan duyudur, kullanıcı kendini görmez:** ana ekranda görüntü olmaz. Atölye, Spor ve Oyunlar görüntüyü yalnızca `showPicture` ile bağlar (`cameraPicture` ayarı, varsayılan kapalı). "Beni göster" yarım dakikalık küçük ayna açar (`src/camera/picture.ts`). Kamera açıkken işareti her ekranda ve yüzen kürede görünür.
 - **Velmor'un gözü** (`src/velmor.ts`): değişmeyen parçalar bir kez çizilir. Kutup ışığının (`src/aurora.ts`) kendi saati yoktur, gözün karelerinde ilerler. Altın renk yalnızca gözde ve gönder düğmesindedir (`--gold`).
 - **Uygulamanın kendi sözü `tell` ile yazılır** (`main.ts`), yalnızca `append` ile değil: sohbet kapalıyken hata görünmez kalır.
-- **Ekran kenarı ışığı** (`src/edge.ts`, `electron/edge.ts`): başka program öndeyken Velmor konuşunca yanar. Tıklamaları geçirir, odağı almaz, ana pencerenin sürecinde yaşar; susunca gizlenir, 20 sn sonra kapanır. Oyunda ve tam ekranda yalnızca kullanıcı isterse yanar.
+- **Ekran kenarı ışığı** (`src/edge.ts`, `electron/edge.ts`): başka program öndeyken Velmor konuşunca yanar. Tıklamaları geçirir, odağı almaz, ana pencerenin sürecinde yaşar; susunca gizlenir, 20 sn sonra kapanır. Oyunda ve tam ekranda yalnızca kullanıcı isterse yanar. Dört kenarda eşit, kısık ve sığdır; ölçüleri tek yerdedir (`EDGE`), kullanıcı denedikten sonra seçti.
+- **Modların renkleri tek yerden gelir** (`src/core/mode-color.ts`): beş hazır renk, serbest renk yoktur. Tanınmayan değer mordur. Seçilmemişse Oyun, Film, Developer ve Yemek adından anlaşılır; `openModeLight` açık modun ışığını verir.
+- **Simgenin küçük boyları ayrı çizilmiştir** (`public/icons/icon.ico`): tepside ve pencerede büyük PNG küçültülmez, ince uçları kaybolur.
 - **Sayaçlar kayıtta durur** (`timers`), çalan sayaç listeden okunur; iptal, listeden silmektir.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
