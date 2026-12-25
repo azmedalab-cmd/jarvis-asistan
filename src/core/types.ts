@@ -102,6 +102,10 @@ export interface Settings {
   lightMode: boolean;
   /** Oyun kapanınca süresini söylesin mi. */
   gameSummary: boolean;
+  /** Jarvis öndeki programda düğmelere basıp yazabilsin mi (`src/core/pilot.ts`). */
+  pilot: boolean;
+  /** Masaüstünde her zaman üstte duran küre (`src/orb.ts`) */
+  orb: boolean;
 }
 
 /** Hava, güneş saatleri ve yerel haberler için seçilen yer. */
@@ -150,6 +154,12 @@ export interface HeardFix {
 export interface Countdown {
   label: string;
   at: number;
+  /** "… hatırlat" ile kuruldu (`reminders.ts`) */
+  remind?: true;
+  /** Yinelenen hatırlatmanın günleri (0 pazar); çalınca sıradaki güne kurulur. */
+  every?: number[];
+  /** Çalınca söz yerine sabah özeti söylenir. */
+  run?: "briefing";
 }
 
 export interface ActiveMode {

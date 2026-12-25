@@ -4,6 +4,8 @@ import { clockAsked, clockOf, commonFact, factAsked, factOf } from "./ask";
 import { aboutEvent, birthday, clarify, forbids, listen, solve, unfinished, wrongGuess, type ChatContext, type Expect } from "./chat";
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
+import { agenda, agendaWish, briefing, wantsBriefing } from "./agenda";
+import { desktopWish } from "./desktop";
 import { parseDevice } from "./devices";
 import type { Source } from "./brain";
 import { askFact, asksSecret, current, forgets, isQuestion, keyOf, learned, mentions, secret } from "./facts";
@@ -21,7 +23,9 @@ import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { asideOff, borrowed, clauses, isGreeting, manyWishes, runOn, wishLike } from "./split";
 import { casual, distance, fold, mend, plainly } from "./text";
-import { NOT_CONFIRMED, runTool, type ToolContext } from "./tools";
+import { pilotWish } from "./pilot";
+import { remind } from "./reminders";
+import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
 
 /**
@@ -159,6 +163,13 @@ function searchUrl(raw: string): string | null {
   if (m) return go(m[1]!, tokens.slice(1, -1).join(" "));
   const other = /^(?:suche|search)(?: (?:auf|bei|on))?(?: (google|youtube))?(?: (?:nach|for))? /.exec(t);
   return other ? go(other[1] ?? "", tokens.slice(other[0].trim().split(" ").length).join(" ")) : null;
+}
+
+/** "YouTube'da lofi aç": arama yetmez, video açılsın. "… ara" ise yalnızca aramadır. */
+function wantsVideo(raw: string): string | null {
+  const tokens = raw.trim().replace(/[.!?]+$/, "").split(/\s+/);
+  const m = /^youtube'?[dt][ae]n? (?:bana )?(.+) (?:ac|cal|oynat|izle|dinle|baslat)$/.exec(tokens.map(fold).join(" "));
+  return m ? tokens.slice(-1 - m[1]!.split(" ").length, -1).join(" ") : null;
 }
 
 const IN_BROWSER = /^(chrome|firefox|edge|opera|brave|vivaldi|tarayici)(?:'?(?:n?d[ae]n?|t[ae]n?|y?l[ae]))$/;
@@ -493,6 +504,8 @@ async function wishes(raw: string, ctx: LocalContext): Promise<Wishes | null> {
   const t = fold(text);
   if ((first.length < 2 && runOn(text).length < 2) || ONE_WISH.test(`${t} `) || t.split(" ").length > 40) return null;
   if (parseMode(text, ctx.apps, ctx.screens) || parseBrowse(text, ctx.apps) || calculate(text) !== null) return null;
+  // "Arama kutusuna kedi yaz ve ara" tek iştir.
+  if (ctx.tools.pilot && pilotWish(text, ctx.tools.pilot.on)?.do === "type") return null;
   // Söylenen parçaların birbirini tamamlaması ("hava nasıl ve yarın") yalnızca açık ayraçla olur.
   const kind = async (part: string, before: string[], fresh: boolean): Promise<"act" | "answer" | "no"> => {
     const sub = { ...ctx, earlier: [...(ctx.earlier ?? []), ...before], fresh };
@@ -605,6 +618,15 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     say: touched,
     sleep: async () => {},
     get: async () => Promise.reject(new Error("deneme")),
+    ...(ctx.tools.clipboard && { clipboard: { read: async () => (touched(), { kind: "empty" as const }), clear: async () => touched() } }),
+    ...(ctx.tools.upkeep && {
+      upkeep: { programs: async () => (touched(), []), memory: async () => (touched(), []), startup: async () => (touched(), []), setStartup: async () => (touched(), false), temp: async () => (touched(), { size: 0, count: 0 }), cleanTemp: async () => (touched(), { size: 0, count: 0 }), bin: async () => (touched(), { size: 0, count: 0 }), emptyBin: async () => (touched(), false), open: async () => touched() },
+    }),
+    ...(ctx.tools.events && { events: async () => (touched(), []) }),
+    ...(ctx.tools.readScreen && { readScreen: async () => (touched(), "") }),
+    ...(ctx.tools.pilot && {
+      pilot: { on: ctx.tools.pilot.on, turn: 0, look: async () => (touched(), ""), run: async () => (touched(), { ok: true, message: "" }), focused: async () => null, open: async () => (touched(), { ok: true, message: "" }), halt: touched, close: touched },
+    }),
   };
   const dry: LocalContext = { ...ctx, ...(ctx.studio && { studio: { hears: ctx.studio.hears, run: touched } }), tools, sources: [], talk: { ...(ctx.talk ?? newTalk()), used: new Set(ctx.talk?.used) } };
   const reply = await understand(completed(text, dry) ?? text, dry);
@@ -702,6 +724,13 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (/^bugun (gunlerden ne|ayin kaci|hangi gun|tarih ne)$|^(bugunun tarihi|tarih)( ne| nedir)?$|^welcher tag ist heute$|^what day is it( today)?$/.test(t)) {
     return sir(now.toLocaleDateString(LOCALE[lang], { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   }
+  if (lang === "tr") {
+    const kept = await remind(text, store, (ctx.talk ??= newTalk()), now, ctx.tools.confirm, sir);
+    if (kept) return kept;
+    if (wantsBriefing(text)) return briefing(ctx.tools, now, honorific, ctx.sources);
+    const plan = agendaWish(text, now);
+    if (plan) return agenda(plan, ctx.tools, now, sir);
+  }
   const running = () => store.state.timers.filter((x) => x.at > now.getTime());
   const waited = !!ctx.talk?.wantsTime;
   const asked = waited ? parseTimer(`${text} sayaç kur`) : null;
@@ -739,6 +768,11 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     const result = await ctx.tools.act(toAction(device)!);
     return result.ok ? sir(result.message) : result.message;
   }
+
+  const wish = lang === "tr" && store.kind === "desktop" ? pilotWish(text, ctx.tools.pilot?.on ?? false) : null;
+  if (wish) return pilot(wish, ctx.tools);
+  const done = lang === "tr" && store.kind === "desktop" ? await desktopWish(text, ctx.tools, sir) : null;
+  if (done !== null) return done;
 
   if (store.kind === "desktop") {
     if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {
@@ -790,6 +824,8 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (!action || (store.kind === "web" && action.type !== "open_url")) return null;
   const result = await ctx.tools.act(action).catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));
   if (!result.ok) return result.message;
+  const video = lang === "tr" && action.type === "open_url" ? wantsVideo(text) : null;
+  if (video && playFirstVideo(video, ctx.tools)) return sir(`YouTube'da “${video}” arıyorum, ilk videoyu açacağım`);
   const said = DONE[lang];
   if ("screen" in action && action.screen && lang === "tr") return sir(result.message);
   if (action.type === "open_app") return sir(said.open(action.url ? new URL(action.url).hostname.replace(/^www\./, "") : action.name));
@@ -1154,8 +1190,9 @@ async function forgetting(what: string[] | "all" | "last", ctx: LocalContext, si
 }
 
 export const HELP =
-  "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, saati, tarihi ve pili söyler, " +
-  "ekran parlaklığını, ses çıkışını ve fare ışığını değiştirir, kamerayla el hareketlerinizi izler, havayı ve haberleri okur, sayaç ve hatırlatıcı kurar, hesap yapar, not alır, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
+  "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, öndeki programda sizin yerinize tıklayıp yazarım. " +
+  "Ekranınızdaki ya da kopyaladığınız yazıyı okur, hatırlatma ve sayaç kurar, takviminize bakar, sabah özeti veririm. " +
+  "Havayı ve haberleri okur, hesap yapar, not alır, bilgisayarda yer açar, parlaklığı ve ışıkları ayarlar, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
 export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {

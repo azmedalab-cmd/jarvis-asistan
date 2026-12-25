@@ -155,6 +155,15 @@ public static class Native {
     f.exclusive = f.full && SHQueryUserNotificationState(out state) == 0 && state == 3;
     return f;
   }
+  [StructLayout(LayoutKind.Sequential)] struct BININFO { public int size; public long bytes; public long items; }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBin(string root, ref BININFO info);
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBin(IntPtr hwnd, string root, uint flags);
+  public static long[] Bin() {
+    var info = new BININFO(); info.size = Marshal.SizeOf(typeof(BININFO));
+    return SHQueryRecycleBin(null, ref info) == 0 ? new long[] { info.bytes, info.items } : new long[] { 0, 0 };
+  }
+  // No question and no window of its own: JARVIS has asked before.
+  public static bool EmptyBin() { return SHEmptyRecycleBin(IntPtr.Zero, null, 7) == 0; }
   public static void Close(long hwnd) { PostMessage(new IntPtr(hwnd), 0x0010, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
@@ -162,6 +171,52 @@ public static class Native {
 $loaded = $false
 function Import-Native {
   if (-not $script:loaded) { Add-Type -TypeDefinition $script:source; $script:loaded = $true }
+}
+
+# ---- Upkeep: programs that start with Windows. Only entries of this user can be changed, the way Task Manager does it. ----
+$cv = 'Software\Microsoft\Windows\CurrentVersion'
+function Get-StartupPlaces {
+  $approved = "$cv\Explorer\StartupApproved"
+  return @(
+    @{ kind = 'run'; key = "HKCU:\$cv\Run"; state = "HKCU:\$approved\Run"; locked = $false },
+    @{ kind = 'run'; key = "HKLM:\$cv\Run"; state = "HKLM:\$approved\Run"; locked = $true },
+    @{ kind = 'run'; key = "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"; state = "HKLM:\$approved\Run32"; locked = $true },
+    @{ kind = 'folder'; key = [Environment]::GetFolderPath('Startup'); state = "HKCU:\$approved\StartupFolder"; locked = $false },
+    @{ kind = 'folder'; key = [Environment]::GetFolderPath('CommonStartup'); state = "HKLM:\$approved\StartupFolder"; locked = $true }
+  )
+}
+function Get-ExeName([string]$file, [string]$fallback) {
+  try {
+    $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($file)
+    # Some descriptions are whole sentences; Windows' own parts all carry the name of Windows.
+    foreach ($n in $v.FileDescription, $v.ProductName) {
+      $n = ([string]$n -replace '[\u00ae\u2122]', '').Trim()
+      if ($n -and $n.Length -le 40 -and $n -notmatch 'Operating System') { return $n }
+    }
+  } catch { }
+  return $fallback
+}
+function Get-StartupItems {
+  foreach ($p in Get-StartupPlaces) {
+    $state = Get-Item -LiteralPath $p.state -ErrorAction SilentlyContinue
+    if ($p.kind -eq 'run') {
+      $key = Get-Item -LiteralPath $p.key -ErrorAction SilentlyContinue
+      $found = @(if ($key) { $key.GetValueNames() | Where-Object { $_ } | ForEach-Object { @{ id = $_; command = [Environment]::ExpandEnvironmentVariables([string]$key.GetValue($_)) } } })
+    } else {
+      $found = @(if ($p.key) { Get-ChildItem -LiteralPath $p.key -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' } | ForEach-Object { @{ id = $_.Name; command = '' } } })
+    }
+    foreach ($f in $found) {
+      $bytes = if ($state) { $state.GetValue($f.id) } else { $null }
+      $name = [IO.Path]::GetFileNameWithoutExtension($f.id)
+      if ($p.kind -eq 'run') {
+        $name = $f.id
+        $exe = if ($f.command -match '^\s*"([^"]+)"') { $Matches[1] } elseif ($f.command -match '^\s*(.+?\.exe)\b') { $Matches[1] } else { '' }
+        # Names such as "MicrosoftEdgeAutoLaunch_5F2A..." or "com.squirrel.x.y" say little; the program knows its own name.
+        if ($f.id -match '_[0-9A-Fa-f]{8,}|^com\.|^electron\.|\{') { $name = Get-ExeName $exe $f.id }
+      }
+      @{ id = ($p.kind + '|' + $f.id); name = $name; on = -not ($bytes -and ($bytes[0] -band 1)); locked = $p.locked; state = $p.state; value = $f.id }
+    }
+  }
 }
 
 function Invoke-Request($r) {
@@ -208,6 +263,37 @@ function Invoke-Request($r) {
         @{ name = $_.Name.TrimEnd('\'); used = $_.TotalSize - $_.TotalFreeSpace; total = $_.TotalSize }
       })
     }
+    'programs' {
+      $list = foreach ($k in "HKLM:\$cv\Uninstall", 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall', "HKCU:\$cv\Uninstall") {
+        foreach ($i in Get-ChildItem -LiteralPath $k -ErrorAction SilentlyContinue) {
+          if ($i.GetValue('SystemComponent') -eq 1 -or $i.GetValue('ParentKeyName')) { continue }
+          $size = $i.GetValue('EstimatedSize'); $name = $i.GetValue('DisplayName')
+          if ($name -and $size -is [int] -and $size -gt 0) { @{ name = [string]$name; size = [long]$size * 1024 } }
+        }
+      }
+      $steam = [string](Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+      return @{ list = @($list); steam = $steam }
+    }
+    'memory' {
+      $own = (Get-Process -Id $PID).SessionId
+      $skip = 'explorer|svchost|Memory Compression|System|Idle|Registry|dwm|csrss|winlogon|lsass|fontdrvhost|conhost|sihost|ctfmon|RuntimeBroker|TextInputHost|SearchHost|StartMenuExperienceHost|ShellExperienceHost|ShellHost|dllhost|powershell'
+      $top = Get-Process | Where-Object { $_.SessionId -eq $own -and $_.ProcessName -notmatch "^($skip)$" } | Group-Object ProcessName |
+        ForEach-Object { [pscustomobject]@{ first = $_.Group[0]; name = $_.Name; size = ($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum } } | Sort-Object size -Descending | Select-Object -First 8
+      return @($top | ForEach-Object { @{ name = (Get-ExeName $_.first.Path $_.name); size = [long]$_.size } })
+    }
+    'startup' {
+      return @(Get-StartupItems | ForEach-Object { @{ id = $_.id; name = $_.name; on = $_.on; locked = $_.locked } })
+    }
+    'setstartup' {
+      $item = Get-StartupItems | Where-Object { $_.id -ceq $r.id -and -not $_.locked } | Select-Object -First 1
+      if (-not $item) { throw 'not a startup entry of this user' }
+      if (-not (Test-Path -LiteralPath $item.state)) { $null = New-Item -Path $item.state -Force }
+      [byte[]]$value = if ($r.on) { @(2) + @(0) * 11 } else { @(3, 0, 0, 0) + [BitConverter]::GetBytes([DateTime]::UtcNow.ToFileTimeUtc()) }
+      $null = New-ItemProperty -LiteralPath $item.state -Name $item.value -Value $value -PropertyType Binary -Force
+      return $true
+    }
+    'bin' { Import-Native; $b = [Native]::Bin(); return @{ size = $b[0]; count = $b[1] } }
+    'emptybin' { Import-Native; return [Native]::EmptyBin() }
     'temperature' {
       # Tenths of a kelvin. Many computers do not report it at all; then there is no value.
       $t = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | ForEach-Object { $_.HighPrecisionTemperature / 10 - 273.15 } | Where-Object { $_ -gt 5 -and $_ -lt 120 })

@@ -1,6 +1,7 @@
 import type { Assistant } from "./assistant";
 import { actionOf, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, type Gesture } from "./camera/gestures";
 import type { Point } from "./camera/hands";
+import { calendarField } from "./calendar-settings";
 import { $, h, icon } from "./dom";
 import { isBrowser } from "./core/apps";
 import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
@@ -112,7 +113,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "greet", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -152,7 +153,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         h("div", { className: "two" },
           text("userName", "Adınız"),
           text("honorific", "Size hitabı", "Örneğin efendim, patron, Sir.")),
-        placeField()),
+        placeField(),
+        desktop && calendarField(window.jarvis!, () => void render())),
       group("Claude ile serbest sohbet",
         keyField(hasKey, () => void render()),
         // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
@@ -164,6 +166,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           h("span", {}, "Windows ile başlat", h("span", {}, "Bilgisayar açılınca arka planda hazır bekler."))),
         desktop && check("lightMode", "Oyunda hafif çalış", "Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır."),
         desktop && check("gameSummary", "Oyun özeti", "Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir."),
+        desktop && check("orb", "Masaüstünde küre", "Her zaman üstte duran küçük Jarvis: tıklayınca dinler, sürükleyince yer değiştirir, sağ tık pencereyi açar. Oyunda ve tam ekranda gizlenir."),
+        desktop && check("pilot", "Pilot", "“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur."),
         h("div", { className: "field" },
           h("span", { className: "label" }, "Ayarları taşı"),
           h("div", { className: "row" },

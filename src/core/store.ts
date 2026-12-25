@@ -77,6 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
   greet: false,
   lightMode: true,
   gameSummary: true,
+  pilot: true,
+  orb: true,
 };
 
 export function newId(): string {
@@ -232,7 +234,10 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     fixes: Array.isArray(r.fixes)
       ? r.fixes.filter((x) => x && text(x.heard) && text(x.meant)).map((x) => ({ heard: x.heard, meant: x.meant, sure: x.sure === true })).slice(-FIX_LIMIT)
       : [],
-    timers: Array.isArray(r.timers) ? r.timers.filter((x) => x && Number.isFinite(x.at)).map((x) => ({ label: text(x.label) ? x.label : "", at: x.at })) : [],
+    timers: Array.isArray(r.timers) ? r.timers.filter((x) => x && Number.isFinite(x.at)).map((x) => {
+          const every = Array.isArray(x.every) ? x.every.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
+          return { label: text(x.label) ? x.label : "", at: x.at, ...(x.remind === true && { remind: true as const }), ...(every.length && { every }), ...(x.run === "briefing" && { run: "briefing" as const }) };
+        }) : [],
     stopwatch: Number(r.stopwatch) || 0,
     light: text(r.light) ? r.light.slice(0, 40) : "",
     active: reviveMode(r.active),

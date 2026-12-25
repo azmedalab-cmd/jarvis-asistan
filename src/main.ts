@@ -14,6 +14,7 @@ import type { LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { setupLook, showStatus } from "./look";
 import { setupMotion } from "./motion";
+import { Orb } from "./orb";
 import { platform } from "./platform";
 import { pendingLink } from "./platform/web";
 import { startReactor } from "./reactor";
@@ -62,6 +63,12 @@ function sourcesOf(reply: Reply): HTMLElement | null {
 
 // ---- Durum ----
 
+/** Masaüstünde yüzen küre. Mikrofon açılamazsa ana pencere gelir ki nedeni okunsun. */
+const floating = window.jarvis && new Orb(window.jarvis, async () => {
+  const answering = assistant.phase() === "thinking" || assistant.phase() === "speaking";
+  await talk();
+  if (!answering && assistant.phase() === "off") await platform.show();
+});
 let busyNote = "";
 function showPhase(phase: Phase): void {
   const name = s().assistantName;
@@ -77,6 +84,7 @@ function showPhase(phase: Phase): void {
   $("orb").setAttribute("aria-label", phase === "thinking" || phase === "speaking" ? "Durdur" : "Konuş");
   mic.setAttribute("aria-pressed", String(assistant.isListening));
   mic.textContent = assistant.isListening ? "Mikrofon açık" : "Mikrofon kapalı";
+  floating?.tell(phase);
 }
 
 function showSettings(): void {
@@ -183,6 +191,11 @@ if (window.jarvis) {
     if (!assistant.camera!.wanted) desk.forget();
   });
 
+  platform.pilot?.watch((on, why) => {
+    document.body.dataset.pilot = on ? "on" : "";
+    if (why === "stop") append(message("info", "Pilot durdu."));
+  });
+
   // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
 
   let watched: boolean | undefined;
@@ -190,11 +203,13 @@ if (window.jarvis) {
     const pace = s().lightMode ? activityPace : "full";
     document.body.dataset.pace = pace;
     assistant.camera!.pace = pace;
-    // İkisi de kapalıysa öndeki pencereye hiç bakılmaz.
-    const watch = s().lightMode || s().gameSummary;
+    assistant.camera!.front = activityPace;
+    floating?.update(s().orb, activityPace !== "full");
+    // Hiçbiri gerekmiyorsa öndeki pencereye hiç bakılmaz.
+    const watch = s().lightMode || s().gameSummary || s().orb;
     if (watch === watched) return;
     void bridge.watchActivity((watched = watch));
-    if (!watch) activityPace = "full";
+    if (!watch) assistant.camera!.front = activityPace = "full";
   };
   bridge.onActivity(({ pace, played, recorded }) => {
     activityPace = pace;

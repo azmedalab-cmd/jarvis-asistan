@@ -6,15 +6,22 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params } from "../src/core/claude";
 import { safeUrl } from "../src/core/actions";
+import type { Order } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
 import { ActivityWatch, PcReader } from "./activity";
+import { Calendars } from "./calendar";
+import { clearCopied, copied } from "./clip";
+import { PcUpkeep } from "./upkeep";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
+import { ORB_OPTIONS, OrbWindow } from "./orb";
+import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
 
 const ORIGIN = "app://jarvis";
+const ORB_PAGE = `${ORIGIN}/kure.html`;
 const HOTKEY = "Control+Alt+J";
 const WEB_ROOT = path.join(__dirname, "../dist");
 
@@ -45,6 +52,10 @@ const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
 const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings);
 const pc = new PcReader(windows.agent);
+const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
+const orb = new OrbWindow();
+const upkeep = new PcUpkeep(() => windows.agent);
+const calendars = new Calendars(() => path.join(app.getPath("userData"), "takvim.key"));
 let models: Models | undefined;
 
 const CSP = [
@@ -124,10 +135,14 @@ function createWindow(): void {
   win.on("hide", visible(false));
   win.on("minimize", visible(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === ORB_PAGE) return { action: "allow", overrideBrowserWindowOptions: ORB_OPTIONS };
     const safe = safeUrl(url);
     if (safe) void shell.openExternal(safe);
     return { action: "deny" };
   });
+  win.webContents.on("did-create-window", (w) => orb.adopt(w, ORB_PAGE));
+  // Sayfa yenilenirse küreyi açan kod gider; yenisi kendi küresini açar.
+  win.webContents.on("did-navigate", () => orb.close());
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   void win.loadURL(`${ORIGIN}/index.html`);
 }
@@ -343,6 +358,31 @@ function registerIpc(): void {
   handle("device:setup", () => devices.setup());
   handle("device:hand", (move: HandMove) => devices.hand(move));
   handle("device:apps", () => windows.listApps());
+  handle("pilot:open", () => pilot.open());
+  handle("pilot:close", () => pilot.close());
+  handle("pilot:halt", () => pilot.halt());
+  handle("pilot:look", (hwnd?: string) => pilot.look(hwnd));
+  handle("pilot:focused", (hwnd: string) => pilot.focused(hwnd));
+  handle("pilot:run", (hwnd: string, order: Order) => pilot.run(hwnd, order));
+  handle("screen:read", (hwnd?: string) => pilot.read(hwnd));
+  handle("upkeep:programs", () => upkeep.programs());
+  handle("upkeep:memory", () => upkeep.memory());
+  handle("upkeep:startup", () => upkeep.startup());
+  handle("upkeep:set-startup", (id: string, on: boolean) => upkeep.setStartup(id, on));
+  handle("upkeep:temp", () => upkeep.temp());
+  handle("upkeep:clean-temp", () => upkeep.cleanTemp());
+  handle("upkeep:bin", () => upkeep.bin());
+  handle("upkeep:empty-bin", () => upkeep.emptyBin());
+  handle("upkeep:open", (page: "apps" | "startup") => upkeep.open(page));
+  handle("clipboard:read", () => copied());
+  handle("clipboard:clear", () => clearCopied());
+  handle("calendar:names", () => calendars.names());
+  handle("calendar:add", (address: string) => calendars.add(address));
+  handle("calendar:remove", (index: number) => calendars.remove(index));
+  handle("calendar:events", (from: number, to: number) => calendars.events(from, to));
+  handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
+  handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
+  handle("orb:show", (on: boolean) => orb.show(on === true));
   handle("world:get", readWorld);
   handle("screens:list", displays);
   handle("screens:identify", identify);
@@ -365,6 +405,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
     activity.set(false);
+    pilot.close();
     windows.stop();
     deviceAgent.finish();
   });
@@ -381,7 +422,10 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     createTray();
     // Ekran çıkarılınca ya da çözünürlüğü değişince örtü yanlış yerde kalmasın.
-    screen.on("display-removed", (_e, d) => dim(String(d.id), 100));
+    screen.on("display-removed", (_e, d) => {
+      dim(String(d.id), 100);
+      orb.settle();
+    });
     screen.on("display-metrics-changed", (_e, d) => covers.get(String(d.id))?.setBounds(d.bounds));
     globalShortcut.register(HOTKEY, () => win?.webContents.send("talk"));
   });

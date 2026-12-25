@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Setup } from "../src/core/devices";
-import type { DeviceAction, Display, PcInfo } from "../src/core/types";
+import type { Copied } from "../src/core/clip";
+import type { Junk, Program, Startup } from "../src/core/upkeep";
+import type { CalendarEvent } from "../src/core/ical";
+import type { ScreenText } from "../src/core/onscreen";
+import type { Focused, Order, Seen } from "../src/core/pilot";
+import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
 import type { HandMove } from "./devices";
 import type { Credit, Search } from "../src/atolye/types";
@@ -28,6 +33,41 @@ const bridge = {
   watchActivity: (on: boolean): Promise<void> => ipcRenderer.invoke("activity:watch", on),
   onActivity: (fn: (news: ActivityNews) => void) => void ipcRenderer.on("activity", (_e, news) => fn(news)),
   pcInfo: (): Promise<PcInfo> => ipcRenderer.invoke("pc:info"),
+  // Pilot: öndeki programı kullanma
+  pilotOpen: (): Promise<ActionResult> => ipcRenderer.invoke("pilot:open"),
+  pilotClose: (): Promise<void> => ipcRenderer.invoke("pilot:close"),
+  pilotHalt: (): Promise<void> => ipcRenderer.invoke("pilot:halt"),
+  pilotLook: (hwnd?: string): Promise<Seen | string> => ipcRenderer.invoke("pilot:look", hwnd),
+  pilotFocused: (hwnd: string): Promise<Focused | null> => ipcRenderer.invoke("pilot:focused", hwnd),
+  pilotRun: (hwnd: string, order: Order): Promise<ActionResult> => ipcRenderer.invoke("pilot:run", hwnd, order),
+  onPilot: (fn: (on: boolean, why?: "idle" | "stop") => void) => void ipcRenderer.on("pilot", (_e, on, why) => fn(on, why)),
+  /** Öndeki pencerenin yazısı; okunamadıysa nedeni */
+  readScreen: (): Promise<ScreenText | string> => ipcRenderer.invoke("screen:read"),
+  // Bilgisayar bakımı ve pano: yalnızca kullanıcı isteyince
+  upkeep: {
+    programs: (): Promise<Program[]> => ipcRenderer.invoke("upkeep:programs"),
+    memory: (): Promise<Program[]> => ipcRenderer.invoke("upkeep:memory"),
+    startup: (): Promise<Startup[]> => ipcRenderer.invoke("upkeep:startup"),
+    setStartup: (id: string, on: boolean): Promise<boolean> => ipcRenderer.invoke("upkeep:set-startup", id, on),
+    temp: (): Promise<Junk> => ipcRenderer.invoke("upkeep:temp"),
+    cleanTemp: (): Promise<Junk> => ipcRenderer.invoke("upkeep:clean-temp"),
+    bin: (): Promise<Junk> => ipcRenderer.invoke("upkeep:bin"),
+    emptyBin: (): Promise<boolean> => ipcRenderer.invoke("upkeep:empty-bin"),
+    open: (page: "apps" | "startup"): Promise<void> => ipcRenderer.invoke("upkeep:open", page),
+  },
+  clipboard: {
+    read: (): Promise<Copied> => ipcRenderer.invoke("clipboard:read"),
+    clear: (): Promise<void> => ipcRenderer.invoke("clipboard:clear"),
+  },
+  // Takvim: adres verilir ama geri alınamaz
+  calendarNames: (): Promise<string[]> => ipcRenderer.invoke("calendar:names"),
+  calendarAdd: (address: string): Promise<string | null> => ipcRenderer.invoke("calendar:add", address),
+  calendarRemove: (index: number): Promise<void> => ipcRenderer.invoke("calendar:remove", index),
+  calendarEvents: (from: number, to: number): Promise<CalendarEvent[] | string> => ipcRenderer.invoke("calendar:events", from, to),
+  // Masaüstünde yüzen küre
+  orbPlace: (at: { x: number; y: number } | null): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:place", at),
+  orbDrag: (step: "start" | "move" | "end"): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:drag", step),
+  orbShow: (on: boolean): Promise<void> => ipcRenderer.invoke("orb:show", on),
   // Atölye: 3D model arama ve indirme, camın üstünde duran pencere düğmeleri
   findModels: (words: string, fresh: boolean): Promise<Search> => ipcRenderer.invoke("models:find", words, fresh),
   loadModel: (id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> => ipcRenderer.invoke("models:load", id, asked),

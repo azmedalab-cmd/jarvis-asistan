@@ -3,6 +3,9 @@ import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src
 import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
 import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
+import { postureOf, typical, type Posture } from "../src/camera/posture";
+import { shrink, Trail } from "../src/camera/flow";
+import { ahead, angleAt, arrival, bendsOf, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
 import { StudioHands, type StudioInput } from "../src/camera/studio";
 import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/store";
 import samples from "./hands.fixture.json";
@@ -730,6 +733,684 @@ describe("Atölye", () => {
     // Kamera zaten açıktı; açık kalır.
     expect(camera.wanted).toBe(true);
     vi.unstubAllGlobals();
+  });
+});
+
+/** Kamerası açık sayılan `Camera`; modeller yerine sahte işçi */
+function open(quiet = 60_000) {
+  const asked: string[] = [];
+  const alive = new Set<object>();
+  class FakeWorker {
+    onmessage?: (e: { data: object }) => void;
+    constructor() {
+      alive.add(this);
+    }
+    postMessage(m: { type: string; look?: string; looks?: string[]; frame?: { close(): void } }) {
+      if (m.type === "load") queueMicrotask(() => (asked.push(`load ${m.look}`), this.onmessage?.({ data: { type: "loaded", look: m.look } })));
+      else asked.push(...m.looks!);
+    }
+    terminate() {
+      alive.delete(this);
+    }
+  }
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("addEventListener", () => {});
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("Worker", FakeWorker);
+  const sent: object[] = [];
+  let rest = quiet;
+  const deps = { settings: () => ({ ...DEFAULT_SETTINGS, handControl: true }), modes: () => [], screen: () => undefined, hand: async (move: object) => (sent.push(move), rest), speaking: () => false, question: () => null, away: () => {} } as unknown as CameraDeps;
+  const camera = new Camera(deps);
+  const inner = camera as unknown as { state: string; quiet: number; cameAt: number; held?: object; stirredAt: number; eyes: Record<string, { busy: boolean; loaded: boolean }>; use(s: object): Promise<void>; ask(e: object): Promise<void>; pass(): void };
+  inner.state = "on";
+  inner.quiet = quiet;
+  let stamp = 0;
+  /** Yeni kare gelir ve bütün modeller işini bitirmiştir. Ne istendiğini döndürür. */
+  const frame = () => {
+    asked.length = 0;
+    Object.values(inner.eyes).forEach((e) => (e.busy = false));
+    const timestamp = ++stamp;
+    inner.held = { timestamp, close() {}, clone: () => ({ close() {} }) };
+    inner.pass();
+    return [...asked];
+  };
+  return { camera, inner, sent, frame, alive, busy: (ms: number) => (rest = ms) };
+}
+
+describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
+  /** Üç boyutlu yapay el, metre. `bends`: beş parmağın kapanması (0-1) · `yaw`: 180 iken elin tersi kameraya bakar */
+  function real(side: Side, bends = [0, 0, 0, 0, 0], yaw = 0): Point[] {
+    const p: Point[] = [{ x: 0, y: 0, z: 0 }];
+    // Sol elin avucu kameraya bakarken başparmak görüntünün solundadır.
+    const bases = [[-0.35, -0.3], [-0.28, -1], [0, -1], [0.28, -0.95], [0.5, -0.85]];
+    bases.forEach(([x, y], i) => {
+      let at: Point = { x: x!, y: y!, z: 0 };
+      p[1 + i * 4] = at;
+      const first = Math.atan2(x!, -y!);
+      for (let k = 1; k <= 3; k++) {
+        const angle = ((k * bends[i]! * (i ? 230 : 130)) / 3 / 180) * Math.PI;
+        const step = 0.35 * Math.cos(angle);
+        at = { x: at.x + Math.sin(first) * step, y: at.y - Math.cos(first) * step, z: at.z - 0.35 * Math.sin(angle) };
+        p[1 + i * 4 + k] = at;
+      }
+    });
+    const [c, s, m] = [Math.cos((yaw * Math.PI) / 180), Math.sin((yaw * Math.PI) / 180), side === "left" ? 1 : -1];
+    return p.map(({ x, y, z }) => ({ x: (m * x * c + z * s) * 0.1, y: y * 0.1, z: (z * c - m * x * s) * 0.1 }));
+  }
+  /** Aynı el, görüntüdeki yeriyle */
+  const seen = (world: Point[], cx: number, cy: number) => world.map((p) => ({ x: cx + (p.x * 2) / ASPECT, y: cy + p.y * 2, z: p.z }));
+
+  /** Elleri 20 kare/sn ile oynatır. */
+  function play() {
+    const stage = new StageHands();
+    let at = 1000;
+    const go = (frames: number, of: (i: number) => { side: Side; x: number; y?: number; yaw?: number; bends?: number[]; says?: Side; score?: number }[], extra: Partial<StageInput> = {}) => {
+      for (let i = 0; i < frames; i++) {
+        const list = of(i).map((h) => ({ ...h, world: real(h.side, h.bends, h.yaw) }));
+        stage.update({ hands: list.map((h) => seen(h.world, h.x, h.y ?? 0.5)), world: list.map((h) => h.world), sides: list.map((h) => ({ side: h.says ?? h.side, score: h.score ?? 0.95 })), aspect: ASPECT, at: (at += 50), busy: false, ...extra });
+      }
+      return stage.hands;
+    };
+    return { stage, go, now: () => at };
+  }
+
+  it("her parmağı ayrı okur; elin tersi görünürken de", () => {
+    for (const side of ["left", "right"] as const)
+      for (const yaw of [0, 35, 180, 215]) {
+        expect(bendsOf(real(side, [0, 0, 0, 0, 0], yaw)).every((b) => b < 0.3)).toBe(true);
+        for (let i = 0; i < 5; i++) {
+          const bends = bendsOf(real(side, [0, 1, 2, 3, 4].map((k) => (k === i ? 0.9 : 0)), yaw));
+          expect(bends.map((b) => b > 0.6)).toEqual([0, 1, 2, 3, 4].map((k) => k === i));
+        }
+      }
+  });
+  it("avucu, elin tersini ve yandan duran eli ayırır", () => {
+    for (const side of ["left", "right"] as const) {
+      expect(turnOf(real(side), side)).toBeGreaterThan(0.9);
+      expect(turnOf(real(side, undefined, 180), side)).toBeLessThan(-0.9);
+      expect(Math.abs(turnOf(real(side, undefined, 90), side))).toBeLessThan(0.1);
+    }
+    const { go } = play();
+    const hands = go(10, () => [{ side: "right", x: 0.3 }, { side: "left", x: 0.7, yaw: 180, bends: [0, 0, 0.9, 0, 0] }]);
+    expect(hands.map((h) => [h.side, h.facing])).toEqual([["right", "palm"], ["left", "back"]]);
+    expect(hands[1]!.fingers.map((f) => f.open)).toEqual([true, true, false, true, true]);
+    // Aynadaki yer: görüntünün solundaki sağ el, ekranda sağdadır.
+    expect(hands[0]!.x).toBeGreaterThan(0.6);
+  });
+  it("model bir süre öbür el sansa da taraf değişmez", () => {
+    const { go } = play();
+    go(30, () => [{ side: "left", x: 0.5 }]);
+    expect(go(12, () => [{ side: "left", x: 0.5, says: "right", score: 0.85 }])[0]!.side).toBe("left");
+    // İki eli de "sağ" sanınca daha emin olduğu sağdır.
+    const both = play().go(200, () => [{ side: "left", x: 0.7, says: "right", score: 0.7 }, { side: "right", x: 0.3, score: 0.9 }]);
+    expect(both.map((h) => h.side).sort()).toEqual(["left", "right"]);
+    expect(both.find((h) => h.x > 0.5)!.side).toBe("right");
+  });
+  it("yatay ve aşağı uzanan eli de izler; hızlı vuruşta kısa kaybolan elin numarası değişmez", () => {
+    const { go } = play();
+    const [first] = go(10, (i) => [{ side: "right", x: 0.4, y: 0.4 + i * 0.03 }]);
+    expect(first!.vy).toBeGreaterThan(0.4);
+    // Kaybolan el bir an gidişini sürdürür.
+    const [falling] = go(2, () => []);
+    expect([falling!.lost, falling!.vy]).toEqual([true, first!.vy]);
+    expect(falling!.fingers[1]!.y).toBeGreaterThan(first!.fingers[1]!.y + 0.03);
+    // Sonra durur; geri de sıçramaz, yoksa aynı vuruş iki kez sayılır.
+    const [lost] = go(4, () => []);
+    expect([lost!.id, lost!.lost, lost!.vy, lost!.fingers[1]!.vy]).toEqual([first!.id, true, 0, 0]);
+    expect(lost!.fingers[1]!.y).toBeGreaterThanOrEqual(falling!.fingers[1]!.y);
+    expect(go(1, () => [{ side: "right", x: 0.4, y: 0.75 }])[0]!.id).toBe(first!.id);
+    expect(go(9, () => [])).toEqual([]);
+  });
+  it("tek ele bakan modelin göremediği öbür el kaybolmuş sayılmaz; geç gelen eski bilgi yenisini ezmez", () => {
+    const { stage, go, now } = play();
+    go(5, () => [{ side: "right", x: 0.3 }, { side: "left", x: 0.7 }]);
+    expect(go(3, () => [{ side: "right", x: 0.3 }], { solo: true }).map((h) => h.lost)).toEqual([false, false]);
+    const [before] = go(3, () => [{ side: "right", x: 0.3 }, { side: "left", x: 0.7 }]);
+    const world = real("right");
+    stage.update({ hands: [seen(world, 0.4, 0.5)], world: [world], aspect: ASPECT, at: now() - 30, busy: false, solo: true });
+    expect(stage.hands[0]!.x).toBe(before!.x);
+    expect(stage.update({ hands: [], aspect: ASPECT, at: now() + 50, busy: true })).toEqual([]);
+  });
+
+  it("hızı ölçer, şimdiki yeri ve vuruşun ineceği anı tahmin eder", () => {
+    const y = new Motion();
+    for (let t = 0; t <= 300; t += 50) y.next(0.2 + t * 0.001, t);
+    const p = { x: 0.5, y: y.value, vx: 0, vy: y.speed };
+    expect([p.y, p.vy]).toEqual([expect.closeTo(0.5, 3), expect.closeTo(1, 2)]);
+    expect(ahead(p, 60).y).toBeCloseTo(0.56, 2);
+    // Uzak gelecek tahmin edilmez.
+    expect(ahead(p, 5000).y).toBeLessThan(0.65);
+    expect(arrival(p, 0.6)).toBeCloseTo(100, 0);
+    expect(arrival(p, 0.4)).toBe(Infinity);
+    expect(arrival({ ...p, vy: 0 }, 0.6)).toBe(Infinity);
+  });
+  it("duran noktanın titremesini siler, dönen noktanın önüne geçmez", () => {
+    const still = new Motion();
+    const noise = [0.003, -0.002, 0.001, -0.003, 0.002, 0.003, -0.001, -0.002];
+    const out = Array.from({ length: 40 }, (_, i) => (still.next(0.5 + noise[i % 8]!, i * 50), [still.value, still.speed] as const)).slice(8);
+    expect(Math.max(...out.map(([v]) => Math.abs(v - 0.5)))).toBeLessThan(0.0025);
+    expect(Math.max(...out.map(([, s]) => Math.abs(s)))).toBeLessThan(0.02);
+    const turning = new Motion();
+    for (let i = 0; i < 6; i++) turning.next(0.3 + i * 0.05, i * 50);
+    turning.next(0.5, 300);
+    turning.next(0.42, 350);
+    turning.next(0.34, 400);
+    expect(turning.speed).toBeLessThanOrEqual(0);
+    expect(turning.value).toBeLessThan(0.4);
+  });
+
+  it("vücudu aynalı verir; görüntünün dışındaki noktaya güvenmez", () => {
+    const track = new BodyTrack();
+    const points = Array.from({ length: 33 }, (_, i) => ({ x: 0.3, y: i === BODY.leftAnkle ? 1.2 : 0.5, z: 0, seen: 0.9 }));
+    const world = Array.from({ length: 33 }, () => ({ x: 0.1, y: 0.2, z: 0.3 }));
+    for (let t = 0; t < 300; t += 40) track.update({ points, world }, t);
+    const body = track.body!;
+    expect([body.points[0]!.x, body.world[0]!.x, body.confidence, body.lost]).toEqual([expect.closeTo(0.7), -0.1, expect.closeTo(0.9), false]);
+    expect([body.points[BODY.leftAnkle]!.seen, body.points[BODY.leftKnee]!.seen]).toEqual([0, 0.9]);
+    expect(track.update(null, 400)!.lost).toBe(true);
+    expect(track.update(null, 1000)).toBeUndefined();
+  });
+  it("eklem açısını ölçer", () => {
+    const at = (x: number, y: number, z = 0) => ({ x, y, z });
+    expect(angleAt(at(0, 1), at(0, 0), at(0, -1))).toBeCloseTo(180);
+    expect(angleAt(at(0, 1), at(0, 0), at(0, 0, 1))).toBeCloseTo(90);
+  });
+
+  it("öpücüğü kişinin sakin ağzına göre ölçer, eşikte titremez", () => {
+    // Sakin ağzı dar, geniş ve büzülme puanı yüksek olan kişiler
+    for (const [calm, wide] of [[0.02, 0.56], [0.3, 0.49], [0.6, 0.6]] as const) {
+      const lips = new Lips();
+      let at = 0;
+      const go = (pucker: number | null, mouth = wide as number, frames = 1) => {
+        let changes = 0;
+        for (let i = 0; i < frames; i++) {
+          const before = lips.kissing;
+          const shake = i % 2 ? 1 : -1;
+          lips.update(pucker === null ? null : { pucker: pucker + shake * 0.03, mouth: mouth + shake * 0.006 }, (at += 50));
+          changes += +(before !== lips.kissing);
+        }
+        return changes;
+      };
+      const kiss = wide * 0.75;
+      go(calm, wide, 60);
+      expect([lips.kissing, lips.kiss < 0.15]).toEqual([false, true]);
+      // Tek karede başlar, uzun tutulunca kesilmez, tek karede biter.
+      go(0.95, kiss);
+      expect(lips.kissing).toBe(true);
+      expect(go(0.92, kiss, 200)).toBe(0);
+      expect(lips.kiss).toBeGreaterThan(0.8);
+      // El ağzı bir an kapatır.
+      go(null, 0, 4);
+      expect(lips.kissing).toBe(true);
+      go(calm);
+      expect(lips.kissing).toBe(false);
+      go(0.95, kiss);
+      go(null, 0, 10);
+      expect([lips.kissing, lips.kiss]).toEqual([false, 0]);
+    }
+  });
+  it("kapalı sakin ağzı, gülümsemeyi ve gülümsemeden sonrasını öpücük sanmaz", () => {
+    const lips = new Lips();
+    let at = 0;
+    const go = (pucker: number, mouth: number, frames: number) => {
+      let kissed = false;
+      for (let i = 0; i < frames; i++) {
+        lips.update({ pucker, mouth }, (at += 40));
+        kissed ||= lips.kissing;
+      }
+      return kissed;
+    };
+    // Bir fotoğrafta sakin ağza verilen gerçek değerler
+    expect(go(0.9, 0.487, 100)).toBe(false);
+    expect(go(0, 0.8, 100)).toBe(false);
+    expect(go(0.3, 0.5, 100)).toBe(false);
+    expect(go(0.95, 0.38, 2)).toBe(true);
+  });
+
+  it("gerçek bir denemedeki öpücükleri ilk karesinden yakalar, sakin ağızda ve gülümsemede susar", () => {
+    // [saniyenin yüzde biri, büzülme puanı %, ağız eni %]: sakin, öpücük, sakin, öpücük, gülümseme
+    const read = [[0,31,48],[10,16,48],[20,18,49],[31,9,51],[40,25,49],[49,15,50],[59,10,51],[67,22,50],[75,30,50],[83,38,50],[91,46,50],[100,54,49],[108,46,50],[120,45,51],[129,66,51],[139,46,51],[148,28,52],[160,15,52],[170,26,52],[180,10,55],[188,8,54],[197,12,53],[208,17,54],[218,34,52],[228,20,53],[238,27,53],[248,35,52],[257,28,52],[267,30,53],[276,27,53],[287,39,51],[298,90,46],[308,98,44],[317,98,43],[327,98,43],[339,99,41],[350,99,41],[358,99,41],[368,99,41],[380,99,42],[389,99,42],[399,99,41],[409,99,42],[418,99,41],[429,98,43],[439,99,42],[448,99,40],[458,99,41],[468,99,41],[478,99,43],[488,99,41],[497,100,40],[507,99,40],[517,99,40],[527,96,46],[537,66,50],[546,25,51],[557,21,52],[566,8,54],[577,5,54],[587,7,54],[597,8,53],[608,12,52],[618,9,54],[629,8,54],[638,12,53],[648,14,53],[658,11,53],[666,25,52],[677,22,52],[689,12,53],[699,14,53],[709,22,53],[718,37,52],[728,38,52],[738,36,51],[748,44,51],[756,95,46],[765,99,41],[776,99,42],[785,99,42],[794,99,42],[803,100,39],[815,99,40],[824,100,40],[834,100,40],[843,99,40],[853,100,39],[865,100,39],[878,98,41],[886,99,41],[898,99,40],[906,99,41],[915,99,41],[924,100,39],[933,99,39],[944,99,40],[954,99,40],[963,100,39],[975,100,39],[986,84,49],[998,11,54],[1005,1,54],[1016,0,58],[1025,0,68],[1035,0,68],[1046,0,71],[1055,0,70],[1064,0,69],[1074,0,66],[1084,0,66],[1094,0,65],[1103,0,65],[1113,0,64],[1124,0,62],[1133,0,62],[1142,0,62],[1153,0,62],[1163,0,62],[1173,0,63],[1183,0,64],[1192,0,64],[1203,0,63],[1216,0,62],[1228,0,62],[1239,0,63]] as const;
+    const lips = new Lips();
+    const wrong = read.filter(([t, pucker, mouth]) => {
+      lips.update({ pucker: pucker / 100, mouth: mouth / 100 }, t * 10);
+      return lips.kissing !== (pucker > 90 && mouth < 47);
+    });
+    expect(wrong).toEqual([]);
+  });
+  it("loş ışıkta yavaşlayan kameranın pozlamasını kısaltır, ekran kapanınca kendi ayarına döndürür", async () => {
+    const { camera, inner, frame } = open();
+    const saved = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v), removeItem: (k: string) => saved.delete(k) });
+    vi.stubGlobal("document", { hasFocus: () => true });
+    const done: string[] = [];
+    let mode = "continuous";
+    const track = {
+      getCapabilities: () => ({ exposureMode: ["continuous", "manual"], exposureTime: { min: 1.2, max: 5000 } }),
+      getSettings: () => ({ exposureMode: mode }),
+      applyConstraints: async ({ advanced: [set] }: { advanced: [{ exposureMode: string }] }) => void done.push((mode = set.exposureMode)),
+      stop: () => done.push("stop"),
+    };
+    camera.stream = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
+    const hidden = camera as unknown as { gaps: number[]; stage: { hurryAt: number; opened: boolean } };
+    const slow = (ms: number) => (hidden.gaps = Array(15).fill(ms));
+    const later = () => {
+      hidden.stage.hurryAt = 0;
+      frame();
+    };
+    // Işık yeterken kameraya dokunulmaz.
+    await camera.openStage({ hands: 2 }, () => {});
+    slow(34);
+    later();
+    expect(done).toEqual([]);
+    slow(50);
+    later();
+    expect([done, saved.size]).toEqual([["manual"], 1]);
+    // Bilgisayar bir an takılınca kısa pozlama bırakılmaz; kareler gerçekten hızlanmadıysa bırakılır.
+    slow(33);
+    hidden.gaps.splice(0, 5, 400, 200, 200, 200, 200);
+    later();
+    slow(50);
+    later();
+    slow(33);
+    later();
+    expect(done).toEqual(["manual"]);
+    slow(50);
+    later();
+    later();
+    expect(done).toEqual(["manual", "continuous"]);
+    camera.closeStage();
+    done.length = 0;
+    await new Promise((r) => setTimeout(r));
+    inner.state = "on";
+    await camera.openStage({ hands: 2 }, () => {});
+    slow(95);
+    later();
+    // Kamerayı ekran açtıysa: önce ayar döner, sonra kamera kapanır.
+    hidden.stage.opened = true;
+    camera.closeStage();
+    await new Promise((r) => setTimeout(r));
+    expect([done, saved.size, camera.wanted]).toEqual([["manual", "continuous", "stop"], 0, false]);
+    // Elle ayarlanmış kameraya hiç dokunulmaz.
+    done.length = 0;
+    mode = "manual";
+    inner.state = "on";
+    camera.stream = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
+    await camera.openStage({ hands: 2 }, () => {});
+    slow(95);
+    later();
+    camera.closeStage();
+    expect(done).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it("yalnızca istenen modelleri çalıştırır, kapanınca vücut modeli bellekten çıkar", async () => {
+    const { camera, inner, frame } = open();
+    const got: StageFrame[] = [];
+    expect((await camera.openStage({ body: true }, (f) => got.push(f))).ok).toBe(true);
+    expect([inner.eyes.body!.loaded, inner.eyes.hands!.loaded, inner.eyes.face!.loaded]).toEqual([true, false, false]);
+    expect(camera.text).toContain("vücudunuzu");
+    expect(frame().filter((l) => l !== "motion")).toEqual(["body"]);
+    expect(frame().filter((l) => /hand|face|things/.test(l))).toEqual([]);
+    expect((await camera.openStage({ hands: 2, lips: true }, (f) => got.push(f))).ok).toBe(true);
+    // Tek ele bakan hızlı model ekranı bekletmez, ilk karede arkada hazırlanır.
+    expect([inner.eyes.body!.loaded, inner.eyes.hands!.loaded, inner.eyes.hand!.loaded, inner.eyes.face!.loaded]).toEqual([false, true, false, true]);
+    inner.stirredAt = performance.now();
+    expect(frame().filter((l) => l !== "motion").sort()).toEqual(["face", "hands"]);
+    await Promise.resolve();
+    expect(inner.eyes.hand!.loaded).toBe(true);
+    camera.closeStage();
+    expect(inner.eyes.body!.loaded).toBe(false);
+    // Kamera zaten açıktı; açık kalır.
+    expect(camera.wanted).toBe(true);
+    // Ekran kapalıyken vücut modeli ne yüklenir ne çalışır.
+    for (let i = 0; i < 5; i++) {
+      expect(frame()).not.toContain("body");
+      await Promise.resolve();
+    }
+    expect(inner.eyes.body!.loaded).toBe(false);
+    vi.unstubAllGlobals();
+  });
+  it("elleri cevap beklemeden verir, Windows'a hiçbir hareket göndermez, fare kullanılınca bırakır", async () => {
+    const { camera, inner, sent, busy } = open();
+    const got: StageFrame[] = [];
+    await camera.openStage({ hands: 2, lips: true }, (f) => got.push(f));
+    const world = real("right");
+    const sight = (at: number) => ({ type: "sight", at, came: at - 5, aspect: ASPECT, took: 1, hands: [seen(world, 0.3, 0.5)], world: [world], sides: [{ side: "right", score: 0.9 }] });
+    const now = performance.now();
+    void inner.use(sight(now));
+    // Geri çağrı aynı anda gelir: Windows yardımcısı beklenmez.
+    expect(got.at(-1)).toMatchObject({ fresh: "hands", at: now - 5, busy: false });
+    expect(got.at(-1)!.hands.map((h) => h.side)).toEqual(["right"]);
+    void inner.use({ type: "sight", at: now, came: now, aspect: ASPECT, took: 1, face: { yaw: 0, pitch: 0, roll: 0, mouth: 0.36, shapes: { mouthPucker: 0.95 } } });
+    expect([got.at(-1)!.fresh, got.at(-1)!.kissing]).toEqual(["lips", true]);
+    await inner.ask({ x: 0.5, y: 0.5, button: "down" });
+    expect(sent.filter((m) => Object.keys(m).length)).toEqual([]);
+    busy(100);
+    await inner.ask({});
+    expect(got.at(-1)).toMatchObject({ busy: true, hands: [] });
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("çömelme", () => {
+  /** Metre olarak gövde (kalçaya göre, y aşağı); bacaklar görünmez. */
+  const TORSO: Record<number, [number, number]> = { 0: [0, -0.72], 7: [0.08, -0.74], 8: [-0.08, -0.74], 11: [0.18, -0.5], 12: [-0.18, -0.5], 23: [0.1, 0], 24: [-0.1, 0] };
+  /** `down`: kalçanın inişi, `bow`: omuzların kalçaya göre inişi (metre), `away`: kameraya uzaklık (metre) */
+  const seen = ({ down = 0, bow = 0, away = 2, hips = 0.9 }) => {
+    const world = Array.from({ length: 33 }, (_, i) => ({ x: TORSO[i]?.[0] ?? 0, y: (TORSO[i]?.[1] ?? 0.4) + (i < 13 ? bow : 0), z: 0 }));
+    const points = world.map((p, i) => ({ x: 0.5 + p.x / away / (4 / 3), y: 0.5 + (p.y + 0.3 + down) / away, z: 0, seen: i > 24 ? 0.1 : i > 22 ? hips : TORSO[i] ? 1 : 0.3 }));
+    return { points, world };
+  };
+  const run = (track: BodyTrack, from: number, ms: number, pose: (t: number) => Parameters<typeof seen>[0]) => {
+    const all: number[] = [];
+    for (let t = 0; t < ms; t += 40) all.push(track.update(seen(pose(t / ms)), from + t)!.crouch);
+    return all;
+  };
+  const once = (t: number) => Math.sin(t * Math.PI) ** 2;
+
+  it("ayaklar ve bel görünmeden anlaşılır", () => {
+    const track = new BodyTrack();
+    expect(Math.max(...run(track, 0, 1000, () => ({ hips: 0.2 })))).toBe(0);
+    const squat = run(track, 1000, 2000, (t) => ({ down: 0.45 * once(t), hips: 0.2 }));
+    expect(Math.max(...squat)).toBe(1);
+    expect(squat.at(-1)).toBeLessThan(0.1);
+    expect(Math.max(...run(track, 3000, 2000, (t) => ({ down: 0.22 * once(t), hips: 0.2 })))).toBeCloseTo(0.5, 0.9);
+  });
+
+  it("kameraya yaklaşmak ve belden eğilmek çömelmek değildir", () => {
+    const track = new BodyTrack();
+    run(track, 0, 1000, () => ({}));
+    expect(Math.max(...run(track, 1000, 2000, (t) => ({ away: 2 - 0.8 * once(t) })))).toBeLessThan(0.1);
+    expect(Math.max(...run(track, 3000, 2000, (t) => ({ bow: 0.3 * once(t) })))).toBeLessThan(0.1);
+  });
+
+  it("eğik kameraya yürüyenin omuzları görüntüde inse de çömelme sayılmaz (gerçek kayıt)", () => {
+    // [ms, omuzların, kalçaların yüksekliği]: kullanıcı kameraya bir adım geldi, geri gitti
+    const walk = [[0, 0.191, 0.572], [443, 0.191, 0.574], [932, 0.193, 0.575], [1277, 0.201, 0.596], [1577, 0.22, 0.663], [1899, 0.22, 0.767], [2211, 0.259, 0.916], [2519, 0.25, 0.987], [2852, 0.249, 1.11], [3139, 0.243, 1.146], [3458, 0.25, 1.211], [3748, 0.227, 1.308], [4014, 0.239, 1.38], [4254, 0.254, 1.439], [4531, 0.274, 1.447], [4789, 0.346, 1.605], [5018, 0.399, 1.72], [5240, 0.418, 1.766], [5490, 0.428, 1.795], [5727, 0.293, 1.594], [5987, 0.276, 1.491], [6235, 0.225, 1.241], [6466, 0.235, 1.076], [6701, 0.17, 0.888], [6958, 0.203, 0.843], [7181, 0.193, 0.692], [7418, 0.193, 0.626], [7636, 0.205, 0.596], [7855, 0.199, 0.533]] as const;
+    const track = new BodyTrack();
+    const put = (at: number, shoulders: number, hips: number) => {
+      const points = Array.from({ length: 33 }, (_, i) => ({ x: 0.5 + (i % 2 ? 0.05 : -0.05), y: i < 13 ? shoulders : hips, z: 0, seen: i < 13 ? 1 : 0.4 }));
+      return track.update({ points, world: points }, at)!.crouch;
+    };
+    expect(Math.max(...walk.map(([t, s, h]) => put(t, s, h)))).toBeLessThan(0.2);
+    // Döndüğü yerde çömelince yine anlaşılır.
+    for (let t = 0; t < 600; t += 50) put(9000 + t, 0.19, 0.53);
+    expect(Math.max(...[0.3, 0.42, 0.5, 0.5].map((s, i) => put(9600 + i * 100, s, s + 0.27)))).toBeGreaterThan(0.8);
+  });
+
+  it("otururken başlayan, ayağa kalkınca yeniden öğrenilir; zıplamak ayakta duruşu değiştirmez", () => {
+    const track = new BodyTrack();
+    run(track, 0, 1000, () => ({ down: 0.45 }));
+    run(track, 1000, 1500, () => ({}));
+    expect(run(track, 2500, 500, () => ({})).at(-1)).toBe(0);
+    run(track, 3000, 400, (t) => ({ down: -0.3 * once(t) }));
+    expect(run(track, 3400, 500, () => ({})).at(-1)).toBe(0);
+    expect(Math.max(...run(track, 4000, 1000, () => ({ down: 0.45 })))).toBe(1);
+  });
+});
+
+describe("kameranın karesinden el izi", () => {
+  it("parlaklık okunur, eller modeli beklemeden gönderilir; okunamayan kare işi bozmaz", async () => {
+    const { camera } = open();
+    const got: StageFrame[] = [];
+    void camera.openStage({ hands: 2 }, (f) => got.push(f));
+    const inner = camera as unknown as { stage: { hands: StageHands }; flowing: boolean; flow(stage: object, frame: object, at: number): Promise<void> };
+    const [W, H] = [320, 240];
+    let closed = 0;
+    // Düz zeminde aşağı inen parlak bir el
+    const frame = (y: number, broken = false) => ({
+      format: "NV12",
+      visibleRect: { width: W, height: H },
+      allocationSize: () => (W * H * 3) / 2,
+      copyTo: async (to: Uint8Array) => {
+        if (broken) throw new Error("okunamadı");
+        to.fill(60);
+        for (let v = -40; v < 40; v++) for (let u = -30; u < 30; u++) to[(Math.round(y * H) + v) * W + W / 2 + u] = 120 + ((u * 7 + v * 5) & 63);
+        return [{ offset: 0, stride: W }, { offset: W * H, stride: W }];
+      },
+      close: () => closed++,
+    });
+    const palm = (y: number) => [hand(0.5, y, PALM).map((p) => ({ ...p, z: 0 }))];
+    const stage = inner.stage;
+    await inner.flow(stage, frame(0.4), 0);
+    stage.hands.update({ hands: palm(0.4), aspect: 4 / 3, at: 0, busy: false });
+    const start = stage.hands.hands[0]!.y;
+    for (let i = 1; i <= 4; i++) await inner.flow(stage, frame(0.4 + i * 0.03), i * 33);
+    expect(got.at(-1)).toMatchObject({ fresh: "hands", at: 4 * 33 });
+    expect(got.at(-1)!.hands[0]!.y - start).toBeCloseTo(0.12, 1.5);
+    await inner.flow(stage, frame(0.6, true), 5 * 33);
+    expect([got.at(-1)!.at, inner.flowing, closed]).toEqual([4 * 33, false, 6]);
+    camera.closeStage();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("yan duran elin parmakları", () => {
+  /** Metre olarak el: `closed` parmakları kapalı, dikey eksende `yaw` derece dönük */
+  const hand3 = (yaw: number, closed: number[]) => {
+    const points = [{ x: 0, y: 0, z: 0 }];
+    for (let f = 0; f < 5; f++) {
+      const p = { x: (f - 2) * 0.02, y: -0.02, z: 0 };
+      let angle = 0;
+      for (let k = 0; k < 4; k++) {
+        if (k) angle += closed.includes(f) ? 85 : 3;
+        const a = (angle * Math.PI) / 180;
+        const long = k ? 0.028 : 0.05;
+        if (k || f) points.push({ x: (p.x += k ? 0 : 0.0001), y: (p.y -= long * Math.cos(a)), z: (p.z -= long * Math.sin(a)) });
+        else points.push({ ...p });
+      }
+    }
+    const r = (yaw * Math.PI) / 180;
+    return points.map((p) => ({ x: p.x * Math.cos(r) + p.z * Math.sin(r), y: p.y, z: p.z * Math.cos(r) - p.x * Math.sin(r) }));
+  };
+  const show = (stage: StageHands, at: number, yaw: number, closed: number[]) => {
+    const world = hand3(yaw, closed);
+    stage.update({ hands: [world.map((p) => ({ x: 0.5 + p.x * 1.5, y: 0.6 + p.y * 2, z: p.z }))], world: [world], aspect: 4 / 3, at, busy: false });
+    return stage.hands[0]!.fingers.map((p) => p.open);
+  };
+  const run = (stage: StageHands, from: number, ms: number, yaw: number, closed: number[]) => {
+    let open: boolean[] = [];
+    for (let at = from; at < from + ms; at += 50) open = show(stage, at, yaw, closed);
+    return open;
+  };
+
+  it("dönük elde tek parmak okunur ve güvenilir", () => {
+    const stage = new StageHands();
+    run(stage, 0, 500, 0, []);
+    expect(run(stage, 500, 500, 0, [2])).toEqual([true, true, false, true, true]);
+    expect(stage.hands[0]!.fingers.every((p) => p.sure === 1)).toBe(true);
+  });
+
+  it("el yan dönünce tek parmak kapanmış görünse de son hâli kalır, güven düşer", () => {
+    const stage = new StageHands();
+    run(stage, 0, 500, 0, [1]);
+    expect(run(stage, 500, 1000, 82, [4])).toEqual([true, false, true, true, true]);
+    expect(stage.hands[0]!.fingers[4]!.sure).toBeLessThan(0.5);
+    // El yeniden dönünce parmak kısa sürede yeniden okunur.
+    expect(run(stage, 1500, 500, 0, [4])).toEqual([true, true, true, true, false]);
+  });
+
+  it("yumruk yandan da okunur", () => {
+    const stage = new StageHands();
+    run(stage, 0, 500, 0, []);
+    expect(run(stage, 500, 500, 82, [1, 2, 3, 4]).slice(1)).toEqual([false, false, false, false]);
+    expect(stage.hands[0]!.fingers[4]!.sure).toBe(1);
+  });
+});
+
+describe("eli iki okuma arasında izleme", () => {
+  const [W, H] = [160, 120];
+  /** Beş parmaklı, dik duran bir el (0-1); avucu verilen yerde */
+  const handAt = (x: number, y: number) => {
+    const points = [{ x, y: y + 0.12 }];
+    for (let f = 0; f < 5; f++) for (let k = 1; k <= 4; k++) points.push({ x: x + (f - 2) * 0.028, y: y + 0.05 - k * (f ? 0.045 : 0.025) });
+    return points;
+  };
+  /** O elin göründüğü parlaklık karesi; arka plan düz değildir. */
+  const scene = (x: number, y: number) => {
+    const data = new Uint8Array(W * H).map((_, i) => 60 + 25 * Math.sin((i % W) / 9) + 20 * Math.cos(Math.floor(i / W) / 7));
+    const at = handAt(x, y);
+    const dot = (px: number, py: number, light: number) => {
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) data[(Math.round(py * H) + v) * W + Math.round(px * W) + u] = light;
+    };
+    for (let f = 0; f < 5; f++)
+      for (let k = 0; k < 4; k++) {
+        const [a, b] = [at[k ? f * 4 + k : 0]!, at[f * 4 + k + 1]!];
+        for (let t = 0; t <= 1; t += 0.05) dot(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 170 + f * 12 - k * 8);
+      }
+    return { width: W, height: H, data };
+  };
+  /** İnen, dönen ve yükselen el: karedeki yüksekliği */
+  const path = [0.3, 0.3, 0.33, 0.4, 0.49, 0.56, 0.6, 0.6, 0.55, 0.47, 0.4, 0.35];
+  const input = (y: number | null, at: number): StageInput => ({ hands: y === null ? [] : [handAt(0.4, y).map((p) => ({ ...p, z: 0 }))], aspect: 4 / 3, at, busy: false });
+
+  it("kare küçültülürken parlaklık ortalanır, satır sonundaki boşluk atlanır", () => {
+    // 320 × 4 kare, satır başına 352 bayt; ilk iki sütun 100 ve 200
+    const raw = new Uint8Array(10 + 352 * 4).fill(7);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 320; x++) raw[10 + y * 352 + x] = x % 2 ? 200 : 100;
+    const small = shrink(raw, { offset: 10, stride: 352 }, 1, 320, 4);
+    expect([small.width, small.height]).toEqual([160, 2]);
+    expect(new Set(small.data)).toEqual(new Set([150]));
+  });
+
+  it("model hiç okumadan el, dönüşünde bile izlenir", () => {
+    const trail = new Trail();
+    trail.anchor([{ gray: scene(0.4, path[0]!), at: 0 }], handAt(0.4, path[0]!), 0);
+    path.slice(1).forEach((y, i) => {
+      expect(trail.follow({ gray: scene(0.4, y), at: (i + 1) * 33 })).toBe(true);
+      expect(trail.moved.y).toBeCloseTo(y - path[0]!, 1.7);
+      expect(Math.abs(trail.moved.x)).toBeLessThan(0.02);
+    });
+  });
+
+  it("el görüntüden çıkınca iz bırakılır", () => {
+    const trail = new Trail();
+    trail.anchor([{ gray: scene(0.4, 0.4), at: 0 }], handAt(0.4, 0.4), 0);
+    expect(trail.follow({ gray: { width: W, height: H, data: new Uint8Array(W * H).fill(20) }, at: 33 })).toBe(false);
+    expect(trail.ok).toBe(false);
+  });
+
+  it("geç gelen okuma, eli eski yerine geri çekmez", () => {
+    const stage = new StageHands();
+    path.slice(0, 2).forEach((y, i) => stage.see(scene(0.4, y), i * 33));
+    stage.update(input(path[1]!, 33));
+    // Model iki kare geriden gelir: 4. karenin sonucu 6. karede.
+    for (let i = 2; i <= 6; i++) stage.see(scene(0.4, path[i]!), i * 33);
+    const palm = (y: number) => y + 0.018;
+    const start = stage.hands[0]!.y;
+    expect(start).toBeCloseTo(palm(path[6]!), 1.3);
+    stage.update(input(path[4]!, 4 * 33));
+    expect(stage.at).toBe(6 * 33);
+    expect(Math.abs(stage.hands[0]!.y - start)).toBeLessThan(0.03);
+  });
+
+  it("bilgisayar yoğunken yarım saniye geç gelen okumada da el yerinde kalır", () => {
+    const stage = new StageHands();
+    // El 0,3'ten 0,6'ya iner ve orada durur; saniyede 30 kare
+    const y = (i: number) => 0.3 + 0.3 * Math.min(1, i / 9);
+    stage.see(scene(0.4, y(0)), 0);
+    stage.update(input(y(0), 0));
+    for (let i = 1; i <= 17; i++) stage.see(scene(0.4, y(i)), i * 33);
+    const before = stage.hands[0]!.y;
+    expect(before).toBeCloseTo(0.618, 1.3);
+    // Modelin gördüğü, 15 kare önceki eldir.
+    stage.update(input(y(2), 2 * 33));
+    expect(Math.abs(stage.hands[0]!.y - before)).toBeLessThan(0.04);
+    expect(stage.hands[0]!.lost).toBe(false);
+  });
+
+  it("modelin göremediği hızlı el kaybolmuş sayılmaz", () => {
+    const stage = new StageHands();
+    path.slice(0, 2).forEach((y, i) => stage.see(scene(0.4, y), i * 33));
+    stage.update(input(path[1]!, 33));
+    for (let i = 2; i <= 6; i++) stage.see(scene(0.4, path[i]!), i * 33);
+    stage.update(input(null, 4 * 33));
+    stage.update(input(null, 6 * 33));
+    expect(stage.hands).toHaveLength(1);
+    expect(stage.hands[0]!.lost).toBe(false);
+    expect(stage.hands[0]!.y).toBeGreaterThan(0.55);
+    // Kare okunamaz olursa el asılı kalmaz.
+    const stale = new StageHands();
+    path.slice(0, 2).forEach((y, i) => stale.see(scene(0.4, y), i * 33));
+    stale.update(input(path[1]!, 33));
+    for (let at = 100; at < 1200; at += 100) stale.update(input(null, at));
+    expect(stale.hands).toEqual([]);
+    // Desen de yoksa el kaybolmuştur.
+    stage.see({ width: W, height: H, data: new Uint8Array(W * H).fill(20) }, 7 * 33);
+    expect(stage.hands[0]!.lost).toBe(true);
+  });
+});
+
+describe("duruş", () => {
+  /** Masada oturan kişi: baş `up` kadar yukarıda, sağ omuz `sag` kadar aşağıda */
+  const person = (up: number, { sag = 0, scale = 1, seen = 1, ears = 1 } = {}) => {
+    const points = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, seen: 0 }));
+    const put = (i: number, x: number, y: number, s = seen) => (points[i] = { x: 0.5 + (x * scale) / ASPECT, y: 0.7 + y * scale, z: 0, seen: s });
+    // Modelin görüntüsünde kullanıcının solu sağdadır.
+    put(0, 0, -up + 0.02);
+    [[2, 0.03], [5, -0.03]].forEach(([i, x]) => put(i!, x!, -up - 0.02));
+    [[7, 0.07], [8, -0.07]].forEach(([i, x]) => put(i!, x!, -up, ears));
+    put(11, 0.2, 0);
+    put(12, -0.2, sag);
+    return points;
+  };
+  it("başın ve omuzların yerini aynalı verir; kamburu gösterir, uzaklıktan etkilenmez", () => {
+    const upright = postureOf(person(0.3), ASPECT, 5)!;
+    expect([upright.at, upright.head.x, upright.head.y]).toEqual([5, expect.closeTo(0.5), expect.closeTo(0.4)]);
+    expect(upright.leftShoulder.x).toBeLessThan(upright.rightShoulder.x);
+    expect([upright.width, upright.neck, upright.tilt]).toEqual([expect.closeTo(0.4), expect.closeTo(0.75), expect.closeTo(0)]);
+    expect(postureOf(person(0.3, { scale: 0.7 }), ASPECT, 0)!.neck).toBeCloseTo(0.75);
+    expect(postureOf(person(0.22), ASPECT, 0)!.neck).toBeLessThan(0.6);
+    expect(postureOf(person(0.3, { sag: 0.05 }), ASPECT, 0)!.tilt).toBeCloseTo(7.1, 0);
+    // Saçın kapattığı kulak yerine gözlere bakılır; görünmeyen omuz için sayı uydurulmaz.
+    expect(postureOf(person(0.3, { ears: 0.1 }), ASPECT, 0)!.neck).toBeCloseTo(0.8, 1);
+    expect(postureOf(person(0.3, { seen: 0.3 }), ASPECT, 0)).toBeNull();
+    expect(postureOf(undefined, ASPECT, 0)).toBeNull();
+    // Tek sıçrayan bakış örneği bozmaz.
+    expect(typical([0.3, 0.1, 0.31, 0.29, 0.3].map((up, i) => postureOf(person(up), ASPECT, i)!))!.neck).toBeCloseTo(0.75);
+  });
+  it("yalnızca dinleyen varken, 10 saniyede bir bakar; oyunda, tam ekranda ve başka ekranda durup bellekten çıkar", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+    try {
+      const { camera, inner, frame } = open();
+      const got: (Posture | null)[] = [];
+      /** Geçen saniyelerde vücuda kaç kez bakıldı */
+      const looks = async (seconds: number) => {
+        let n = 0;
+        for (let i = 0; i < seconds * 10; i++) {
+          await vi.advanceTimersByTimeAsync(100);
+          if (!frame().includes("body")) continue;
+          n++;
+          await inner.use({ type: "sight", at: performance.now(), came: performance.now(), aspect: ASPECT, took: 1, body: { points: person(0.3), world: [] } });
+        }
+        return n;
+      };
+      expect([await looks(30), inner.eyes.body!.loaded]).toEqual([0, false]);
+      const stop = camera.onPosture((p) => got.push(p));
+      expect(await looks(1)).toBe(1);
+      expect(await looks(60)).toBe(6);
+      expect(got.at(-1)!.neck).toBeCloseTo(0.75);
+      // Örnek alırken sık bakılır.
+      const sample = camera.posture();
+      expect(await looks(2)).toBe(7);
+      expect((await sample)!.neck).toBeCloseTo(0.75);
+      for (const pace of ["game", "light"] as const) {
+        camera.front = pace;
+        expect([await looks(30), inner.eyes.body!.loaded, await camera.posture()]).toEqual([0, false, null]);
+        camera.front = "full";
+        expect(await looks(5)).toBeLessThanOrEqual(1);
+        expect(await looks(20)).toBeGreaterThanOrEqual(1);
+      }
+      await camera.openStudio(() => {});
+      expect([await looks(30), inner.eyes.body!.loaded]).toEqual([0, false]);
+      camera.closeStudio();
+      await looks(20);
+      stop();
+      expect([await looks(30), inner.eyes.body!.loaded]).toEqual([0, false]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

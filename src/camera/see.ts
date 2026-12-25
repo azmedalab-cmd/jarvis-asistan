@@ -59,22 +59,26 @@ export interface Head {
 export interface FaceReading extends Head {
   shapes: Record<string, number>;
   box: { x: number; y: number; width: number; height: number };
+  /** Ağzın eni / gözlerin dış köşeleri arası: sakin ağızda ~0,5, öpücükte bunun beşte biri kadar dar */
+  mouth: number;
 }
 
-/** Yüz noktalarından başın yönü ve yüzün yeri. 234 ve 454 yanaklar, 10 alın, 152 çene. */
-export function headOf(p: { x: number; y: number; z: number }[], aspect: number): Head & Pick<FaceReading, "box"> {
+/** Yüz noktalarından başın yönü, yüzün yeri ve ağzın eni. 234 ve 454 yanaklar, 10 alın, 152 çene, 61 ve 291 ağzın, 33 ve 263 gözlerin köşeleri. */
+export function headOf(p: { x: number; y: number; z: number }[], aspect: number): Head & Pick<FaceReading, "box" | "mouth"> {
   const at = (i: number) => ({ x: p[i]!.x * aspect, y: p[i]!.y, z: p[i]!.z * aspect });
   const [a, b, top, chin] = [at(234), at(454), at(10), at(152)];
   const deg = (n: number) => (n * 180) / Math.PI;
   const xs = p.map((q) => q.x);
   const ys = p.map((q) => q.y);
   const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  const wide = (i: number, j: number) => Math.hypot(at(i).x - at(j).x, at(i).y - at(j).y, at(i).z - at(j).z);
   return {
     // 234, görüntünün solunda kalan yanaktır (kişinin sağı). Kişi soluna dönünce sağ yanağı kameraya yaklaşır (z küçülür).
     yaw: deg(Math.atan2(b.z - a.z, b.x - a.x)),
     pitch: deg(Math.atan2(chin.z - top.z, chin.y - top.y)),
     roll: deg(Math.atan2(b.y - a.y, b.x - a.x)),
     box: { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y },
+    mouth: wide(61, 291) / (wide(33, 263) || 1),
   };
 }
 

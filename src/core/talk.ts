@@ -22,6 +22,8 @@ export interface Talk {
   asked?: string;
   /** Süresi söylenmeden sayaç istendi: sıradaki söz süredir. */
   wantsTime?: boolean;
+  /** Zamanı söylenmeden hatırlatma istendi: neyin hatırlatılacağı */
+  remind?: string;
   /** Bu oturumda söylenenler tekrar edilmesin. */
   used: Set<string>;
 }
