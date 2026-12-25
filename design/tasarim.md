@@ -26,19 +26,17 @@ Yazı tipi: Velmor'un sözleri `Sitka Display`, öbür her şey `Segoe UI Variab
 
 ## Logo
 
-`isaret-1.svg`: halkayı kesen, uçlara doğru incelen V; çatalda ortası boş altın halka. Çizim olduğu gibi kullanılır, eğilmez, gölge ya da ışıma eklenmez.
+`isaret-1.svg`: halkayı kesen, uçlara doğru incelen V; çatalda ortası boş altın halka. Kullanıcının isteğiyle altın halka ilk çizimdekinden büyük ve biraz aşağıdadır; ilk hâli `eski-logolar/isaret-1-ilk.svg`. Çizim olduğu gibi kullanılır, eğilmez, gölge ya da ışıma eklenmez.
 
 | Kural | Değer |
 |---|---|
 | Renk | yukarıdan aşağı `#BBA6FF` → `#6A3FE8`, altın halka `#F2C566` |
 | Tek renk | `isaret-1-beyaz.svg`; gerekirse bütünü tek koyu mor `#2B1A5E`. Altın halka da aynı renge döner |
-| Boşluk payı | her yanda en az altın halkanın dış çapı kadar (logo eninin beşte biri) |
+| Boşluk payı | her yanda en az altın halkanın dış çapı kadar (logo eninin dörtte biri) |
 | En küçük boy | asıl çizim 64 piksel; altında `ikon/` içindeki kalın çizimler |
 | Yanındaki yazı | "Velmor"; yazı tipi henüz seçilmedi |
 
 Küçük boylar ayrı çizilir: 40-48 için `simge-orta.svg`, 24-32 için `simge-kucuk.svg`, 16-20 için `simge-mini.svg`. Boy küçüldükçe V ve halka kalınlaşır, altın göz büyür ve çatala iner; yoksa V, kollarını açmış insana benziyor. Büyük simge küçültülerek kullanılmaz.
-
-Öneri, onaylanmadı: `isaret-1-oneri.svg` büyük çizimde de altın gözü biraz büyütüp çatala indirir (`isaret-1-oneri.png` ikisini yan yana gösterir). Seçilene kadar `isaret-1.svg` geçerlidir.
 
 Hepsi `python ikon.py` ile üretilir. Kullanılmayan denemeler `eski-logolar/` içindedir.
 
