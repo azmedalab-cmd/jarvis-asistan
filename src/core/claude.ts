@@ -8,6 +8,9 @@ export type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 export type ToolUnion = Anthropic.Beta.Messages.BetaToolUnion;
 export type ContentBlockParam = Anthropic.Beta.Messages.BetaContentBlockParam;
 
+/** Serbest sohbetin bağlı olduğu yer: ücretli Claude ya da ücretsiz kotalı Groq (`groq.ts`) */
+export type Provider = "claude" | "groq";
+
 export type ErrorKind = "auth" | "billing" | "rate" | "overloaded" | "network" | "aborted" | "request" | "other";
 
 /** IPC üzerinden taşınabilen, kullanıcıya gösterilebilir hata. */

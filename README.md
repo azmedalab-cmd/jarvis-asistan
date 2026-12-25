@@ -2,7 +2,7 @@
 
 Konuşarak kullandığınız kişisel asistan. Windows bilgisayara normal uygulama gibi kurulur, telefonda ana ekrana eklenir. Türkçe, Almanca ve İngilizce anlar ve konuşur. Mikrofon kullanamadığınızda yazabilirsiniz.
 
-**Ücretsizdir.** Modlar, uygulama açma, ses ve müzik, hatırlatıcılar, notlar, hesap ve Jarvis sesi için hesap ya da kart gerekmez. İsterseniz her konuda serbest sohbet için Claude Opus 5.6 bağlayabilirsiniz. O bölüm [isteğe bağlıdır ve ücretlidir](#claude-ile-serbest-sohbet-isteğe-bağlı).
+**Ücretsizdir.** Modlar, uygulama açma, ses ve müzik, hatırlatıcılar, notlar, hesap ve Jarvis sesi için hesap ya da kart gerekmez. İsterseniz her konuda serbest sohbet için [kendi anahtarınızı](#serbest-sohbet-isteğe-bağlı) girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude Opus 5.6.
 
 ## Bilgisayara kurma (Windows 10 ve 11)
 
@@ -39,6 +39,13 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Kamera | "Kamerayı aç", "El kontrolünü aç", "Odayı tara", "Nasıl görünüyorum?", "Odaya göz kulak ol" |
 | Atölye (3D modeller) | "Atölyeyi aç", "Bana bir motor göster", "Eyfel Kulesi göster", "Parçalarına ayır", "Bunu anlat", "Bilgisayarımı göster", "Hepsini sıfırla" |
 | Hatırlatıcı ve sayaç | "10 dakika sonra suyu kapatmayı hatırlat", "5 dakikalık sayaç kur", "Ne kadar kaldı?", "Sayacı iptal et", "Kronometreyi başlat" |
+| Yinelenen hatırlatma | "7'de annemi aramayı hatırlat", "Her gün 9'da ilacımı hatırlat", "Hatırlatmalarım neler?" |
+| Sabah özeti ve takvim | "Sabah özeti", "Bugün takvimimde ne var?" |
+| Ekrandaki yazı ve pano | "Ekranımda ne var?", "Bu sayfayı özetle", "Kopyaladığımı oku" |
+| Pilot | "Pilot modu", "Kaydet'e tıkla", "Aşağı kaydır", "Arama kutusuna hava yaz", "Pilotu kapat" |
+| Spor | "Biceps çalışalım", "Bugünkü sporu başlat", "Kaç tekrar yaptım?", "Doğru mu yapıyorum?", "Ara ver", "Devam", "3 set 12 tekrar squat yapalım" |
+| Duruş | "Duruşumu takip et", "Duruş takibini kapat" |
+| Boyama ve oyun | "Boyama aç", "Kırmızıyla çiz", "Silgi", "Geri al", "Kaydet", "Balon patlatma oyna", "Rekorum kaç?", "Bir daha" |
 | Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
 | Bilgi | "Saat kaç?", "Pil ne kadar?", "12 çarpı 7", "Atatürk kimdir?", "Dolar kaç lira?" |
@@ -80,15 +87,26 @@ Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Habe
 
 Bilgisayarda konuşmanız cihazdan çıkmadan yazıya çevrilir. Telefonda ise tarayıcının kendi ses tanıması kullanılır; ses, tarayıcının üreticisine (ör. Google ya da Apple) gidebilir.
 
-## Claude ile serbest sohbet (isteğe bağlı)
+## Serbest sohbet (isteğe bağlı)
 
-Claude bağlanınca Jarvis her konuda sohbet eder ve internette araştırır. Bunun için bir API anahtarı gerekir:
+Jarvis anahtarsız çalışır. Her konuda sohbet isterseniz **Ayarlar, Genel** bölümüne iki anahtardan birini yapıştırın; hangisi olduğunu kendisi anlar. Anahtar yalnızca o cihazda durur, bilgisayarda şifreli saklanır. Silerseniz Jarvis yeniden kendi bildikleriyle çalışır.
+
+### Groq: ücretsiz kotalı
+
+- [console.groq.com](https://console.groq.com/keys) adresinden alınır, kart istemez. Hesap için 18 yaş gerekir; Groq bu hizmeti geliştiriciler için sunar.
+- Dakikalık ve günlük sınırı vardır. Sınır dolunca ücret kesilmez, Jarvis o sırada kendi bildikleriyle cevap verir. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz.
+- Sorularınız, Hakkımda kutusu, konumunuz, modlarınız ve hafızadaki notlar Groq'a (ABD) gider. Groq bunları model eğitiminde kullanmadığını yazıyor. Ekrandaki yazı, pano, takvim ve kurulu uygulamalar gönderilmez.
+- İnternette arama yapmaz.
+
+### Claude: ücretli
+
+Claude daha iyi cevap verir ve internette araştırır:
 
 - Claude API'nin ücretsiz sürümü yoktur; kullandıkça ücretlenir.
 - Claude **Max, Ultra ve Team** planlarında her ay API kredisi vardır ve kredi için ödeme yöntemi istenmez. Claude Pro bu krediyi kapsamaz. Ayrıntı: [API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers).
 - Claude Opus 5.6 ile yapılan görüşmeler Anthropic'te 30 gün saklanır.
 
-Anahtarı [platform.claude.com](https://platform.claude.com/settings/keys) adresinden alıp **Ayarlar, Genel** bölümüne yapıştırın. Bilgisayarda şifreli saklanır. Anahtarı silerseniz Jarvis yeniden yalnızca ücretsiz komutlarla çalışır.
+Anahtar [platform.claude.com](https://platform.claude.com/settings/keys) adresinden alınır.
 
 ## Geliştirme
 

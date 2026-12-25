@@ -442,7 +442,10 @@ export function clockIn(text: string): Clock | null {
   for (let i = 0; i < w.length; i++) {
     const digital = /^(\d{1,2})x(\d\d)(?:'?[a-z]{1,3})?$/.exec(w[i]!);
     const loose = spokenNumber(w[i]!);
-    const n = digital ? { value: Number(digital[1]), size: 1 } : (numberAt(w, i) ?? (loose === undefined ? null : { value: loose, size: 1 }));
+    const first = digital ? { value: Number(digital[1]), size: 1 } : (numberAt(w, i) ?? (loose === undefined ? null : { value: loose, size: 1 }));
+    // "On ikide", "on birde": eki sonraki sözcük taşır.
+    const ones = first?.size === 1 && !/^\d/.test(w[i]!) && (first.value === 10 || first.value === 20) ? spokenNumber(w[i + 1] ?? "") : undefined;
+    const n = first && ones && ones < 10 ? { value: first.value + ones, size: 2 } : first;
     if (!n || n.value < 0 || n.value > 24) continue;
     const said = w[i - 1] === "saat";
     const part = w.slice(0, i).filter((x) => x !== "saat").at(-1) ?? "";

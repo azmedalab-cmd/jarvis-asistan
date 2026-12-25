@@ -6,6 +6,7 @@ import type { Verdict } from "./coach";
 import { drawBody, drawFigure, type Area } from "./draw";
 import { EXERCISES, type View } from "./exercises";
 import type { ExerciseId } from "./figure";
+import { allDone, midSet, setDone, type SetDone, type SporNow } from "./hoca";
 import { amountText, blocks, demo, Menu } from "./menu";
 import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
 
@@ -59,6 +60,11 @@ export class Spor {
   private model = h("figure", { className: "sp-model" }, this.modelCanvas, this.views);
   private fix = h("p", { className: "sp-fix", hidden: true, role: "status" });
   private note = h("p", { className: "sp-note", role: "status" });
+  private said = h("p", { className: "sp-said", role: "status", hidden: true });
+  private saidTimer?: ReturnType<typeof setTimeout>;
+  /** Biten son set ve o sette son görülen hata */
+  private last?: SetDone | undefined;
+  private tip = "";
   private name = h("h2", {});
   private number = h("strong", {});
   private goal = h("span", {});
@@ -96,6 +102,10 @@ export class Spor {
   /** Ne zamandır yerinde; duyurulduysa sonsuz */
   private steady?: number | undefined;
   private warned = false;
+  /** Söylenen ve düzelmesi beklenen hata */
+  private corrected = "";
+  /** Son ara sözün söylendiği tekrar */
+  private cued = 0;
   private spoken = new Map<string, number>();
   private spokeAt = -Infinity;
   private fixed = { text: "", at: -Infinity };
@@ -105,7 +115,7 @@ export class Spor {
   constructor(private deps: SporDeps) {
     const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
     this.root = h("section", { id: "spor", "aria-label": "Spor" },
-      this.video, this.canvas, this.model, this.score, this.fix, this.note, this.panel,
+      this.video, this.canvas, this.model, this.score, this.fix, this.note, this.said, this.panel,
       h("div", { className: "sp-bar" }, button("Kapat", "close", () => this.close()), h("span", { className: "sp-tools" }, button("Menü", "modes", () => this.menu()), this.pauseButton, this.skipButton)));
     this.pauseButton.addEventListener("click", () => this.pause());
     this.skipButton.addEventListener("click", () => this.skip());
@@ -148,6 +158,7 @@ export class Spor {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.saidTimer);
     this.sleep();
     this.off.forEach((fn) => fn());
     this.stopCamera();
@@ -174,9 +185,10 @@ export class Spor {
     return tasks.length > 0;
   }
 
-  one(id: ExerciseId): void {
+  /** `own`: sözle istenen set ve tekrar; programı değiştirmez. */
+  one(id: ExerciseId, own: { sets?: number; amount?: number } = {}): void {
     const { sets, amount } = this.deps.spor().plan.find((p) => p.id === id)!;
-    this.start([{ id, sets, amount, done: 0 }]);
+    this.start([{ id, sets, amount, ...own, done: 0 }]);
   }
 
   menu(): void {
@@ -213,11 +225,36 @@ export class Spor {
     return this.workout?.stage === "work" ? this.workout.count : null;
   }
 
+  /** Süren seans; menüde `null` */
+  get now(): SporNow | null {
+    const { workout, verdict } = this;
+    if (!workout) return null;
+    const { task, stage, paused, count, left, tasks } = workout;
+    const sets = tasks.reduce((sum, t) => sum + t.sets - t.done, 0);
+    return {
+      id: task.id, resting: stage === "rest", paused, count, amount: task.amount, set: task.done + 1, sets: task.sets, setsLeft: sets, rest: Math.max(0, Math.ceil(left / 1000)),
+      next: tasks.slice(tasks.indexOf(task) + 1).filter((t) => t.done < t.sets).map((t) => t.id),
+      blind: this.blind, seen: !this.blind && !!verdict && verdict.state !== "away", fault: verdict?.faults[0]?.text ?? "", hint: verdict?.hint ?? "", reps: verdict?.reps ?? 0, clean: verdict?.clean ?? 0, tip: this.tip,
+    };
+  }
+
+  /** Duyulan söz ve cevap; sohbet bu ekranın arkasında kalır. */
+  tell(text: string, ms = 5000): void {
+    clearTimeout(this.saidTimer);
+    put(this.said, text);
+    this.said.hidden = !text;
+    if (text) this.saidTimer = setTimeout(() => this.tell(""), ms);
+  }
+
   // ---- Seans ----
 
   private start(tasks: Task[]): void {
+    this.last = undefined;
     this.workout = new Workout(tasks.map((t) => ({ ...t })), this.deps.spor().rest, {
-      set: (id, reps, clean) => this.deps.save(withSet(this.deps.spor(), new Date(), id, reps, clean)),
+      set: (id, reps, clean) => {
+        this.last = { id, reps, clean, judged: !this.blind };
+        this.deps.save(withSet(this.deps.spor(), new Date(), id, reps, clean));
+      },
     });
     this.root.dataset.view = "train";
     this.panel.replaceChildren();
@@ -235,7 +272,8 @@ export class Spor {
     const { workout } = this;
     if (!workout) return;
     this.verdict = this.chosen = this.pending = undefined;
-    this.fixed.text = "";
+    this.fixed.text = this.corrected = "";
+    this.cued = 0;
     this.phase = 0;
     this.told = -1;
     this.steady = undefined;
@@ -246,13 +284,17 @@ export class Spor {
       this.sleep();
       this.workout = undefined;
       this.root.dataset.view = "menu";
-      this.speak("Bu kadar. Elinize sağlık.", 0);
+      this.speak(allDone(workout.total, workout.tasks.map((t) => t.id), this.deps.spor(), new Date()), 0);
       return this.menuPages.end(workout);
     }
     const { name } = EXERCISES[workout.task.id];
     if (workout.stage === "rest") this.deps.sound("set");
-    if (workout.stage === "rest") this.speak(`Güzel. Biraz dinlenin.${workout.task.done ? "" : ` Sırada ${name} var.`}`, 0);
-    else this.speak(`${name}. ${EXERCISES[workout.task.id].start}.`, 0);
+    if (workout.stage === "rest") this.speak(`${setDone(this.last, workout.task.done ? this.tip : "")} Biraz dinlenin.${workout.task.done ? "" : ` Sırada ${name} var.`}`, 0);
+    this.last = undefined;
+    if (workout.stage === "work") {
+      this.tip = "";
+      this.speak(`${name}. ${EXERCISES[workout.task.id].start}.`, 0);
+    }
     this.showStage();
   }
 
@@ -350,7 +392,17 @@ export class Spor {
     const text = v.faults[0]?.text ?? (v.state === "away" ? v.hint : "");
     if (this.pending?.text !== text) this.pending = { text, at: now };
     if (text && now - this.pending!.at > (v.faults.length ? SPEAK_AFTER_MS : HINT_AFTER_MS)) this.speak(text);
-    if (v.event === "rep" && workout.task.amount >= 6 && workout.task.amount - v.reps === 2) this.speak("Son iki.", 0);
+    // Söylenen hata düzelince bir kez onaylanır; hangi hareketin doğru olduğu böyle anlaşılır.
+    if (v.faults[0]) this.tip = v.faults[0].text;
+    if (v.faults[0] && this.spoken.has(v.faults[0].text)) this.corrected = v.faults[0].text;
+    else if (this.corrected && v.event === "rep" && !v.faults.length) {
+      this.corrected = "";
+      return this.speak("Evet, böyle.", 0);
+    }
+    const cue = midSet(workout.task.id, workout.count, workout.task.amount, this.cued);
+    if (!cue) return;
+    this.cued = workout.count;
+    this.speak(cue, 0);
   }
 
   private speak(text: string, gap = ANY_MS): void {

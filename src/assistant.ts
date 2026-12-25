@@ -1,4 +1,5 @@
 import type { Wish } from "./atolye/words";
+import type { StageWish } from "./core/stage";
 import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
@@ -43,13 +44,15 @@ export interface AssistantUi {
 /** Atölye'ye söylenenler (`main.ts` bağlar) */
 export interface Studio {
   /** Sözün Atölye'deki işleri; ilgisi yoksa `null`. `sure` değilse önce sorulur. */
-  read(text: string): { wishes: Wish[]; sure: boolean } | null;
-  run(wishes: Wish[]): Promise<void>;
+  read(text: string): { wishes: StudioWish[]; sure: boolean } | null;
+  run(wishes: StudioWish[]): Promise<void>;
   /** "Bunu kim yaptı?" sorusunda "bunu" yerine ekrandaki modelin adını koyar. */
   about(text: string): string;
-  /** Süren anlatımı bırakır. */
-  hush(): void;
+  /** Süren anlatımı bırakır. `stop`: kullanıcı "dur" dedi; spor da ara verir. */
+  hush(stop?: boolean): void;
 }
+/** `stage`: spor, oyun, boyama ve duruş sözleri (`core/stage.ts`) */
+export type StudioWish = Wish | { do: "stage"; stage: StageWish };
 
 const RETRY_MS = 5000;
 /** Kendiliğinden yapılan öneri bu kadar geçerlidir (ms). */
@@ -385,7 +388,7 @@ export class Assistant {
     if (isNoise(text) || this.speaker.audible) return;
     const command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
-      if (STOP_WORDS.has(fold(command ?? text))) this.interrupt();
+      if (STOP_WORDS.has(fold(command ?? text))) this.interrupt(true);
       // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Jarvis'e söylenen.
       else if ((command !== null || !s.wakeWord) && !(await this.stranger(who))) {
         this.waiting = { raw: command ?? text, again, at: Date.now() };
@@ -413,9 +416,9 @@ export class Assistant {
 
   // ---- Komut ----
 
-  interrupt(): void {
+  interrupt(stop = false): void {
     this.waiting = undefined;
-    this.studio?.hush();
+    this.studio?.hush(stop);
     this.platform.pilot?.halt();
     this.busy?.abort();
     this.speaker.stop();
@@ -453,7 +456,7 @@ export class Assistant {
     if (this.busy || this.speaker.active) this.interrupt();
     this.ui.user(text);
 
-    if (STOP_WORDS.has(fold(text))) return this.studio?.hush();
+    if (STOP_WORDS.has(fold(text))) return this.studio?.hush(true);
 
     const abort = new AbortController();
     this.busy = abort;
@@ -468,7 +471,8 @@ export class Assistant {
         this.store.log("user", text);
         return await this.start(routine);
       }
-      const connected = await this.platform.hasKey();
+      const provider = await this.platform.hasKey();
+      const connected = !!provider;
       if (await this.inStudio(text, connected)) return;
       await this.loadScreens();
       // Uygulama listesi açılışta geç gelir; "saat kaç" gibi ona ihtiyacı olmayan sözler beklemez.
@@ -489,7 +493,16 @@ export class Assistant {
         start: (routine) => this.start(routine),
       });
       if (abort.signal.aborted) return;
-      if (local === null && connected) return await this.think(text, abort.signal);
+      if (local === null && connected) {
+        const limit = await this.think(text, abort.signal, provider === "groq");
+        if (!limit) return;
+        // Ücretsiz sınır doldu ya da bağlantı yok: anahtarsız Jarvis cevaplar.
+        this.ui.info(limit);
+        const context = { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: true, talk: this.talkState, studio: this.studioLink(), start: (r: Routine) => this.start(r) };
+        const own = await runLocal(text, context);
+        if (!abort.signal.aborted && own !== "") this.say(own ?? this.cannot(text), sources);
+        return;
+      }
       this.store.log("user", text);
       // Boş cevap: mod kendi sözünü söyledi.
       if (local !== "") this.say(local ?? this.cannot(text), sources);
@@ -533,8 +546,8 @@ export class Assistant {
   private studioLink = () => ({ hears: (say: string) => !!this.studio?.read(say)?.sure, run: (say: string) => this.runStudio(this.studio!.read(say)!.wishes) });
 
   /** Arama sürerken yeni söz söylenebilsin diye beklenmez. */
-  private runStudio(wishes: Wish[]): void {
-    void this.studio!.run(wishes).catch((e) => this.ui.error(`Atölye açılamadı: ${e instanceof Error ? e.message : e}`));
+  private runStudio(wishes: StudioWish[]): void {
+    void this.studio!.run(wishes).catch((e) => this.ui.error(`Ekran açılamadı: ${e instanceof Error ? e.message : e}`));
   }
 
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
@@ -550,9 +563,11 @@ export class Assistant {
     return `${[sorry, honorific].filter(Boolean).join(", ")}. ${hint}`;
   }
 
-  private async think(text: string, signal: AbortSignal): Promise<void> {
+  /** `free`: ücretsiz sınıra takılınca hata göstermez, nedenini döndürür; söz anahtarsız cevaplanır. */
+  private async think(text: string, signal: AbortSignal, free = false): Promise<string | undefined> {
     const speak = this.store.state.settings.speakReplies;
     const splitter = new SentenceSplitter();
+    let started = false;
     const say = (sentences: string[]) => {
       if (speak && !signal.aborted) sentences.forEach((x) => this.speaker.speak(x));
     };
@@ -561,6 +576,7 @@ export class Assistant {
         text,
         (delta) => {
           if (signal.aborted) return;
+          started = true;
           this.ui.delta(delta);
           say(splitter.push(delta));
         },
@@ -575,6 +591,7 @@ export class Assistant {
     } catch (e) {
       this.ui.done(null);
       if (signal.aborted || (e instanceof ClaudeError && e.kind === "aborted")) return;
+      if (free && !started && !this.brain.acted && e instanceof ClaudeError && /^(rate|overloaded|network)$/.test(e.kind)) return e.message;
       this.speaker.stop();
       this.ui.error(e instanceof Error ? e.message : String(e), e instanceof ClaudeError ? e.kind : undefined);
     }

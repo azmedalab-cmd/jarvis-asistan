@@ -5,6 +5,8 @@ import "./spor/spor.css";
 import { Assistant, UNUSED_MS, type Phase } from "./assistant";
 import type { Atolye } from "./atolye/atolye";
 import { CLOSED, spoken } from "./atolye/words";
+import { stageWish, type StageView } from "./core/stage";
+import { runStage, type StageDeps } from "./core/stage-run";
 import type { Oyun } from "./oyun/oyun";
 import { Camera } from "./camera/camera";
 import type { Reply } from "./core/brain";
@@ -120,6 +122,7 @@ const assistant: Assistant = new Assistant(store, platform, {
     // Sohbet, Atölye'nin arkasında kalır; ne duyulduğu orada da görünsün.
     atolye?.tell(`“${text}”`, 4000);
     oyun?.tell(`“${text}”`, 4000);
+    spor?.tell(`“${text}”`, 4000);
     append(message("user", text));
     log.scrollTop = log.scrollHeight;
   },
@@ -136,18 +139,18 @@ const assistant: Assistant = new Assistant(store, platform, {
   done: (reply) => {
     live?.classList.remove("live");
     // Sohbet, Atölye'nin arkasında kalır; cevap orada da yazar.
-    if (reply?.text) (atolye ?? oyun)?.tell(reply.text, 6000 + reply.text.length * 60);
+    if (reply?.text) (atolye ?? oyun ?? spor)?.tell(reply.text, 6000 + reply.text.length * 60);
     const sources = reply && sourcesOf(reply);
     if (sources) live?.append(sources);
     live = undefined;
   },
   info: (text) => {
-    (atolye ?? oyun)?.tell(text);
+    (atolye ?? oyun ?? spor)?.tell(text);
     append(message("info", text));
   },
   error: (text, kind) => {
     reactor.alert();
-    (atolye ?? oyun)?.tell(text);
+    (atolye ?? oyun ?? spor)?.tell(text);
     append(message("error", text));
     if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
   },
@@ -328,15 +331,45 @@ async function openSpor(): Promise<Spor> {
 }
 sporButton.addEventListener("click", () => void openSpor().catch((e) => append(message("error", `Spor açılamadı: ${e instanceof Error ? e.message : e}`))));
 
+/** Kısa sözün anlamı açık ekrana bağlıdır: "geri al", "kaç oldu", "devam". */
+const stageView = (): StageView => ({
+  spor: spor && (spor.now ? "train" : "menu"),
+  oyun: oyun && (oyun.painting ? "paint" : oyun.current ? "game" : "menu"),
+  asking: oyun?.asking,
+});
+const stageDeps: StageDeps = {
+  store,
+  desktop: !!window.jarvis,
+  spor: () => spor,
+  oyun: () => oyun,
+  openSpor,
+  openOyun,
+  camera: () => (assistant.camera?.state === "on" ? "on" : "off"),
+  openPosture: () => settings.open("camera"),
+};
+
 // "Bana bir motor göster", "parçalarına ayır": söz önce burada anlaşılmaya çalışılır, Atölye kapalıysa açılır.
 assistant.studio = {
-  read: (text) => (s().lang === "tr" ? spoken(text, atolye?.view ?? CLOSED) : null),
+  read: (text) => {
+    if (s().lang !== "tr") return null;
+    const stage = stageWish(text, stageView());
+    return stage ? { wishes: [{ do: "stage", stage }], sure: true } : spoken(text, atolye?.view ?? CLOSED);
+  },
   run: async (wishes) => {
+    for (const w of wishes) {
+      const said = w.do === "stage" ? await runStage(w.stage, stageDeps) : "";
+      if (said) assistant.say(said);
+    }
+    const models = wishes.flatMap((w) => (w.do === "stage" ? [] : [w]));
+    if (!models.length) return;
     if (!window.jarvis) return assistant.say("Atölye yalnızca bilgisayardaki uygulamada çalışır.");
-    await (await openAtolye()).hear(wishes);
+    await (await openAtolye()).hear(models);
   },
   about: (text) => atolye?.about(text) ?? text,
-  hush: () => atolye?.stopPresenting(),
+  hush: (stop) => {
+    atolye?.stopPresenting();
+    if (stop) spor?.pause(true);
+  },
 };
 
 const settings = setupSettings(store, assistant, platform, (text) => append(message("info", text)));
@@ -468,7 +501,7 @@ async function refreshSetup(): Promise<void> {
       web && step(installed(), "Ana ekrana ekle",
         ios ? "Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun." : "Tarayıcı menüsünden “Uygulamayı yükle”yi seçin.",
         !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, "Yükle")),
-      step(hasKey, "Claude ile serbest sohbet (isteğe bağlı)", "Her konuda sohbet için Claude Opus 5.6 bağlanabilir. API anahtarı ister ve kullandıkça ücretlidir; girmezseniz hiçbir ücret oluşmaz.",
+      step(hasKey !== null, "Serbest sohbet (isteğe bağlı)", "Her konuda sohbet için kendi anahtarınızı girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude. Girmezseniz de Jarvis çalışır.",
         h("button", { type: "button", className: "ghost", onclick: () => $("open-settings").click() }, "Ayarlarda aç"))),
     h("div", { className: "row", style: "margin-top:16px" },
       h("button", { type: "button", onclick: () => {

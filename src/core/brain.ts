@@ -46,6 +46,9 @@ export class Brain {
   /** Claude'un kendi son turu; kayda sonradan yazıldığı için yeni konuşma sanılmasın. */
   private own: { user?: string; assistant?: string } = {};
 
+  /** Son soruda bir araç çalıştı; yarıda kalırsa aynı iş ikinci kez yapılmasın. */
+  acted = false;
+
   constructor(private o: BrainOptions) {}
 
   reset(): void {
@@ -53,6 +56,7 @@ export class Brain {
   }
 
   async ask(text: string, onText: (delta: string) => void, signal: AbortSignal): Promise<Reply> {
+    this.acted = false;
     const now = this.o.now?.() ?? new Date();
     const settings = this.o.store.state.settings;
     const stale = now.getTime() - this.lastTurnAt > IDLE_RESET_MS;
@@ -128,7 +132,7 @@ export class Brain {
           return { text: spoken.trim(), sources };
         }
         if (message.content.length) this.messages.push({ role: "assistant", content: message.content as ContentBlockParam[] });
-        else throw new ClaudeError("other", "Claude boş cevap verdi. Tekrar deneyin.");
+        else throw new ClaudeError("other", "Boş cevap geldi. Tekrar deneyin.");
         const u = message.usage;
         this.lastTokens = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens;
         this.lastTurnAt = now.getTime();
@@ -150,6 +154,7 @@ export class Brain {
     for (const block of message.content) {
       if (block.type !== "tool_use") continue;
       if (signal.aborted) throw new ClaudeError("aborted", "Durduruldu.");
+      this.acted = true;
       const { text, isError } = await runTool(block.name, block.input, this.o.tools);
       results.push({ type: "tool_result", tool_use_id: block.id, content: text, is_error: isError });
     }

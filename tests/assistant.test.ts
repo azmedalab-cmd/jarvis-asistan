@@ -6,6 +6,7 @@ vi.hoisted(() => {
 
 import { Assistant, type AssistantUi } from "../src/assistant";
 import { CLOSED, spoken, type View, type Wish } from "../src/atolye/words";
+import { ClaudeError } from "../src/core/claude";
 import { answersNow } from "../src/core/local";
 import { Store } from "../src/core/store";
 import { newTalk } from "../src/core/talk";
@@ -26,7 +27,7 @@ function slow(wakeWord = false, kind: "web" | "desktop" = "web") {
   let ready: (names: string[]) => void = nothing;
   const platform = {
     kind,
-    hasKey: async () => false,
+    hasKey: async () => null,
     appNames: () => new Promise<string[]>((r) => (ready = r)),
     displays: async () => [],
     act: async () => ({ ok: true, message: "" }),
@@ -77,6 +78,21 @@ describe("meşgulken söylenen söz", () => {
     await wait(500);
     expect(y.asked).toHaveLength(1);
     expect(y.said).toHaveLength(0);
+  });
+});
+
+describe("ücretsiz sohbetin sınırı dolunca", () => {
+  it("nedeni yazılır, söz anahtarsız cevaplanır; Claude'da hata görünür", async () => {
+    for (const [provider, free] of [["groq", true], ["claude", false]] as const) {
+      const x = slow();
+      const seen: string[] = [];
+      const parts = x.jarvis as unknown as { platform: Platform; ui: AssistantUi };
+      Object.assign(parts.platform, { hasKey: async () => provider, appNames: async () => [], stream: async () => Promise.reject(new ClaudeError("rate", "Sınır doldu.")) });
+      Object.assign(parts.ui, { info: (t: string) => seen.push("bilgi: " + t), error: () => seen.push("hata") });
+      await x.jarvis.submit("bana kuantum tünelleme ile ilgili bir benzetme kur");
+      expect(seen).toEqual(free ? ["bilgi: Sınır doldu."] : ["hata"]);
+      expect(x.said).toHaveLength(free ? 1 : 0);
+    }
   });
 });
 
@@ -168,7 +184,7 @@ describe("Atölye'ye söylenenler", () => {
     const ran: Wish[][] = [];
     let view: View = CLOSED;
     const hush = vi.fn();
-    x.jarvis.studio = { read: (t) => spoken(t, view), run: async (w) => void ran.push(w), about: (t) => t.replace(/^bunu/, "Eyfel Kulesi"), hush };
+    x.jarvis.studio = { read: (t) => spoken(t, view), run: async (w) => void ran.push(w as Wish[]), about: (t) => t.replace(/^bunu/, "Eyfel Kulesi"), hush };
     return { ...x, ran, hush, open: () => (view = { open: true, choosing: false, shown: ["motor"], parts: [] }) };
   }
 

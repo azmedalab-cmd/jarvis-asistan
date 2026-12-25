@@ -12,6 +12,7 @@ import { findPlaces } from "./core/world";
 import { LANG_PROFILES, newId, type Store } from "./core/store";
 import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
+import type { Provider } from "./core/claude";
 import { postureSettings } from "./spor/durus-settings";
 import { browserSpeechAvailable } from "./voice/listener";
 import { onDevices } from "./voice/output";
@@ -142,7 +143,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   // ---- Genel ----
 
   async function general(): Promise<Node[]> {
-    const hasKey = await platform.hasKey();
+    const provider = await platform.hasKey();
+    const claude = provider === "claude";
     const autostart = desktop && (await window.jarvis!.getAutostart());
     return [
       group(s().assistantName,
@@ -161,11 +163,11 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           text("honorific", "Size hitabı", "Örneğin efendim, patron, Sir.")),
         placeField(),
         desktop && calendarField(window.jarvis!, () => void render())),
-      group("Claude ile serbest sohbet",
-        keyField(hasKey, () => void render()),
+      group("Serbest sohbet (isteğe bağlı)",
+        keyField(provider, () => void render()),
         // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
-        hasKey && select("effort", "Düşünme derinliği", [["low", "Hızlı"], ["medium", "Dengeli"], ["high", "Derin"]], "Derin düşünme daha geç cevap verir ve daha çok kredi harcar."),
-        hasKey && check("webSearch", "Claude internette arasın", "Güncel sorularda web'de arar. Claude hesabınızdan 1.000 arama için 10 dolar düşer.", () => assistant.brain.reset())),
+        claude && select("effort", "Düşünme derinliği", [["low", "Hızlı"], ["medium", "Dengeli"], ["high", "Derin"]], "Derin düşünme daha geç cevap verir ve daha çok kredi harcar."),
+        claude && check("webSearch", "Claude internette arasın", "Güncel sorularda web'de arar. Claude hesabınızdan 1.000 arama için 10 dolar düşer.", () => assistant.brain.reset())),
       group("Uygulama",
         desktop && h("label", { className: "check" },
           h("input", { type: "checkbox", checked: autostart, onchange: (e: Event) => void window.jarvis!.setAutostart((e.target as HTMLInputElement).checked) }),
@@ -216,34 +218,45 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       h("p", { className: "hint" }, "Hava durumu, gün doğumu, gün batımı ve yerel haberler için. Yalnızca seçtiğiniz yer Open-Meteo'ya sorulur."));
   }
 
-  function keyField(hasKey: boolean, done: () => void): HTMLElement {
-    if (hasKey) {
+  /** İki sohbetten birinin anahtarı; hangisi olduğu anahtarın başından anlaşılır. Aynı anda tek anahtar durur. */
+  function keyField(provider: Provider | null, done: () => void): HTMLElement {
+    const to = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noopener" }, text);
+    const save = async (key: string) => {
+      const problem = await platform.setKey(key);
+      // Önceki konuşma öbür sohbete taşınmaz.
+      if (!problem) assistant.brain.reset();
+      return problem;
+    };
+    if (provider) {
+      const groq = provider === "groq";
       return h("div", { className: "field" },
-        h("span", { className: "label" }, "Claude API anahtarı"),
+        h("span", { className: "label" }, groq ? "Groq anahtarı" : "Claude API anahtarı"),
         h("div", { className: "row" }, h("span", {}, "Kayıtlı"),
           h("button", { type: "button", className: "danger", onclick: async () => {
-            await platform.setKey("");
+            await save("");
             done();
-          } }, "Anahtarı sil")));
+          } }, "Anahtarı sil")),
+        groq && h("p", { className: "hint" }, "Ücretsiz sınır dolunca Jarvis kendi bildikleriyle cevap verir, ücret alınmaz. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz."));
     }
-    const input = h("input", { id: "api-key", type: "password", placeholder: "sk-ant-…", autocomplete: "off", spellcheck: false });
+    const input = h("input", { id: "api-key", type: "password", placeholder: "gsk_… ya da sk-ant-…", autocomplete: "off", spellcheck: false });
     const error = h("p", { className: "hint", role: "alert" });
     const button = h("button", { type: "submit" }, "Kaydet");
-    const link = h("a", { href: "https://platform.claude.com/settings/keys", target: "_blank", rel: "noopener" }, "platform.claude.com");
     const form = h("form", { className: "row", onsubmit: async (e: Event) => {
       e.preventDefault();
       const key = input.value.trim();
       if (!key) return;
       button.disabled = true;
       button.textContent = "Deneniyor";
-      const problem = await platform.setKey(key).catch((x) => String(x));
+      const problem = await save(key).catch((x) => String(x));
       button.disabled = false;
       button.textContent = "Kaydet";
       error.textContent = problem ?? "";
       if (!problem) done();
     } }, input, button);
-    return h("div", { className: "field" }, h("label", { htmlFor: "api-key" }, "Claude API anahtarı"), form,
-      h("p", { className: "hint" }, link, " adresinden alınır, yalnızca bu cihazda saklanır. İsteğe bağlı ve kullandıkça ücretlidir; anahtar yokken Jarvis ücretsiz komutlarla çalışır."), error);
+    return h("div", { className: "field" }, h("label", { htmlFor: "api-key" }, "Kendi anahtarınız"), form, error,
+      h("p", { className: "hint" }, "Anahtar olmadan da Jarvis çalışır. Her konuda sohbet isterseniz ikisinden birini girin; yalnızca bu cihazda saklanır."),
+      h("p", { className: "hint" }, h("strong", {}, "Groq, ücretsiz kotalı. "), to("https://console.groq.com/keys", "console.groq.com"), " adresinden alınır, kart istemez. Kota dolunca ücret kesilmez, bir süre beklenir. Groq hesabı 18 yaş ister. Sorularınız, Jarvis'e verdiğiniz bilgiler ve hafızası Groq'a (ABD) gider."),
+      h("p", { className: "hint" }, h("strong", {}, "Claude, ücretli. "), to("https://platform.claude.com/settings/keys", "platform.claude.com"), " adresinden alınır, kullandıkça ücretlenir. Daha iyi cevap verir ve internette arar."));
   }
 
   function exportFile(): void {

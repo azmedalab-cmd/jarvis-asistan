@@ -4,7 +4,8 @@ import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { keyProblem, streamMessage, toClaudeError, type Params } from "../src/core/claude";
+import { keyProblem, streamMessage, toClaudeError, type Params, type Provider } from "../src/core/claude";
+import { groqKeyProblem, isGroqKey, streamGroq } from "../src/core/groq";
 import { safeUrl } from "../src/core/actions";
 import type { Order } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display } from "../src/core/types";
@@ -170,17 +171,21 @@ function createTray(): void {
 
 // ---- API anahtarı: Windows hesabına bağlı şifreleme (DPAPI) ile saklanır, arayüze hiç verilmez ----
 
-const keyFile = () => path.join(app.getPath("userData"), "anthropic.key");
-let client: Anthropic | undefined;
+const keyFile = (of: Provider) => path.join(app.getPath("userData"), of === "claude" ? "anthropic.key" : "groq.key");
+/** Sohbetin bağlantısı: Claude istemcisi ya da Groq anahtarı */
+let chat: Anthropic | string | undefined;
 
-async function getClient(): Promise<Anthropic | undefined> {
-  if (client) return client;
-  try {
-    client = new Anthropic({ apiKey: safeStorage.decryptString(await readFile(keyFile())) });
-  } catch {
-    // Anahtar yok ya da başka bir Windows hesabına ait.
+async function getChat(): Promise<Anthropic | string | undefined> {
+  if (chat) return chat;
+  for (const of of ["claude", "groq"] as const) {
+    try {
+      const key = safeStorage.decryptString(await readFile(keyFile(of)));
+      return (chat = of === "claude" ? new Anthropic({ apiKey: key }) : key);
+    } catch {
+      // Anahtar yok ya da başka bir Windows hesabına ait.
+    }
   }
-  return client;
+  return undefined;
 }
 
 // ---- Kayıtların ikinci kopyası: arayüzün deposu bozulur ya da silinirse buradan geri yüklenir ----
@@ -321,29 +326,35 @@ const running = new Map<string, AbortController>();
 
 function registerIpc(): void {
   handle("picture:save", (bytes: unknown) => savePicture(app.getPath("pictures"), bytes));
-  handle("key:has", async () => !!(await getClient()));
+  handle("key:has", async (): Promise<Provider | null> => {
+    const c = await getChat();
+    return c ? (typeof c === "string" ? "groq" : "claude") : null;
+  });
   /** Sorun varsa kullanıcıya gösterilecek metni, yoksa null döndürür. */
   handle("key:set", async (key: string): Promise<string | null> => {
     if (!key) {
-      client = undefined;
-      await rm(keyFile(), { force: true });
+      chat = undefined;
+      await Promise.all([rm(keyFile("claude"), { force: true }), rm(keyFile("groq"), { force: true })]);
       return null;
     }
     if (!safeStorage.isEncryptionAvailable()) return "Windows şifreli saklama kullanılamıyor.";
-    const candidate = new Anthropic({ apiKey: key });
-    const problem = await keyProblem(candidate);
+    const candidate = isGroqKey(key) ? key : new Anthropic({ apiKey: key });
+    const problem = typeof candidate === "string" ? await groqKeyProblem(candidate) : await keyProblem(candidate);
     if (problem) return problem;
-    await writeFile(keyFile(), safeStorage.encryptString(key));
-    client = candidate;
+    const of = typeof candidate === "string" ? "groq" : "claude";
+    await writeFile(keyFile(of), safeStorage.encryptString(key));
+    await rm(keyFile(of === "groq" ? "claude" : "groq"), { force: true });
+    chat = candidate;
     return null;
   });
   handle("claude:stream", async (id: string, params: Params) => {
-    const c = await getClient();
-    if (!c) return { error: { kind: "auth", message: "Önce Claude API anahtarını girin." } };
+    const c = await getChat();
+    if (!c) return { error: { kind: "auth", message: "Önce Ayarlar'dan bir sohbet anahtarı girin." } };
     const abort = new AbortController();
     running.set(id, abort);
     try {
-      return { message: await streamMessage(c, params, (delta) => win?.webContents.send("claude:text", id, delta), abort.signal) };
+      const told = (delta: string) => win?.webContents.send("claude:text", id, delta);
+      return { message: typeof c === "string" ? await streamGroq(c, params, told, abort.signal) : await streamMessage(c, params, told, abort.signal) };
     } catch (e) {
       const { kind, message } = toClaudeError(e);
       return { error: { kind, message } };

@@ -140,7 +140,7 @@ export async function dene(s: Soz): Promise<Sonuc> {
     const platform = {
       kind: "desktop",
       show: async () => {},
-      hasKey: async () => false,
+      hasKey: async () => null,
       appNames: async () => APPS,
       displays: async () => [{ id: "a", label: "", primary: true, x: 0, y: 0, width: 1536, height: 864 }],
       act: async (a: DeviceAction) => {

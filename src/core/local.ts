@@ -23,6 +23,7 @@ import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { asideOff, borrowed, clauses, isGreeting, manyWishes, runOn, wishLike } from "./split";
 import { casual, distance, fold, mend, plainly } from "./text";
+import { loosely } from "./loose";
 import { pilotWish } from "./pilot";
 import { remind } from "./reminders";
 import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
@@ -294,7 +295,8 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  * Anlaşıldıysa söylenecek cevabı döndürür, anlaşılmadıysa `null`.
  * Claude yokken anlaşılmayan cümle bir de kibar ekleri atılıp yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
  */
-export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
+export async function runLocal(raw: string, ctx: LocalContext): Promise<string | null> {
+  const text = (ctx.tools.store.state.settings.lang === "tr" && loosely(raw, ctx.now)) || raw;
   if (!ctx.alone) {
     // Jarvis'in kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
     const { offer } = ctx.talk ?? {};
@@ -1196,7 +1198,7 @@ async function forgetting(what: string[] | "all" | "last", ctx: LocalContext, si
 export const HELP =
   "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, öndeki programda sizin yerinize tıklayıp yazarım. " +
   "Ekranınızdaki ya da kopyaladığınız yazıyı okur, hatırlatma ve sayaç kurar, takviminize bakar, sabah özeti veririm. " +
-  "Havayı ve haberleri okur, hesap yapar, not alır, bilgisayarda yer açar, parlaklığı ve ışıkları ayarlar, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
+  "Havayı ve haberleri okur, hesap yapar, not alır, bilgisayarda yer açar, parlaklığı ve ışıkları ayarlar, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım. Bilgisayarda birlikte spor yapabilir, “boyama aç” ya da “oyun ekranını aç” deyince elle oynananları açabilirim";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
 export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {

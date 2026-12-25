@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { safeUrl } from "../core/actions";
 import { ClaudeError, keyProblem, streamMessage } from "../core/claude";
+import { groqKeyProblem, isGroqKey, streamGroq } from "../core/groq";
 import type { Platform } from "./index";
 
 const KEY = "jarvis.key";
@@ -11,20 +12,24 @@ export const pendingLink = new EventTarget();
 export function webPlatform(): Platform {
   return {
     kind: "web",
-    hasKey: async () => !!localStorage.getItem(KEY),
+    async hasKey() {
+      const key = localStorage.getItem(KEY);
+      return key ? (isGroqKey(key) ? "groq" : "claude") : null;
+    },
     async setKey(key) {
       if (!key) {
         localStorage.removeItem(KEY);
         return null;
       }
-      const problem = await keyProblem(new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true }));
+      const problem = isGroqKey(key) ? await groqKeyProblem(key) : await keyProblem(new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true }));
       if (!problem) localStorage.setItem(KEY, key);
       return problem;
     },
     async stream(params, onText, signal) {
       const apiKey = localStorage.getItem(KEY);
-      if (!apiKey) throw new ClaudeError("auth", "Önce Claude API anahtarını girin.");
+      if (!apiKey) throw new ClaudeError("auth", "Önce Ayarlar'dan bir sohbet anahtarı girin.");
       // Anahtar kullanıcının kendi anahtarıdır ve yalnızca kendi cihazında durur.
+      if (isGroqKey(apiKey)) return streamGroq(apiKey, params, onText, signal);
       return streamMessage(new Anthropic({ apiKey, dangerouslyAllowBrowser: true }), params, onText, signal);
     },
     async act(action) {

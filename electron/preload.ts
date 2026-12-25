@@ -11,7 +11,7 @@ import type { HandMove } from "./devices";
 import type { Credit, Search } from "../src/atolye/types";
 
 const bridge = {
-  hasKey: (): Promise<boolean> => ipcRenderer.invoke("key:has"),
+  hasKey: (): Promise<"claude" | "groq" | null> => ipcRenderer.invoke("key:has"),
   setKey: (key: string): Promise<string | null> => ipcRenderer.invoke("key:set", key),
   stream: (id: string, params: unknown) => ipcRenderer.invoke("claude:stream", id, params),
   abort: (id: string): Promise<void> => ipcRenderer.invoke("claude:abort", id),
