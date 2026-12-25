@@ -111,3 +111,16 @@ Taslaklar: `ayarlar.html`, `sohbet.html`, `atolye.html`, `spor.html`, `oyunlar.h
 - **Arka plan** Ayarlar'da %42, Atölye'de %50, Spor'da %55, Oyunlar'da %60, Sohbet'te %75 görünür.
 - **El ve beden** kamera görüntüsü yerine ışıklı çizgidir: el lavanta, bedende doğru yer yeşil, yanlış yer kalın kırmızı ve yazılıdır. Küçük görüntü yalnızca sporda yanlış yer gösterilirken çıkar.
 - **820 pikselden dar pencere** telefon gibi alt alta dizilir; 600 pikselden basık pencerede göz solda, söz sağdadır.
+
+### Işıklı el ve beden
+
+| Parça | Çizim |
+|---|---|
+| El | bilekten beş parmağa ve parmak köklerinin arasına çizgi: `#DCD1FF`, elin boyunun (bilek, orta parmak ucu) %2,7'si; altında aynı yolun `#8B5CF6`, %35 saydam, üç kat kalın hâli; parmak uçlarında beyaz nokta |
+| Tutan el | baş ve işaret parmağının uçları birleşir, iki nokta üst üste gelir |
+| Beden, doğru yer | `#6FE3A4`; altında aynı renk, %20 saydam, 16 piksel daha kalın |
+| Beden, yanlış yer | `#FF5D6C`, bir buçuk kat kalın; yanında bölgenin adı ve ne yapılacağı yazılı |
+| Beden, emin olunmayan yer | `#DCD1FF`, %55 saydam, yarı kalınlıkta; yeşil ya da kırmızı olmaz |
+| Baş | `#DCD1FF` boş halka |
+
+Işıma bulanıklıkla (`blur`, `shadowBlur`) değil, kalın saydam ikinci çizgiyle verilir; her karede çizildiği için hafif kalmalı. `ortak.js` içindeki `isikEl` ve `spor.html` içindeki `beden` örneğidir.

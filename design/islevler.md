@@ -31,12 +31,12 @@
 | Bölüm | İçindekiler | Bugünkü yeri |
 |---|---|---|
 | Genel | dil, asistanın adı, adınız, hitap, konum, takvim, Windows ile başlat, oyunda hafif çalış, oyun özeti, Pilot, dışa ve içe aktar | Genel |
-| Kişilik | **yeni:** beş kişilik, şaka, resmiyet, konuşkanlık; "Kendi sözünüzle" bugünkü "Karakter" kutusudur | Genel |
+| Kişilik | **yeni:** beş kişilik (varsayılan Uyumlu: işte menajer, sohbette dost, sporda koç, onayda ciddi), şaka, resmiyet, konuşkanlık; "Kendi sözünüzle" bugünkü "Karakter" kutusudur | Genel |
 | Görünüş | dört yüz, Ultron'un yedi rengi, masaüstünde küre, ekran kenarı ışığı | Genel |
 | Ses | giriş, tanıma, duyduğum ses, adıyla uyanma, dinleme süresi, yalnızca bana cevap ver, sesimi öğren, unut, sesli cevap, motor, ses, tını, çıkış, hız, düzey, dinle, indir, düğme sesleri ve düzeyi | Ses |
 | Modlar | liste, yeni, düzenle, sil; ad, başka söyleyişler, adımlar, ekran, site; **yeni:** ışık rengi ve gözün hâli | Modlar |
 | Ekranlar | numara, ad, bilgi, bağlı olmayanı silme, "Hangisi hangisi" | Ekranlar |
-| Kamera | aç, kapat, beni göster, hangi kamera, yalnızca dene, elimle yönet, hangi ekran, görüntümü göster, el rehberi, 9 hareketin ve 6 mimiğin işi, masadan kalkınca ve süresi, karşılama, duruş uyarısı, dik oturuş örneği | Kamera |
+| Kamera | aç, kapat, beni göster (köşede küçük ayna, 30 saniye sonra kapanır), hangi kamera, yalnızca dene, elimle yönet, hangi ekran, görüntümü göster, el rehberi, 9 hareketin ve 6 mimiğin işi, masadan kalkınca ve süresi, karşılama, duruş uyarısı, dik oturuş örneği | Kamera |
 | Hakkımda | bilgi kutusu, öğrendikleri, yanlış duyduklarının doğrusu | Hakkımda |
 | Geçmiş | **yeni:** arama, açma, silme, hepsini silme, saklama süresi | yok |
 | Serbest sohbet | Groq ya da Claude anahtarı, silme, düşünme derinliği, internette arama | Genel |
