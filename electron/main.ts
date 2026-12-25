@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -30,6 +30,8 @@ const ORB_PAGE = `${ORIGIN}/kure.html`;
 const EDGE_PAGE = `${ORIGIN}/isik.html`;
 const HOTKEY = "Control+Alt+J";
 const WEB_ROOT = path.join(__dirname, "../dist");
+/** Küçük boylar içinde ayrı çizilmiştir: Windows tepside ve görev çubuğunda uygun olanı seçer, büyüğü küçültmez. */
+const ICON = path.join(WEB_ROOT, "icons/icon.ico");
 
 // Her şeyden önce: tek kopya kilidi, şifreleme ve arayüzün deposu bu klasörü kullanır. Denemeler kendi klasörünü verir.
 if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", dataFolder(app.getPath("appData")));
@@ -44,9 +46,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
 ]);
 
-/** `glass`: Atölye'de görüntü pencere düğmelerinin altında da sürer. */
-const TITLE_BAR = { color: "#070c13", symbolColor: "#9aacba", height: 55 };
-const GLASS_BAR = { ...TITLE_BAR, color: "#00000000", symbolColor: "#ffffff" };
+/** Zemini saydamdır: seçilen görünüşün rengi ve arkadaki ışık altından görünür. `glass`: Atölye'de görüntü pencere düğmelerinin altında da sürer. */
+const TITLE_BAR = { color: "#00000000", symbolColor: "#bdb0e2", height: 55 };
+const GLASS_BAR = { ...TITLE_BAR, symbolColor: "#ffffff" };
 
 let win: BrowserWindow | undefined;
 let tray: Tray | undefined;
@@ -114,12 +116,12 @@ function createWindow(): void {
     minWidth: 380,
     minHeight: 560,
     show: false,
-    backgroundColor: "#070c13",
+    backgroundColor: "#05020b",
     // Pencerenin başlık çubuğu, arayüzün üst çubuğudur (`.bar`); Windows yalnızca küçültme ve kapatma düğmelerini çizer.
     titleBarStyle: "hidden",
     titleBarOverlay: TITLE_BAR,
     title: "Velmor",
-    icon: path.join(WEB_ROOT, "icons/icon-256.png"),
+    icon: ICON,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -162,7 +164,7 @@ function createWindow(): void {
 }
 
 function createTray(): void {
-  tray = new Tray(nativeImage.createFromPath(path.join(WEB_ROOT, "icons/icon-256.png")).resize({ width: 16, height: 16 }));
+  tray = new Tray(ICON);
   tray.setToolTip("Velmor");
   trayMenu();
   onLang(trayMenu);

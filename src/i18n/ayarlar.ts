@@ -281,4 +281,8 @@ export default {
   "Açık; oyunda ve tam ekranda kapalı": ["An; aus in Spielen und im Vollbild", "On; off in games and full screen"],
   "Oyunda ve tam ekranda da açık": ["Auch in Spielen und im Vollbild an", "On in games and full screen too"],
   "Başka bir programdayken Velmor konuşunca ekranın kenarları sesiyle birlikte hafifçe ışır.": ["Wenn Velmor spricht, während ein anderes Programm vorn ist, leuchten die Bildschirmränder sanft mit der Stimme.", "When Velmor speaks while another program is in front, the edges of the screen glow softly with the voice."],
+  "Işığın rengi": ["Lichtfarbe", "Light colour"],
+  "Mor-pembe": ["Magenta", "Magenta"],
+  "Kehribar": ["Bernstein", "Amber"],
+  "Bu mod açıkken {0} konuşunca ekranın kenarları bu renkte ışır.": ["Wenn dieser Modus läuft und {0} spricht, leuchten die Bildschirmränder in dieser Farbe.", "While this mode is on, the screen edges glow in this colour when {0} speaks."],
 } satisfies Words;

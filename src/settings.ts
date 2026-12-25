@@ -6,6 +6,7 @@ import { $, h, icon } from "./dom";
 import { isBrowser } from "./core/apps";
 import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
 import { cleanRoutine } from "./core/routines";
+import { colorOfMode, MODE_COLORS, MODE_COLOR_NAMES, type ModeColor } from "./core/mode-color";
 import { screenTitle } from "./core/screens";
 import { lookFields } from "./look-settings";
 import { findPlaces } from "./core/world";
@@ -405,7 +406,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       } }, icon("plus"), t("Yeni mod"))),
       h("div", { className: "list" }, ...store.state.routines.map((r) =>
         h("div", { className: "item" },
-          h("div", {}, h("h3", {}, r.name), h("div", { className: "steps" }, ...r.steps.map((x) => h("span", {}, icon(stepIcon(x.action)), describe(x))))),
+          h("div", {}, h("h3", { className: "mode", style: `--c: ${modeRgb(colorOfMode(r))}` }, r.name), h("div", { className: "steps" }, ...r.steps.map((x) => h("span", {}, icon(stepIcon(x.action)), describe(x))))),
           h("div", { className: "row" },
             h("button", { type: "button", className: "ghost", "aria-label": t`${r.name} düzenle`, onclick: () => {
               editing = structuredClone(r);
@@ -419,6 +420,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     ]);
   }
 
+  const modeRgb = (id: ModeColor): string => `rgb(${MODE_COLORS[id].light.join(" ")})`;
   const describe = (x: Step): string => stepParts(x).filter(Boolean).join(": ");
 
   async function editor(r: Routine): Promise<Node[]> {
@@ -427,6 +429,11 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     if (desktop) outputs = (await platform.setup().catch(() => ({ outputs: [] as SoundOutput[] }))).outputs;
     const name = h("input", { value: r.name, placeholder: t("Oyun modu"), maxLength: 60 });
     const phrases = h("input", { value: r.phrases.join(", "), placeholder: t("oyun zamanı, oynayalım") });
+    let color = colorOfMode(r);
+    const colors = h("fieldset", { className: "field colors few" }, h("legend", {}, t("Işığın rengi")),
+      h("div", {}, ...(Object.keys(MODE_COLORS) as ModeColor[]).map((id) =>
+        h("label", { style: `--c: ${modeRgb(id)}` }, h("input", { type: "radio", className: "sr", name: "mode-color", value: id, checked: id === color, onchange: () => (color = id) }), h("i", {}), h("span", {}, MODE_COLOR_NAMES[id])))),
+      desktop && h("p", { className: "hint" }, t`Bu mod açıkken ${store.state.settings.assistantName} konuşunca ekranın kenarları bu renkte ışır.`));
     const steps = h("div", {});
     const error = h("p", { className: "hint", role: "alert" });
     const rows: { action: HTMLSelectElement; value: HTMLInputElement | HTMLSelectElement; more: HTMLElement; screen?: HTMLSelectElement; url?: HTMLInputElement; row: HTMLElement }[] = [];
@@ -494,6 +501,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       field(t("Başka nasıl söylenebilir"), phrases, t("Virgülle ayırın. İsteğe bağlı.")),
       h("div", { className: "field" }, h("span", { className: "label" }, t("Yapılacaklar")), steps,
         h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => addStep({ action: allowed[0]!, value: "" }) }, icon("plus"), t("Adım ekle")))),
+      colors,
       ...(desktop ? [h("p", { className: "hint" }, t("Listede Başlat menüsündeki bütün uygulamalar vardır. Eksik olanı Başlat menüsüne eklerseniz burada da çıkar."))] : []),
       error,
       h("div", { className: "row" },
@@ -502,6 +510,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
             store.upsertRoutine(cleanRoutine({
               name: name.value,
               phrases: phrases.value.split(","),
+              color,
               steps: rows.map((x) => ({ action: x.action.value as StepAction, value: x.value.value, screen: x.screen?.value, url: x.url?.value })),
             }, r.id));
             editing = null;
