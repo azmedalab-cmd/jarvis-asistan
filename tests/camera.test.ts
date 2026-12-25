@@ -4,6 +4,7 @@ import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
 import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
 import { postureOf, typical, type Posture } from "../src/camera/posture";
+import { shrink, Trail } from "../src/camera/flow";
 import { ahead, angleAt, arrival, bendsOf, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
 import { StudioHands, type StudioInput } from "../src/camera/studio";
 import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/store";
@@ -1067,6 +1068,88 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
     await inner.ask({});
     expect(got.at(-1)).toMatchObject({ busy: true, hands: [] });
     vi.unstubAllGlobals();
+  });
+});
+
+describe("eli iki okuma arasında izleme", () => {
+  const [W, H] = [160, 120];
+  /** Beş parmaklı, dik duran bir el (0-1); avucu verilen yerde */
+  const handAt = (x: number, y: number) => {
+    const points = [{ x, y: y + 0.12 }];
+    for (let f = 0; f < 5; f++) for (let k = 1; k <= 4; k++) points.push({ x: x + (f - 2) * 0.028, y: y + 0.05 - k * (f ? 0.045 : 0.025) });
+    return points;
+  };
+  /** O elin göründüğü parlaklık karesi; arka plan düz değildir. */
+  const scene = (x: number, y: number) => {
+    const data = new Uint8Array(W * H).map((_, i) => 60 + 25 * Math.sin((i % W) / 9) + 20 * Math.cos(Math.floor(i / W) / 7));
+    const at = handAt(x, y);
+    const dot = (px: number, py: number, light: number) => {
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) data[(Math.round(py * H) + v) * W + Math.round(px * W) + u] = light;
+    };
+    for (let f = 0; f < 5; f++)
+      for (let k = 0; k < 4; k++) {
+        const [a, b] = [at[k ? f * 4 + k : 0]!, at[f * 4 + k + 1]!];
+        for (let t = 0; t <= 1; t += 0.05) dot(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 170 + f * 12 - k * 8);
+      }
+    return { width: W, height: H, data };
+  };
+  /** İnen, dönen ve yükselen el: karedeki yüksekliği */
+  const path = [0.3, 0.3, 0.33, 0.4, 0.49, 0.56, 0.6, 0.6, 0.55, 0.47, 0.4, 0.35];
+  const input = (y: number | null, at: number): StageInput => ({ hands: y === null ? [] : [handAt(0.4, y).map((p) => ({ ...p, z: 0 }))], aspect: 4 / 3, at, busy: false });
+
+  it("kare küçültülürken parlaklık ortalanır, satır sonundaki boşluk atlanır", () => {
+    // 320 × 4 kare, satır başına 352 bayt; ilk iki sütun 100 ve 200
+    const raw = new Uint8Array(10 + 352 * 4).fill(7);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 320; x++) raw[10 + y * 352 + x] = x % 2 ? 200 : 100;
+    const small = shrink(raw, { offset: 10, stride: 352 }, 1, 320, 4);
+    expect([small.width, small.height]).toEqual([160, 2]);
+    expect(new Set(small.data)).toEqual(new Set([150]));
+  });
+
+  it("model hiç okumadan el, dönüşünde bile izlenir", () => {
+    const trail = new Trail();
+    trail.anchor([{ gray: scene(0.4, path[0]!), at: 0 }], handAt(0.4, path[0]!), 0);
+    path.slice(1).forEach((y, i) => {
+      expect(trail.follow({ gray: scene(0.4, y), at: (i + 1) * 33 })).toBe(true);
+      expect(trail.moved.y).toBeCloseTo(y - path[0]!, 1.7);
+      expect(Math.abs(trail.moved.x)).toBeLessThan(0.02);
+    });
+  });
+
+  it("el görüntüden çıkınca iz bırakılır", () => {
+    const trail = new Trail();
+    trail.anchor([{ gray: scene(0.4, 0.4), at: 0 }], handAt(0.4, 0.4), 0);
+    expect(trail.follow({ gray: { width: W, height: H, data: new Uint8Array(W * H).fill(20) }, at: 33 })).toBe(false);
+    expect(trail.ok).toBe(false);
+  });
+
+  it("geç gelen okuma, eli eski yerine geri çekmez", () => {
+    const stage = new StageHands();
+    path.slice(0, 2).forEach((y, i) => stage.see(scene(0.4, y), i * 33));
+    stage.update(input(path[1]!, 33));
+    // Model iki kare geriden gelir: 4. karenin sonucu 6. karede.
+    for (let i = 2; i <= 6; i++) stage.see(scene(0.4, path[i]!), i * 33);
+    const palm = (y: number) => y + 0.018;
+    const start = stage.hands[0]!.y;
+    expect(start).toBeCloseTo(palm(path[6]!), 1.3);
+    stage.update(input(path[4]!, 4 * 33));
+    expect(stage.at).toBe(6 * 33);
+    expect(Math.abs(stage.hands[0]!.y - start)).toBeLessThan(0.03);
+  });
+
+  it("modelin göremediği hızlı el kaybolmuş sayılmaz", () => {
+    const stage = new StageHands();
+    path.slice(0, 2).forEach((y, i) => stage.see(scene(0.4, y), i * 33));
+    stage.update(input(path[1]!, 33));
+    for (let i = 2; i <= 6; i++) stage.see(scene(0.4, path[i]!), i * 33);
+    stage.update(input(null, 4 * 33));
+    stage.update(input(null, 6 * 33));
+    expect(stage.hands).toHaveLength(1);
+    expect(stage.hands[0]!.lost).toBe(false);
+    expect(stage.hands[0]!.y).toBeGreaterThan(0.55);
+    // Desen de yoksa el kaybolmuştur.
+    stage.see({ width: W, height: H, data: new Uint8Array(W * H).fill(20) }, 7 * 33);
+    expect(stage.hands[0]!.lost).toBe(true);
   });
 });
 

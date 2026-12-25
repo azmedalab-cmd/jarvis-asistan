@@ -2,6 +2,7 @@ import type { Pace } from "../core/activity";
 import type { ActionResult, Settings } from "../core/types";
 import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
+import { shrink } from "./flow";
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Found } from "./see";
 import { BodyTrack, Lips, StageHands, type StageFrame, type StageWants } from "./stage";
@@ -133,6 +134,8 @@ export class Camera {
   private stage?: { wants: StageWants; hands: StageHands; body: BodyTrack; lips: Lips; send(frame: StageFrame): void; opened: boolean; aspect: number; busy: boolean; bodyAt: number; seenAt: number; hurryAt: number };
   /** Eldeki karenin geldiği an */
   private cameAt = 0;
+  private flowing = false;
+  private raw = new Uint8Array(0);
   /** İki kare arasındaki ortalama süre (ms) */
   private every = 33;
   /** Ortak ekran için pozlaması kısaltılan kamera */
@@ -665,7 +668,28 @@ export class Camera {
       const now = performance.now();
       this.every += 0.1 * (Math.min(200, now - this.cameAt) - this.every);
       this.cameAt = now;
+      if (this.stage?.wants.hands && this.stage.hands.count && !this.flowing) void this.flow(this.stage, frame.clone(), now);
       this.pass();
+    }
+  }
+
+  /** Ortak ekranın ellerini, modeli beklemeden yeni kareye taşır (`flow.ts`). */
+  private async flow(stage: NonNullable<Camera["stage"]>, frame: VideoFrame, at: number): Promise<void> {
+    this.flowing = true;
+    try {
+      const size = frame.allocationSize();
+      if (this.raw.length !== size) this.raw = new Uint8Array(size);
+      const [plane] = await frame.copyTo(this.raw);
+      const { width, height } = frame.visibleRect!;
+      // Kameralar parlaklığı ayrı katmanda verir (I420, NV12); renkli biçimlerde yeşil kanal yeterlidir.
+      const step = /^(RGB|BGR)/.test(frame.format ?? "") ? 4 : 1;
+      const gray = shrink(this.raw, { offset: plane!.offset + (step > 1 ? 1 : 0), stride: plane!.stride }, step, width, height);
+      if (this.stage === stage && stage.hands.see(gray, at)) this.report(stage, "hands", stage.hands.at);
+    } catch {
+      // Okunamayan karede eller modelin okumasını bekler.
+    } finally {
+      frame.close();
+      this.flowing = false;
     }
   }
 
@@ -839,7 +863,7 @@ export class Camera {
       this.back(s.at);
       this.sat(s.at);
     }
-    if (s.hands) this.report(stage, "hands", at);
+    if (s.hands) this.report(stage, "hands", Math.max(at, hands.at));
     if (s.body !== undefined) this.report(stage, "body", at);
     if (s.face !== undefined && stage.wants.lips) this.report(stage, "lips", at);
   }
