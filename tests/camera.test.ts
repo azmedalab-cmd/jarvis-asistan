@@ -3,6 +3,7 @@ import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src
 import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
 import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
+import { postureOf, typical, type Posture } from "../src/camera/posture";
 import { ahead, angleAt, arrival, bendsOf, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
 import { StudioHands, type StudioInput } from "../src/camera/studio";
 import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/store";
@@ -734,6 +735,47 @@ describe("Atölye", () => {
   });
 });
 
+/** Kamerası açık sayılan `Camera`; modeller yerine sahte işçi */
+function open(quiet = 60_000) {
+  const asked: string[] = [];
+  const alive = new Set<object>();
+  class FakeWorker {
+    onmessage?: (e: { data: object }) => void;
+    constructor() {
+      alive.add(this);
+    }
+    postMessage(m: { type: string; look?: string; looks?: string[]; frame?: { close(): void } }) {
+      if (m.type === "load") queueMicrotask(() => (asked.push(`load ${m.look}`), this.onmessage?.({ data: { type: "loaded", look: m.look } })));
+      else asked.push(...m.looks!);
+    }
+    terminate() {
+      alive.delete(this);
+    }
+  }
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("addEventListener", () => {});
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("Worker", FakeWorker);
+  const sent: object[] = [];
+  let rest = quiet;
+  const deps = { settings: () => ({ ...DEFAULT_SETTINGS, handControl: true }), modes: () => [], screen: () => undefined, hand: async (move: object) => (sent.push(move), rest), speaking: () => false, question: () => null, away: () => {} } as unknown as CameraDeps;
+  const camera = new Camera(deps);
+  const inner = camera as unknown as { state: string; quiet: number; cameAt: number; held?: object; stirredAt: number; eyes: Record<string, { busy: boolean; loaded: boolean }>; use(s: object): Promise<void>; ask(e: object): Promise<void>; pass(): void };
+  inner.state = "on";
+  inner.quiet = quiet;
+  let stamp = 0;
+  /** Yeni kare gelir ve bütün modeller işini bitirmiştir. Ne istendiğini döndürür. */
+  const frame = () => {
+    asked.length = 0;
+    Object.values(inner.eyes).forEach((e) => (e.busy = false));
+    const timestamp = ++stamp;
+    inner.held = { timestamp, close() {}, clone: () => ({ close() {} }) };
+    inner.pass();
+    return [...asked];
+  };
+  return { camera, inner, sent, frame, alive, busy: (ms: number) => (rest = ms) };
+}
+
 describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
   /** Üç boyutlu yapay el, metre. `bends`: beş parmağın kapanması (0-1) · `yaw`: 180 iken elin tersi kameraya bakar */
   function real(side: Side, bends = [0, 0, 0, 0, 0], yaw = 0): Point[] {
@@ -979,47 +1021,6 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
     vi.unstubAllGlobals();
   });
 
-  /** Kamerası açık sayılan `Camera`; modeller yerine sahte işçi */
-  function open(quiet = 60_000) {
-    const asked: string[] = [];
-    const alive = new Set<object>();
-    class FakeWorker {
-      onmessage?: (e: { data: object }) => void;
-      constructor() {
-        alive.add(this);
-      }
-      postMessage(m: { type: string; look?: string; looks?: string[]; frame?: { close(): void } }) {
-        if (m.type === "load") queueMicrotask(() => (asked.push(`load ${m.look}`), this.onmessage?.({ data: { type: "loaded", look: m.look } })));
-        else asked.push(...m.looks!);
-      }
-      terminate() {
-        alive.delete(this);
-      }
-    }
-    vi.stubGlobal("navigator", {});
-    vi.stubGlobal("addEventListener", () => {});
-    vi.stubGlobal("window", {});
-    vi.stubGlobal("Worker", FakeWorker);
-    const sent: object[] = [];
-    let rest = quiet;
-    const deps = { settings: () => ({ ...DEFAULT_SETTINGS, handControl: true }), modes: () => [], screen: () => undefined, hand: async (move: object) => (sent.push(move), rest), speaking: () => false, question: () => null, away: () => {} } as unknown as CameraDeps;
-    const camera = new Camera(deps);
-    const inner = camera as unknown as { state: string; quiet: number; cameAt: number; held?: object; stirredAt: number; eyes: Record<string, { busy: boolean; loaded: boolean }>; use(s: object): Promise<void>; ask(e: object): Promise<void>; pass(): void };
-    inner.state = "on";
-    inner.quiet = quiet;
-    let stamp = 0;
-    /** Yeni kare gelir ve bütün modeller işini bitirmiştir. Ne istendiğini döndürür. */
-    const frame = () => {
-      asked.length = 0;
-      Object.values(inner.eyes).forEach((e) => (e.busy = false));
-      const timestamp = ++stamp;
-      inner.held = { timestamp, close() {}, clone: () => ({ close() {} }) };
-      inner.pass();
-      return [...asked];
-    };
-    return { camera, inner, sent, frame, alive, busy: (ms: number) => (rest = ms) };
-  }
-
   it("yalnızca istenen modelleri çalıştırır, kapanınca vücut modeli bellekten çıkar", async () => {
     const { camera, inner, frame } = open();
     const got: StageFrame[] = [];
@@ -1066,6 +1067,79 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
     await inner.ask({});
     expect(got.at(-1)).toMatchObject({ busy: true, hands: [] });
     vi.unstubAllGlobals();
+  });
+});
+
+describe("duruş", () => {
+  /** Masada oturan kişi: baş `up` kadar yukarıda, sağ omuz `sag` kadar aşağıda */
+  const person = (up: number, { sag = 0, scale = 1, seen = 1, ears = 1 } = {}) => {
+    const points = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, seen: 0 }));
+    const put = (i: number, x: number, y: number, s = seen) => (points[i] = { x: 0.5 + (x * scale) / ASPECT, y: 0.7 + y * scale, z: 0, seen: s });
+    // Modelin görüntüsünde kullanıcının solu sağdadır.
+    put(0, 0, -up + 0.02);
+    [[2, 0.03], [5, -0.03]].forEach(([i, x]) => put(i!, x!, -up - 0.02));
+    [[7, 0.07], [8, -0.07]].forEach(([i, x]) => put(i!, x!, -up, ears));
+    put(11, 0.2, 0);
+    put(12, -0.2, sag);
+    return points;
+  };
+  it("başın ve omuzların yerini aynalı verir; kamburu gösterir, uzaklıktan etkilenmez", () => {
+    const upright = postureOf(person(0.3), ASPECT, 5)!;
+    expect([upright.at, upright.head.x, upright.head.y]).toEqual([5, expect.closeTo(0.5), expect.closeTo(0.4)]);
+    expect(upright.leftShoulder.x).toBeLessThan(upright.rightShoulder.x);
+    expect([upright.width, upright.neck, upright.tilt]).toEqual([expect.closeTo(0.4), expect.closeTo(0.75), expect.closeTo(0)]);
+    expect(postureOf(person(0.3, { scale: 0.7 }), ASPECT, 0)!.neck).toBeCloseTo(0.75);
+    expect(postureOf(person(0.22), ASPECT, 0)!.neck).toBeLessThan(0.6);
+    expect(postureOf(person(0.3, { sag: 0.05 }), ASPECT, 0)!.tilt).toBeCloseTo(7.1, 0);
+    // Saçın kapattığı kulak yerine gözlere bakılır; görünmeyen omuz için sayı uydurulmaz.
+    expect(postureOf(person(0.3, { ears: 0.1 }), ASPECT, 0)!.neck).toBeCloseTo(0.8, 1);
+    expect(postureOf(person(0.3, { seen: 0.3 }), ASPECT, 0)).toBeNull();
+    expect(postureOf(undefined, ASPECT, 0)).toBeNull();
+    // Tek sıçrayan bakış örneği bozmaz.
+    expect(typical([0.3, 0.1, 0.31, 0.29, 0.3].map((up, i) => postureOf(person(up), ASPECT, i)!))!.neck).toBeCloseTo(0.75);
+  });
+  it("yalnızca dinleyen varken, 10 saniyede bir bakar; oyunda, tam ekranda ve başka ekranda durup bellekten çıkar", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+    try {
+      const { camera, inner, frame } = open();
+      const got: (Posture | null)[] = [];
+      /** Geçen saniyelerde vücuda kaç kez bakıldı */
+      const looks = async (seconds: number) => {
+        let n = 0;
+        for (let i = 0; i < seconds * 10; i++) {
+          await vi.advanceTimersByTimeAsync(100);
+          if (!frame().includes("body")) continue;
+          n++;
+          await inner.use({ type: "sight", at: performance.now(), came: performance.now(), aspect: ASPECT, took: 1, body: { points: person(0.3), world: [] } });
+        }
+        return n;
+      };
+      expect([await looks(30), inner.eyes.body!.loaded]).toEqual([0, false]);
+      const stop = camera.onPosture((p) => got.push(p));
+      expect(await looks(1)).toBe(1);
+      expect(await looks(60)).toBe(6);
+      expect(got.at(-1)!.neck).toBeCloseTo(0.75);
+      // Örnek alırken sık bakılır.
+      const sample = camera.posture();
+      expect(await looks(2)).toBe(7);
+      expect((await sample)!.neck).toBeCloseTo(0.75);
+      for (const pace of ["game", "light"] as const) {
+        camera.front = pace;
+        expect([await looks(30), inner.eyes.body!.loaded, await camera.posture()]).toEqual([0, false, null]);
+        camera.front = "full";
+        expect(await looks(5)).toBeLessThanOrEqual(1);
+        expect(await looks(20)).toBeGreaterThanOrEqual(1);
+      }
+      await camera.openStudio(() => {});
+      expect([await looks(30), inner.eyes.body!.loaded]).toEqual([0, false]);
+      camera.closeStudio();
+      await looks(20);
+      stop();
+      expect([await looks(30), inner.eyes.body!.loaded]).toEqual([0, false]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

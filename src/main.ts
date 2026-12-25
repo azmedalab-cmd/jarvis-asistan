@@ -190,11 +190,12 @@ if (window.jarvis) {
     const pace = s().lightMode ? activityPace : "full";
     document.body.dataset.pace = pace;
     assistant.camera!.pace = pace;
+    assistant.camera!.front = activityPace;
     // İkisi de kapalıysa öndeki pencereye hiç bakılmaz.
     const watch = s().lightMode || s().gameSummary;
     if (watch === watched) return;
     void bridge.watchActivity((watched = watch));
-    if (!watch) activityPace = "full";
+    if (!watch) assistant.camera!.front = activityPace = "full";
   };
   bridge.onActivity(({ pace, played, recorded }) => {
     activityPace = pace;

@@ -5,6 +5,7 @@ import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTUR
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Found } from "./see";
 import { BodyTrack, Lips, StageHands, type StageFrame, type StageWants } from "./stage";
+import { postureOf, typical, type Posture } from "./posture";
 import { StudioHands, type StudioFrame } from "./studio";
 import type { Look, Model, Sight } from "./vision.worker";
 
@@ -74,6 +75,10 @@ const PAIR_MS = 700;
 const REFIND_MS = 700;
 /** Ortak ekranda eller ya da vücut da izlenirken dudağa bu aralıkla bakılır; ikisi aynı ekran kartını paylaşır. */
 const LIPS_MS = 45;
+/** Duruşa bu aralıkla bakılır; örnek alınırken sık. */
+const POSTURE_MS = 10_000;
+const POSTURE_FAST_MS = 150;
+const POSTURE_READS = 7;
 /** Klavye ve fare kullanılıyor mu diye bu aralıkla sorulur; cevap beklenmez. */
 const BUSY_MS = 200;
 /** Kareler bundan seyrek geliyorsa kamera, ışık yetmediği için her kareyi uzun pozluyordur (akşam saniyede ~10 kare). */
@@ -169,8 +174,14 @@ export class Camera {
   private presence = new Presence(0);
   private seat = new Seat(0);
   private seats = new Set<(here: boolean) => void>();
+  private postures = new Set<(p: Posture | null) => void>();
+  private postureAt = -Infinity;
+  /** Duruş örneği alınıyor: bakışlar burada birikir. */
+  private posing?: (Posture | null)[] | undefined;
   /** Oyun açıkken el, eşya ve mimik aranmaz; tam ekran uygulamada aramalar seyrekleşir. `main.ts` yazar. */
   pace: Pace = "full";
+  /** Öndeki pencerenin gerçek hâli; hafif çalışma ayardan kapalıyken de doğrudur. Duruşa buna göre bakılır. `main.ts` yazar. */
+  front: Pace = "full";
 
   constructor(private deps: CameraDeps) {
     const on = {
@@ -218,6 +229,34 @@ export class Camera {
   }
 
   /**
+   * Duruş uyarısı için: masada oturan kullanıcının baş ve omuzlarının yeri yaklaşık 10 saniyede bir verilir; görünmüyorsa
+   * `null`. Yalnızca normal kamera zaten açıkken çalışır, kamerayı açmaz. Oyunda, tam ekran uygulamada, Atölye'de, ortak
+   * ekranlarda ve masada kimse yokken durur ve vücut modeli bellekten çıkar. Pencere gizliyken de sürer. Oyunu ve tam ekranı
+   * `front` söyler; onun dolması için `main.ts` (`showPace`, `watch`) öndeki pencereyi izliyor olmalıdır. Geri dönen işlev
+   * dinlemeyi bitirir.
+   */
+  onPosture(fn: (p: Posture | null) => void): () => void {
+    this.postures.add(fn);
+    return () => this.postures.delete(fn);
+  }
+
+  /** Şimdiki duruş: dik oturuşu örnek almak için ~1 saniye sık bakılır, ortancası döner. Bakılamıyorsa ya da kişi görünmüyorsa `null`. */
+  async posture(): Promise<Posture | null> {
+    if (this.posing || !this.posturing) return null;
+    const reads: (Posture | null)[] = (this.posing = []);
+    const end = performance.now() + 15_000;
+    while (reads.length < POSTURE_READS && performance.now() < end && this.posturing) await sleep(50);
+    this.posing = undefined;
+    const found = reads.filter((p) => p !== null);
+    return found.length > reads.length / 2 ? typical(found) : null;
+  }
+
+  /** Duruşa bakılabilir mi? */
+  private get posturing(): boolean {
+    return this.state === "on" && this.front === "full" && !this.stage && !this.studio && this.seat.here !== false;
+  }
+
+  /**
    * Atölye ekranını başlatır: her karede ellerin yerini ve tutuşunu `send` ile verir. Açıkken el imleci oynatmaz ve hiçbir
    * komut yapmaz. Kamera kapalıysa açılır. Görüntü `stream` alanındadır (ayna gibi çizin); kamera çıkarılıp takılınca
    * değişir, `onChange` ile izlenir. Kamera yoksa `ok: false` döner; Atölye fareyle çalışır ve kamera takılınca eller gelir.
@@ -259,6 +298,8 @@ export class Camera {
     // Kamera o sırada açılıyorsa yarıda kesilmez.
     while (this.state === "opening") await sleep(50);
     if (this.stage !== stage) return no("Ekran kapandı.");
+    // Duruş için işlemcide çalışan vücut modeli, ekranda ekran kartına geçer.
+    this.eyes.body.place(false);
     // Eller ve yüz ekran kartını paylaşınca eller 70 ms sürüyordu; yüz işlemciye geçince 48.
     this.eyes.face.place(!!(wants.hands && wants.lips));
     // Ekran kartının belleği de az: bu ekranın istemediği modeller bellekten çıkar, sonra kendiliğinden geri gelir.
@@ -649,8 +690,8 @@ export class Camera {
     const stirred = now - this.stirredAt < 1500;
     // Arkada oyun açıkken de kullanıcının önündeki ekran çalışır; oyuna dönülünce durur.
     if (this.stage && (this.pace !== "game" || document.hasFocus())) return this.staged(this.stage, eye, now);
+    if (eye.model === "body") return this.stage ? [] : this.pose(eye, now);
     if (this.pace === "game") return this.glance(eye, now);
-    if (eye.model === "body") return [];
     const tracked = this.studio ? this.studio.hands.count === 1 : this.hands.solo;
     const solo = this.eyes.hand.loaded && tracked && now > this.pairUntil;
 
@@ -707,6 +748,25 @@ export class Camera {
     }
     this.deskAt = now;
     return ["things"];
+  }
+
+  /** Duruş için arada bir vücuda bakılır. İşlemcide çalışır: ekran kartının belleğini tutmaz, tek bakış kimseyi bekletmez. */
+  private pose(eye: Eye, now: number): Look[] {
+    if ((!this.postures.size && !this.posing) || !this.posturing) {
+      // Tam ekrana kısa süre girip çıkan kullanıcıda model her seferinde yeniden yüklenmesin: dönünce de aralık kadar beklenir.
+      if (eye.loaded) {
+        this.postureAt = now;
+        eye.stop();
+      }
+      return [];
+    }
+    if (now - this.postureAt < (this.posing ? POSTURE_FAST_MS : POSTURE_MS)) return [];
+    this.postureAt = now;
+    if (eye.loaded) return ["body"];
+    eye.place(true);
+    // Hazır olunca ilk bakış beklemez; yüklenemezse 10 saniye sonra yeniden denenir.
+    void eye.load().then(() => (this.postureAt = -Infinity), () => {});
+    return [];
   }
 
   /** Ortak ekran açıkken: istenen modeller her kareye bakar, aranan bir şey yokken seyrekleşir, gerisi hiç çalışmaz. */
@@ -834,6 +894,11 @@ export class Camera {
       this.deskKnown = true;
       // Uzaktan geçen biri değil, masadaki kişi: görüntünün en az üçte biri boyunda
       if (this.seats.size && this.seat.person(s.things.some((x) => x.label === "person" && x.score > 0.35 && x.box.height > 0.33), s.at)) this.seated(false);
+    }
+    if (s.body !== undefined && !this.stage) {
+      const posture = postureOf(s.body?.points, s.aspect, s.came);
+      this.posing?.push(posture);
+      this.postures.forEach((fn) => fn(posture));
     }
     if (this.stage) this.present(this.stage, s);
     else if (s.hands) await this.follow(s.hands, s);
