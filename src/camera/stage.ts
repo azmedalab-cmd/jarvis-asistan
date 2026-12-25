@@ -325,8 +325,6 @@ const FAST_MS = 400;
 const HOLD = 0.5;
 /** Bu hızda süzgeç tamamen bırakılır. */
 const LIVE = 0.3;
-/** Modelin baktığı kare bundan eski olamaz; o kadar kare saklanır. */
-const SHOTS = 10;
 
 interface Track {
   /** Elin, modelin son okumasındaki hâli */
@@ -379,7 +377,8 @@ export class StageHands {
   /** Kameranın yeni karesi: eller, modelin son okumasından buraya taşınır. Taşınan el varsa `true`. */
   see(gray: Gray, at: number): boolean {
     const shot = { gray, at };
-    this.shots = [...this.shots.slice(1 - SHOTS), shot];
+    // Sayıyla değil süreyle: bilgisayar yoğunken model 0,3 saniyeyi aşar; baktığı kare atılmışsa el eski yerine sıçrar.
+    this.shots = [...this.shots.filter((s) => at - s.at < TRAIL_MS), shot];
     let any = false;
     for (const track of this.tracks) {
       if (at - track.seenAt > TRAIL_MS) track.trail.ok = false;

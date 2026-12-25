@@ -1304,6 +1304,21 @@ describe("eli iki okuma arasında izleme", () => {
     expect(Math.abs(stage.hands[0]!.y - start)).toBeLessThan(0.03);
   });
 
+  it("bilgisayar yoğunken yarım saniye geç gelen okumada da el yerinde kalır", () => {
+    const stage = new StageHands();
+    // El 0,3'ten 0,6'ya iner ve orada durur; saniyede 30 kare
+    const y = (i: number) => 0.3 + 0.3 * Math.min(1, i / 9);
+    stage.see(scene(0.4, y(0)), 0);
+    stage.update(input(y(0), 0));
+    for (let i = 1; i <= 17; i++) stage.see(scene(0.4, y(i)), i * 33);
+    const before = stage.hands[0]!.y;
+    expect(before).toBeCloseTo(0.618, 1.3);
+    // Modelin gördüğü, 15 kare önceki eldir.
+    stage.update(input(y(2), 2 * 33));
+    expect(Math.abs(stage.hands[0]!.y - before)).toBeLessThan(0.04);
+    expect(stage.hands[0]!.lost).toBe(false);
+  });
+
   it("modelin göremediği hızlı el kaybolmuş sayılmaz", () => {
     const stage = new StageHands();
     path.slice(0, 2).forEach((y, i) => stage.see(scene(0.4, y), i * 33));
