@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>JARVIS küresi</title>
+    <!--
+      Masaüstünde yüzen küre. Bu sayfada kod yoktur: durumu ana pencere yazar (`src/orb.ts`), body[data-phase]:
+      off, lost, waiting, hearing, thinking, speaking · body[data-rest]: küre gizli, hiçbir şey hareket etmez.
+      Hareketler yalnızca opacity ve transform ile yapılır; beklerken hiç hareket yoktur.
+    -->
+    <style>
+      :root { --arc: #6fd8f7; --ember: #ffb85c; --off: #68809a; --bad: #ff9c91; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+      button { position: absolute; inset: 6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; --c: var(--arc); outline: none; }
+      i { position: absolute; border-radius: 50%; box-sizing: border-box; }
+      .shell { inset: 0; background: radial-gradient(circle at 50% 42%, #16283a, #070c13 72%); border: 1.5px solid color-mix(in srgb, var(--c) 55%, #070c13); }
+      .ring { inset: 9px; border: 3px solid color-mix(in srgb, var(--c) 80%, transparent); border-right-color: transparent; border-left-color: transparent; }
+      .core { inset: 23px; background: radial-gradient(circle, #fff, var(--c) 55%, transparent 78%); }
+      .wave { inset: 0; border: 2px solid var(--c); opacity: 0; }
+      button:hover .shell { border-color: var(--c); }
+      [data-phase="off"] button { --c: var(--off); }
+      [data-phase="lost"] button { --c: var(--bad); }
+      [data-phase="speaking"] button { --c: var(--ember); }
+      [data-phase="off"] .core, [data-phase="waiting"] .core { opacity: 0.65; }
+      [data-phase="hearing"] .wave { animation: wave 1.6s ease-out infinite; }
+      [data-phase="thinking"] .ring { animation: turn 1.4s linear infinite; }
+      [data-phase="speaking"] .core { animation: beat 0.9s ease-in-out infinite alternate; }
+      [data-rest] * { animation: none !important; }
+      @keyframes wave { from { opacity: 0.8; transform: scale(0.45); } to { opacity: 0; transform: scale(1); } }
+      @keyframes turn { to { transform: rotate(1turn); } }
+      @keyframes beat { from { transform: scale(0.8); } to { transform: scale(1.25); } }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+    </style>
+  </head>
+  <body data-phase="off">
+    <button type="button" aria-label="Jarvis"><i class="shell"></i><i class="wave"></i><i class="ring"></i><i class="core"></i></button>
+  </body>
+</html>

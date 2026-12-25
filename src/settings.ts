@@ -112,7 +112,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "greet", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -164,6 +164,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           h("span", {}, "Windows ile başlat", h("span", {}, "Bilgisayar açılınca arka planda hazır bekler."))),
         desktop && check("lightMode", "Oyunda hafif çalış", "Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır."),
         desktop && check("gameSummary", "Oyun özeti", "Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir."),
+        desktop && check("orb", "Masaüstünde küre", "Her zaman üstte duran küçük Jarvis: tıklayınca dinler, sürükleyince yer değiştirir, sağ tık pencereyi açar. Oyunda ve tam ekranda gizlenir."),
         desktop && check("pilot", "Pilot", "“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur."),
         h("div", { className: "field" },
           h("span", { className: "label" }, "Ayarları taşı"),

@@ -104,6 +104,8 @@ export interface Settings {
   gameSummary: boolean;
   /** Jarvis öndeki programda düğmelere basıp yazabilsin mi (`src/core/pilot.ts`). */
   pilot: boolean;
+  /** Masaüstünde her zaman üstte duran küre (`src/orb.ts`) */
+  orb: boolean;
 }
 
 /** Hava, güneş saatleri ve yerel haberler için seçilen yer. */

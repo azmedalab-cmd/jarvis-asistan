@@ -4,6 +4,7 @@ import { clockAsked, clockOf, commonFact, factAsked, factOf } from "./ask";
 import { aboutEvent, birthday, clarify, forbids, listen, solve, unfinished, wrongGuess, type ChatContext, type Expect } from "./chat";
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
+import { desktopWish } from "./desktop";
 import { parseDevice } from "./devices";
 import type { Source } from "./brain";
 import { askFact, asksSecret, current, forgets, isQuestion, keyOf, learned, mentions, secret } from "./facts";
@@ -755,6 +756,8 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
 
   const wish = lang === "tr" && store.kind === "desktop" ? pilotWish(text, ctx.tools.pilot?.on ?? false) : null;
   if (wish) return pilot(wish, ctx.tools);
+  const done = lang === "tr" && store.kind === "desktop" ? await desktopWish(text, ctx.tools, sir) : null;
+  if (done !== null) return done;
 
   if (store.kind === "desktop") {
     if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {

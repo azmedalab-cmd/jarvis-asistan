@@ -37,6 +37,10 @@ const bridge = {
   pilotFocused: (hwnd: string): Promise<Focused | null> => ipcRenderer.invoke("pilot:focused", hwnd),
   pilotRun: (hwnd: string, order: Order): Promise<ActionResult> => ipcRenderer.invoke("pilot:run", hwnd, order),
   onPilot: (fn: (on: boolean, why?: "idle" | "stop") => void) => void ipcRenderer.on("pilot", (_e, on, why) => fn(on, why)),
+  // Masaüstünde yüzen küre
+  orbPlace: (at: { x: number; y: number } | null): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:place", at),
+  orbDrag: (step: "start" | "move" | "end"): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:drag", step),
+  orbShow: (on: boolean): Promise<void> => ipcRenderer.invoke("orb:show", on),
   // Atölye: 3D model arama ve indirme, camın üstünde duran pencere düğmeleri
   findModels: (words: string, fresh: boolean): Promise<Search> => ipcRenderer.invoke("models:find", words, fresh),
   loadModel: (id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> => ipcRenderer.invoke("models:load", id, asked),

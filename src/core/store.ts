@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lightMode: true,
   gameSummary: true,
   pilot: true,
+  orb: true,
 };
 
 export function newId(): string {

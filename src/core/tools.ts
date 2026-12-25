@@ -433,6 +433,8 @@ const TOOLS: Tool[] = [
       awayMinutes: { type: "number", description: "Masadan kalkınca ekranların kapanması için beklenecek dakika (1-60)" },
       lightMode: { type: "boolean", description: "Oyun ya da tam ekran uygulama açıkken hafif çalışsın" },
       gameSummary: { type: "boolean", description: "Oyun kapanınca ne kadar oynandığını söylesin" },
+      pilot: { type: "boolean", description: "Öndeki programı senin kullanmana izin" },
+      orb: { type: "boolean", description: "Masaüstünde yüzen küre görünsün mü" },
       uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
     } satisfies Partial<Record<keyof Settings, Schema>>,
     required: [],

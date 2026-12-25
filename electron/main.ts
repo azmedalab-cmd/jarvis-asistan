@@ -13,10 +13,12 @@ import { ActivityWatch, PcReader } from "./activity";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
+import { ORB_OPTIONS, OrbWindow } from "./orb";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
 
 const ORIGIN = "app://jarvis";
+const ORB_PAGE = `${ORIGIN}/kure.html`;
 const HOTKEY = "Control+Alt+J";
 const WEB_ROOT = path.join(__dirname, "../dist");
 
@@ -48,6 +50,7 @@ const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("vi
 const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings);
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
+const orb = new OrbWindow();
 let models: Models | undefined;
 
 const CSP = [
@@ -127,10 +130,14 @@ function createWindow(): void {
   win.on("hide", visible(false));
   win.on("minimize", visible(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === ORB_PAGE) return { action: "allow", overrideBrowserWindowOptions: ORB_OPTIONS };
     const safe = safeUrl(url);
     if (safe) void shell.openExternal(safe);
     return { action: "deny" };
   });
+  win.webContents.on("did-create-window", (w) => orb.adopt(w, ORB_PAGE));
+  // Sayfa yenilenirse küreyi açan kod gider; yenisi kendi küresini açar.
+  win.webContents.on("did-navigate", () => orb.close());
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   void win.loadURL(`${ORIGIN}/index.html`);
 }
@@ -352,6 +359,9 @@ function registerIpc(): void {
   handle("pilot:look", (hwnd?: string) => pilot.look(hwnd));
   handle("pilot:focused", (hwnd: string) => pilot.focused(hwnd));
   handle("pilot:run", (hwnd: string, order: Order) => pilot.run(hwnd, order));
+  handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
+  handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
+  handle("orb:show", (on: boolean) => orb.show(on === true));
   handle("world:get", readWorld);
   handle("screens:list", displays);
   handle("screens:identify", identify);
@@ -391,7 +401,10 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     createTray();
     // Ekran çıkarılınca ya da çözünürlüğü değişince örtü yanlış yerde kalmasın.
-    screen.on("display-removed", (_e, d) => dim(String(d.id), 100));
+    screen.on("display-removed", (_e, d) => {
+      dim(String(d.id), 100);
+      orb.settle();
+    });
     screen.on("display-metrics-changed", (_e, d) => covers.get(String(d.id))?.setBounds(d.bounds));
     globalShortcut.register(HOTKEY, () => win?.webContents.send("talk"));
   });
