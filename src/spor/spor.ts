@@ -33,6 +33,8 @@ const ANY_MS = 4000;
 const HINT_AFTER_MS = 2500;
 /** Düzeltme yazısı en az bu kadar durur ki okunabilsin; yanlış bu sırada düzelirse yeşile döner. */
 const READ_MS = 2200;
+/** Yer yazısı bu kadar sürmeden değişmez; kıpırdanınca yanıp sönmesin. */
+const NOTE_MS = 400;
 /** Uzun arada kamera ve vücut modeli boşuna çalışmasın; sürdürünce yeniden açılır. */
 const PAUSE_OFF_MS = 60_000;
 
@@ -88,6 +90,7 @@ export class Spor {
   private spoken = new Map<string, number>();
   private spokeAt = -Infinity;
   private fixed = { text: "", at: -Infinity };
+  private noted = { text: "", at: 0 };
   private pending?: { text: string; at: number } | undefined;
 
   constructor(private deps: SporDeps) {
@@ -405,7 +408,9 @@ export class Spor {
     this.fix.hidden = !this.fixed.text;
     this.fix.classList.toggle("ok", !fault);
     if (fault) this.placeFix(spot);
-    put(this.note, this.noteText(workout!, v));
+    const note = this.noteText(workout!, v);
+    if (note !== this.noted.text) this.noted = { text: note, at: now };
+    if (now - this.noted.at >= NOTE_MS) put(this.note, note);
     this.root.dataset.fault = fault ? "yes" : "";
   }
 
@@ -416,8 +421,9 @@ export class Spor {
     if (camera.state === "opening" || (this.frame === undefined && camera.state === "on")) return camera.state === "on" ? "Kamera hazırlanıyor." : camera.text;
     if (this.blind) return `${camera.state === "missing" ? camera.text : "Kamerayı açamadım."} Modelle birlikte yapın, bitince “Seti bitir”e basın.`;
     if (!v) return "";
+    // Aynı anda tek söz: düzeltme dururken yer önerisi beklesin.
+    if (v.state !== "away" && (v.faults.length || this.fixed.text)) return "";
     if (v.hint) return v.hint;
-    if (v.faults.length || this.fixed.text) return "";
     return v.state === "ready" && !v.reps ? "Hazır. Modelle birlikte başlayın." : v.state === "away" ? `${coach.exercise.start}.` : "";
   }
 
