@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src/camera/gestures";
 import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
-import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Usual, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
+import { AWAY_MS, describeDesk, describeHeld, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Usual, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
 import { postureOf, typical, type Posture } from "../src/camera/posture";
 import { shrink, Trail } from "../src/camera/flow";
 import { ahead, angleAt, arrival, bendsOf, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
@@ -681,6 +681,27 @@ describe("yüz, hareket ve oda", () => {
     const f = (...labels: string[]) => labels.map((label) => ({ label, score: 0.7 }));
     expect(describeRoom([f("chair", "chair", "bed"), f("chair", "chair", "bed", "airplane"), f("chair", "chair", "cat"), f("chair", "chair", "bed"), f("bed"), f("chair", "chair", "bed")])).toBe("İki sandalye ve bir yatak görüyorum.");
     expect(describeRoom([[], [], []])).toContain("göremedim");
+  });
+  it("eldekini ele değen eşyadan bulur; emin değilse öyle söyler, tanımadığını uydurmaz", () => {
+    const hand = { x: 0.4, y: 0.4, width: 0.12, height: 0.2 };
+    const phone = (score: number, x = 0.42) => ({ label: "cell phone", score, box: { x, y: 0.35, width: 0.08, height: 0.16 } });
+    const ask = (...things: { label: string; score: number; box?: Box }[]) => describeHeld(Array.from({ length: 3 }, () => ({ things, hands: [hand] })));
+    expect(ask(phone(0.7))).toBe("Elinizde bir telefon görüyorum.");
+    expect(ask(phone(0.4))).toBe("Emin değilim, elinizdeki telefon olabilir.");
+    // Masadaki telefon, arkadaki kitaplık, kişinin kendisi ve elin benzetildiği kravat elde değildir.
+    const big = { x: 0.1, y: 0.1, width: 0.8, height: 0.8 };
+    expect(ask(phone(0.9, 0.8), { label: "book", score: 0.9, box: big }, { label: "person", score: 0.95, box: hand }, { label: "tie", score: 0.55, box: hand })).toBe("Elinizi görüyorum ama elinizde tanıdığım bir eşya yok.");
+    expect(describeHeld([{ things: [phone(0.9)], hands: [] }])).toMatch(/^Elinizi göremiyorum/);
+    // Üç karenin birinde görünen yanlış okuma söylenmez.
+    expect(describeHeld([phone(0.9), null, null].map((p) => ({ things: p ? [p] : [], hands: [hand] })))).toMatch(/tanıdığım bir eşya yok/);
+  });
+  it("masadakileri sayar, dağınık ya da toplu demez; masayı görmüyorsa söyler", () => {
+    const cup = { label: "cup", score: 0.6 };
+    const said = describeDesk([[cup, cup, { label: "chair", score: 0.9 }], [cup, cup], [cup]]);
+    expect(said).toMatch(/^Masada iki bardak görüyorum\. Kağıt, kalem ve kablo/);
+    expect(said).not.toMatch(/sandalye|toplu/);
+    expect(describeDesk([[{ label: "dining table", score: 0.7 }]])).toMatch(/^Masanızı görüyorum ama/);
+    expect(describeDesk([[{ label: "bed", score: 0.7 }]])).toMatch(/^Masanızı göremiyorum/);
   });
   it("önce takılı kamerayı seçer", () => {
     const list = ["OBS Virtual Camera", "Integrated Camera", "USB Camera"].map((label) => ({ label, deviceId: label }));
