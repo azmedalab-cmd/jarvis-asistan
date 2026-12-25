@@ -74,6 +74,9 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Ekrana yazılan metin** `h()` ile metin olarak eklenir, `innerHTML` kullanılmaz.
 - **Ücretsiz kullanım esastır.** Kullanıcı projeye para harcamak istemiyor: API anahtarı isteğe bağlıdır, anahtar yokken `src/core/local.ts` komutları karşılar ve hiçbir akış anahtar istemez.
 - **Mikrofon doğrudan okunur** (`listener.ts`, `readTrack`), AudioContext'ten geçmez: o, hoparlörün saatiyle ilerliyor ve bilgisayar meşgulken mikrofon sesinin yarısından çoğu kayboluyordu; sözler bu yüzden yanlış duyuluyordu. Yedek yol da hoparlöre bağlanmaz (`sinkId: none`).
+- **Söyleyeni tanıma** (`src/voice/who.ts`) yalnızca emin olunca susturur; eşikler gerçek kişilerle ölçüldü. Model yalnızca Jarvis'e söylenen söz için çalışır (söz başına ~0,5 sn), mikrofon düğmesine basan hiç denetlenmez. Sesin izi yedeğe ve Claude'a gitmez.
+- **Ultron sesi** (`src/voice/effect.ts`): motordan hızlı ses istenir, yavaş çalınır; `pitchOf` iki yerde de aynı efektle kullanılmalı, yoksa konuşma hızı bozulur.
+- **Spor ve oyun sesleri mikrofon açıkken de çalar**, kullanıcı konuşurken susar (`userTalking`). Perdesi kayan ses eklenmez: konuşma algılama modeli onu insan sesi sanıyor.
 - **Mikrofon kullanıcı kapatana kadar açık kalır**, pencere gizliyken de. Kopan mikrofon kendiliğinden yeniden bağlanır (`src/assistant.ts`, `scheduleRetry`).
 - **Ses tanıma ipucunda mod adı olmaz** (`speechHints`): model, olmayan modu listedekine benzetip yanlışını çalıştırıyor.
 - **Türkçede ses tanıma `kulak` modelidir** (`src/voice/kulak.ts`), işlemcide çalışır. Whisper yalnızca Almanca ve İngilizce içindir: ekran kartı doluyken bir cümle yarım dakika sürebiliyor.

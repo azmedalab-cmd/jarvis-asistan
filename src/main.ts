@@ -154,6 +154,7 @@ const assistant: Assistant = new Assistant(store, platform, {
   confirm: askConfirm,
   mode: (routine, step, ok) => look.mode(routine, step, ok),
   alarm: () => sounds.alarm(),
+  teachVoice: () => void platform.show().then(() => settings.teachVoice()),
 });
 
 // ---- Kamera (yalnızca masaüstü; kullanıcı açana kadar kapalı) ----
@@ -286,7 +287,7 @@ async function openOyun(): Promise<Oyun> {
     sound: {
       element: () => assistant.speaker.output.element(),
       volume: () => (s().uiSounds ? s().uiVolume : 0),
-      quiet: () => assistant.speaker.audible || assistant.phase() === "hearing",
+      quiet: () => assistant.speaker.audible || assistant.userTalking,
     },
     records: () => store.state.games,
     setRecord: (id, record) => store.setGame(id, record),
@@ -317,6 +318,7 @@ async function openSpor(): Promise<Spor> {
     save: (next) => store.setSpor(next),
     say: (text) => s().speakReplies && assistant.speaker.speak(text),
     speaking: () => assistant.speaker.active,
+    sound: sounds.spor,
     closed: () => {
       spor = undefined;
       reactor.wake();

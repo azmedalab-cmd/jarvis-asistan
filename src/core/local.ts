@@ -27,6 +27,7 @@ import { pilotWish } from "./pilot";
 import { remind } from "./reminders";
 import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
+import { voiceWish } from "./voice-wish";
 
 /**
  * Claude'a gitmeden anlaşılan komutlar: ücretsiz, internetsiz ve anında.
@@ -618,6 +619,7 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     say: touched,
     sleep: async () => {},
     get: async () => Promise.reject(new Error("deneme")),
+    ...(ctx.tools.teachVoice && { teachVoice: touched }),
     ...(ctx.tools.clipboard && { clipboard: { read: async () => (touched(), { kind: "empty" as const }), clear: async () => touched() } }),
     ...(ctx.tools.upkeep && {
       upkeep: { programs: async () => (touched(), []), memory: async () => (touched(), []), startup: async () => (touched(), []), setStartup: async () => (touched(), false), temp: async () => (touched(), { size: 0, count: 0 }), cleanTemp: async () => (touched(), { size: 0, count: 0 }), bin: async () => (touched(), { size: 0, count: 0 }), emptyBin: async () => (touched(), false), open: async () => touched() },
@@ -725,6 +727,8 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     return sir(now.toLocaleDateString(LOCALE[lang], { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   }
   if (lang === "tr") {
+    const voice = voiceWish(t, ctx.tools, sir);
+    if (voice !== null) return voice;
     const kept = await remind(text, store, (ctx.talk ??= newTalk()), now, ctx.tools.confirm, sir);
     if (kept) return kept;
     if (wantsBriefing(text)) return briefing(ctx.tools, now, honorific, ctx.sources);

@@ -5,6 +5,7 @@ import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { cached as download } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
+import type { Effect } from "./effect";
 import { WEIGHTS, splitWeights } from "./onnx";
 import { polish } from "./pcm";
 import { cleanForTts } from "./tts-text";
@@ -14,6 +15,8 @@ export interface Utterance {
   lang: string;
   voice: string;
   speed: number;
+  /** Ses hazır olunca uygulanacak efekt; ses ona göre hızlı istenmiştir, bu yüzden sesle birlikte geri verilir. */
+  effect: Effect;
 }
 export type TtsIn =
   | { type: "load"; warm: Utterance }
@@ -22,7 +25,7 @@ export type TtsIn =
 export type TtsOut =
   | { type: "progress"; loaded: number; total: number }
   | { type: "ready"; device: Device }
-  | { type: "audio"; id: number; pcm: Float32Array; sampleRate: number; ms: number }
+  | { type: "audio"; id: number; pcm: Float32Array; sampleRate: number; ms: number; effect: Effect }
   | { type: "error"; id?: number; message: string; fatal: boolean };
 
 const post = (m: TtsOut, transfer: Transferable[] = []) => self.postMessage(m, { transfer });
@@ -172,7 +175,7 @@ async function handle(m: TtsIn): Promise<void> {
   const t = performance.now();
   const pcm = await voiceOf(m);
   if (m.id < cancelledBefore) return;
-  post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t }, [pcm.buffer]);
+  post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t, effect: m.effect }, [pcm.buffer]);
 }
 
 let queue = Promise.resolve();

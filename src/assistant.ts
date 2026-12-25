@@ -18,8 +18,9 @@ import { newTalk, YES } from "./core/talk";
 import type { ToolContext } from "./core/tools";
 import type { Routine, ScreenInfo } from "./core/types";
 import type { Platform } from "./platform";
-import { BrowserListener, MicError, WhisperEngine, WhisperListener, localModel, type Again, type Listener } from "./voice/listener";
+import { BrowserListener, MicError, WhisperEngine, WhisperListener, localModel, type Again, type Listener, type Who } from "./voice/listener";
 import { Speaker, readyPhrase } from "./voice/speaker";
+import { isStranger, type Heard } from "./voice/who";
 
 /** off: mikrofon kapalı · lost: mikrofona ulaşılamıyor, yeniden deneniyor · waiting: adını bekliyor · hearing: komut bekliyor */
 export type Phase = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaking";
@@ -33,6 +34,8 @@ export interface AssistantUi {
   error(text: string, kind?: string): void;
   confirm(question: string): Promise<boolean>;
   mode?(routine: Routine, step?: number, ok?: boolean): void;
+  /** "Sesimi öğren" dendi: ayarlarda öğrenme başlasın. */
+  teachVoice?(): void;
   /** Sayaç çaldı. */
   alarm?(): void;
 }
@@ -53,7 +56,11 @@ const RETRY_MS = 5000;
 const OFFER_MS = 90_000;
 /** Kullanılmayan ses modeli bu kadar sonra bellekten çıkar (ms). */
 export const UNUSED_MS = 3 * 60_000;
+/** Sözün bittiği haberi gelmezse (kısa bir gürültüyse) bu kadar sonra konuşma bitmiş sayılır (ms). */
+const TALK_MS = 5000;
 const NAME_LIKE = 0.78;
+/** "Başka bir ses duydum" haberi en çok bu sıklıkta yazılır (ms); televizyon açıkken ekran dolmasın. */
+const STRANGER_MS = 10 * 60_000;
 /** Meşgulken söylenen söz bundan eskiyse artık cevaplanmaz. */
 const WAITING_MS = 30_000;
 /** Kapalıyken süresi dolan sayaç, bu kadar geçmediyse açılınca yine de söylenir. */
@@ -74,6 +81,11 @@ export class Assistant {
   private apps: string[] = [];
   private talkState = newTalk();
   micLevel = 0;
+  private talkingUntil = 0;
+  /** Kullanıcı şu an Jarvis'e bir şey söylüyor; oyun ve spor sesleri susar. */
+  get userTalking(): boolean {
+    return Date.now() < this.talkingUntil && this.phase() === "hearing";
+  }
   /** Yalnızca masaüstünde */
   camera?: Camera;
   studio?: Studio;
@@ -111,6 +123,7 @@ export class Assistant {
         return ui.confirm(q);
       },
       say: (t) => this.say(t),
+      teachVoice: () => ui.teachVoice?.(),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
       events: platform.events,
@@ -234,10 +247,14 @@ export class Assistant {
     const s = this.store.state.settings;
     const { lang } = s;
     const events = {
-      onText: (t: string, again: Again) => void this.heard(t, again),
+      onText: (t: string, again: Again, who?: Who) => {
+        this.talkingUntil = 0;
+        void this.heard(t, again, who);
+      },
       onSpeech: () => {
+        this.talkingUntil = Date.now() + TALK_MS;
         // Komut penceresi, kullanıcı konuşurken kapanmasın.
-        if (this.phase() === "hearing" && s.wakeWord) this.openHearing(12_000);
+        if (this.phase() === "hearing" && s.wakeWord) this.openHearing(12_000, false);
       },
       onLevel: (l: number) => (this.micLevel = l),
       onError: (m: string) => this.ui.error(m),
@@ -263,6 +280,8 @@ export class Assistant {
     this.listener = listener;
     this.listening = true;
     if (this.speaker.audible) listener.setMuted(true);
+    // Kişi tanıma ilk sözden önce hazır olsun, o söz bekletilmesin.
+    if (s.onlyMe && this.store.state.voice && s.sttEngine !== "browser") void this.whisper.loadWho(() => {}).catch(() => {});
     this.update();
     // Model yüklenirken dil değiştiyse yanlış model açılmıştır.
     if (this.store.state.settings.lang !== lang) await this.restartListening();
@@ -298,10 +317,14 @@ export class Assistant {
     }
     if (!this.listening) await this.startListening(onProgress);
     this.openHearing(12_000);
+    // Düğmeye basan bilgisayarın başındadır: sesi tanınmasa da (hastayken, uzaktan) dinlenir.
+    this.trustedUntil = this.hearingUntil;
   }
 
-  private openHearing(ms: number): void {
+  /** `asked`: süreyi Jarvis ya da kullanıcı açtı; değilse yalnızca konuşma sürdüğü için uzuyordur. */
+  private openHearing(ms: number, asked = true): void {
     this.hearingUntil = Date.now() + ms;
+    if (asked) this.askedUntil = this.hearingUntil;
     clearTimeout(this.hearingTimer);
     this.hearingTimer = setTimeout(() => this.update(), ms + 20);
     this.update();
@@ -320,7 +343,7 @@ export class Assistant {
     this.update();
   }
 
-  private waiting?: { raw: string; again: Again; at: number };
+  private waiting?: { raw: string; again: Again; at: number } | undefined;
 
   private answerWaiting(): void {
     const { waiting } = this;
@@ -331,18 +354,48 @@ export class Assistant {
     void this.heard(waiting.raw, waiting.again);
   }
 
-  private async heard(raw: string, again: Again): Promise<void> {
+  // ---- Kim konuşuyor ----
+
+  /** Ses öğretilirken duyulanlar komut sayılmaz, buraya verilir. */
+  lesson?: ((text: string, heard: Heard | null) => void) | undefined;
+  private askedUntil = 0;
+  private trustedUntil = 0;
+  private toldStranger = -Infinity;
+
+  /** Yalnızca kullanıcıya cevap verilecekse ve söyleyen kesin olarak başkasıysa `true` */
+  private async stranger(who?: Who): Promise<boolean> {
+    const { voice, settings } = this.store.state;
+    if (!settings.onlyMe || !voice || !who || Date.now() < this.trustedUntil) return false;
+    const heard = await who().catch(() => null);
+    if (!heard || !isStranger(voice, heard)) return false;
+    // Televizyon konuştukça dinleme süresi uzayıp gitmesin.
+    this.hearingUntil = Math.min(this.hearingUntil, this.askedUntil);
+    this.update();
+    if (performance.now() - this.toldStranger > STRANGER_MS) {
+      this.toldStranger = performance.now();
+      this.ui.info("Başka bir ses duydum, cevap vermedim. Siz söylediyseniz mikrofona dokunup yeniden söyleyin.");
+    }
+    return true;
+  }
+
+  private async heard(raw: string, again: Again, who?: Who): Promise<void> {
     const text = raw.trim();
     const s = this.store.state.settings;
+    if (this.lesson) return void (text && this.lesson(text, (await who?.(true).catch(() => null)) ?? null));
     if (isNoise(text) || this.speaker.audible) return;
     const command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
       if (STOP_WORDS.has(fold(command ?? text))) this.interrupt();
       // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Jarvis'e söylenen.
-      else if (command !== null || !s.wakeWord) this.waiting = { raw: command ?? text, again, at: Date.now() };
+      else if ((command !== null || !s.wakeWord) && !(await this.stranger(who))) {
+        this.waiting = { raw: command ?? text, again, at: Date.now() };
+        // Ses incelenirken iş bitmiş olabilir.
+        this.answerWaiting();
+      }
       return;
     }
     if (command === null && this.phase() !== "hearing") return;
+    if (await this.stranger(who)) return;
     // Zaten dinlerken tek başına söylenen "Şerbis" de addır; adını beklerken bu kadar gevşek davranılmaz.
     const called = command === null && !/\s/.test(text) && alike(text, s.assistantName) >= NAME_LIKE;
     if (command === "" || called) {

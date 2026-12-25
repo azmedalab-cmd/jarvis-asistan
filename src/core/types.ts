@@ -68,6 +68,8 @@ export interface Settings {
   effort: Effort;
   webSearch: boolean;
   wakeWord: boolean;
+  /** Yalnızca sesi öğrenilen kişiye cevap ver (`src/voice/who.ts`). */
+  onlyMe: boolean;
   /** Cevaptan sonra uyandırma adı gerekmeden dinlenen süre (saniye). */
   followUpSeconds: number;
   /** Cevaplar sesli okunsun mu; kapalıyken yalnızca yazılır. */
@@ -81,6 +83,8 @@ export interface Settings {
   speechRate: number;
   volume: number;
   jarvisEffect: boolean;
+  /** Jarvis'in sesi derin ve metalik olsun (`src/voice/effect.ts`) */
+  ultronVoice: boolean;
   /** Düğme, pencere, mod ve uyarı sesleri */
   uiSounds: boolean;
   uiVolume: number;
@@ -244,6 +248,8 @@ export interface AppState {
   /** En son başlatılan modun kimliği */
   lastMode: string;
   screens: SavedScreen[];
+  /** Kullanıcının sesinin izi (`src/voice/who.ts`); yedek dosyasına yazılmaz. */
+  voice: number[] | null;
   /** Oyun ekranındaki rekorlar; anahtarı oyunun kimliği */
   games: Record<string, GameRecord>;
   /** Spor programı ve yapılanların sayıları */

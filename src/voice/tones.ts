@@ -191,6 +191,19 @@ const RECIPES = {
   holoDrop: { db: -26, motion: "atölye: bırakma", make: () => new Sheet(0.24).air(2400, 900, 0, 0.09, 0.3, 0.2).glass(A5, 0, 0.45, 0.024).glass(D5, 0.04, 0.6, 0.036).room(0.2) },
   /** Atölye: hepsi kaldırılınca; ışık dağılır */
   holoClear: { db: -19, motion: "atölye: sıfırlama", make: () => new Sheet(0.8).air(4400, 600, 0, 0.45, 0.5, 0.2).glass(D6, 0, 0.45, 0.05, 0.4).glass(A5, 0.09, 0.45, 0.06, -0.4).glass(D5, 0.19, 0.5, 0.09).room(0.35) },
+  // Spor: kullanıcı ekrandan uzaktadır, ses neyin sayıldığını söyler. Mikrofon açıkken de çaldığı için yalnızca cam ve tahta sesi vardır.
+  /** Yerini aldı, başlayabilir */
+  sporReady: { db: -17, motion: "spor: hazır", make: () => new Sheet(0.5).glass(D5, 0, 0.6, 0.06, -0.2).glass(A5, 0.09, 0.8, 0.1, 0.2).room(0.3) },
+  /** Tekrar sayıldı; set ilerledikçe yükselir (`LADDER`) */
+  sporRep: { db: -19, motion: "spor: sayı", make: () => new Sheet(0.24).glass(D5, 0, 1, 0.04).glass(D6, 0.004, 0.25, 0.02).room(0.2) },
+  /** Yarım tekrar, sayılmadı */
+  sporHalf: { db: -20, motion: "spor: düzeltme", make: () => new Sheet(0.2).wood(392, 0, 1, 0.028).room(0.15) },
+  /** Dinlenmenin ve sürenin son saniyeleri */
+  sporTick: { db: -23, motion: "spor: sayı", make: () => new Sheet(0.12).glass(A5, 0, 1, 0.018).room(0.15) },
+  /** Set bitti */
+  sporSet: { db: -16, motion: "spor: set", make: () => new Sheet(0.8).glass(D5, 0, 0.6, 0.08, -0.3).glass(FS5, 0.08, 0.6, 0.09, 0.1).glass(A5, 0.16, 0.8, 0.14, 0.3).room(0.35) },
+  /** Günün sporu bitti */
+  sporDone: { db: -14, motion: "spor: son", make: () => new Sheet(1.3).glass(D5, 0, 0.6, 0.12, -0.4).glass(A5, 0.12, 0.6, 0.14, 0.3).glass(D6, 0.24, 0.6, 0.18, -0.2).glass(FS6, 0.38, 0.5, 0.24, 0.2).room(0.45) },
   /** Sayaç çaldı; arayüz sesleri kapalıyken de duyulur */
   alarm: {
     db: -7,

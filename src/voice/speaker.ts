@@ -1,5 +1,6 @@
 import type { Lang, Settings } from "../core/types";
 import { LANG_PROFILES } from "../core/store";
+import { paceOf, pitchOf, withEffect, type Effect } from "./effect";
 import { Output } from "./output";
 import { envelope, wav } from "./pcm";
 import { spokenParts } from "./tts-text";
@@ -17,9 +18,11 @@ export interface SpeakerEvents {
 /** Yalnızca adı söylenince verdiği yanıt. */
 export const readyPhrase = (s: Settings) => `${[LANG_PROFILES[s.lang].ready, s.honorific].filter(Boolean).join(", ")}.`;
 
-/** Cümleler arasındaki nefes (sn) ve efektin yankısı (sn) */
+/** Hazır sese uygulanan efekt; Ultron sesi seçiliyken Jarvis'inki kullanılmaz. */
+export const effectOf = (s: Settings): Effect => (s.ultronVoice ? "ultron" : s.jarvisEffect ? "jarvis" : "");
+
+/** Cümleler arasındaki nefes (sn) */
 const BREATH = 0.15;
-const ECHO = 0.35;
 /** Reaktör için saniyedeki ses düzeyi sayısı */
 const LEVELS = 50;
 /** Ses bu sürede (ms) çalmaya başlamazsa o cümle geçilir; sıra takılı kalmasın. */
@@ -118,7 +121,8 @@ export class Speaker {
 
   private utterance(text: string): Utterance {
     const s = this.settings();
-    return { text, lang: s.lang, voice: s.voice, speed: 1.05 * s.speechRate * LANG_PROFILES[s.lang].rate };
+    const effect = effectOf(s);
+    return { text, lang: s.lang, voice: s.voice, speed: (1.05 * s.speechRate * LANG_PROFILES[s.lang].rate * paceOf(effect)) / pitchOf(effect), effect };
   }
 
   private send(m: TtsIn): void {
@@ -208,19 +212,19 @@ export class Speaker {
     void this.output.route();
   }
 
-  private async prepare(m: { id: number; pcm: Float32Array; sampleRate: number }): Promise<void> {
-    if (!this.outstanding.has(m.id)) return;
-    const channels = this.settings().jarvisEffect ? await withEffect(m.pcm, m.sampleRate) : [m.pcm];
-    if (!this.outstanding.has(m.id)) return;
+  private async prepare({ id, pcm, sampleRate, effect }: Extract<TtsOut, { type: "audio" }>): Promise<void> {
+    if (!this.outstanding.has(id)) return;
+    const channels = await withEffect(pcm, sampleRate, effect);
+    if (!this.outstanding.has(id)) return;
     const el = this.free.pop() ?? this.output.element();
-    const url = URL.createObjectURL(wav(channels, m.sampleRate));
+    const url = URL.createObjectURL(wav(channels, sampleRate));
     el.src = url;
     this.queue.push({
-      id: m.id,
+      id,
       url,
       el,
-      levels: envelope(m.pcm, m.sampleRate, LEVELS),
-      end: m.pcm.length / m.sampleRate,
+      levels: envelope(pcm, sampleRate * pitchOf(effect), LEVELS),
+      end: pcm.length / (sampleRate * pitchOf(effect)),
     });
     this.next();
   }
@@ -308,7 +312,8 @@ export class Speaker {
     if (voice) u.voice = voice;
     u.rate = s.speechRate;
     u.volume = s.volume;
-    u.pitch = 0.9;
+    // Sistemin sesi işlenemez, yalnızca pesleştirilebilir.
+    u.pitch = s.ultronVoice ? 0.5 : 0.9;
     u.onstart = () => this.sounding();
     u.onend = u.onerror = () => this.finish(id);
     synth.speak(u);
@@ -341,42 +346,4 @@ export function fadeOut(el: HTMLAudioElement): void {
     } else el.pause();
   };
   down();
-}
-
-/** Sesi önceden, arka planda işler; çalarken bilgisayara iş kalmaz. */
-async function withEffect(pcm: Float32Array, rate: number): Promise<Float32Array[]> {
-  const ctx = new OfflineAudioContext(2, pcm.length + Math.ceil(rate * ECHO), rate);
-  const buffer = ctx.createBuffer(1, pcm.length, rate);
-  buffer.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
-  const source = new AudioBufferSourceNode(ctx, { buffer });
-  buildEffect(ctx, source, ctx.destination);
-  source.start();
-  const out = await ctx.startRendering();
-  return [out.getChannelData(0), out.getChannelData(1)];
-}
-
-/** Hafif "hoparlörden gelen yapay zeka" tınısı: netlik, ince bir ikizleme ve kısa bir oda yankısı. */
-function buildEffect(ctx: BaseAudioContext, input: AudioNode, output: AudioNode): void {
-  const lowCut = new BiquadFilterNode(ctx, { type: "highpass", frequency: 95 });
-  const presence = new BiquadFilterNode(ctx, { type: "peaking", frequency: 2900, Q: 0.9, gain: 3.5 });
-  const compressor = new DynamicsCompressorNode(ctx, { threshold: -20, ratio: 3, attack: 0.004, release: 0.16 });
-  input.connect(lowCut).connect(presence).connect(compressor).connect(output);
-
-  const twin = new DelayNode(ctx, { delayTime: 0.011 });
-  const twinGain = new GainNode(ctx, { gain: 0.22 });
-  presence.connect(twin).connect(twinGain).connect(compressor);
-
-  const room = new ConvolverNode(ctx, { buffer: impulse(ctx, ECHO) });
-  const roomGain = new GainNode(ctx, { gain: 0.1 });
-  presence.connect(room).connect(roomGain).connect(output);
-}
-
-function impulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
-  const length = Math.floor(ctx.sampleRate * seconds);
-  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const data = buffer.getChannelData(c);
-    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
-  }
-  return buffer;
 }

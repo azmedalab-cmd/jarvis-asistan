@@ -15,7 +15,8 @@ import type { Platform } from "./platform";
 import { postureSettings } from "./spor/durus-settings";
 import { browserSpeechAvailable } from "./voice/listener";
 import { onDevices } from "./voice/output";
-import { systemVoices } from "./voice/speaker";
+import { effectOf, systemVoices } from "./voice/speaker";
+import { voiceTeaching } from "./voice-teach";
 import { loadVoice, voiceDownloaded } from "./voice-setup";
 
 const STEP_LABEL: Record<StepAction, string> = {
@@ -95,6 +96,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
 
   const set = (patch: Partial<Settings>) => store.patchSettings(patch);
 
+  const teaching = voiceTeaching(store, assistant);
+
   // ---- Alan yardımcıları ----
 
   const field = (label: string, control: HTMLElement, hint?: string) => {
@@ -115,7 +118,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet" | "postureWatch", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet" | "postureWatch", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -308,6 +311,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         assistant.isListening && hearingMeter(),
         check("wakeWord", "Adını söyleyince uyan", `Kapalıyken duyduğu her şeyi komut sayar. Şu an: “${s().assistantName}, …”`),
         range("followUpSeconds", "Cevaptan sonra dinleme", 0, 30, 1, (n) => (n ? `${n} saniye` : "kapalı"), "Bu sürede adını söylemeden konuşmaya devam edebilirsiniz.")),
+      ...(canPick ? [group("Sizi tanısın", teaching.node)] : []),
       group("Konuşurken",
         check("speakReplies", "Sesli cevap ver", "Kapalıyken cevaplar yalnızca yazılır."),
         h("div", { className: "two" },
@@ -321,7 +325,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         "setSinkId" in HTMLMediaElement.prototype && jarvis
           ? select("outputDevice", "Ses çıkışı", outputs, assistant.speaker.output.missing ? "Takılana kadar Windows'un varsayılanı kullanılır." : undefined)
           : h("div", { className: "field" }, h("span", { className: "label" }, "Ses çıkışı"), h("p", { className: "hint" }, "Cihazın varsayılan hoparlörü kullanılır.")),
-        jarvis && check("jarvisEffect", "Jarvis efekti", "Sese hafif bir hoparlör yankısı ekler."),
+        jarvis && effect(),
         h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => {
           assistant.speaker.stop();
           assistant.speaker.speak(SAMPLE[s().lang](s().honorific));
@@ -330,6 +334,14 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         check("uiSounds", "Düğme sesleri", "Düğmeler, pencereler, modlar ve uyarılar kısa sesler çıkarır. Jarvis konuşurken ve sizi dinlerken susar."),
         range("uiVolume", "Düğme seslerinin düzeyi", 0, 1, 0.05, (n) => (n ? `%${Math.round(n * 100)}` : "kapalı"))),
     ];
+  }
+
+  /** Sesin tınısı; tek seçimdir ama iki ayrı ayarda durur (`effectOf`). */
+  function effect(): HTMLElement {
+    const el = h("select", { onchange: () => set({ ultronVoice: el.value === "ultron", ...(el.value !== "ultron" && { jarvisEffect: el.value === "jarvis" }) }) },
+      ...[["", "Sade"], ["jarvis", "Jarvis: hafif hoparlör yankısı"], ["ultron", "Ultron: derin ve metalik"]].map(([value, name]) => h("option", { value: value! }, name!)));
+    el.value = effectOf(s());
+    return field("Sesin tınısı", el, "Denemek için “Sesi dinle”ye basın.");
   }
 
   /** Mikrofonun sizi duyup duymadığı görülsün; pencere kapanınca durur. */
@@ -713,7 +725,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     next.click();
   });
   $("close-settings").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => stopPreview());
+  dialog.addEventListener("close", () => {
+    stopPreview();
+    teaching.stop();
+  });
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
 
   // Takılan ya da çıkarılan mikrofon ve hoparlör listede hemen görünsün.
@@ -731,6 +746,12 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       if (dialog.open) return;
       dialog.showModal();
       tabs.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
+    },
+    /** "Sesimi öğren" dendi. */
+    async teachVoice(): Promise<void> {
+      await this.open("sound");
+      teaching.node.scrollIntoView({ block: "center" });
+      await teaching.start();
     },
     keyField,
     downloadVoice,

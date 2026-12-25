@@ -5,18 +5,21 @@ import { CHUNK, SAMPLE_RATE } from "./vad";
 import type { Hearing } from "../core/repair";
 import type { Settings } from "../core/types";
 import type { SttIn, SttModel, SttOut } from "./stt.worker";
+import type { Heard } from "./who";
 
 /** Cihazda çalışacak model: Türkçenin kendine özel, daha hızlı ve doğru bir modeli var. */
 export const localModel = (s: Pick<Settings, "lang" | "sttEngine">): SttModel =>
   s.lang === "tr" ? "kulak" : s.sttEngine === "whisper-small" ? "whisper-small" : "whisper-base";
 
 export type Again = (expected: string[]) => Promise<Hearing[]>;
+/** Sözü söyleyenin sesi; bilinemiyorsa `null`. `learn`: öğrenmek için sözün tamamına bakar. */
+export type Who = (learn?: boolean) => Promise<Heard | null>;
 const NOTHING_ELSE: Again = async () => [];
 const AGAIN_MS = 3000;
 
 export interface ListenerEvents {
-  /** `again`: anlaşılmazsa aynı sese bir daha bakar ve diğer olasılıkları getirir. */
-  onText(text: string, again: Again): void;
+  /** `again`: anlaşılmazsa aynı sese bir daha bakar ve diğer olasılıkları getirir. `who`: söyleyenin sesi; cihazda tanıma yoksa verilmez. */
+  onText(text: string, again: Again, who?: Who): void;
   onSpeech(): void;
   onLevel(level: number): void;
   /** Tek seferlik hata; dinleme sürer. */
@@ -85,6 +88,24 @@ export class WhisperEngine {
       this.send({ type: "load", model });
     });
     return this.loading;
+  }
+
+  /** Ses tanıma işçisinde kişi tanıma modelini hazırlar; ilk seferinde indirir. */
+  loadWho(onProgress: (ratio: number) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const { worker } = this;
+      if (!worker) return reject(new Error("Önce mikrofonu açın."));
+      const take = ({ data: m }: MessageEvent<SttOut>) => {
+        if (m.type !== "who-load") return;
+        onProgress(Math.min(1, m.loaded / m.total));
+        if (!m.done && m.failed === undefined) return;
+        worker.removeEventListener("message", take);
+        if (m.done) resolve();
+        else reject(new Error(m.failed));
+      };
+      worker.addEventListener("message", take);
+      this.send({ type: "who-load" });
+    });
   }
 
   /** Modeli bellekten çıkarır; sıradaki `load` onu bu cihazdaki kopyadan yeniden yükler. */
@@ -174,7 +195,8 @@ export class WhisperListener implements Listener {
   async start(): Promise<void> {
     await this.open();
     this.engine.onMessage = (m) => {
-      if (m.type === "text") this.events.onText(m.text, (expected) => this.again(m.of, expected));
+      if (m.type === "text") this.events.onText(m.text, (expected) => this.again(m.of, expected), (learn = false) => this.who(m.of, learn));
+      else if (m.type === "who") this.asked.get(m.of)?.(m.heard);
       else if (m.type === "again") this.waiting.get(m.of)?.(m.list);
       else if (m.type === "speech") this.events.onSpeech();
       else if (m.type === "error") this.events.onError(m.message);
@@ -267,6 +289,15 @@ export class WhisperListener implements Listener {
       setTimeout(resolve, AGAIN_MS, []);
       this.engine.send({ type: "again", of, expected });
     }).finally(() => this.waiting.delete(of));
+  }
+
+  private asked = new Map<number, (heard: Heard | null) => void>();
+  private who(of: number, learn: boolean): Promise<Heard | null> {
+    return new Promise<Heard | null>((resolve) => {
+      this.asked.set(of, resolve);
+      setTimeout(resolve, learn ? 3 * AGAIN_MS : AGAIN_MS, null);
+      this.engine.send({ type: "who", of, learn });
+    }).finally(() => this.asked.delete(of));
   }
 
   stop(): void {
