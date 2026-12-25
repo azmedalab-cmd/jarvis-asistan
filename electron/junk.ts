@@ -115,6 +115,8 @@ const total = (list: Junk[]): Junk => ({ size: list.reduce((n, x) => n + x.size,
 
 /** Yalnızca adı gerçekten geçici klasör olan, en az üç klasör derindeki yer: "C:\\" ya da kullanıcı klasörü hiçbir zaman silinmez. */
 export function allowed(root: string): boolean {
-  const parts = path.resolve(root).split(/[\\/]+/).filter(Boolean);
+  // Testler Linux'ta da çalışır; orada "C:\\Temp" göreli yol sanılıp başına bulunulan klasör ekleniyordu.
+  const { resolve } = /^[a-z]:[\\/]/i.test(root) ? path.win32 : path;
+  const parts = resolve(root).split(/[\\/]+/).filter(Boolean);
   return parts.length >= 4 && /^(?:temp|tmp|crashdumps)$/i.test(parts.at(-1)!);
 }
