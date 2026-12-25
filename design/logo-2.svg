@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Velmor 2: Göz kırpan baykuş</title>
+  <defs><linearGradient id="l2a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A4BEB"/><stop offset="1" stop-color="#4A259F"/></linearGradient></defs>
+  <path fill="url(#l2a)" d="M40 44C26 140 20 220 28 284C42 400 138 476 256 476C374 476 470 400 484 284C492 220 486 140 472 44C424 100 340 126 256 126C172 126 88 100 40 44Z"/>
+  <path fill="#D6C9FF" d="M40 44C70 160 196 150 256 392C316 150 442 160 472 44C410 112 306 92 256 194C206 92 102 112 40 44Z"/>
+  <circle cx="142" cy="288" r="82" fill="#F2C566"/><circle cx="150" cy="284" r="39" fill="#160C31"/><circle cx="166" cy="268" r="12" fill="#fff"/>
+  <path fill="none" stroke="#F2C566" stroke-width="30" stroke-linecap="round" d="M306 304C334 346 406 346 434 304"/>
+</svg>

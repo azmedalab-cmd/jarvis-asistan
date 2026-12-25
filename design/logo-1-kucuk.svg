@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Velmor 1, 16 piksel</title>
+  <path fill="#AE92FF" d="M0 300C70 130 170 40 280 40C380 40 450 90 512 160C480 370 380 472 250 472C140 472 50 400 0 300Z"/>
+  <circle cx="258" cy="256" r="196" fill="#160C31"/>
+  <path fill="#FFD27A" d="M112 144H204L262 296L320 144H410L300 412H222Z"/>
+</svg>

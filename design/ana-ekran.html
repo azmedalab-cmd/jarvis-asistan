@@ -1,0 +1,79 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>Velmor ana ekran taslağı</title>
+<style>
+:root{--zemin:#0E0A1A;--mor:#8B5CF6;--acik:#B9A4F5;--altin:#F2C566;--yazi:#F1ECFF;--soluk:#A79CC8}
+*{box-sizing:border-box}
+body{margin:0;width:1440px;height:900px;overflow:hidden;background:var(--zemin);color:var(--yazi);font:400 16px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;position:relative}
+canvas{position:absolute;left:0;top:0}
+#isik{width:1440px;height:900px}
+header{position:absolute;inset:0 0 auto;height:72px;padding:0 32px;display:flex;align-items:center;gap:28px}
+header b{font:400 27px/1 "Sitka Display",Georgia,serif;margin-right:auto}
+header span{display:flex;align-items:center;gap:9px;color:#CFC5EA;font-size:15px}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px}
+.kam{padding:7px 14px 7px 11px;border-radius:18px;background:rgb(14 10 26/.62);color:var(--yazi)!important}
+.kam svg{color:var(--acik)}
+.soz{position:absolute;left:0;right:0;top:570px;text-align:center}
+.soz p{margin:0 auto;max-width:21em;font:400 37px/1.25 "Sitka Display",Georgia,serif;text-wrap:balance}
+.soz small{display:block;margin-top:12px;color:#C3B8E2;font-size:16px}
+form{position:absolute;left:50%;top:722px;width:620px;margin-left:-310px;height:58px;display:flex;align-items:center;padding:0 7px 0 24px;border-radius:29px;background:rgb(14 10 26/.8);border:1px solid rgb(185 164 245/.36);color:var(--soluk);font-size:17px}
+form i{margin-left:auto;width:44px;height:44px;border-radius:50%;background:var(--altin);color:#2a1c05;display:grid;place-items:center}
+nav{position:absolute;left:0;right:0;bottom:30px;display:flex;justify-content:center;gap:54px}
+nav a{display:flex;align-items:center;gap:11px;font-size:17px;color:#DCD3F3}
+nav svg{color:var(--acik);width:24px;height:24px}
+</style>
+<canvas id="isik" width="480" height="300"></canvas><canvas id="goz" width="1440" height="900"></canvas>
+<header><b>Velmor</b>
+<span class="kam"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg>Kamera açık</span>
+<span><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ayarlar</span></header>
+<div class="soz"><p>İyi akşamlar efendim. Antrenmana yirmi dakika var, kaçış yolu görünmüyor.</p><small>“Velmor” deyin ya da yazın</small></div>
+<form>Ne yapalım?<i><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></i></form>
+<nav><a><svg viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Atölye</a>
+<a><svg viewBox="0 0 24 24"><path d="M6.500 7v10M3.500 9.500v5M17.500 7v10M20.500 9.500v5M6.500 12h11"/></svg>Spor</a>
+<a><svg viewBox="0 0 24 24"><path d="M12 15c-4 0-6.500-3-6.500-6.500S8.500 2.500 12 2.500s6.500 2.500 6.500 6S16 15 12 15zM12 15c1.500 2.500-1.500 4 0 6.500"/></svg>Oyunlar</a>
+<a><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>Sohbet</a></nav>
+<script>
+let seed=11;const rnd=()=>(seed=(seed*1664525+1013904223)>>>0)/2**32;
+const TAU=Math.PI*2,mix=(a,b,t)=>a+(b-a)*t;
+// ---- Kutup ışığı: küçük tuvale çizilir, büyütülünce kendiliğinden yumuşar (hafif) ----
+{const g=isik.getContext("2d"),W=480,H=300;
+ const noise=(n)=>{const v=Array.from({length:n+2},rnd);return x=>{const i=Math.floor(x),f=x-i,s=f*f*(3-2*f);return mix(v[i],v[i+1],s)}};
+ const curtain=(base,amp,freq,ph,tall,colors,alpha)=>{const a=noise(200),b=noise(200);g.globalCompositeOperation="lighter";
+  for(let x=0;x<W;x++){const u=x/W;const y=base+amp*Math.sin(u*freq+ph)+amp*.45*Math.sin(u*freq*2.3+ph*2);
+   const ray=.45+.55*a(u*60)*b(u*21)*1.5, h=tall*(.55+.7*b(u*9)), edge=Math.min(1,.25+Math.abs(u-.5)*2.1);
+   const k=g.createLinearGradient(0,y-h,0,y+9);colors.forEach(([s,c,o])=>k.addColorStop(s,`rgba(${c},${o*alpha*ray*edge})`));g.fillStyle=k;g.fillRect(x,y-h,1,h+9)}};
+ const deep="30,58,138",light="125,211,252",vio="110,70,220";
+ g.filter="blur(3px)";
+ curtain(172,20,5.2,.4,165,[[0,vio,0],[.35,deep,.5],[.8,"50,110,215",.65],[.95,light,.5],[1,light,0]],.8);
+ curtain(212,16,6.4,2.6,130,[[0,deep,0],[.5,deep,.75],[.9,light,.55],[1,light,0]],.75);
+ curtain(120,17,4.1,4.4,120,[[0,vio,0],[.5,"70,70,200",.45],[1,deep,0]],.7);
+ g.filter="none";g.globalCompositeOperation="source-over";
+ const f=g.createLinearGradient(0,170,0,300);f.addColorStop(0,"rgba(14,10,26,0)");f.addColorStop(.55,"rgba(14,10,26,.86)");f.addColorStop(1,"#0E0A1A");g.fillStyle=f;g.fillRect(0,0,W,H)}
+// ---- Velmor'un gözü ----
+{const g=goz.getContext("2d"),X=720,Y=312,R=128;
+ const P=(dx,dy)=>`${X+dx} ${Y+dy}`;
+ // Üst kenar kapağın altına girer, iki uç kapakla aynı noktada birleşir.
+ const eye=new Path2D(`M${P(-326,40)}C${P(-198,-122)} ${P(-64,-145)} ${P(40,-135)}C${P(156,-117)} ${P(244,-66)} ${P(356,-75)}C${P(290,52)} ${P(140,144)} ${P(0,146)}C${P(-128,148)} ${P(-236,116)} ${P(-326,40)}Z`);
+ const halo=g.createRadialGradient(X,Y,60,X,Y,430);halo.addColorStop(0,"rgba(72,36,160,.55)");halo.addColorStop(.5,"rgba(40,20,96,.4)");halo.addColorStop(1,"rgba(14,10,26,0)");g.fillStyle=halo;g.fillRect(0,0,1440,900);
+ // göz akı: mor, köşelere doğru koyulaşır
+ const w=g.createRadialGradient(X,Y,R*.8,X,Y,330);w.addColorStop(0,"#6B40D6");w.addColorStop(.45,"#43249A");w.addColorStop(1,"#1D1046");g.fillStyle=w;g.fill(eye);
+ g.save();g.clip(eye);
+ for(let i=0;i<150;i++){const a=rnd()*TAU,r1=R*(1.04+rnd()*.1),r2=r1+30+rnd()*130;g.strokeStyle=`rgba(185,164,245,${.05+rnd()*.13})`;g.lineWidth=.8+rnd();g.beginPath();g.moveTo(X+Math.cos(a)*r1,Y+Math.sin(a)*r1);g.lineTo(X+Math.cos(a)*r2,Y+Math.sin(a)*r2);g.stroke()}
+ // iris
+ g.fillStyle="#150A2E";g.beginPath();g.arc(X,Y,R+9,0,TAU);g.fill();
+ const ir=g.createRadialGradient(X,Y,40,X,Y,R);ir.addColorStop(0,"#FFE9B4");ir.addColorStop(.3,"#F2C566");ir.addColorStop(.68,"#B87A2A");ir.addColorStop(1,"#3B1E3F");g.fillStyle=ir;g.beginPath();g.arc(X,Y,R,0,TAU);g.fill();
+ for(let i=0;i<620;i++){const a=rnd()*TAU,wob=(rnd()-.5)*.09,r1=50+rnd()*26,r2=R*(.7+rnd()*.29),dark=rnd()<.52;g.strokeStyle=dark?`rgba(70,30,40,${.12+rnd()*.32})`:`rgba(255,236,180,${.1+rnd()*.4})`;g.lineWidth=.6+rnd()*1.3;g.beginPath();g.moveTo(X+Math.cos(a)*r1,Y+Math.sin(a)*r1);g.quadraticCurveTo(X+Math.cos(a+wob)*(r1+r2)/2,Y+Math.sin(a+wob)*(r1+r2)/2,X+Math.cos(a)*r2,Y+Math.sin(a)*r2);g.stroke()}
+ const pu=g.createRadialGradient(X,Y,44,X,Y,62);pu.addColorStop(0,"#0B0518");pu.addColorStop(.75,"#0B0518");pu.addColorStop(1,"rgba(11,5,24,0)");g.fillStyle=pu;g.beginPath();g.arc(X,Y,62,0,TAU);g.fill();
+ // kutup ışığının gözdeki yansıması
+ g.save();g.beginPath();g.arc(X,Y,R-6,0,TAU);g.clip();g.filter="blur(5px)";g.lineCap="round";
+ for(const [c,l,o,r]of[["190,230,255",11,.34,92]]){g.strokeStyle=`rgba(${c},${o})`;g.lineWidth=l;g.beginPath();g.arc(X,Y+6,r,Math.PI*1.18,Math.PI*1.5);g.stroke()}g.restore();
+ g.filter="none";g.fillStyle="#fff";g.beginPath();g.ellipse(X-34,Y-40,14,10,-.7,0,TAU);g.fill();g.fillStyle="rgba(255,255,255,.55)";g.beginPath();g.arc(X+30,Y+31,4,0,TAU);g.fill();
+ // üst kapağın gölgesi
+ const sh=g.createLinearGradient(0,Y-138,0,Y-30);sh.addColorStop(0,"rgba(12,5,30,.82)");sh.addColorStop(1,"rgba(12,5,30,0)");g.fillStyle=sh;g.fillRect(X-340,Y-150,680,150);g.restore();
+ // kapak çizgileri: üstte kalın, uçlarda incelir; dışarıda kanat gibi açılan iki tel
+ const blade=(d,c)=>{g.fillStyle=c;g.fill(new Path2D(d))};
+ const top=g.createLinearGradient(X-330,0,X+370,0);top.addColorStop(0,"#6A3FD8");top.addColorStop(.45,"#D9CDFF");top.addColorStop(1,"#8B5CF6");
+ const T=(dx,dy)=>`${X+dx} ${Y+dy}`;
+ blade(`M${T(-336,46)}C${T(-206,-128)} ${T(-64,-152)} ${T(40,-142)}C${T(156,-126)} ${T(246,-72)} ${T(372,-78)}C${T(250,-50)} ${T(156,-108)} ${T(40,-128)}C${T(-64,-138)} ${T(-196,-116)} ${T(-336,46)}Z`,top);
+ blade(`M${T(-250,-62)}C${T(-140,-186)} ${T(20,-204)} ${T(140,-168)}C${T(230,-140)} ${T(310,-116)} ${T(420,-134)}C${T(306,-104)} ${T(226,-130)} ${T(136,-160)}C${T(20,-196)} ${T(-136,-178)} ${T(-250,-62)}Z`,"rgba(139,92,246,.8)");
+ blade(`M${T(-262,98)}C${T(-180,152)} ${T(-90,164)} ${T(6,160)}C${T(150,152)} ${T(284,66)} ${T(352,-52)}C${T(300,78)} ${T(152,168)} ${T(6,170)}C${T(-92,172)} ${T(-186,160)} ${T(-262,98)}Z`,"rgba(185,164,245,.75)");
+}
+</script></html>

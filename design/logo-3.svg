@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Velmor 3: Menajerin yakası</title>
+  <defs><linearGradient id="l3a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6A3CDC"/><stop offset="1" stop-color="#3D1E8C"/></linearGradient>
+  <linearGradient id="l3b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4F5FF"/><stop offset="0.45" stop-color="#7DD3FC"/><stop offset="1" stop-color="#3B57C9"/></linearGradient></defs>
+  <path fill="url(#l3a)" d="M24 476C20 280 64 150 164 72L348 72C448 150 492 280 488 476Z"/>
+  <path fill="url(#l3b)" d="M160 72H352L256 440Z"/>
+  <path fill="#C6B4FF" d="M164 72L256 476C190 420 130 344 96 262L148 238L92 176C112 134 136 98 164 72Z"/>
+  <path fill="#9F7DFA" d="M348 72L256 476C322 420 382 344 416 262L364 238L420 176C400 134 376 98 348 72Z"/>
+  <path fill="#F2C566" d="M256 84C222 50 176 36 146 44C134 82 134 124 146 162C176 170 222 156 256 122C290 156 336 170 366 162C378 124 378 82 366 44C336 36 290 50 256 84Z"/>
+  <rect x="232" y="72" width="48" height="62" rx="16" fill="#C8923A"/>
+</svg>
