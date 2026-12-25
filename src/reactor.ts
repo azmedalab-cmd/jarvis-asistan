@@ -44,6 +44,9 @@ const GAP = { live: 30, waiting: 46, calm: 120, light: 250 };
 const FRAME_MS = 8;
 /** Hareketsiz durumda çizim durur; durum değişti mi diye bu aralıkla bakılır (ms). */
 const REST_MS = 150;
+/** Kamera birini görürken daha sık bakılır ki göz geç kalmasın; bakış bu kadar kayınca çizim başlar. */
+const GAZE_REST_MS = 60;
+const GAZE_WAKES = 0.03;
 
 const TURN = Math.PI * 2;
 const COILS = 10;
@@ -291,20 +294,25 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
     setTimeout(() => requestAnimationFrame(frame), Math.max(0, gap - FRAME_MS - (performance.now() - last)));
   }
 
-  /** Mikrofon kapalıyken resim değişmez: hiç çizilmez, yalnızca durum yoklanır. Kamera kullanıcıyı görünce göz uyanır. */
+  /**
+   * Mikrofon kapalıyken resim değişmez: hiç çizilmez, yalnızca durum yoklanır. Kameranın gördüğü kişi yerinden oynayınca
+   * göz uyanıp ona döner; kıpırdamadan oturan kişi için boşuna çizilmez.
+   */
   function rest(): void {
     const key = ({ phase, working, skin, gaze }: ReactorState) => `${phase} ${working} ${skinKey(skin)} ${phase === "off" && !!gaze}`;
-    const before = key(read());
+    const first = read();
+    const before = key(first);
+    const strayed = ({ phase, gaze }: ReactorState) => phase === "off" && !!gaze && !!first.gaze && Math.hypot(gaze.x - first.gaze.x, gaze.y - first.gaze.y) > GAZE_WAKES;
     const look = () => {
       const state = read();
       if (state.hidden) running = false;
-      else if (key(state) === before && !alarm && !stale) setTimeout(look, REST_MS);
+      else if (key(state) === before && !strayed(state) && !alarm && !stale) setTimeout(look, state.gaze ? GAZE_REST_MS : REST_MS);
       else {
         last = performance.now();
         requestAnimationFrame(frame);
       }
     };
-    setTimeout(look, REST_MS);
+    setTimeout(look, first.gaze ? GAZE_REST_MS : REST_MS);
   }
 
   requestAnimationFrame(frame);

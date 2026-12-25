@@ -41,9 +41,12 @@ describe("Velmor'un gözü", () => {
     const x = () => (eye as unknown as { x: number }).x;
     const run = (phase: (typeof PHASES)[number]) => Array.from({ length: 120 }, () => eye.step(phase, 0, false, 0.05)).at(-1);
     eye.gaze = { x: 0.6, y: 0 };
-    // Bakarken çizim durulmaz, yoksa göz kişinin ardında kalır.
-    expect(run("off")).toBe(false);
+    // Kişiye dönerken çizilir, dönünce durulur; kişi oynayınca yeniden çizilir.
+    expect(eye.step("off", 0, false, 0.05)).toBe(false);
+    expect(run("off")).toBe(true);
     expect(x()).toBeCloseTo(0.6);
+    eye.gaze = { x: 0.5, y: 0 };
+    expect(eye.step("off", 0, false, 0.05)).toBe(false);
     expect(run("lost")).toBe(true);
     expect(x()).toBeCloseTo(0);
     run("off");
