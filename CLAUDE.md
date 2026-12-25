@@ -94,7 +94,14 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Uygulama listesi gelmeden** ona ihtiyacı olmayan söz hemen cevaplanır (`answersNow`): söz yapılmadan denenir, listeye bakarsa beklenir.
 - **Velmor meşgulken söylenen söz atılmaz** (`answerWaiting`): son söz, iş bitince cevaplanır.
 - **Konuşma algılama modeli önceki parçanın son 64 örneğini de ister** (`VadInput`); verilmezse kısık ve kısa sözleri kaçırır.
+- **Eski ad değişmeyen yerlerde bilerek durur:** `app://jarvis`, `jarvis.state` ve öbür kayıt anahtarları, önbellek adları, `appId`, paketin `name`'i, yedek dosyasının işareti. Biri değişirse kullanıcının kayıtları, anahtarları ya da indirdiği modeller kaybolur (`tests/home.test.ts`).
+- **Veri klasörü** (`electron/home.ts`): Jarvis klasörü kullanılmışsa Velmor onu kullanmayı sürdürür, taşımaz; `Velmor` adlı klasör yalnızca yeni kurulumda açılır. İlk açılışta eski kaydın kopyası ayrılır. Kayıt sürümü 2'dir; Jarvis'ten kalanı bir kez çeviren `renamed`'dir (`store.ts`).
+- **Arayüz yazıları** `t("…")` ile yazılır (`src/i18n/`): Türkçesi anahtardır, Almanca ve İngilizcesi alanının tablosundadır. Aynı söz iki anlama geliyorsa `¦bağlam` eklenir. Modül yüklenirken `t` çağrılmaz, `translated` kullanılır; işçilerde ve ana süreçten gelen hatalarda `mark`. Eksik çeviriyi `tests/i18n.test.ts` yakalar. Beynin cevapları daha Türkçedir.
 - **Kamera görüntüsü bilgisayardan çıkmaz** ve kaydedilmez. Kullanıcı açana kadar kamera kapalıdır.
+- **Kamera arka planda çalışan duyudur, kullanıcı kendini görmez:** ana ekranda görüntü olmaz. Atölye, Spor ve Oyunlar görüntüyü yalnızca `showPicture` ile bağlar (`cameraPicture` ayarı, varsayılan kapalı). "Beni göster" yarım dakikalık küçük ayna açar (`src/camera/picture.ts`). Kamera açıkken işareti her ekranda ve yüzen kürede görünür.
+- **Velmor'un gözü** (`src/velmor.ts`): değişmeyen parçalar bir kez çizilir. Kutup ışığının (`src/aurora.ts`) kendi saati yoktur, gözün karelerinde ilerler. Altın renk yalnızca gözde ve gönder düğmesindedir (`--gold`).
+- **Uygulamanın kendi sözü `tell` ile yazılır** (`main.ts`), yalnızca `append` ile değil: sohbet kapalıyken hata görünmez kalır.
+- **Ekran kenarı ışığı** (`src/edge.ts`, `electron/edge.ts`): başka program öndeyken Velmor konuşunca yanar. Tıklamaları geçirir, odağı almaz, ana pencerenin sürecinde yaşar; susunca gizlenir, 20 sn sonra kapanır. Oyunda ve tam ekranda yalnızca kullanıcı isterse yanar.
 - **Sayaçlar kayıtta durur** (`timers`), çalan sayaç listeden okunur; iptal, listeden silmektir.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
@@ -122,6 +129,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 
 ## Birlikte değişen yerler
 
+- **Yeni arayüz yazısı:** `src/i18n/` içindeki tablo (Almanca ve İngilizce).
 - **Yeni ayar:** `types.ts` (`Settings`), `store.ts` (`DEFAULT_SETTINGS`, gerekiyorsa `ENUMS`/`RANGES`), `settings.ts`; sesle de değişecekse `tools.ts` (`update_settings`).
 - **Yeni anahtarsız masaüstü sözü:** `src/core/desktop.ts` (`desktopWish`); bir şey yapıyorsa `local.ts` içindeki `effectOf` taklidi de gerekir, yoksa söz denenirken gerçekten yapılır. Claude da yapacaksa `tools.ts`.
 - **Yeni Windows yardımcısı dosyası (`.ps1`):** `scripts/build-electron.mjs` ve `electron-builder.yml`; eklenmezse kurulu uygulamada çalışmaz.

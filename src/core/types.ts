@@ -114,6 +114,8 @@ export interface Settings {
   pilot: boolean;
   /** Masaüstünde her zaman üstte duran küre (`src/orb.ts`) */
   orb: boolean;
+  /** Başka program öndeyken konuşunca ekranın kenarları ışısın mı (`src/edge.ts`); "games": oyunda ve tam ekranda da */
+  edgeLight: "off" | "on" | "games";
   /** Atölye, Spor ve Oyunlar'ın arkasında kamera görüntüsü dursun mu; kapalıyken el ve vücut çizgiyle gösterilir. */
   cameraPicture: boolean;
   /** Ekrandaki yüzü: "velmor" gözü (`src/velmor.ts`), "reactor" Jarvis'in reaktörü, öbürleri Ultron (`src/ultron.ts`) */

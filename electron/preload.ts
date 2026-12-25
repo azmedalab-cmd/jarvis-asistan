@@ -68,6 +68,7 @@ const bridge = {
   orbPlace: (at: { x: number; y: number } | null): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:place", at),
   orbDrag: (step: "start" | "move" | "end"): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:drag", step),
   orbShow: (on: boolean): Promise<void> => ipcRenderer.invoke("orb:show", on),
+  edgeShow: (on: boolean): Promise<void> => ipcRenderer.invoke("edge:show", on),
   // Atölye: 3D model arama ve indirme, camın üstünde duran pencere düğmeleri
   findModels: (words: string, fresh: boolean): Promise<Search> => ipcRenderer.invoke("models:find", words, fresh),
   loadModel: (id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> => ipcRenderer.invoke("models:load", id, asked),

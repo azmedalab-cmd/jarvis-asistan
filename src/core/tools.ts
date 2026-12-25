@@ -530,6 +530,7 @@ const TOOLS: Tool[] = [
       gameSummary: { type: "boolean", description: "Oyun kapanınca ne kadar oynandığını söylesin" },
       pilot: { type: "boolean", description: "Öndeki programı senin kullanmana izin" },
       orb: { type: "boolean", description: "Masaüstünde yüzen küre görünsün mü" },
+      edgeLight: { type: "string", enum: ["off", "on", "games"], description: "Başka program öndeyken konuşunca ekranın kenarları ışısın: off kapalı, on açık (oyunda ve tam ekranda kapalı), games oyunda ve tam ekranda da" },
       uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
       cameraPicture: { type: "boolean", description: "Atölye, Spor ve Oyunlar'ın arkasında kamera görüntüsü görünsün" },
       look: { type: "string", enum: ["velmor", "reactor", "sphere", "face"], description: "Ekrandaki görünüşün: velmor kendi gözün (her zamanki), reactor Jarvis'in reaktörü, sphere Ultron küresi, face Ultron'un hologram yüzü" },

@@ -18,9 +18,10 @@ import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/stor
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { setupLook, setupSaid, showStatus } from "./look";
-import { applySkin } from "./look-settings";
+import { applySkin, colorOf } from "./look-settings";
 import { Aurora } from "./aurora";
 import { mirror } from "./camera/picture";
+import { edgeAllowed, EdgeLight } from "./edge";
 import { setupMotion } from "./motion";
 import { Orb } from "./orb";
 import { platform } from "./platform";
@@ -90,6 +91,14 @@ const floating = window.jarvis && new Orb(window.jarvis, async () => {
   await talk();
   if (!answering && assistant.phase() === "off") await platform.show();
 }, () => ({ skin: s(), level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, camera: seeing() }));
+/** Başka program öndeyken Velmor konuşunca ekranın kenarları ışır. */
+const edge = window.jarvis && new EdgeLight(window.jarvis, () => ({
+  on: edgeAllowed(s().edgeLight, document.hasFocus(), activityPace),
+  level: assistant.speaker.level(),
+  color: s().look === "velmor" ? "rgb(140 70 255)" : colorOf(s()) || "#6fd8f7",
+  slow: activityPace !== "full",
+}));
+addEventListener("blur", () => edge?.update());
 /** Kamera şu an görüntü alıyor mu? */
 const seeing = () => !!assistant.camera?.stream;
 let busyNote = "";
@@ -109,6 +118,7 @@ function showPhase(phase: Phase): void {
   mic.setAttribute("aria-pressed", String(assistant.isListening));
   mic.textContent = assistant.isListening ? t("Mikrofon açık") : t("Mikrofon kapalı");
   floating?.tell(phase);
+  edge?.tell(phase);
 }
 
 function showSettings(): void {
@@ -243,7 +253,7 @@ if (window.jarvis) {
     assistant.camera!.front = activityPace;
     floating?.update(s().orb, activityPace !== "full");
     // Hiçbiri gerekmiyorsa öndeki pencereye hiç bakılmaz.
-    const watch = s().lightMode || s().gameSummary || s().orb || s().postureWatch;
+    const watch = s().lightMode || s().gameSummary || s().orb || s().postureWatch || s().edgeLight === "on";
     if (watch === watched) return;
     void bridge.watchActivity((watched = watch));
     if (!watch) assistant.camera!.front = activityPace = "full";

@@ -86,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gameSummary: true,
   pilot: true,
   orb: true,
+  edgeLight: "on",
   cameraPicture: false,
   look: "velmor",
   ultronColor: "red",
@@ -184,6 +185,7 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   ttsEngine: ["jarvis", "system"],
   voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
   awayAction: ["", "screens", "lock"],
+  edgeLight: ["off", "on", "games"],
   look: ["velmor", "reactor", "sphere", "face"],
   ultronColor: ["red", "orange", "gold", "green", "blue", "purple", "silver"],
 };

@@ -413,8 +413,8 @@ dialog::backdrop { background: rgb(2 5 9 / 0.72); }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 fieldset[hidden] { display: none; }
 .colors legend { margin-bottom: 9px; font-weight: 500; font-size: 14.5px; }
-.looks > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.looks label { position: relative; display: grid; justify-items: center; gap: 8px; padding: 12px 8px 11px; border: 1px solid var(--line); border-radius: 14px; background: #050910; color: var(--soft); font: 400 16px/1.2 var(--display); text-align: center; cursor: pointer; }
+.looks > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.looks label { position: relative; display: grid; justify-items: center; gap: 8px; padding: 12px 6px 11px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, #000 30%, var(--ground)); color: var(--soft); font: 400 16px/1.2 var(--display); text-align: center; cursor: pointer; }
 .looks label:hover { border-color: var(--edge); color: var(--ink); }
 .looks :is(img, canvas) { width: min(100%, 130px); height: auto; aspect-ratio: 1; }
 .looks label:has(:checked) { border-color: var(--arc); box-shadow: inset 0 0 0 1px var(--arc); color: var(--ink); }

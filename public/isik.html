@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Velmor</title>
+    <!--
+      Ekran kenarı ışığı. Bu sayfada kod yoktur: rengi (--c) ve parlaklığı (dört şeridin opacity'si) ana pencere yazar
+      (`src/edge.ts`). Yalnızca şeritler değişir, ekranın ortası hiç yeniden çizilmez. CSS animation kullanmayın: ekranın
+      hızında çizilir ve boşuna yorar.
+    -->
+    <style>
+      :root { --c: rgb(140 70 255); --deep: min(9vh, 110px); }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+      i { position: absolute; opacity: 0; will-change: opacity; background: linear-gradient(var(--to), color-mix(in srgb, var(--c) 78%, transparent), color-mix(in srgb, var(--c) 34%, transparent) 22%, color-mix(in srgb, var(--c) 10%, transparent) 55%, transparent); }
+      i:nth-child(1) { --to: to bottom; inset: 0 0 auto; height: var(--deep); }
+      i:nth-child(2) { --to: to top; inset: auto 0 0; height: var(--deep); }
+      i:nth-child(3) { --to: to right; inset: 0 auto 0 0; width: var(--deep); }
+      i:nth-child(4) { --to: to left; inset: 0 0 0 auto; width: var(--deep); }
+    </style>
+  </head>
+  <body><i></i><i></i><i></i><i></i></body>
+</html>

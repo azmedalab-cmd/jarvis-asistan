@@ -276,4 +276,9 @@ export default {
   "Beni göster": ["Zeig mich", "Show me"],
   "Atölye, Spor ve Oyunlar'da görüntümü göster": ["Mein Bild in Werkstatt, Sport und Spielen zeigen", "Show my picture in the workshop, sport and games"],
   "Kapalıyken kendinizi görmezsiniz; eliniz ve vücudunuz çizgiyle gösterilir.": ["Wenn es aus ist, sehen Sie sich nicht; Hand und Körper werden als Linien gezeigt.", "When this is off you don't see yourself; your hands and body are drawn as lines."],
+  "Ekran kenarı ışığı": ["Licht am Bildschirmrand", "Screen edge light"],
+  "Kapalı¦ışık": ["Aus", "Off"],
+  "Açık; oyunda ve tam ekranda kapalı": ["An; aus in Spielen und im Vollbild", "On; off in games and full screen"],
+  "Oyunda ve tam ekranda da açık": ["Auch in Spielen und im Vollbild an", "On in games and full screen too"],
+  "Başka bir programdayken Velmor konuşunca ekranın kenarları sesiyle birlikte hafifçe ışır.": ["Wenn Velmor spricht, während ein anderes Programm vorn ist, leuchten die Bildschirmränder sanft mit der Stimme.", "When Velmor speaks while another program is in front, the edges of the screen glow softly with the voice."],
 } satisfies Words;

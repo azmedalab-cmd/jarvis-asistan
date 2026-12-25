@@ -18,6 +18,7 @@ import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { dataFolder, fromJarvis, OLD_NAME } from "./home";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
+import { EDGE_OPTIONS, EdgeWindow } from "./edge";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
@@ -26,6 +27,7 @@ import { onLang, setLang, t } from "../src/i18n";
 /** Kullanıcı görmez. Arayüzün deposu ve indirilen sesler bu adrese bağlıdır: ad değişse de bu değişmez. */
 const ORIGIN = "app://jarvis";
 const ORB_PAGE = `${ORIGIN}/kure.html`;
+const EDGE_PAGE = `${ORIGIN}/isik.html`;
 const HOTKEY = "Control+Alt+J";
 const WEB_ROOT = path.join(__dirname, "../dist");
 
@@ -61,6 +63,7 @@ const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.sen
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 const orb = new OrbWindow();
+const edge = new EdgeWindow();
 const upkeep = new PcUpkeep(() => windows.agent);
 const calendars = new Calendars(() => path.join(app.getPath("userData"), "takvim.key"));
 let models: Models | undefined;
@@ -143,13 +146,17 @@ function createWindow(): void {
   win.on("minimize", visible(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url === ORB_PAGE) return { action: "allow", overrideBrowserWindowOptions: ORB_OPTIONS };
+    if (url === EDGE_PAGE) return { action: "allow", overrideBrowserWindowOptions: EDGE_OPTIONS };
     const safe = safeUrl(url);
     if (safe) void shell.openExternal(safe);
     return { action: "deny" };
   });
-  win.webContents.on("did-create-window", (w) => orb.adopt(w, ORB_PAGE));
-  // Sayfa yenilenirse küreyi açan kod gider; yenisi kendi küresini açar.
-  win.webContents.on("did-navigate", () => orb.close());
+  win.webContents.on("did-create-window", (w, { url }) => (url === EDGE_PAGE ? edge.adopt(w, url) : orb.adopt(w, ORB_PAGE)));
+  // Sayfa yenilenirse küreyi ve kenar ışığını açan kod gider; yenisi kendininkini açar.
+  win.webContents.on("did-navigate", () => {
+    orb.close();
+    edge.close();
+  });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   void win.loadURL(`${ORIGIN}/index.html`);
 }
@@ -427,6 +434,7 @@ function registerIpc(): void {
   handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
   handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
   handle("orb:show", (on: boolean) => orb.show(on === true));
+  handle("edge:show", (on: boolean) => edge.show(on === true));
   handle("world:get", readWorld);
   handle("screens:list", displays);
   handle("screens:identify", identify);

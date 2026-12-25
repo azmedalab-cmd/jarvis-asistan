@@ -178,6 +178,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         desktop && check("lightMode", t("Oyunda hafif çalış"), t("Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır.")),
         desktop && check("gameSummary", t("Oyun özeti"), t("Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir.")),
         desktop && check("orb", t("Masaüstünde küre"), t("Her zaman üstte duran küçük Velmor: tıklayınca dinler, sürükleyince yer değiştirir, sağ tık pencereyi açar. Oyunda ve tam ekranda gizlenir.")),
+        desktop && select("edgeLight", t("Ekran kenarı ışığı"), [["off", t("Kapalı¦ışık")], ["on", t("Açık; oyunda ve tam ekranda kapalı")], ["games", t("Oyunda ve tam ekranda da açık")]], t("Başka bir programdayken Velmor konuşunca ekranın kenarları sesiyle birlikte hafifçe ışır.")),
         desktop && check("pilot", t("Pilot"), t("“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur.")),
         h("div", { className: "field" },
           h("span", { className: "label" }, t("Ayarları taşı")),
