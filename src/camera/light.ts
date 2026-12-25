@@ -82,10 +82,10 @@ interface Sheet {
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
   at: number;
-  /** Şekil çizildiğinde elin ortası, tuvalin sol üst köşesi ve ekrandaki boyu */
+  /** Şekil çizildiğinde elin ortası, tuvalin sol üst köşesi ve ekranın bir birimine düşen tuval pikseli */
   mid: Nokta;
   corner: Nokta;
-  side: number;
+  zoom: number;
 }
 
 const middle = (points: readonly Nokta[]): Nokta => ({ x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length });
@@ -128,7 +128,7 @@ export class HandLayer {
       if (now - sheet.at >= SHAPE_MS) this.shape(sheet, s, mid, now);
       const { style } = sheet.canvas;
       style.opacity = String(Math.round(s.fade * 100) / 100);
-      style.transform = `translate(${(sheet.corner.x + mid.x - sheet.mid.x).toFixed(1)}px, ${(sheet.corner.y + mid.y - sheet.mid.y).toFixed(1)}px) scale(${(sheet.side / SHEET).toFixed(4)})`;
+      style.transform = `translate(${(sheet.corner.x + mid.x - sheet.mid.x).toFixed(1)}px, ${(sheet.corner.y + mid.y - sheet.mid.y).toFixed(1)}px) scale(${(1 / sheet.zoom).toFixed(4)})`;
     }
     return shown.size > 0;
   }
@@ -137,7 +137,7 @@ export class HandLayer {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = SHEET;
     this.root.append(canvas);
-    const sheet: Sheet = { canvas, g: canvas.getContext("2d")!, at: -Infinity, mid: { x: 0, y: 0 }, corner: { x: 0, y: 0 }, side: SHEET };
+    const sheet: Sheet = { canvas, g: canvas.getContext("2d")!, at: -Infinity, mid: { x: 0, y: 0 }, corner: { x: 0, y: 0 }, zoom: 1 };
     this.sheets.set(id, sheet);
     return sheet;
   }
@@ -150,13 +150,14 @@ export class HandLayer {
     const side = Math.max(right - left, bottom - top) + long;
     if (!(side > 0)) return;
     const corner = { x: (left + right - side) / 2, y: (top + bottom - side) / 2 };
-    const k = SHEET / side;
+    // Küçük el tuvalin yalnızca kendi boyu kadarını kullanır; küçültülerek basılırsa çizgisi incelip kaybolur.
+    const zoom = Math.min(SHEET / side, 1.25, devicePixelRatio);
     const { g } = sheet;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, SHEET, SHEET);
-    g.setTransform(k, 0, 0, k, -corner.x * k, -corner.y * k);
+    g.setTransform(zoom, 0, 0, zoom, -corner.x * zoom, -corner.y * zoom);
     isikliEl(g, points, { parlak: glow });
-    Object.assign(sheet, { at: now, mid, corner, side });
+    Object.assign(sheet, { at: now, mid, corner, zoom });
   }
 
   /** Tuvaller ekran kartındaki belleğini hemen bırakır. */

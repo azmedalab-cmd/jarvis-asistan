@@ -70,6 +70,7 @@ describe("ellerin katmanı", () => {
 
   it("şekli kamera hızında çizer, aradaki karelerde tuvali kaydırır, el gidince kaldırır", () => {
     vi.stubGlobal("document", { createElement: () => new El() });
+    vi.stubGlobal("devicePixelRatio", 1);
     const layer = new HandLayer("deneme");
     const root = layer.root as unknown as El;
     const left = () => Number(/translate\((-?[\d.]+)px/.exec(root.children[0]!.style.transform!)![1]);
