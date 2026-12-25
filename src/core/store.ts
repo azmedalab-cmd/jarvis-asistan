@@ -1,4 +1,4 @@
-import type { ActiveMode, AppState, Countdown, DeviceState, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
+import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
 import { cleanGestures } from "../camera/gestures";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
 import { STEP_ACTIONS } from "./types";
@@ -149,6 +149,7 @@ export function initialState(kind: "desktop" | "web"): AppState {
     active: null,
     lastMode: "",
     screens: [],
+    games: {},
     spor: defaultSpor(),
     log: [],
   };
@@ -248,9 +249,20 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     screens: Array.isArray(r.screens)
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
       : [],
+    games: reviveGames(r.games),
     spor: cleanSpor(r.spor),
     log: Array.isArray(r.log) ? r.log.filter((e) => e && text(e.text) && text(e.who)).slice(-LOG_LIMIT) : [],
   };
+}
+
+function reviveGames(raw: unknown): Record<string, GameRecord> {
+  if (!raw || typeof raw !== "object") return {};
+  const count = (n: unknown) => Math.max(0, Math.round(Number(n)) || 0);
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, Partial<GameRecord> | null>)
+      .filter(([id, g]) => /^[a-z]{1,20}$/.test(id) && g && typeof g === "object")
+      .map(([id, g]) => [id, { best: count(g!.best), level: Math.min(1, Math.max(0, Number(g!.level) || 0)), plays: count(g!.plays) }]),
+  );
 }
 
 function reviveMode(raw: unknown): ActiveMode | null {
@@ -373,6 +385,11 @@ export class Store {
     this.save();
   }
 
+  setGame(id: string, record: GameRecord): void {
+    this.state.games = { ...this.state.games, [id]: record };
+    this.save();
+  }
+
   setSpor(spor: SporState): void {
     this.state.spor = spor;
     this.save();
@@ -429,7 +446,7 @@ export class Store {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Dik oturuş örneği bu bilgisayarın kamerasına aittir; sporu olmayan eski yedek kaydı silmesin.
     next.spor = raw.spor ? { ...next.spor, upright: this.state.spor.upright } : this.state.spor;
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.

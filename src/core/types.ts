@@ -166,6 +166,14 @@ export interface Countdown {
   run?: "briefing";
 }
 
+/** Bir oyunun kaydı (`src/oyun/`) */
+export interface GameRecord {
+  best: number;
+  /** Oyuncuya göre ayarlanan zorluk (0-1) */
+  level: number;
+  plays: number;
+}
+
 export interface ActiveMode {
   names: string[];
   /** Başladığı an (ms) */
@@ -231,6 +239,8 @@ export interface AppState {
   /** En son başlatılan modun kimliği */
   lastMode: string;
   screens: SavedScreen[];
+  /** Oyun ekranındaki rekorlar; anahtarı oyunun kimliği */
+  games: Record<string, GameRecord>;
   /** Spor programı ve yapılanların sayıları */
   spor: SporState;
   log: LogEntry[];

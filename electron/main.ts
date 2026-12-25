@@ -17,6 +17,7 @@ import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
+import { savePicture } from "./pictures";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
 
@@ -319,6 +320,7 @@ async function openRecordings(): Promise<ActionResult> {
 const running = new Map<string, AbortController>();
 
 function registerIpc(): void {
+  handle("picture:save", (bytes: unknown) => savePicture(app.getPath("pictures"), bytes));
   handle("key:has", async () => !!(await getClient()));
   /** Sorun varsa kullanıcıya gösterilecek metni, yoksa null döndürür. */
   handle("key:set", async (key: string): Promise<string | null> => {
