@@ -199,7 +199,7 @@ function training(t: string, is: Is, seen: Is, on: boolean): StageWish | null {
 
 function painting(t: string, is: Is, seen: Is): StageWish | null {
   const use = (x: PaintWish): StageWish => ({ to: "paint", do: "use", use: x });
-  if (is(`(?:boyama\\w*|ekran\\w*|burayi|resmi)? ?${CLOSE}`)) return { to: "oyun", do: "close" };
+  if (is(`(?:sikildim |yeter |yoruldum )?(?:boyama\\w*|oyun\\w*|ekran\\w*|burayi|resmi)? ?${CLOSE}`)) return { to: "oyun", do: "close" };
   if (is("oyunlar\\w*(?: .+)?|(?:oyun )?menu\\w*(?: .+)?")) return { to: "oyun", do: "menu" };
   if (seen("kac|neden|nicin|niye|nedir|sence|kim|nasil|ne")) return null;
   if (is("(?:.* )?(?:geri al\\w*|geri alalim|yanlis oldu|son\\w* (?:sil|cizgiyi sil)|son(?:uncuyu|unu) sil|olmadi geri al)")) return use({ do: "undo" });

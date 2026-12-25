@@ -31,6 +31,8 @@ describe("ekran sözleri", () => {
     ["kırmızıyla çizeceğim", PAINT, { to: "paint", do: "use", use: { do: "color", name: "Kırmızı" } }],
     ["daha kalın çiz", PAINT, { to: "paint", do: "use", use: { do: "size", by: 1 } }],
     ["kediyi boyayalım", PAINT, { to: "paint", do: "use", use: { do: "page", page: "kedi" } }],
+    ["oyunu kapat", PAINT, { to: "oyun", do: "close" }],
+    ["oyundan çık", PAINT, { to: "oyun", do: "close" }],
     ["bir daha oynayalım", GAME, { to: "oyun", do: "again" }],
     ["kaydetme", { oyun: "paint", asking: true }, { to: "oyun", do: "drop" }],
     ["evet kaydet", { oyun: "paint", asking: true }, { to: "paint", do: "use", use: { do: "save" } }],
