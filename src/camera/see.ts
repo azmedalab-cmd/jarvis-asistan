@@ -286,6 +286,38 @@ export function motionBetween(before: Uint8Array, now: Uint8Array): number {
 
 export const MOVING = 0.012;
 
+/**
+ * Alışılmış kıpırtıyı öğrenir. Görüntü küçük parçalara bölünür: nefes alan, yazı yazan ya da sallanan kişinin parçaları
+ * bir süre sonra alışılmış olur; kalkan el ya da gelen kişi alışılmamış parçalarda görünür. El böylece her kıpırtıda
+ * değil, yeni bir şey olunca sık aranır.
+ */
+export class Usual {
+  private readonly cells: Float32Array;
+  /** `cell`: parçanın eni ve boyu (piksel) */
+  constructor(private readonly width: number, height: number, private readonly cell = { width: 8, height: 5 }) {
+    this.cells = new Float32Array(Math.floor(width / cell.width) * Math.floor(height / cell.height));
+  }
+  /** Alışılmamış kıpırtı görülen parçaların sayısı */
+  update(before: Uint8Array, now: Uint8Array): number {
+    const { cells, cell, width } = this;
+    const columns = Math.floor(width / cell.width);
+    const n = Math.min(before.length, now.length);
+    let shift = 0;
+    for (let i = 0; i < n; i++) shift += now[i]! - before[i]!;
+    shift /= n || 1;
+    let fresh = 0;
+    for (let c = 0; c < cells.length; c++) {
+      const from = Math.floor(c / columns) * cell.height * width + (c % columns) * cell.width;
+      let moved = 0;
+      for (let y = 0; y < cell.height; y++) for (let x = 0; x < cell.width; x++) if (Math.abs(now[from + y * width + x]! - before[from + y * width + x]! - shift) > 18) moved++;
+      moved /= cell.width * cell.height;
+      if (moved > cells[c]! * 2 + 0.25) fresh++;
+      cells[c]! += (moved - cells[c]!) * 0.05;
+    }
+    return fresh;
+  }
+}
+
 /** Nöbet: hareketi sayar ve ne zaman haber verileceğine karar verir. */
 export class Guard {
   private streak = 0;

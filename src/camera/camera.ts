@@ -73,6 +73,8 @@ const ANSWER_MS = 20_000;
 const SEEK_MS = 260;
 /** Belirgin bir hareket olunca (kalkan el gibi) daha sık aranır. */
 const SEEK_FAST_MS = 130;
+/** Kıpırtı alışılmış olandan farklı değilse (nefes, yazı yazma) el bu aralıkla aranır; kaçan el yine de bulunsun. */
+const SEEK_CALM_MS = 1000;
 /** Görünen ama kullanılmayan el (masada, çenede) */
 const IDLE_HAND_MS = 260;
 /** Açık ele ikinci elin katılıp katılmadığına bu aralıkla bakılır. */
@@ -99,6 +101,11 @@ const SHORT_EXPOSURE = 312.5;
 const EXPOSED = "jarvis.exposure";
 /** El bu kadar süre görünmezse yalnızca ele gereken modeller bellekten çıkar. */
 const UNUSED_MS = 3 * 60_000;
+/** Klavyenin yeri bulunduktan sonra eşya modeli bu kadar bekler; el görünürken arada bir yeniden gerekir. */
+const DESK_KEPT_MS = 75_000;
+/** Kimse yokken ya da oyunda el modelleri bu kadar sonra bellekten çıkar; yüz modeli gelen kişiyi tanımak için daha uzun durur. */
+const DOZE_MS = 15_000;
+const DOZE_FACE_MS = 5 * 60_000;
 /** Velmor'u susturmak için elin fareden ve klavyeden bu kadar önce kalkmış olması yeter. */
 const HUSH_REST_MS = 400;
 const HUSH_LOOK_MS = 90;
@@ -191,6 +198,11 @@ export class Camera {
   private motionAt = -Infinity;
   private movedAt = -Infinity;
   private stirredAt = -Infinity;
+  /** Alışılmamış bir kıpırtı (kalkan el gibi) */
+  private freshAt = -Infinity;
+  /** Kişinin gittiği ya da oyunun başladığı an; modeller bundan bir süre sonra bellekten çıkar. */
+  private idleAt = Infinity;
+  private dozing = false;
   private desk: { label: string; box: Box; at: number }[] = [];
   private deskAt = -Infinity;
   private deskKnown = false;
@@ -605,6 +617,8 @@ export class Camera {
     this.nod = new Nod();
     this.gazing = new Gaze();
     this.headSeen = undefined;
+    this.dozing = false;
+    this.idleAt = Infinity;
     this.desk = [];
     this.deskKnown = false;
     this.deskAt = -Infinity;
@@ -676,22 +690,47 @@ export class Camera {
 
   /** Kalan modeller sırayla, kamera çalışırken hazırlanır. Olmazsa gerektiğinde yeniden denenir. */
   private async warm(): Promise<void> {
-    for (const model of ["hand", "face", "things"] as const) {
+    // Tek ele bakan model ilk el görününce hazırlanır: elini kullanmayanda 230 MB boşuna durmasın.
+    for (const model of ["face", "things"] as const) {
       if (this.stage) return;
       const wanted = this.state === "on" && (model === "face" || this.steering);
       if (wanted) await this.eyes[model].load().catch(() => {});
       // Yüklenirken ortak ekran açıldıysa ona gerekmeyen model bellekte kalmasın.
-      if (this.stage && model !== "face" && !this.staging.includes(model)) this.eyes[model].stop();
+      if (this.stage && model !== "face") this.eyes[model].stop();
     }
   }
 
   /** Uzun süre el görünmediyse yalnızca ele gereken modeller bellekten çıkar; el görününce arkada yeniden hazırlanır. */
   private tidy(now: number): void {
-    if (now - this.handAt < UNUSED_MS || this.scan || this.studio || this.stage) return;
-    for (const eye of [this.eyes.hand, this.eyes.things]) if (eye.loaded && !eye.busy) eye.stop();
+    if (this.scan || this.studio || this.stage) return;
+    const { hand, things } = this.eyes;
+    if (this.idle && now - this.idleAt > DOZE_MS) this.doze(now);
+    if (things.loaded && !things.busy && now - Math.max(this.deskAt, this.handAt) > DESK_KEPT_MS) things.stop();
+    if (now - this.handAt < UNUSED_MS) return;
+    if (hand.loaded && !hand.busy) hand.stop();
     // Elle yönetme kapalıyken el modeli yalnızca "sus" için yüklenir.
     const { hands } = this.eyes;
     if (!this.steering && hands.loaded && !hands.busy && now - this.hushAt > UNUSED_MS) hands.stop();
+  }
+
+  /** Kimse yok ya da oyun oynanıyor: ellere bakılmaz. */
+  private get idle(): boolean {
+    const idle = this.pace === "game" || this.presence.away;
+    if (!idle) this.idleAt = Infinity;
+    else if (this.idleAt === Infinity) this.idleAt = performance.now();
+    return idle;
+  }
+  private doze(now: number): void {
+    this.dozing = true;
+    const { hands, hand, things, face } = this.eyes;
+    const unused = [hands, hand, things, ...(this.presence.away && now - this.idleAt > DOZE_FACE_MS ? [face] : [])];
+    for (const eye of unused) if (eye.loaded && !eye.busy) eye.stop();
+  }
+  /** Kişi döndü ya da oyun bitti: modeller el kalkmadan hazırlanır. */
+  private wake(): void {
+    this.dozing = false;
+    void this.eyes.face.load().catch(() => {});
+    if (this.steering) void this.eyes.hands.load().catch(() => {});
   }
 
   /** Kamera takıldı, çıkarıldı ya da ayardan değiştirildi. */
@@ -781,6 +820,7 @@ export class Camera {
     if (this.stage && (this.pace !== "game" || document.hasFocus())) return this.staged(this.stage, eye, now);
     if (eye.model === "body") return this.stage ? [] : this.pose(eye, now);
     if (this.pace === "game") return this.glance(eye, now);
+    if (this.dozing && !this.idle) this.wake();
     const tracked = this.studio ? this.studio.hands.count === 1 : this.hands.solo;
     const solo = this.eyes.hand.loaded && tracked && now > this.pairUntil;
 
@@ -794,7 +834,7 @@ export class Camera {
     }
     if (eye.model === "hands") {
       const looks: Look[] = [];
-      if (now - this.motionAt > (near || this.studio ? 600 : this.visible && this.pace === "full" ? GAZE_MS : 200 * this.slow)) {
+      if (now - this.motionAt > (near || this.studio ? 600 : this.visible && this.pace === "full" && !this.presence.away ? GAZE_MS : 200 * this.slow)) {
         looks.push("motion");
         this.motionAt = now;
       }
@@ -805,7 +845,7 @@ export class Camera {
         // Konuşma başlayınca hazırlanır; ilk kaldırılan el modelin yüklenmesini beklemesin.
         if (!eye.loaded) void eye.load().catch(() => {});
       }
-      if (!this.handsOn || (!near && !stirred)) return looks;
+      if (!this.handsOn || (!near && !stirred) || (this.presence.away && !hushing)) return looks;
       if (!eye.loaded) {
         void eye.load().catch(() => {});
         return looks;
@@ -826,7 +866,7 @@ export class Camera {
       // İmleç gezerken araya giren yüz okuması eli bekletir ve imleci takar.
       const pointing = this.studio !== undefined || (near && this.hands.solo && this.hands.pause(now) === 0);
       const awake = this.visible || this.seat.here === false;
-      const wait = this.question(now) || now < this.faceUntil ? 80 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 * this.slow : pointing ? 4000 : near || (stirred && !awake) ? 1500 : stirred ? 700 : 3000;
+      const wait = this.question(now) || now < this.faceUntil ? 80 : this.presence.away ? 6000 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 * this.slow : pointing ? 4000 : near || (stirred && !awake) ? 1500 : now - this.trailAt < TRAIL_LOST_MS ? (stirred ? 2500 : 5000) : stirred ? 700 : 3000;
       if (now - this.faceAt < wait) return [];
       this.faceAt = now;
       return ["face"];
@@ -950,6 +990,7 @@ export class Camera {
     // Susturmak isteyen el beklemesin; konuşma bitince seyrekleşir.
     if (near && this.hushing) return HUSH_LOOK_MS;
     if (near) return this.handState === "none" && now > this.pairUntil ? IDLE_HAND_MS : 25;
+    if (now - this.freshAt > 1500 && !this.hushing) return SEEK_CALM_MS * this.slow;
     return now - this.movedAt < 800 ? SEEK_FAST_MS * this.slow : SEEK_MS * this.slow;
   }
 
@@ -965,7 +1006,7 @@ export class Camera {
       this.motionAt = now;
       return ["motion"];
     }
-    if (eye.model === "face" && eye.loaded && now - this.faceAt > (now < this.faceUntil ? 80 : 5000)) {
+    if (eye.model === "face" && eye.loaded && now - this.faceAt > (now < this.faceUntil ? 80 : 6000)) {
       this.faceAt = now;
       return ["face"];
     }
@@ -977,7 +1018,7 @@ export class Camera {
     const before = this.text;
     if (s.head) this.gazing.see(s.head, (this.trailAt = performance.now()));
     if (s.motion !== undefined) {
-      const done = this.moved(s.motion, s.at);
+      const done = this.moved(s.motion, s.fresh ?? 0, s.at);
       // Ortak ekranda eller, masada olup olmamanın sorulmasını beklemez.
       if (!this.stage) await done;
     }
@@ -1012,8 +1053,9 @@ export class Camera {
     if (this.text !== before) this.changed();
   }
 
-  private async moved(motion: number, at: number): Promise<void> {
+  private async moved(motion: number, fresh: number, at: number): Promise<void> {
     if (motion > STIR) this.stirredAt = at;
+    if (fresh) this.freshAt = at;
     if (motion > MOVING) {
       this.movedAt = at;
       this.seat.moved(at);

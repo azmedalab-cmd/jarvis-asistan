@@ -6,7 +6,7 @@ import { cached } from "../voice/download";
 import { shrink } from "./flow";
 import { HeadTrail, type HeadSeen } from "./gaze";
 import type { Box, Point } from "./hands";
-import { headOf, motionBetween, type FaceReading, type Found } from "./see";
+import { headOf, motionBetween, Usual, type FaceReading, type Found } from "./see";
 import { mark } from "../i18n/mark";
 
 /**
@@ -42,6 +42,8 @@ export interface Sight {
   /** Vücut yoksa `null` */
   body?: { points: (Point & { seen: number })[]; world: Point[] } | null;
   motion?: number;
+  /** Alışılmamış kıpırtı görülen parçaların sayısı; `motion` ile gelir. */
+  fresh?: number;
   /** Desenle izlenen başın ortası; `motion` bakışında gelir. */
   head?: { x: number; y: number } | undefined;
 }
@@ -118,9 +120,10 @@ let before: Uint8Array | undefined;
 let beforeAt = -Infinity;
 let raw = new Uint8Array(0);
 const trail = new HeadTrail();
+const usual = new Usual(SMALL.width, SMALL.height);
 
 /** Karenin parlaklık katmanı doğrudan okunur; tuvale çizip geri okumak bunun yüzlerce katı sürüyor. */
-async function motion(frame: VideoFrame, came: number, seen?: HeadSeen): Promise<Pick<Sight, "motion" | "head">> {
+async function motion(frame: VideoFrame, came: number, seen?: HeadSeen): Promise<Pick<Sight, "motion" | "fresh" | "head">> {
   const size = frame.allocationSize();
   if (raw.length !== size) raw = new Uint8Array(size);
   const [plane] = await frame.copyTo(raw);
@@ -135,10 +138,10 @@ async function motion(frame: VideoFrame, came: number, seen?: HeadSeen): Promise
     const row = plane!.offset + Math.floor(((y + 0.5) * height) / SMALL.height) * plane!.stride;
     for (let x = 0; x < SMALL.width; x++) now[i++] = raw[row + Math.floor(((x + 0.5) * width) / SMALL.width) * step + (step > 1 ? 1 : 0)]!;
   }
-  const moved = before ? motionBetween(before, now) : 0;
+  const [moved, fresh] = before ? [motionBetween(before, now), usual.update(before, now)] : [0, 0];
   before = now;
   beforeAt = came;
-  return { motion: moved, head };
+  return { motion: moved, fresh, head };
 }
 
 const plain = ({ x, y, z }: Point): Point => ({ x, y, z });

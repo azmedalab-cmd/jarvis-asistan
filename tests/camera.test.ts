@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src/camera/gestures";
 import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
-import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
+import { AWAY_MS, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Usual, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
 import { postureOf, typical, type Posture } from "../src/camera/posture";
 import { shrink, Trail } from "../src/camera/flow";
 import { ahead, angleAt, arrival, bendsOf, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
@@ -776,6 +776,99 @@ function open(quiet = 60_000) {
   };
   return { camera, inner, sent, frame, alive, busy: (ms: number) => (rest = ms) };
 }
+
+describe("hafif sürekli kamera", () => {
+  const [W, H] = [80, 45];
+  /** Gövdesi hafifçe sallanan kişi; `hand` ise sağ üstte kalkan el */
+  const picture = (i: number, hand = 0) => {
+    const data = new Uint8Array(W * H).fill(120);
+    const edge = 30 + (i % 2);
+    for (let y = 15; y < H; y++) for (let x = edge; x < edge + 20; x++) data[y * W + x] = 60;
+    for (let y = H - 5 - hand; y < H - 5; y++) for (let x = 60; x < 68; x++) data[y * W + x] = 200;
+    return data;
+  };
+
+  it("sallanarak oturan kişi alışılmıştır, kalkan el hemen fark edilir", () => {
+    const usual = new Usual(W, H);
+    const fresh: number[] = [];
+    for (let i = 1; i < 60; i++) fresh.push(usual.update(picture(i - 1), picture(i)));
+    expect(motionBetween(picture(0), picture(1))).toBeGreaterThan(0.003);
+    expect(fresh.slice(20).every((n) => n === 0)).toBe(true);
+    expect(usual.update(picture(59), picture(60, 15))).toBeGreaterThan(0);
+  });
+
+  it("ışığın birden değişmesi alışılmamış kıpırtı sayılmaz", () => {
+    const usual = new Usual(W, H);
+    expect(usual.update(picture(0), picture(0).map((v) => v + 40))).toBe(0);
+  });
+
+  /** Saat elle ilerler; `see` işçinin gönderdiği okumadır. */
+  const running = async (quiet = 60_000) => {
+    vi.useFakeTimers({ toFake: ["performance", "Date"] });
+    const kit = open(quiet);
+    const { inner, frame, camera } = kit;
+    for (const m of ["hands", "face"]) await (inner.eyes[m] as unknown as { load(): Promise<void> }).load();
+    const run = async (seconds: number, sight: { motion: number; fresh?: number; face?: object | null }) => {
+      const asked: string[] = [];
+      for (let at = 0; at < seconds * 1000; at += 100) {
+        vi.advanceTimersByTime(100);
+        const now = performance.now();
+        const looks = frame();
+        asked.push(...looks);
+        Object.values(inner.eyes).forEach((e) => (e.busy = false));
+        if (looks.includes("motion")) await inner.use({ type: "sight", at: now, came: now, aspect: ASPECT, took: 1, motion: sight.motion, fresh: sight.fresh ?? 0 });
+        if (looks.includes("face") && sight.face !== undefined) await inner.use({ type: "sight", at: now, came: now, aspect: ASPECT, took: 1, face: sight.face });
+        await Promise.resolve();
+      }
+      return (look: string) => asked.filter((l) => l === look).length / seconds;
+    };
+    return { ...kit, run, camera, loaded: () => Object.entries(inner.eyes).filter(([, e]) => e.loaded).map(([m]) => m).sort() };
+  };
+  const FACE = { box: { x: 0.4, y: 0.3, width: 0.2, height: 0.3 }, mouth: 0.3, yaw: 0, pitch: 0, roll: 0, shapes: {} };
+  const done = () => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  };
+
+  it("oturan kişide el seyrek aranır, alışılmamış kıpırtıda hızlanır", async () => {
+    const { run } = await running();
+    const calm = await run(10, { motion: 0.008, face: FACE });
+    expect(calm("hands")).toBeLessThanOrEqual(1.2);
+    expect(calm("hands")).toBeGreaterThan(0.5);
+    expect((await run(1.4, { motion: 0.03, fresh: 4, face: FACE }))("hands")).toBeGreaterThan(4);
+    // Kıpırtı yokken hiç aranmaz.
+    await run(3, { motion: 0, face: FACE });
+    expect((await run(5, { motion: 0, face: FACE }))("hands")).toBe(0);
+    done();
+  });
+
+  it("kişi gidince modeller bellekten çıkar, dönünce hazırlanır", async () => {
+    const { run, loaded } = await running(1e9);
+    await run(5, { motion: 0.02, fresh: 3, face: FACE });
+    expect(loaded()).toEqual(expect.arrayContaining(["face", "hands"]));
+    await run(90, { motion: 0, face: null });
+    expect(loaded()).toEqual(["face"]);
+    const alone = await run(20, { motion: 0.004, face: null });
+    expect([alone("hands"), alone("face") < 0.3, alone("motion") <= 5]).toEqual([0, true, true]);
+    await run(330, { motion: 0, face: null });
+    expect(loaded()).toEqual([]);
+    await run(1, { motion: 0.05, fresh: 9, face: FACE });
+    expect(loaded()).toEqual(expect.arrayContaining(["face", "hands"]));
+    done();
+  });
+
+  it("oyunda yalnızca yüz modeli kalır, oyun bitince el modeli el kalkmadan hazırlanır", async () => {
+    const { camera, run, loaded } = await running();
+    await run(3, { motion: 0.01, face: FACE });
+    camera.pace = "game";
+    const game = await run(30, { motion: 0.01, face: FACE });
+    expect([loaded(), game("hands"), game("motion") <= 1]).toEqual([["face"], 0, true]);
+    camera.pace = "full";
+    await run(0.3, { motion: 0, face: FACE });
+    expect(loaded()).toEqual(expect.arrayContaining(["face", "hands"]));
+    done();
+  });
+});
 
 describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
   /** Üç boyutlu yapay el, metre. `bends`: beş parmağın kapanması (0-1) · `yaw`: 180 iken elin tersi kameraya bakar */
