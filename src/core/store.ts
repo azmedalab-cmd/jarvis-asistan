@@ -3,6 +3,7 @@ import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
 import { DEVICE_MODES } from "./devices";
+import { DEED_DAYS, dayKey } from "./diary";
 import { cleanColor } from "./mode-color";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
@@ -80,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   handScreen: "",
   gestures: {},
   awayAction: "",
+  appTime: false,
   awayMinutes: 1,
   greet: false,
   postureWatch: false,
@@ -174,6 +176,8 @@ export function initialState(kind: "desktop" | "web"): AppState {
     screens: [],
     layouts: [],
     todos: [],
+    deeds: [],
+    usage: {},
     todoTold: 0,
     voice: null,
     games: {},
@@ -294,6 +298,8 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
       : [],
     layouts: cleanLayouts(r.layouts),
     todos: cleanTodos(r.todos),
+    deeds: cleanDeeds(r.deeds),
+    usage: cleanUsage(r.usage),
     todoTold: Number(r.todoTold) || 0,
     voice: cleanVoice(r.voice),
     games: reviveGames(r.games),
@@ -313,6 +319,17 @@ function cleanTodos(raw: unknown): Todo[] {
     .map((x) => ({ id: x.id, text: x.text.slice(0, 200), at: Number(x.at) || 0, ...(Number.isFinite(x.due) && { due: x.due, ...(x.timed === true && { timed: true as const }) }), ...(Number.isFinite(x.done) && { done: x.done }) }))
     .filter((x) => !x.done || Date.now() - x.done < DONE_MS)
     .slice(-TODO_LIMIT);
+}
+
+function cleanDeeds(raw: unknown): AppState["deeds"] {
+  return Array.isArray(raw) ? raw.filter((x) => x && Number.isFinite(x.at) && typeof x.text === "string" && Date.now() - x.at < DEED_DAYS).map((x) => ({ at: x.at, text: x.text })).slice(-200) : [];
+}
+
+const USAGE_DAYS = 14;
+function cleanUsage(raw: unknown): AppState["usage"] {
+  if (!raw || typeof raw !== "object") return {};
+  const days = Object.entries(raw).filter(([d, x]) => /^\d{4}-\d\d-\d\d$/.test(d) && x && typeof x === "object").sort(([a], [b]) => a.localeCompare(b)).slice(-USAGE_DAYS);
+  return Object.fromEntries(days.map(([d, x]) => [d, Object.fromEntries(Object.entries(x as Record<string, number>).filter(([, ms]) => Number.isFinite(ms) && ms > 0).slice(0, 60))]));
 }
 
 const LAYOUT_LIMIT = 12;
@@ -454,6 +471,27 @@ export class Store {
     this.save();
   }
 
+  /** Bilgisayarda yapılan iş günlüğe girer; aynısı üst üste yazılmaz. */
+  deed(text: string): void {
+    const last = this.state.deeds.at(-1);
+    if (!text || (last?.text === text && Date.now() - last.at < 60_000)) return;
+    this.state.deeds = cleanDeeds([...this.state.deeds, { at: Date.now(), text }]);
+    this.save();
+  }
+
+  addUsage(used: Record<string, number>, now = new Date()): void {
+    const key = dayKey(now);
+    const day = { ...this.state.usage[key] };
+    for (const [name, ms] of Object.entries(used)) day[name] = (day[name] ?? 0) + ms;
+    this.state.usage = cleanUsage({ ...this.state.usage, [key]: day });
+    this.save();
+  }
+
+  clearUsage(): void {
+    this.state.usage = {};
+    this.save();
+  }
+
   setTodoTold(day: number): void {
     this.state.todoTold = day;
     this.save();
@@ -536,22 +574,22 @@ export class Store {
     return this.state.memory.length < before;
   }
 
-  log(who: LogEntry["who"], text: string): void {
-    this.state.log = [...this.state.log, { who, text, at: new Date().toISOString() }].slice(-LOG_LIMIT);
+  log(who: LogEntry["who"], text: string, secret = false): void {
+    this.state.log = [...this.state.log, { who, text, at: new Date().toISOString(), ...(secret && { secret: true as const }) }].slice(-LOG_LIMIT);
     this.save();
   }
 
   /** API anahtarı bu dosyada hiç bulunmaz; ayrı saklanır. */
   exportJson(): string {
-    const { settings, routines, memory, place, fixes, spor } = this.state;
-    return JSON.stringify({ app: BACKUP, version: 2, settings, routines, memory, place, fixes, spor }, null, 2);
+    const { settings, routines, memory, place, fixes, spor, todos } = this.state;
+    return JSON.stringify({ app: BACKUP, version: 2, settings, routines, memory, place, fixes, spor, todos }, null, 2);
   }
 
   importJson(json: string): void {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== BACKUP) throw new Error(t("Bu dosya bir Velmor yedeği değil."));
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, voice: this.state.voice, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
+    const next = reviveState({ ...raw, todos: raw.todos ?? this.state.todos, todoTold: this.state.todoTold, layouts: this.state.layouts, deeds: this.state.deeds, usage: this.state.usage, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, voice: this.state.voice, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Dik oturuş örneği bu bilgisayarın kamerasına aittir; sporu olmayan eski yedek kaydı silmesin.
     next.spor = raw.spor ? { ...next.spor, upright: this.state.spor.upright } : this.state.spor;
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
@@ -562,6 +600,7 @@ export class Store {
       cameraDevice: own.cameraDevice,
       handScreen: own.handScreen,
       awayAction: own.awayAction,
+      appTime: own.appTime,
       awayMinutes: own.awayMinutes,
       greet: own.greet,
       postureWatch: own.postureWatch,

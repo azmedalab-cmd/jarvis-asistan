@@ -239,7 +239,9 @@ export class Brain {
 }
 
 const HISTORY_ENTRIES = 12;
-const transcript = (log: LogEntry[]) => log.slice(-HISTORY_ENTRIES).map((e) => `${e.who === "user" ? "Kullanıcı" : "Sen"}: ${e.text.slice(0, 600)}`).join("\n");
+/** Ekrandaki, panodaki yazı ve dosya adları kullanıcıya sorulmadan gönderilmez. */
+const SECRET = "(ekrandan, panodan ya da dosyalardan okuduğun bir şeyi söyledin; içeriği sana verilmedi)";
+const transcript = (log: LogEntry[]) => log.slice(-HISTORY_ENTRIES).map((e) => `${e.who === "user" ? "Kullanıcı" : "Sen"}: ${e.secret ? SECRET : e.text.slice(0, 600)}`).join("\n");
 
 function buildSystem(store: Store, apps: string[], facts: string): string {
   const { settings: s, routines, memory, log } = store.state;

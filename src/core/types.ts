@@ -103,6 +103,8 @@ export interface Settings {
   gestures: Record<string, string>;
   /** Kişi masadan kalkınca: "" hiçbir şey, "screens" ekranlar kapansın, "lock" bilgisayar kilitlensin. */
   awayAction: "" | "screens" | "lock";
+  /** Hangi programda ne kadar kalındığı sayılsın mı (baştan kapalı) */
+  appTime: boolean;
   /** Kalktıktan kaç dakika sonra yapılsın */
   awayMinutes: number;
   /** Masaya dönünce selam verip son modu önersin mi (kamera açıkken). */
@@ -162,6 +164,8 @@ export interface LogEntry {
   who: "user" | "assistant" | "info" | "error";
   text: string;
   at: string;
+  /** Ekrandan, panodan ya da dosyalardan söylendi; içeriği Claude'a gönderilmez. */
+  secret?: true;
 }
 
 export interface HeardFix {
@@ -277,6 +281,10 @@ export interface AppState {
   screens: SavedScreen[];
   layouts: Layout[];
   todos: Todo[];
+  /** Velmor'un bilgisayarda yaptıkları (son bir hafta) */
+  deeds: { at: number; text: string }[];
+  /** Gün (2026-12-09) → program → ms; yalnızca `appTime` açıkken sayılır */
+  usage: Record<string, Record<string, number>>;
   /** Gecikenlerin en son söylendiği gün (günün başı, ms) */
   todoTold: number;
   /** Kullanıcının sesinin izi (`src/voice/who.ts`); yedek dosyasına yazılmaz. */

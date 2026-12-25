@@ -16,6 +16,7 @@ import { Desk } from "./core/desk";
 import { setupModes } from "./core/devices";
 import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import { lateNews } from "./core/todos";
+import { appName } from "./core/diary";
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { setupLook, setupSaid, showStatus } from "./look";
@@ -257,6 +258,7 @@ if (window.jarvis) {
   // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
 
   let watched: boolean | undefined;
+  let counted: boolean | undefined;
   const showPace = () => {
     const pace = s().lightMode ? activityPace : "full";
     document.body.dataset.pace = pace;
@@ -264,12 +266,14 @@ if (window.jarvis) {
     assistant.camera!.front = activityPace;
     floating?.update(s().orb, activityPace !== "full");
     // Hiçbiri gerekmiyorsa öndeki pencereye hiç bakılmaz.
-    const watch = s().lightMode || s().gameSummary || s().orb || s().postureWatch || s().edgeLight === "on";
-    if (watch === watched) return;
-    void bridge.watchActivity((watched = watch));
+    const watch = s().lightMode || s().gameSummary || s().orb || s().postureWatch || s().edgeLight === "on" || s().appTime;
+    if (watch === watched && counted === s().appTime) return;
+    void bridge.watchActivity((watched = watch), (counted = s().appTime));
     if (!watch) assistant.camera!.front = activityPace = "full";
   };
-  bridge.onActivity(({ pace, played, recorded }) => {
+  bridge.onActivity(({ pace, played, recorded, used }) => {
+    if (used && s().appTime) store.addUsage(Object.fromEntries(Object.entries(used).map(([file, ms]) => [appName(file), ms])));
+    if (used && pace === activityPace) return;
     activityPace = pace;
     showPace();
     if (!played || !s().gameSummary) return;

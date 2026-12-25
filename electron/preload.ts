@@ -33,7 +33,7 @@ const bridge = {
   getAutostart: (): Promise<boolean> => ipcRenderer.invoke("autostart:get"),
   setAutostart: (on: boolean): Promise<void> => ipcRenderer.invoke("autostart:set", on),
   /** Oyun ve tam ekran uygulama izlensin mi; haberleri `onActivity` verir. */
-  watchActivity: (on: boolean): Promise<void> => ipcRenderer.invoke("activity:watch", on),
+  watchActivity: (on: boolean, count: boolean): Promise<void> => ipcRenderer.invoke("activity:watch", on, count),
   onActivity: (fn: (news: ActivityNews) => void) => void ipcRenderer.on("activity", (_e, news) => fn(news)),
   pcInfo: (): Promise<PcInfo> => ipcRenderer.invoke("pc:info"),
   // Pilot: öndeki programı kullanma

@@ -153,7 +153,7 @@ export async function tellTodos(wish: TodoWish, ctx: TodoContext, now: Date, sir
   const open = ordered(all());
   /** İşin saatine kurulan hatırlatma da işle birlikte gider. */
   const quiet = (gone: Todo[]) => store.setTimers(store.state.timers.filter((x) => !(x.remind && !x.every && gone.some((g) => g.timed && g.due === x.at && g.text === x.label))));
-  const which = (list: Todo[], verb: string) => `${sir(`Hangisini ${verb}`)}?\n${lines(list, ms)}`;
+  const which = (list: Todo[], verb: string) => `Hangisini ${verb}?\n${lines(list, ms)}`;
 
   switch (wish.ask) {
     case "how":
@@ -170,7 +170,7 @@ export async function tellTodos(wish: TodoWish, ctx: TodoContext, now: Date, sir
     case "done":
     case "undone":
     case "drop": {
-      if (!wish.which.length) return open.length ? `${sir("Listede öyle bir iş yok. Olanlar")}:\n${lines(open, ms)}` : sir("Yapılacaklar listeniz boş");
+      if (!wish.which.length) return open.length ? `Listede öyle bir iş yok. Olanlar:\n${lines(open, ms)}` : sir("Yapılacaklar listeniz boş");
       if (wish.which.length > 1) return which(wish.which, wish.ask === "drop" ? "sileyim" : wish.ask === "done" ? "bitirdiniz" : "yeniden açayım");
       const x = wish.which[0]!;
       const { done: _, ...rest } = x;
@@ -199,7 +199,7 @@ export async function tellTodos(wish: TodoWish, ctx: TodoContext, now: Date, sir
     }
     case "late": {
       const late = open.filter((x) => isLate(x, ms));
-      return late.length ? `${sir(late.length === 1 ? "Bir işiniz gecikti" : `${late.length} işiniz gecikti`)}:\n${lines(late, ms)}` : sir("Geciken işiniz yok");
+      return late.length ? `${late.length === 1 ? "Bir işiniz gecikti" : `${late.length} işiniz gecikti`}:\n${lines(late, ms)}` : sir("Geciken işiniz yok");
     }
     case "list": {
       const { from, to, name } = wish;
@@ -259,7 +259,7 @@ async function planDay(day: number, ctx: TodoContext, now: number, sir: (s: stri
   const plan = [...rows, ...placed.map((x) => ({ at: x.at, text: x.todo.text, note: `önerim${isLate(x.todo, now) ? `, ${dueText(x.todo, now)}` : ""}` }))].sort((a, b) => a.at - b.at);
   const over = loose.filter((x) => !placed.some((p) => p.todo === x));
   return [
-    `${sir(`${name} için plan`)}:${whole.length ? ` (bütün gün: ${whole.join(", ")})` : ""}`,
+    `${name} için plan:${whole.length ? ` (bütün gün: ${whole.join(", ")})` : ""}`,
     ...plan.map((x) => `${hhmm(new Date(x.at))} ${x.text} (${x.note})`),
     ...(over.length ? [`${placed.length || rows.length ? "Saat bulamadıklarım" : "Bugüne saat kalmadı, bekleyenler"}: ${over.slice(0, 5).map((x) => x.text).join(", ")}${over.length > 5 ? ` ve ${over.length - 5} iş daha` : ""}.`] : []),
     ...(placed.length ? ["Önerdiğim saatler birer saatliktir. “15'te matematik ödevini hatırlat” derseniz saatinde haber veririm."] : []),

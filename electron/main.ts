@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -67,7 +67,7 @@ const deviceAgent = new Agent(script("devices.ps1"));
 const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"));
 
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
-const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings);
+const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings, () => powerMonitor.getSystemIdleTime());
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 const orb = new OrbWindow();
@@ -426,7 +426,7 @@ function registerIpc(): void {
   handle("records:load", () => readFile(recordsFile(), "utf8").catch(() => null));
   handle("records:save", saveRecords);
   handle("device:act", (action: DeviceAction) => (action.type === "recordings" ? openRecordings() : isDevice(action) ? devices.act(action) : windows.act(action)));
-  handle("activity:watch", (on: boolean) => activity.set(on === true));
+  handle("activity:watch", (on: boolean, count: boolean) => activity.set(on === true, count === true));
   handle("pc:info", () => pc.read());
   handle("device:setup", () => devices.setup());
   handle("device:hand", (move: HandMove) => devices.hand(move));

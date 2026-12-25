@@ -9,6 +9,10 @@ import type { Agent } from "./windows";
 const LOOK_MS = 5_000;
 /** Yeni kurulan oyunlar da tanınsın */
 const GAMES_MS = 10 * 60_000;
+/** Kullanım süresi arayüze bu aralıkla gider. */
+const USED_MS = 60_000;
+/** Fareye ve klavyeye bu kadar dokunulmazsa kişi başında değildir (sn). */
+const IDLE_S = 120;
 
 export interface ActivityNews {
   pace: Pace;
@@ -16,10 +20,11 @@ export interface ActivityNews {
   played?: Played;
   /** O oyun sırasında OBS kaydı alınmış */
   recorded?: boolean;
+  /** Program dosyası → son haberden beri önde kaldığı süre (ms); yalnızca istenirse sayılır */
+  used?: Record<string, number>;
 }
 
 /** PowerShell tek elemanlı listeyi liste olmadan, boş listeyi `null` olarak gönderir. */
-/** PowerShell tek öğelik listeyi düz değere çevirir. */
 export const list = <T>(x: T | T[] | null | undefined): T[] => (Array.isArray(x) ? x : x === null || x === undefined ? [] : [x]);
 
 function alive(pid: number): boolean {
@@ -39,14 +44,22 @@ export class ActivityWatch {
   games: ReadonlySet<string> = new Set();
   private gamesAt = -Infinity;
   private run = 0;
+  private counting = false;
+  private used: Record<string, number> = {};
+  private usedAt = 0;
+  private seenAt = 0;
 
   constructor(
     private agent: Agent,
     private news: (n: ActivityNews) => void,
     private recordings: () => Promise<string | null>,
+    /** Fare ve klavyeye kaç saniyedir dokunulmadığı */
+    private idle: () => number = () => 0,
   ) {}
 
-  set(on: boolean): void {
+  set(on: boolean, count = false): void {
+    this.counting = on && count;
+    if (!this.counting) this.used = {};
     if (on === !!this.run) return;
     clearTimeout(this.timer);
     this.run = on ? Date.now() : 0;
@@ -63,6 +76,7 @@ export class ActivityWatch {
       const front = await this.agent.call<Front | null>({ cmd: "front" });
       if (run !== this.run) return;
       const before = this.activity.pace;
+      this.count(front && front.pid !== process.pid ? front : null, Date.now());
       // Velmor'un kendi penceresi hiçbir şeyi değiştirmez.
       const played = this.activity.look(front && front.pid !== process.pid ? front : null, this.games, alive, Date.now());
       if (played) this.news({ pace: this.activity.pace, played, recorded: await this.recordedSince(played.since) });
@@ -71,6 +85,19 @@ export class ActivityWatch {
       // Yardımcı o an cevap veremedi; bir sonraki bakışta düzelir.
     }
     if (run === this.run) this.timer = setTimeout(() => void this.look(run), LOOK_MS);
+  }
+
+  /** Başında kimse yokken geçen süre sayılmaz; tam ekran film ve oyun sayılır. */
+  private count(front: Front | null, now: number): void {
+    const passed = Math.min(now - this.seenAt, 2 * LOOK_MS);
+    this.seenAt = now;
+    if (!this.counting) return;
+    const file = front?.path.split("\\").at(-1);
+    if (file && (front!.full || this.idle() < IDLE_S)) this.used[file] = (this.used[file] ?? 0) + passed;
+    if (now - this.usedAt < USED_MS) return;
+    this.usedAt = now;
+    if (Object.keys(this.used).length) this.news({ pace: this.activity.pace, used: this.used });
+    this.used = {};
   }
 
   private async recordedSince(since: number): Promise<boolean> {
