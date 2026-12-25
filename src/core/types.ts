@@ -229,6 +229,18 @@ export interface PcState {
   windows: { hwnd: string; title: string; process: string; description: string }[];
 }
 
+export interface Todo {
+  id: number;
+  text: string;
+  /** Eklendiği an */
+  at: number;
+  /** Günün başı ya da `timed` ise tam saati (ms) */
+  due?: number;
+  timed?: true;
+  /** Bittiği an */
+  done?: number;
+}
+
 /** Kaydedilmiş pencere düzeni. Pencere başlıkları kayda girmez. */
 export interface Layout {
   name: string;
@@ -264,6 +276,9 @@ export interface AppState {
   lastMode: string;
   screens: SavedScreen[];
   layouts: Layout[];
+  todos: Todo[];
+  /** Gecikenlerin en son söylendiği gün (günün başı, ms) */
+  todoTold: number;
   /** Kullanıcının sesinin izi (`src/voice/who.ts`); yedek dosyasına yazılmaz. */
   voice: number[] | null;
   /** Oyun ekranındaki rekorlar; anahtarı oyunun kimliği */

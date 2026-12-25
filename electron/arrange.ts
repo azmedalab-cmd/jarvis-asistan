@@ -26,9 +26,11 @@ interface Screens {
 }
 
 const UNDOS = 10;
-const spotOf = (s: Spot): Spot | null => {
-  const v = [s?.x, s?.y, s?.w, s?.h];
-  return v.every((n) => typeof n === "number" && n >= 0 && n <= 1) && s.w >= 0.1 && s.h >= 0.1 && s.x + s.w <= 1.001 && s.y + s.h <= 1.001 ? s : null;
+/** Ekranın dışına taşan pencere içeri alınır, çok küçüğü büyütülür. */
+export const spotOf = (s: Spot): Spot | null => {
+  if (![s?.x, s?.y, s?.w, s?.h].every((n) => typeof n === "number" && n >= 0 && n <= 1)) return null;
+  const w = Math.max(0.1, s.w), h = Math.max(0.1, s.h);
+  return { x: Math.min(s.x, 1 - w), y: Math.min(s.y, 1 - h), w, h };
 };
 
 /** Pencereleri okur ve yerleştirir. Velmor'un kendi penceresi ve masaüstü listede yoktur. */

@@ -3,6 +3,7 @@ import { clockIn, dayIn, hhmm, longDay } from "./reckon";
 import { isReminder, reminderText } from "./reminders";
 import type { Store } from "./store";
 import { fold } from "./text";
+import { todoLine } from "./todos";
 import { forecast, headlines, weatherText, type Fetcher } from "./world";
 
 /** Takvim soruları ve sabah özeti. Takvimi ana süreç okur (`electron/calendar.ts`); buraya yalnızca etkinlikler gelir. */
@@ -101,6 +102,8 @@ export async function briefing(ctx: AgendaContext, now: Date, honorific: string,
   if (typeof events !== "string") parts.push(events.length ? `Takviminizde ${events.length === 1 ? "bir etkinlik" : `${events.length} etkinlik`} var: ${events.slice(0, 6).map((e) => line(e, ms, false)).join("; ")}.` : "Takviminiz bugün boş.");
   const reminders = state.timers.filter((x) => isReminder(x) && x.run !== "briefing" && x.at > ms && x.at < start(now, 1)).sort((a, b) => a.at - b.at);
   if (reminders.length) parts.push(`Hatırlatmalar: ${reminders.map((x) => `${hhmm(new Date(x.at))} ${x.label}`).join("; ")}.`);
+  const todos = todoLine(state.todos, ms);
+  if (todos) parts.push(todos);
   if (news.length) {
     sources?.push(...news.map((x) => ({ title: x.source || x.title, url: x.url })));
     parts.push(`Haberlerden: ${news.map((x) => (/[.!?…]$/.test(x.title) ? x.title : `${x.title}.`)).join(" ")}`);

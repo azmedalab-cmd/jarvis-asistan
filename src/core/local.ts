@@ -6,6 +6,7 @@ import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
 import { agenda, agendaWish, briefing, wantsBriefing } from "./agenda";
 import { desktopWish, rehearsal } from "./desktop";
+import { tellTodos, todoWish } from "./todos";
 import { parseDevice } from "./devices";
 import type { Source } from "./brain";
 import { askFact, asksSecret, current, forgets, isQuestion, keyOf, learned, mentions, secret } from "./facts";
@@ -736,6 +737,8 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     const kept = await remind(text, store, (ctx.talk ??= newTalk()), now, ctx.tools.confirm, sir);
     if (kept) return kept;
     if (wantsBriefing(text)) return briefing(ctx.tools, now, honorific, ctx.sources);
+    const todo = todoWish(text, now, store.state.todos);
+    if (todo) return tellTodos(todo, ctx.tools, now, sir);
     const plan = agendaWish(text, now);
     if (plan) return agenda(plan, ctx.tools, now, sir);
   }

@@ -1,4 +1,4 @@
-import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, Layout, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
+import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, Layout, LogEntry, Place, Routine, SavedScreen, Settings, Todo } from "./types";
 import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
@@ -173,6 +173,8 @@ export function initialState(kind: "desktop" | "web"): AppState {
     lastMode: "",
     screens: [],
     layouts: [],
+    todos: [],
+    todoTold: 0,
     voice: null,
     games: {},
     spor: defaultSpor(),
@@ -291,11 +293,26 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
       : [],
     layouts: cleanLayouts(r.layouts),
+    todos: cleanTodos(r.todos),
+    todoTold: Number(r.todoTold) || 0,
     voice: cleanVoice(r.voice),
     games: reviveGames(r.games),
     spor: cleanSpor(r.spor),
     log: Array.isArray(r.log) ? r.log.filter((e) => e && text(e.text) && text(e.who)).slice(-LOG_LIMIT) : [],
   };
+}
+
+const TODO_LIMIT = 300;
+/** Biten iş bu kadar sonra kayıttan düşer; o zamana kadar "bitmedi" denebilir. */
+const DONE_MS = 14 * 86_400_000;
+
+function cleanTodos(raw: unknown): Todo[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x) => x && typeof x.text === "string" && x.text.trim() && Number.isInteger(x.id))
+    .map((x) => ({ id: x.id, text: x.text.slice(0, 200), at: Number(x.at) || 0, ...(Number.isFinite(x.due) && { due: x.due, ...(x.timed === true && { timed: true as const }) }), ...(Number.isFinite(x.done) && { done: x.done }) }))
+    .filter((x) => !x.done || Date.now() - x.done < DONE_MS)
+    .slice(-TODO_LIMIT);
 }
 
 const LAYOUT_LIMIT = 12;
@@ -429,6 +446,16 @@ export class Store {
 
   setTimers(timers: Countdown[]): void {
     this.state.timers = timers;
+    this.save();
+  }
+
+  setTodos(todos: Todo[]): void {
+    this.state.todos = cleanTodos(todos);
+    this.save();
+  }
+
+  setTodoTold(day: number): void {
+    this.state.todoTold = day;
     this.save();
   }
 

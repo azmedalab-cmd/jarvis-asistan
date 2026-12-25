@@ -139,13 +139,21 @@ public static class Native {
         var p = new PLACEMENT(); p.size = Marshal.SizeOf(typeof(PLACEMENT));
         var info = new MONITORINFO(); info.size = Marshal.SizeOf(typeof(MONITORINFO));
         RECT r;
-        if (!GetWindowPlacement(h, ref p) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref info)) continue;
-        if (IsIconic(h) || DwmFrame(h, 9, out r, 16) != 0) r = p.normal;
-        double W = info.work.R - info.work.L, H = info.work.B - info.work.T;
+        IntPtr monitor = MonitorFromWindow(h, 2);
+        if (!GetMonitorInfo(monitor, ref info)) continue;
+        // The placement is read and given back in the units of the window itself (see Place).
+        SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(h));
+        bool known = GetWindowPlacement(h, ref p);
+        MONITORINFO own = InfoOf(monitor);
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        if (!known) continue;
+        RECT work = info.work;
+        if (IsIconic(h) || DwmFrame(h, 9, out r, 16) != 0) { r = p.normal; work = own.work; }
+        double W = work.R - work.L, H = work.B - work.T;
         list.Add(new Placed {
           hwnd = win.hwnd, title = win.title, pid = win.pid, state = IsIconic(h) ? "min" : IsZoomed(h) ? "max" : "normal",
           mx = (info.all.L + info.all.R) / 2, my = (info.all.T + info.all.B) / 2,
-          x = Share(r.L - info.work.L, W), y = Share(r.T - info.work.T, H), w = Share(r.R - r.L, W), h = Share(r.B - r.T, H),
+          x = Share(r.L - work.L, W), y = Share(r.T - work.T, H), w = Share(r.R - r.L, W), h = Share(r.B - r.T, H),
           place = new int[] { p.flags, p.show, p.min.X, p.min.Y, p.max.X, p.max.Y, p.normal.L, p.normal.T, p.normal.R, p.normal.B }
         });
       }
@@ -215,7 +223,7 @@ public static class Native {
     return IsZoomed(h);
   }
   public static bool Unplace(long hwnd, int[] v) {
-    IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+    IntPtr old = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(new IntPtr(hwnd)));
     try {
       var p = new PLACEMENT(); p.size = Marshal.SizeOf(typeof(PLACEMENT));
       p.flags = v[0]; p.show = v[1] == 2 ? 7 : v[1] == 3 ? 3 : 4;

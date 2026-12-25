@@ -15,6 +15,7 @@ import { OPEN_RECORDINGS, summary, type Pace } from "./core/activity";
 import { Desk } from "./core/desk";
 import { setupModes } from "./core/devices";
 import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/store";
+import { lateNews } from "./core/todos";
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { setupLook, setupSaid, showStatus } from "./look";
@@ -281,6 +282,16 @@ if (window.jarvis) {
   followPosture({ camera: assistant.camera, store, say: (text) => assistant.say(text), busy: () => /^(thinking|speaking)$/.test(assistant.phase()) });
 }
 showCamera();
+
+/** Geciken işler günde bir kez söylenir; oyunda, konuşurken ve Türkçe dışında susar. */
+function tellLate(): void {
+  if (!store.state.onboarded || activityPace !== "full" || s().lang !== "tr" || /^(thinking|speaking)$/.test(assistant.phase())) return;
+  const news = lateNews(store, new Date());
+  if (news) assistant.say(s().honorific ? `${s().honorific.charAt(0).toLocaleUpperCase("tr")}${s().honorific.slice(1)}, ${news.charAt(0).toLocaleLowerCase("tr")}${news.slice(1)}` : news);
+}
+setTimeout(tellLate, 20_000);
+setInterval(tellLate, 3_600_000);
+
 onLang(() => {
   showCamera();
   // Bu ekranlar yazılarını açılırken alır.
