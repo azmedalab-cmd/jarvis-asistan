@@ -44,6 +44,8 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Ekrandaki yazı ve pano | "Ekranımda ne var?", "Bu sayfayı özetle", "Kopyaladığımı oku" |
 | Pilot | "Pilot modu", "Kaydet'e tıkla", "Aşağı kaydır", "Arama kutusuna hava yaz", "Pilotu kapat" |
 | Spor | "Biceps çalışalım", "Bugünkü sporu başlat", "Kaç tekrar yaptım?", "Doğru mu yapıyorum?", "Ara ver", "Devam", "3 set 12 tekrar squat yapalım" |
+| Görünüm ve küre | "Ultron görünümünü aç", "Ultron'un yüzünü göster", "Ultron rengi mavi olsun", "Normal görünümüne dön", "Küreyi gizle", "Küreyi göster" |
+| Bilgisayar bakımı | "Bilgisayarım neden yavaş?", "En çok yer kaplayanlar neler?", "Geçici dosyaları temizle", "Başlangıçta neler açılıyor?" |
 | Duruş | "Duruşumu takip et", "Duruş takibini kapat" |
 | Boyama ve oyun | "Boyama aç", "Kırmızıyla çiz", "Silgi", "Geri al", "Kaydet", "Balon patlatma oyna", "Rekorum kaç?", "Bir daha" |
 | Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |

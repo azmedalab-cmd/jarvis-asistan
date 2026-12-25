@@ -31,7 +31,12 @@ Bu tabloyu yalnızca ana klasördeki sohbet günceller. Diğer sohbetler yeni i�
 | Masadaki cihazlar: parlaklık, ses çıkışı, mikrofon, OBS, fare ışığı; "modu bitir" bunları da geri alır | Masaüstü | bitti; parlaklık gerçek ekranlarda denendi, ses çıkışı ve mikrofonun geri alınması yalnızca testte |
 | Kamera ve el kontrolü | Kamera | bitti; gerçek kamerayla ve kullanıcının eliyle denendi |
 | Jarvis'in sesi bilgisayar yoğunken takılıyor: 4,5 sn'de 10-29 kesinti ölçüldü, 0,1 sn'lik tamponla 1-5 (`speaker.ts`, `latencyHint`); büyük tamponda saat tutarsız, kulakla dinlenmedi | Ses | bekliyor |
-| Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe`, kullanıcının bilgisayarında kurulu sürüm 1.4.0 |
+| Pilot, yüzen küre, ekrandaki yazı, pano, bilgisayar bakımı, hatırlatma ve takvim | Masaüstü, Beyin | bitti; Pilot gerçek pencerede denendi (tıklama, yazma, kaydırma, "Sil" için onay, parola alanına yazmama). Gerçek takvim adresiyle kullanıcı henüz denemedi |
+| Ultron sesi ve görünümü, sesini tanıma | Ses, Görünüm | bitti; "Sesimi öğren" kullanıcının mikrofonuyla denenmedi |
+| Spor: altı hareket, sayma, düzeltme, program, duruş uyarısı | Kamera | bitti; altısı da çizilmiş filmle denendi, lunge, şınav, plank, omuz açma ve duruş uyarısı gerçek kişiyle denenmedi |
+| Boyama ve altı oyun | Kamera | bitti; filmle denendi, 60 kare/sn. Sesleri kulakla dinlenmedi |
+| Animasyon ajanının 3. tur işi (küre hâlleri, Pilot imleci, modelin doğal duruşu, oyun sonu) | Görünüm | yapılmadı; `animasyon-3` dalı hiç açılmadı |
+| Windows kurulum dosyası | Masaüstü | bitti; `release/JARVIS-Kurulum.exe`, kullanıcının bilgisayarında kurulu sürüm 1.5.0 |
 | Ekran seçme, moda site, konum, hava, haber, Hakkımda kutusu, yazım hatası toleransı | Beyin, Masaüstü, Görünüm | bitti |
 | GitHub deposu, yayınlama, Türkçe kurulum rehberi (README) | Yayın | bitti; herkese açık: `azmedalab-cmd/jarvis-asistan`, telefon sitesi `azmedalab-cmd.github.io/jarvis-asistan`, ilk sürüm `v1.0.0`. Yeni sürüm: `package.json` sürümünü artır, `v*` etiketi gönder |
 
