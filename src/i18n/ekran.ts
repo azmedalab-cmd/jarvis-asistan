@@ -13,7 +13,7 @@ export default {
   "Mikrofon kapalı": ["Mikrofon aus", "Microphone off"],
   "Sesli cevap açık": ["Sprachantwort an", "Spoken replies on"],
   "Sesli cevap kapalı": ["Sprachantwort aus", "Spoken replies off"],
-  "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.": ["Den Schlüssel können Sie unter Einstellungen → Allgemein ändern oder löschen. Ohne ihn arbeitet Velmor mit den kostenlosen Befehlen.", "You can change or delete the key in Settings → General. Without it, Velmor works with the free commands."],
+  "Anahtarı Ayarlar, Serbest sohbet bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.": ["Den Schlüssel können Sie unter Einstellungen, Freies Gespräch ändern oder löschen. Ohne ihn arbeitet Velmor mit den kostenlosen Befehlen.", "You can change or delete the key in Settings, Open conversation. Without it, Velmor works with the free commands."],
   "Kamera açık": ["Kamera an", "Camera on"],
   "Kamera kapalı": ["Kamera aus", "Camera off"],
   "Pilot durdu.": ["Pilot angehalten.", "Pilot stopped."],

@@ -186,7 +186,7 @@ const assistant: Assistant = new Assistant(store, platform, {
     reactor.alert();
     (atolye ?? oyun ?? spor)?.tell(text);
     tell("error", text);
-    if (kind === "auth") append(message("info", t("Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.")));
+    if (kind === "auth") append(message("info", t("Anahtarı Ayarlar, Serbest sohbet bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.")));
   },
   confirm: askConfirm,
   mode: (routine, step, ok) => look.mode(routine, step, ok),
@@ -569,7 +569,7 @@ async function refreshSetup(): Promise<void> {
         ios ? t("Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun.") : t("Tarayıcı menüsünden “Uygulamayı yükle”yi seçin."),
         !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, t("Yükle"))),
       step(hasKey !== null, t("Serbest sohbet (isteğe bağlı)"), t("Her konuda sohbet için kendi anahtarınızı girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude. Girmezseniz de Velmor çalışır."),
-        h("button", { type: "button", className: "ghost", onclick: () => $("open-settings").click() }, t("Ayarlarda aç")))),
+        h("button", { type: "button", className: "ghost", onclick: () => void settings.open("chat") }, t("Ayarlarda aç")))),
     h("div", { className: "row", style: "margin-top:16px" },
       h("button", { type: "button", onclick: () => {
         store.state.onboarded = true;
