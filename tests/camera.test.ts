@@ -991,19 +991,40 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
       stop: () => done.push("stop"),
     };
     camera.stream = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
-    const hidden = camera as unknown as { every: number; stage: { hurryAt: number; opened: boolean } };
+    const hidden = camera as unknown as { gaps: number[]; stage: { hurryAt: number; opened: boolean } };
+    const slow = (ms: number) => (hidden.gaps = Array(15).fill(ms));
     const later = () => {
       hidden.stage.hurryAt = 0;
       frame();
     };
     // Işık yeterken kameraya dokunulmaz.
     await camera.openStage({ hands: 2 }, () => {});
-    hidden.every = 34;
+    slow(34);
     later();
     expect(done).toEqual([]);
-    hidden.every = 95;
+    slow(50);
     later();
     expect([done, saved.size]).toEqual([["manual"], 1]);
+    // Bilgisayar bir an takılınca kısa pozlama bırakılmaz; kareler gerçekten hızlanmadıysa bırakılır.
+    slow(33);
+    hidden.gaps.splice(0, 5, 400, 200, 200, 200, 200);
+    later();
+    slow(50);
+    later();
+    slow(33);
+    later();
+    expect(done).toEqual(["manual"]);
+    slow(50);
+    later();
+    later();
+    expect(done).toEqual(["manual", "continuous"]);
+    camera.closeStage();
+    done.length = 0;
+    await new Promise((r) => setTimeout(r));
+    inner.state = "on";
+    await camera.openStage({ hands: 2 }, () => {});
+    slow(95);
+    later();
     // Kamerayı ekran açtıysa: önce ayar döner, sonra kamera kapanır.
     hidden.stage.opened = true;
     camera.closeStage();
@@ -1015,7 +1036,7 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
     inner.state = "on";
     camera.stream = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
     await camera.openStage({ hands: 2 }, () => {});
-    hidden.every = 95;
+    slow(95);
     later();
     camera.closeStage();
     expect(done).toEqual([]);
@@ -1101,6 +1122,20 @@ describe("çömelme", () => {
     run(track, 0, 1000, () => ({}));
     expect(Math.max(...run(track, 1000, 2000, (t) => ({ away: 2 - 0.8 * once(t) })))).toBeLessThan(0.1);
     expect(Math.max(...run(track, 3000, 2000, (t) => ({ bow: 0.3 * once(t) })))).toBeLessThan(0.1);
+  });
+
+  it("eğik kameraya yürüyenin omuzları görüntüde inse de çömelme sayılmaz (gerçek kayıt)", () => {
+    // [ms, omuzların, kalçaların yüksekliği]: kullanıcı kameraya bir adım geldi, geri gitti
+    const walk = [[0, 0.191, 0.572], [443, 0.191, 0.574], [932, 0.193, 0.575], [1277, 0.201, 0.596], [1577, 0.22, 0.663], [1899, 0.22, 0.767], [2211, 0.259, 0.916], [2519, 0.25, 0.987], [2852, 0.249, 1.11], [3139, 0.243, 1.146], [3458, 0.25, 1.211], [3748, 0.227, 1.308], [4014, 0.239, 1.38], [4254, 0.254, 1.439], [4531, 0.274, 1.447], [4789, 0.346, 1.605], [5018, 0.399, 1.72], [5240, 0.418, 1.766], [5490, 0.428, 1.795], [5727, 0.293, 1.594], [5987, 0.276, 1.491], [6235, 0.225, 1.241], [6466, 0.235, 1.076], [6701, 0.17, 0.888], [6958, 0.203, 0.843], [7181, 0.193, 0.692], [7418, 0.193, 0.626], [7636, 0.205, 0.596], [7855, 0.199, 0.533]] as const;
+    const track = new BodyTrack();
+    const put = (at: number, shoulders: number, hips: number) => {
+      const points = Array.from({ length: 33 }, (_, i) => ({ x: 0.5 + (i % 2 ? 0.05 : -0.05), y: i < 13 ? shoulders : hips, z: 0, seen: i < 13 ? 1 : 0.4 }));
+      return track.update({ points, world: points }, at)!.crouch;
+    };
+    expect(Math.max(...walk.map(([t, s, h]) => put(t, s, h)))).toBeLessThan(0.2);
+    // Döndüğü yerde çömelince yine anlaşılır.
+    for (let t = 0; t < 600; t += 50) put(9000 + t, 0.19, 0.53);
+    expect(Math.max(...[0.3, 0.42, 0.5, 0.5].map((s, i) => put(9600 + i * 100, s, s + 0.27)))).toBeGreaterThan(0.8);
   });
 
   it("otururken başlayan, ayağa kalkınca yeniden öğrenilir; zıplamak ayakta duruşu değiştirmez", () => {

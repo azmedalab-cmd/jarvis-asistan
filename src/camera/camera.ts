@@ -131,13 +131,13 @@ export class Camera {
   /** Atölye açıkken eller Windows'u değil, yalnızca o ekranı yönetir. */
   private studio?: { hands: StudioHands; send(frame: StudioFrame): void; opened: boolean; aspect: number };
   /** Müzik, Spor ve Oyun ekranları: yalnızca istedikleri modeller çalışır, eller Windows'u yönetmez. */
-  private stage?: { wants: StageWants; hands: StageHands; body: BodyTrack; lips: Lips; send(frame: StageFrame): void; opened: boolean; aspect: number; busy: boolean; bodyAt: number; seenAt: number; hurryAt: number };
+  private stage?: { wants: StageWants; hands: StageHands; body: BodyTrack; lips: Lips; send(frame: StageFrame): void; opened: boolean; aspect: number; busy: boolean; bodyAt: number; seenAt: number; hurryAt: number; slow: number; useless: number };
   /** Eldeki karenin geldiği an */
   private cameAt = 0;
   private flowing = false;
   private raw = new Uint8Array(0);
-  /** İki kare arasındaki ortalama süre (ms) */
-  private every = 33;
+  /** Son karelerin araları (ms) */
+  private gaps: number[] = [];
   /** Ortak ekran için pozlaması kısaltılan kamera */
   private exposed?: MediaStreamTrack | undefined;
   /** Pozlama kameranın kendi ayarına dönerken bitince çözülür. */
@@ -296,7 +296,7 @@ export class Camera {
     this.handState = "none";
     const opened = this.stage?.opened || this.studio?.opened || !this.wanted;
     this.studio = undefined;
-    const stage = { wants, hands: new StageHands(), body: new BodyTrack(), lips: new Lips(), send, opened, aspect: 4 / 3, busy: false, bodyAt: -Infinity, seenAt: performance.now(), hurryAt: Infinity };
+    const stage = { wants, hands: new StageHands(), body: new BodyTrack(), lips: new Lips(), send, opened, aspect: 4 / 3, busy: false, bodyAt: -Infinity, seenAt: performance.now(), hurryAt: Infinity, slow: 0, useless: 0 };
     this.stage = stage;
     // Kamera o sırada açılıyorsa yarıda kesilmez.
     while (this.state === "opening") await sleep(50);
@@ -366,8 +366,16 @@ export class Camera {
     if (stage.hurryAt === Infinity) stage.hurryAt = now + 1000;
     if (now < stage.hurryAt) return;
     stage.hurryAt = now + 3000;
-    if (this.every <= SLOW_FRAMES_MS) return;
-    if (!this.exposed) return void this.expose(true);
+    // Ortanca: bilgisayarın bir an takılması kamerayı yavaş göstermesin.
+    const every = [...this.gaps].sort((a, b) => a - b)[this.gaps.length >> 1] ?? 0;
+    if (!this.exposed) {
+      if (every <= SLOW_FRAMES_MS) return;
+      stage.slow = every;
+      return void this.expose(true);
+    }
+    // Kareler hızlanmadıysa kısa pozlama görüntüyü boşuna karartır; üst üste iki kez bakılmadan vazgeçilmez.
+    stage.useless = every > SLOW_FRAMES_MS && every > stage.slow * 0.9 ? stage.useless + 1 : 0;
+    if (stage.useless < 2) return;
     stage.hurryAt = now + 3_600_000;
     void this.expose(false);
   }
@@ -593,7 +601,7 @@ export class Camera {
     this.stream = stream;
     this.label = camera.label;
     const track = stream.getVideoTracks()[0]!;
-    this.every = 33;
+    this.gaps = [];
     if (localStorage.getItem(EXPOSED) === track.label) {
       this.exposed = track;
       void this.expose(false);
@@ -666,7 +674,7 @@ export class Camera {
       this.held?.close();
       this.held = frame;
       const now = performance.now();
-      this.every += 0.1 * (Math.min(200, now - this.cameAt) - this.every);
+      this.gaps = [...this.gaps.slice(-14), now - this.cameAt];
       this.cameAt = now;
       if (this.visible && this.stage?.wants.hands && this.stage.hands.count && !this.flowing) void this.flow(this.stage, frame.clone(), now);
       this.pass();
