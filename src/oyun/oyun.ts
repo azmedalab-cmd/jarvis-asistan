@@ -1,5 +1,6 @@
 import type { Camera } from "../camera/camera";
 import type { StageFrame, StageWants } from "../camera/stage";
+import type { PaintWish } from "../core/stage";
 import type { ActionResult, GameRecord } from "../core/types";
 import { h, icon } from "../dom";
 import { Boyama } from "./boyama";
@@ -189,8 +190,38 @@ export class Oyun {
   open(id: string): boolean {
     if (id === "boyama") return this.startPaint(), true;
     const game = GAMES.find((x) => x.id === id);
-    if (game) this.ready(game);
+    if (game) this.leave(() => this.ready(game));
     return !!game;
+  }
+
+  // ---- Sözle kullanma (`core/stage-run.ts`) ----
+
+  get current(): Game | null {
+    return this.game ?? null;
+  }
+  get painting(): boolean {
+    return this.phase === "paint";
+  }
+  /** "Resminizi kaydedeyim mi?" sorusu ekranda */
+  get asking(): boolean {
+    return this.phase === "paint" && !this.panel.hidden;
+  }
+  again(): boolean {
+    if (this.game) this.ready(this.game);
+    return !!this.game;
+  }
+  home(): void {
+    if (this.phase !== "menu") this.leave(() => this.menu());
+  }
+  quit(): boolean {
+    this.leave(() => this.close());
+    return !this.asking;
+  }
+  answer(how: "save" | "drop" | "back"): void {
+    if (this.asking) this.panel.querySelector<HTMLButtonElement>(`[data-answer="${how}"]`)?.click();
+  }
+  draw(wish: PaintWish): void {
+    this.paint?.use(wish);
   }
 
   private go(phase: Phase): void {
@@ -282,7 +313,7 @@ export class Oyun {
   /** Kaydedilmemiş resim varsa önce sorulur; ikinci kez istenince gidilir. */
   private leave(then: () => void): void {
     if (!this.paint?.dirty || !this.panel.hidden) return then();
-    const button = (text: string, className: string, run: () => void) => h("button", { type: "button", className, onclick: run }, text);
+    const button = (text: string, answer: string, run: () => void) => h("button", { type: "button", className: answer === "save" ? "again" : "ghost", "data-answer": answer, onclick: run }, text);
     const back = () => {
       this.panel.hidden = true;
       this.paint!.root.inert = false;
@@ -291,8 +322,8 @@ export class Oyun {
     this.panel.hidden = false;
     this.panel.replaceChildren(h("h2", {}, "Resminizi kaydedeyim mi?"),
       h("div", { className: "row" },
-        button("Kaydet", "again", () => void this.paint!.save().then((ok) => (ok ? then() : back()))),
-        button("Kaydetme", "ghost", then), button("Boyamaya dön", "ghost", back)));
+        button("Kaydet", "save", () => void this.paint!.save().then((ok) => (ok ? then() : back()))),
+        button("Kaydetme", "drop", then), button("Boyamaya dön", "back", back)));
   }
 
   close(): void {

@@ -1,4 +1,5 @@
 import type { Wish } from "./atolye/words";
+import type { StageWish } from "./core/stage";
 import type { Camera } from "./camera/camera";
 import { Brain, type Reply, type Source } from "./core/brain";
 import { ClaudeError } from "./core/claude";
@@ -40,13 +41,15 @@ export interface AssistantUi {
 /** Atölye'ye söylenenler (`main.ts` bağlar) */
 export interface Studio {
   /** Sözün Atölye'deki işleri; ilgisi yoksa `null`. `sure` değilse önce sorulur. */
-  read(text: string): { wishes: Wish[]; sure: boolean } | null;
-  run(wishes: Wish[]): Promise<void>;
+  read(text: string): { wishes: StudioWish[]; sure: boolean } | null;
+  run(wishes: StudioWish[]): Promise<void>;
   /** "Bunu kim yaptı?" sorusunda "bunu" yerine ekrandaki modelin adını koyar. */
   about(text: string): string;
-  /** Süren anlatımı bırakır. */
-  hush(): void;
+  /** Süren anlatımı bırakır. `stop`: kullanıcı "dur" dedi; spor da ara verir. */
+  hush(stop?: boolean): void;
 }
+/** `stage`: spor, oyun, boyama ve duruş sözleri (`core/stage.ts`) */
+export type StudioWish = Wish | { do: "stage"; stage: StageWish };
 
 const RETRY_MS = 5000;
 /** Kendiliğinden yapılan öneri bu kadar geçerlidir (ms). */
@@ -337,7 +340,7 @@ export class Assistant {
     if (isNoise(text) || this.speaker.audible) return;
     const command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
-      if (STOP_WORDS.has(fold(command ?? text))) this.interrupt();
+      if (STOP_WORDS.has(fold(command ?? text))) this.interrupt(true);
       // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Jarvis'e söylenen.
       else if (command !== null || !s.wakeWord) this.waiting = { raw: command ?? text, again, at: Date.now() };
       return;
@@ -360,9 +363,9 @@ export class Assistant {
 
   // ---- Komut ----
 
-  interrupt(): void {
+  interrupt(stop = false): void {
     this.waiting = undefined;
-    this.studio?.hush();
+    this.studio?.hush(stop);
     this.platform.pilot?.halt();
     this.busy?.abort();
     this.speaker.stop();
@@ -400,7 +403,7 @@ export class Assistant {
     if (this.busy || this.speaker.active) this.interrupt();
     this.ui.user(text);
 
-    if (STOP_WORDS.has(fold(text))) return this.studio?.hush();
+    if (STOP_WORDS.has(fold(text))) return this.studio?.hush(true);
 
     const abort = new AbortController();
     this.busy = abort;
@@ -480,8 +483,8 @@ export class Assistant {
   private studioLink = () => ({ hears: (say: string) => !!this.studio?.read(say)?.sure, run: (say: string) => this.runStudio(this.studio!.read(say)!.wishes) });
 
   /** Arama sürerken yeni söz söylenebilsin diye beklenmez. */
-  private runStudio(wishes: Wish[]): void {
-    void this.studio!.run(wishes).catch((e) => this.ui.error(`Atölye açılamadı: ${e instanceof Error ? e.message : e}`));
+  private runStudio(wishes: StudioWish[]): void {
+    void this.studio!.run(wishes).catch((e) => this.ui.error(`Ekran açılamadı: ${e instanceof Error ? e.message : e}`));
   }
 
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */

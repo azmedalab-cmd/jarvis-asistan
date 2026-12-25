@@ -1,3 +1,4 @@
+import type { PaintWish } from "../core/stage";
 import type { ActionResult } from "../core/types";
 import { h, icon } from "../dom";
 import { curve, flood, PAPER, share, steady, type Op } from "./boya";
@@ -113,6 +114,27 @@ export class Boyama {
     // Boyama sayfasında ilk iş çoğu zaman alan doldurmaktır.
     this.pickTool(drawn ? "bucket" : "brush");
     this.resize();
+  }
+
+  /** Sözle söylenen araç, renk ya da iş; sayfa seçilmeden söylenirse boş sayfa açılır. */
+  use(wish: PaintWish): void {
+    if (wish.do === "page") {
+      const page = PAGES.find((p) => p.id === wish.page) ?? (wish.page === "air" ? "air" : "blank");
+      // Söz yanlış duyulmuş olabilir; çizilmiş resim sorulmadan silinmez.
+      if (this.dirty && !this.choosing) return this.choose();
+      return this.open(page);
+    }
+    if (wish.do === "pages") return this.choose();
+    if (this.choosing && this.dirty) {
+      this.chooser.hidden = true;
+      this.desk.hidden = false;
+    } else if (this.choosing) this.open("blank");
+    if (wish.do === "color") this.pickColor(COLORS.find(([, name]) => name === wish.name)![0]);
+    else if (wish.do === "tool") this.pickTool(wish.tool);
+    else if (wish.do === "size") this.pickSize(SIZES[Math.min(3, Math.max(0, wish.size ?? SIZES.indexOf(this.size) + wish.by!))]!);
+    else if (wish.do === "undo") this.undo();
+    else if (wish.do === "clear") this.clear();
+    else void this.save();
   }
 
   resize(): void {

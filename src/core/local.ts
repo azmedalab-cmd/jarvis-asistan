@@ -23,6 +23,7 @@ import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { asideOff, borrowed, clauses, isGreeting, manyWishes, runOn, wishLike } from "./split";
 import { casual, distance, fold, mend, plainly } from "./text";
+import { loosely } from "./loose";
 import { pilotWish } from "./pilot";
 import { remind } from "./reminders";
 import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
@@ -293,7 +294,8 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  * Anlaşıldıysa söylenecek cevabı döndürür, anlaşılmadıysa `null`.
  * Claude yokken anlaşılmayan cümle bir de kibar ekleri atılıp yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
  */
-export async function runLocal(text: string, ctx: LocalContext): Promise<string | null> {
+export async function runLocal(raw: string, ctx: LocalContext): Promise<string | null> {
+  const text = (ctx.tools.store.state.settings.lang === "tr" && loosely(raw, ctx.now)) || raw;
   if (!ctx.alone) {
     // Jarvis'in kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
     const { offer } = ctx.talk ?? {};

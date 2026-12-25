@@ -168,7 +168,7 @@ describe("Atölye'ye söylenenler", () => {
     const ran: Wish[][] = [];
     let view: View = CLOSED;
     const hush = vi.fn();
-    x.jarvis.studio = { read: (t) => spoken(t, view), run: async (w) => void ran.push(w), about: (t) => t.replace(/^bunu/, "Eyfel Kulesi"), hush };
+    x.jarvis.studio = { read: (t) => spoken(t, view), run: async (w) => void ran.push(w as Wish[]), about: (t) => t.replace(/^bunu/, "Eyfel Kulesi"), hush };
     return { ...x, ran, hush, open: () => (view = { open: true, choosing: false, shown: ["motor"], parts: [] }) };
   }
 

@@ -76,6 +76,8 @@ export function thing(said: string): string {
   const verb = /^(.+m)([ae])(?:y|m)[ıi]$/i.exec(last);
   if (verb && last.length > 4) return [...words, `${verb[1]}${verb[2]}k`].join(" ");
   if (/^gerekti[ğg]ini$/i.test(last)) return [...words, "gerekiyor"].join(" ");
+  // "Dişçi", "sütçü": sondaki harf ek değildir.
+  if (/[fstkçşhp]ç[ıiuü]$/i.test(last)) return s;
   const stem = /^(.{2,}[aeıioöuü])y[ıiuü]$/i.exec(last)?.[1] ?? (last.length > 3 ? /^(.+[^aeıioöuü])[ıiuü]$/i.exec(last)?.[1] : undefined);
   return stem ? [...words, stem.replace(/[bcğ]$/, (x) => HARD[x]!)].join(" ") : s;
 }
@@ -167,10 +169,11 @@ export async function remind(text: string, store: Store, talk: Talk | undefined,
   }
   const clean = wanted(every?.rest ?? text);
   const words = clean.split(/\s+/).filter((x) => fold(x));
-  const part = every && /\b(sabah|ogle|oglen|aksam|gece)\b/.exec(fold(every.rest))?.[1];
   // "Yarın" eklenince söylenen saat, günün saati olarak okunur: "her gün 9'da" sabah dokuzdur.
   const alarm = parseAlarm(`${every ? "yarın " : ""}${clean} hatırlat`, now);
   const day = every ? null : dayIn(clean, now);
+  // "Yarın sabah" saattir, "akşam yemeği" değildir.
+  const part = every || day ? /\b(sabah|ogle|oglen|aksam|gece)\b(?! (?:yeme|namaz|kahvalti|ders|nobet))/.exec(fold(every?.rest ?? clean))?.[1] : undefined;
   const rest = alarm
     ? alarm.label
     : words.filter((x, i) => !(day && i >= day.from && i < day.to) && !FILLER.test(fold(x)) && !(part && fold(x) === part)).join(" ");
