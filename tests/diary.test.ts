@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ActivityWatch, type ActivityNews } from "../electron/activity";
 import type { Agent } from "../electron/windows";
+import { agenda } from "../src/core/agenda";
 import { Brain } from "../src/core/brain";
 import { appName, dayKey, deedText, diaryWish, tellDiary } from "../src/core/diary";
 import { desktopWish } from "../src/core/desktop";
@@ -86,6 +87,15 @@ describe("gizli cevaplar Claude'a gitmez", () => {
     expect(ctx.desk?.secret).toBeUndefined();
     expect(await desktopWish("kopyaladığımı oku", ctx, (s) => s)).toContain("çok özel yazı");
     expect(ctx.desk?.secret).toBe(true);
+  });
+
+  it("takvim cevabı da işaretlenir; boş takvim işaretlenmez", async () => {
+    const event = { title: "Doktor", place: "", start: NOW.getTime() + 60_000, end: NOW.getTime() + 120_000, allDay: false };
+    for (const [list, secret] of [[[event], true], [[], undefined]] as const) {
+      const ctx = { store: newStore(), get: async () => "", desk: {} as { secret?: boolean }, events: async () => [...list] };
+      await agenda({ ask: "next" }, ctx as never, NOW, (s) => s);
+      expect(ctx.desk.secret).toBe(secret);
+    }
   });
 
   it("işaretli cevabın içeriği istekte yoktur", async () => {

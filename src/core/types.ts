@@ -164,7 +164,7 @@ export interface LogEntry {
   who: "user" | "assistant" | "info" | "error";
   text: string;
   at: string;
-  /** Ekrandan, panodan ya da dosyalardan söylendi; içeriği Claude'a gönderilmez. */
+  /** Ekrandan, panodan, takvimden ya da dosyalardan söylendi; içeriği Claude'a gönderilmez. */
   secret?: true;
 }
 

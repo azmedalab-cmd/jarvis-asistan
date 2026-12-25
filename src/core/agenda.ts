@@ -12,6 +12,14 @@ export interface AgendaContext {
   get: Fetcher;
   /** Okunan etkinlikler; okunamadıysa nedeni. Telefonda yoktur. */
   events?: (from: number, to: number) => Promise<CalendarEvent[] | string>;
+  desk?: { secret?: boolean };
+}
+
+/** Takvimi okur. Etkinlik geçen cevap işaretlenir ki "önceki konuşma" diye Claude'a gitmesin (`LogEntry.secret`). */
+export async function readEvents(ctx: Pick<AgendaContext, "events" | "desk">, from: number, to: number): Promise<CalendarEvent[] | string> {
+  const list = ctx.events ? await ctx.events(from, to) : PHONE;
+  if (ctx.desk && typeof list !== "string" && list.length) ctx.desk.secret = true;
+  return list;
 }
 
 export type AgendaWish = { ask: "day"; from: number; to: number; name: string } | { ask: "next" } | { ask: "when"; what: string } | { ask: "free"; from: number; to: number; name: string } | { ask: "write" };
@@ -62,7 +70,7 @@ export async function agenda(wish: AgendaWish, ctx: AgendaContext, now: Date, si
   if (wish.ask === "write") return sir("Takviminizi yalnızca okuyabiliyorum. İsterseniz “yarın 9'da dişçiyi hatırlat” gibi bir hatırlatma kurabilirim");
   const ms = now.getTime();
   if (wish.ask === "next" || wish.ask === "when") {
-    const list = ctx.events ? await ctx.events(ms, ms + 366 * DAY_MS) : PHONE;
+    const list = await readEvents(ctx, ms, ms + 366 * DAY_MS);
     if (typeof list === "string") return sir(list);
     const stems = wish.ask === "when" ? wish.what.split(" ").filter((x) => x.length > 2).map((x) => x.slice(0, 4)) : [];
     const found = list.find((e) => e.end > ms && stems.every((k) => ` ${fold(e.title)}`.includes(` ${k}`)));
@@ -74,7 +82,7 @@ export async function agenda(wish: AgendaWish, ctx: AgendaContext, now: Date, si
   const { from, to, name } = wish;
   const reminders = ctx.store.state.timers.filter((x) => isReminder(x) && x.at >= Math.max(from, ms) && x.at < to).sort((a, b) => a.at - b.at);
   const said = reminders.length ? ` Hatırlatmalar: ${reminders.map((x) => reminderText(x, ms)).join("; ")}.` : "";
-  const list = ctx.events ? await ctx.events(from, to) : PHONE;
+  const list = await readEvents(ctx, from, to);
   if (typeof list === "string") return `${sir(list)}${said}`;
   if (!list.length) return `${sir(wish.ask === "free" ? `${upper(name)} takviminiz boş` : `${upper(name)} takviminizde bir şey yok`)}${said}`;
   const more = list.length > 8 ? ` Ayrıca ${list.length - 8} etkinlik daha var.` : "";
@@ -92,7 +100,7 @@ export async function briefing(ctx: AgendaContext, now: Date, honorific: string,
   const ms = now.getTime();
   const [weather, events, news] = await Promise.all([
     place ? forecast(place, ctx.get).then((f) => weatherText(place, f, 0, "tr"), () => "") : "",
-    ctx.events ? ctx.events(ms, start(now, 1)).catch(() => "") : "",
+    ctx.events ? readEvents(ctx, ms, start(now, 1)).catch(() => "") : "",
     ctx.store.kind === "desktop" ? headlines("", "tr", ctx.get, 3).catch(() => []) : [],
   ]);
   const h = now.getHours();

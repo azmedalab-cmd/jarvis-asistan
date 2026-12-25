@@ -144,6 +144,7 @@ export interface TodoContext {
   confirm(question: string, lines?: string[]): Promise<boolean>;
   /** Takvim; telefonda ya da bağlı değilken yoktur */
   events?: (from: number, to: number) => Promise<CalendarEvent[] | string>;
+  desk?: { secret?: boolean };
 }
 
 export async function tellTodos(wish: TodoWish, ctx: TodoContext, now: Date, sir: (s: string) => string): Promise<string> {
@@ -238,6 +239,7 @@ async function planDay(day: number, ctx: TodoContext, now: number, sir: (s: stri
   const end = start(day, 1);
   const today = day <= now;
   const read = ctx.events ? await ctx.events(day, end).catch(() => "") : "";
+  if (ctx.desk && Array.isArray(read) && read.length) ctx.desk.secret = true;
   const events = (Array.isArray(read) ? read : []).filter((e) => e.end > now);
   const reminders = ctx.store.state.timers.filter((x) => isReminder(x) && x.run !== "briefing" && x.at >= Math.max(day, now) && x.at < end);
   const open = ordered(ctx.store.state.todos);
