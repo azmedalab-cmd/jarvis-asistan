@@ -1,5 +1,5 @@
 import type { Phase } from "./assistant";
-import { figureOf, skinKey, type Figure, type Skin } from "./velmor";
+import { figureOf, skinKey, VelmorEye, type Figure, type Skin } from "./velmor";
 
 type Rgb = [number, number, number];
 
@@ -59,6 +59,8 @@ export interface ReactorState {
   skin: Skin;
   /** Bir mod ya da Pilot çalışıyor; Ultron'un halkaları, Velmor'un irisi döner. */
   working: boolean;
+  /** Kameranın gördüğü kullanıcının yeri; Velmor'un gözü ona bakar. Kimse yoksa boş */
+  gaze?: { x: number; y: number } | undefined;
 }
 
 /** Gizliyken hiç kare istemez, `wake` yeniden başlatır. `alert`: kısa süre kırmızı yanar. `drift`: her çizimde, geçen saniyeyle çağrılır */
@@ -265,6 +267,7 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
       worn = skinKey(state.skin);
       figure = figureOf(state.skin);
     }
+    if (figure instanceof VelmorEye) figure.gaze = state.gaze;
     const rested = figure?.step(state.phase, state.level, state.working, dt, calm.matches) ?? true;
     const arrived = settle(LOOK[state.phase], still ? 0 : state.level, dt) && rested;
     alarm = Math.max(0, alarm - dt / ALARM_SECONDS);

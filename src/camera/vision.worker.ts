@@ -3,6 +3,8 @@ import loader from "@mediapipe/tasks-vision/vision_wasm_module_internal.js?url";
 import binary from "@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url";
 import { FaceLandmarker, HandLandmarker, ObjectDetector, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { cached } from "../voice/download";
+import { shrink } from "./flow";
+import { HeadTrail, type HeadSeen } from "./gaze";
 import type { Box, Point } from "./hands";
 import { headOf, motionBetween, type FaceReading, type Found } from "./see";
 import { mark } from "../i18n/mark";
@@ -16,7 +18,7 @@ import { mark } from "../i18n/mark";
  */
 export type Model = "hands" | "hand" | "body" | "face" | "things";
 export type Look = Model | "motion";
-export type ToVision = { type: "load"; look: Model; cpu: boolean } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number; came: number };
+export type ToVision = { type: "load"; look: Model; cpu: boolean } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number; came: number; head?: HeadSeen | undefined };
 export interface Sight {
   type: "sight";
   at: number;
@@ -40,6 +42,8 @@ export interface Sight {
   /** Vücut yoksa `null` */
   body?: { points: (Point & { seen: number })[]; world: Point[] } | null;
   motion?: number;
+  /** Desenle izlenen başın ortası; `motion` bakışında gelir. */
+  head?: { x: number; y: number } | undefined;
 }
 export type FromVision = Sight | { type: "loaded"; look: Model } | { type: "progress"; look: Model; got: number } | { type: "error"; message: string };
 
@@ -108,17 +112,24 @@ async function fastest<T extends { detectForVideo(image: OffscreenCanvas, at: nu
 }
 
 const SMALL = { width: 80, height: 45 };
+/** Hareket, en az bu kadar arayla gelen iki kareden ölçülür; baş daha sık izlenirken yavaş kıpırtı gözden kaçmasın. */
+const MOTION_MS = 170;
 let before: Uint8Array | undefined;
+let beforeAt = -Infinity;
 let raw = new Uint8Array(0);
+const trail = new HeadTrail();
 
 /** Karenin parlaklık katmanı doğrudan okunur; tuvale çizip geri okumak bunun yüzlerce katı sürüyor. */
-async function motion(frame: VideoFrame): Promise<number> {
+async function motion(frame: VideoFrame, came: number, seen?: HeadSeen): Promise<Pick<Sight, "motion" | "head">> {
   const size = frame.allocationSize();
   if (raw.length !== size) raw = new Uint8Array(size);
   const [plane] = await frame.copyTo(raw);
   // Kameralar parlaklığı ayrı katmanda verir (I420, NV12); renkli biçimlerde yeşil kanal yeterlidir.
   const step = /^(RGB|BGR)/.test(frame.format ?? "") ? 4 : 1;
   const { width, height } = frame.visibleRect!;
+  const gray = shrink(raw, { offset: plane!.offset + (step > 1 ? 1 : 0), stride: plane!.stride }, step, width, height);
+  const head = trail.step(gray, came, seen);
+  if (came - beforeAt < MOTION_MS) return { head };
   const now = new Uint8Array(SMALL.width * SMALL.height);
   for (let y = 0, i = 0; y < SMALL.height; y++) {
     const row = plane!.offset + Math.floor(((y + 0.5) * height) / SMALL.height) * plane!.stride;
@@ -126,18 +137,19 @@ async function motion(frame: VideoFrame): Promise<number> {
   }
   const moved = before ? motionBetween(before, now) : 0;
   before = now;
-  return moved;
+  beforeAt = came;
+  return { motion: moved, head };
 }
 
 const plain = ({ x, y, z }: Point): Point => ({ x, y, z });
 
-async function look({ frame, looks, at, came }: Extract<ToVision, { type: "frame" }>): Promise<Sight> {
+async function look({ frame, looks, at, came, head }: Extract<ToVision, { type: "frame" }>): Promise<Sight> {
   const started = performance.now();
   const width = frame.displayWidth;
   const height = frame.displayHeight;
   const aspect = width / height;
   const sight: Sight = { type: "sight", at, came, aspect, took: 0 };
-  if (looks.includes("motion")) sight.motion = await motion(frame);
+  if (looks.includes("motion")) Object.assign(sight, await motion(frame, came, head));
   if ((looks.includes("hands") || looks.includes("hand")) && hands) {
     const found = hands.detectForVideo(frame, at);
     sight.hands = found.landmarks.map((h) => h.map(plain));

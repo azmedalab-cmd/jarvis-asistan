@@ -611,9 +611,12 @@ function parkVoice(): void {
 store.onChange(parkVoice);
 function reactorState(): ReactorState {
   const moment = $("moment");
+  const gaze = assistant.camera?.gaze;
   return {
     phase: assistant.phase(),
-    level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
+    // Kullanıcı yeni geldiyse göz bir an parlar.
+    level: Math.max(assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, (gaze?.spark ?? 0) * 0.7),
+    gaze,
     hidden: !windowVisible || !!atolye || !!oyun || !!spor,
     light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
     skin: s(),

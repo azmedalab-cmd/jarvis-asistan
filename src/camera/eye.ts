@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import type { HeadSeen } from "./gaze";
 import type { FromVision, Look, Model, Sight, ToVision } from "./vision.worker";
 
 /** Modellerin boyu; indirme yüzdesi için */
@@ -38,11 +39,11 @@ export class Eye {
     this.stop();
   }
 
-  look(frame: VideoFrame, looks: Look[], at: number, came: number): void {
+  look(frame: VideoFrame, looks: Look[], at: number, came: number, head?: HeadSeen): void {
     this.busy = true;
     this.saw = frame.timestamp;
     const copy = frame.clone();
-    this.send({ type: "frame", frame: copy, looks, at, came }, [copy]);
+    this.send({ type: "frame", frame: copy, looks, at, came, head }, [copy]);
   }
 
   stop(): void {

@@ -3,6 +3,7 @@ import type { ActionResult, Settings } from "../core/types";
 import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
 import { shrink } from "./flow";
+import { Gaze, type GazePoint, type HeadSeen } from "./gaze";
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { Hush } from "./hush";
 import { describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Found } from "./see";
@@ -82,6 +83,10 @@ const REFIND_MS = 700;
 const LIPS_MS = 45;
 /** Duruşa bu aralıkla bakılır; örnek alınırken sık. */
 const POSTURE_MS = 10_000;
+/** Ana ekran görünürken baş bu aralıkla izlenir; göz ona yumuşakça bakar. */
+const GAZE_MS = 95;
+/** İz bu kadar süre yer vermediyse göz, yüz modelinin seyrek okumalarıyla yetinir. */
+const TRAIL_LOST_MS = 450;
 const POSTURE_FAST_MS = 150;
 const POSTURE_READS = 7;
 /** Klavye ve fare kullanılıyor mu diye bu aralıkla sorulur; cevap beklenmez. */
@@ -174,6 +179,12 @@ export class Camera {
   private faceReads = 0;
   /** Yüz sorulduğunda bu ana kadar sık okunur. */
   private faceUntil = -Infinity;
+  /** Velmor'un gözünün izlediği yer */
+  private gazing = new Gaze();
+  /** Yüz modelinin bulduğu, izin henüz almadığı yer */
+  private headSeen?: HeadSeen | undefined;
+  /** İzin başı en son verdiği an */
+  private trailAt = -Infinity;
   private nod = new Nod();
   private asked?: { question: object; at: number };
 
@@ -237,6 +248,13 @@ export class Camera {
   /** Kullanıcı masada mı? Henüz bilinmiyorsa boştur. */
   get here(): boolean | undefined {
     return this.state === "on" ? this.seat.here : undefined;
+  }
+  /**
+   * Velmor'un gözünün bakacağı yer; kimse görünmüyorsa boştur, göz kendi hâline döner. Her çizimde okunabilir: aradaki
+   * yolu kendisi yumuşatır.
+   */
+  get gaze(): GazePoint | undefined {
+    return this.state === "on" ? this.gazing.at(performance.now()) : undefined;
   }
   private seated(here: boolean): void {
     this.seats.forEach((fn) => fn(here));
@@ -585,6 +603,8 @@ export class Camera {
     this.face = new Face();
     this.faceBox = undefined;
     this.nod = new Nod();
+    this.gazing = new Gaze();
+    this.headSeen = undefined;
     this.desk = [];
     this.deskKnown = false;
     this.deskAt = -Infinity;
@@ -739,7 +759,13 @@ export class Camera {
     for (const eye of Object.values(this.eyes)) {
       if (eye.busy || eye.saw === frame.timestamp) continue;
       const looks = this.due(eye, now);
-      if (looks.length) eye.look(frame, looks, now, this.cameAt);
+      if (!looks.length) continue;
+      const head = looks.includes("motion") ? this.headSeen : undefined;
+      if (head) this.headSeen = undefined;
+      eye.look(frame, looks, now, this.cameAt, head);
+      // Başın deseni, yüzün okunduğu kareden alınır; o kareye izi süren de bakmış olmalı.
+      const { hands } = this.eyes;
+      if (eye.model === "face" && !this.stage && !this.studio && this.pace !== "game" && !hands.busy && hands.saw !== frame.timestamp) hands.look(frame, ["motion"], (this.motionAt = now), this.cameAt);
     }
   }
 
@@ -768,7 +794,7 @@ export class Camera {
     }
     if (eye.model === "hands") {
       const looks: Look[] = [];
-      if (now - this.motionAt > (near ? 600 : 200 * this.slow)) {
+      if (now - this.motionAt > (near || this.studio ? 600 : this.visible && this.pace === "full" ? GAZE_MS : 200 * this.slow)) {
         looks.push("motion");
         this.motionAt = now;
       }
@@ -949,12 +975,22 @@ export class Camera {
   private async use(s: Sight): Promise<void> {
     if (this.state !== "on") return;
     const before = this.text;
+    if (s.head) this.gazing.see(s.head, (this.trailAt = performance.now()));
     if (s.motion !== undefined) {
       const done = this.moved(s.motion, s.at);
       // Ortak ekranda eller, masada olup olmamanın sorulmasını beklemez.
       if (!this.stage) await done;
     }
-    if (s.face !== undefined) this.read(s.face, s.at);
+    if (s.face !== undefined) {
+      this.read(s.face, s.at);
+      if (s.face && !this.stage) {
+        const { box } = s.face;
+        const now = performance.now();
+        this.headSeen = { box, at: s.came };
+        // İz sürerken yeri o verir: yüz okuması birkaç kare geriden gelir, gözü geri çekmesin.
+        if (now - this.trailAt > TRAIL_LOST_MS) this.gazing.see({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, now);
+      }
+    }
     if (s.things) {
       if (this.scan) {
         this.scan.frames.push(s.things);
