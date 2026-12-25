@@ -1,7 +1,9 @@
+/* `font:` kısaltması rakam ayarını sıfırlar, bu yüzden !important */
+*{font-variant-numeric:lining-nums!important}
 /* Velmor ekran taslaklarının ortak biçimi. Renkler tasarim.md'dendir; altın yalnızca göz ve ana düğmededir. */
 :root{--zemin:#05020B;--yazi:#F1ECFF;--ikinci:#CFC4F0;--soluk:#BDB0E2;--simge:#B9A4F5;--altin:#F2C566;--kutu:rgb(24 10 54/.78);--kenar:rgb(185 164 245/.36);--ince:rgb(185 164 245/.16);--secili:rgb(185 164 245/.16);--lavanta:#DCD1FF;--lavanta-yazi:#1B0D3A;--yanlis:#FF8B95;--dogru:#6FE3A4;--govde:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--soz:"Sitka Display",Georgia,serif}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-variant-numeric:lining-nums;background:var(--zemin);color:var(--yazi);font:400 16px/1.45 var(--govde);position:relative}
+body{margin:0;min-height:100vh;background:var(--zemin);color:var(--yazi);font:400 16px/1.45 var(--govde);position:relative}
 body::before{content:"";position:fixed;inset:0;background:url(parca/arka.png) center top/cover;opacity:var(--arka,.6);z-index:-1}
 h1,h2,h3,p,ul,ol,figure{margin:0;padding:0}ul,ol{list-style:none}
 svg.s{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none;color:var(--simge)}

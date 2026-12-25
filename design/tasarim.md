@@ -116,11 +116,17 @@ Taslaklar: `ayarlar.html`, `sohbet.html`, `atolye.html`, `spor.html`, `oyunlar.h
 
 | Parça | Çizim |
 |---|---|
-| El | bilekten beş parmağa ve parmak köklerinin arasına çizgi: `#DCD1FF`, elin boyunun (bilek, orta parmak ucu) %2,7'si; altında aynı yolun `#8B5CF6`, %35 saydam, üç kat kalın hâli; parmak uçlarında beyaz nokta |
-| Tutan el | baş ve işaret parmağının uçları birleşir, iki nokta üst üste gelir |
+| El | kemik çizgisi yok: elin yumuşak dış hattı, içinde avuçta en açık olan parıltı, parmak uçlarında küçük sıcak ışık. Hat elin boyunun (bilek, orta parmağın kökü) %2,7'si, en az 2 piksel; bilekte `#A98BFF`, uçlarda `#F4ECFF`. Dışarıda iki kat sönük mor ışıma. Bilek keskin bitmez, söner |
+| Parmak ucu | `rgb(255 236 205)`, çapı elin boyunun %28'i, ortası dolu, çevresi sönük; avuca kapanan parmakta yok |
+| Tutan el | baş ve işaret parmağının ucundaki ışık büyür, elin parıltısı artar (`parlak`) |
+| Kapanan parmak | kendi ucunun ince hattı avucun üstünde görünür; üstte duran başparmak onları örter |
+| Emin olunmayan el | aynı el, daha soluk (`soluk`) |
+| Velmor'un eli | aynı el, koyu mor: `#6D3FE0`, `#A56BFF` |
 | Beden, doğru yer | `#6FE3A4`; altında aynı renk, %20 saydam, 16 piksel daha kalın |
 | Beden, yanlış yer | `#FF5D6C`, bir buçuk kat kalın; yanında bölgenin adı ve ne yapılacağı yazılı |
 | Beden, emin olunmayan yer | `#DCD1FF`, %55 saydam, yarı kalınlıkta; yeşil ya da kırmızı olmaz |
 | Baş | `#DCD1FF` boş halka |
 
-Işıma bulanıklıkla (`blur`, `shadowBlur`) değil, kalın saydam ikinci çizgiyle verilir; her karede çizildiği için hafif kalmalı. `ortak.js` içindeki `isikEl` ve `spor.html` içindeki `beden` örneğidir.
+El `isikli-el.ts` içindedir ve uygulamaya olduğu gibi kopyalanabilir: `isikliEl(g, noktalar, { parlak, soluk, bicim })`, kameranın 21 noktasını tuvalin biriminde alır. Kamera yokken `durus("open")` gibi on hazır duruş verir; oyun menüsündeki ve öğreten çizimlerdeki eller de böyle çizilir. `isikli-el.js` ondan üretilir, elle değiştirilmez. Beden için örnek: `spor.html` içindeki `beden`.
+
+Işıma bulanıklıkla (`blur`, `shadowBlur`) değil, kalın saydam ikinci çizgiyle verilir. Ölçüm (Edge, 1920 × 1080, işlemci tam doluyken): ekran kartıyla iki el kare başına 2,3-4,3 ms, ekran kartı olmadan 12-27 ms. Bu yüzden el çizilen tuval ekran kartında kalmalı: `willReadFrequently` verilmez, `getImageData` çağrılmaz. Yavaş çalışırken eller 30 karede çizilebilir.

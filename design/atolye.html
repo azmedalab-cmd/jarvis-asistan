@@ -11,7 +11,7 @@ svg.eller{position:absolute;inset:0;width:1440px;height:900px}
 .kaynak{grid-column:1/-1;color:var(--soluk);font-size:14.5px;margin-top:-6px}
 .kartlar{position:absolute;left:0;right:0;top:190px;display:flex;justify-content:center;gap:26px}.kartlar li{width:310px;padding:14px 14px 20px;border-radius:22px;background:var(--kutu);border:1px solid var(--ince)}.kartlar li.on{border:2px solid var(--simge);background:rgb(58 35 120/.72)}.kartlar div{height:220px;border-radius:14px;background:#0B0518 url(parca/motor.png) center/112% no-repeat;margin-bottom:15px}.kartlar b{display:block;font:400 22px/1.25 var(--soz)}.kartlar span{color:var(--ikinci);font-size:15px}
 .basi{position:absolute;left:0;right:0;top:112px;text-align:center}
-</style><body><script src="ortak.js"></script><script>
+</style><body><script src="isikli-el.js"></script><script src="ortak.js"></script><script>
 const secim = sorgu.get("durum") === "secim";
 const kart = (a, b, bg, on) => `<li class="${on ? "on" : ""}"><div style="${bg}"></div><b>${a}</b><span>${b}</span></li>`;
 document.body.innerHTML = cubuk(tus("Dosyadan aç", "dosya", "yalin"), tus("Sıfırla", "sifirla", "yalin")) + (secim
