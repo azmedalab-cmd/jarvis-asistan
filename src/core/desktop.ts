@@ -5,7 +5,7 @@ import type { ToolContext } from "./tools";
 import { tellUpkeep, upkeepWish } from "./upkeep";
 
 /**
- * Anahtarsız masaüstü sözleri: yüzen küre, ekrandaki yazı, bilgisayar bakımı, pano. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
+ * Anahtarsız masaüstü sözleri: yüzen küre, kenar ışığı, ekrandaki yazı, bilgisayar bakımı, pano. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
  * `sir`: cümlenin sonuna hitap ekler.
  */
 export async function desktopWish(text: string, ctx: ToolContext, sir: (s: string) => string): Promise<string | null> {
@@ -17,6 +17,13 @@ export async function desktopWish(text: string, ctx: ToolContext, sir: (s: strin
     if (ctx.store.state.settings.orb === on) return sir(on ? "Küre zaten masaüstünde" : "Küre zaten gizli");
     ctx.store.patchSettings({ orb: on });
     return sir(on ? "Küre masaüstünde" : "Küreyi gizledim. “Küreyi göster” deyince geri gelir");
+  }
+
+  const light = /^(?:ekran(?:in|imin)? )?kenar(?:i|inin|lari|larinin|indaki|larindaki|daki|lardaki)? (?:isigini|isiklarini|isigi|isiklari) (?:(oyunda da|oyunlarda da|tam ekranda da) )?(?:(ac|yak|goster)|kapat|sondur|kaldir)$/.exec(t);
+  if (light) {
+    const edgeLight = !light[2] ? "off" : light[1] ? "games" : "on";
+    ctx.store.patchSettings({ edgeLight });
+    return sir({ off: "Kenar ışığını kapattım", on: "Kenar ışığı açık. Başka bir programdayken konuşunca ekranın kenarları ışır", games: "Kenar ışığı oyunda ve tam ekranda da açık" }[edgeLight]);
   }
 
   const screen = screenWish(text);

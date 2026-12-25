@@ -10,6 +10,9 @@ const CURTAINS = [
   { base: 216, wave: 15, often: 6.4, from: 2.6, tall: 135, power: 0.86, way: [115, 0.047] },
 ] as const;
 
+/** Işık saniyede birkaç piksel kayar; bundan sık yer değiştirmek görünmez ama bütün pencereyi yeniden birleştirtir. */
+const STEP_SECONDS = 0.2;
+
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 
 function paint({ base, wave, often, from, tall, power }: (typeof CURTAINS)[number], random: () => number): HTMLCanvasElement {
@@ -24,10 +27,8 @@ function paint({ base, wave, often, from, tall, power }: (typeof CURTAINS)[numbe
     };
   };
   const [a, b] = [noise(), noise()];
-  const soft = document.createElement("canvas");
-  Object.assign(soft, SIZE);
-  const k = soft.getContext("2d", { willReadFrequently: true })!;
-  k.filter = "blur(3px)";
+  // Sütunlar önce keskin çizilir, sonra bir kez bulanıklaşır: her sütunu ayrı bulanıklaştırmak açılışta çok yoruyordu.
+  const [sharp, soft] = [0, 1].map(() => Object.assign(document.createElement("canvas"), SIZE).getContext("2d", { willReadFrequently: true })!) as [CanvasRenderingContext2D, CanvasRenderingContext2D];
   for (let x = 0; x < width; x++) {
     const u = (x - 40) / 480;
     const y = base + wave * Math.sin(u * often + from) + wave * 0.45 * Math.sin(u * often * 2.3 + from * 2);
@@ -35,18 +36,21 @@ function paint({ base, wave, often, from, tall, power }: (typeof CURTAINS)[numbe
     const high = tall * (0.55 + 0.7 * b(u * 9));
     // Ortası sönüktür: göz ve yazılar en parlak yer kalsın.
     const side = Math.min(1, 0.25 + Math.abs(u - 0.5) * 2.1);
-    const fade = k.createLinearGradient(0, y - high, 0, y + 9);
+    const fade = sharp.createLinearGradient(0, y - high, 0, y + 9);
     for (const [at, alpha] of [[0, 0], [0.45, 0.55], [0.84, 1], [0.95, 0.7], [1, 0]] as const) fade.addColorStop(at, `rgba(255,255,255,${Math.min(1, alpha * ray * side * power)})`);
-    k.fillStyle = fade;
-    k.fillRect(x, y - high, 1, high + 9);
+    sharp.fillStyle = fade;
+    sharp.fillRect(x, y - high, 1, high + 9);
   }
-  const image = k.getImageData(0, 0, width, height);
+  soft.filter = "blur(3px)";
+  soft.drawImage(sharp.canvas, 0, 0);
+  const image = soft.getImageData(0, 0, width, height);
   const { data } = image;
   for (let y = 0, i = 0; y < height; y++) {
     const end = 1 - clamp((y - 175) / 80);
     for (let x = 0; x < width; x++, i += 4) {
       [data[i], data[i + 1], data[i + 2]] = LIGHT.color;
-      data[i + 3] = 255 * (data[i + 3]! / 255) ** LIGHT.sharp * LIGHT.power * end + random() - 0.5;
+      // Üst: taslakta ayrı ayrı bulanıklaşan sütunların üst üste binmesiyle aynı koyuluk
+      data[i + 3] = 255 * (1 - Math.exp(-data[i + 3]! / 255)) ** LIGHT.sharp * LIGHT.power * end + random() - 0.5;
     }
   }
   const canvas = h("canvas", { ...SIZE });
@@ -61,6 +65,7 @@ function paint({ base, wave, often, from, tall, power }: (typeof CURTAINS)[numbe
 export class Aurora {
   private box = h("div", { className: "aurora", "aria-hidden": "true" });
   private curtains: HTMLCanvasElement[] = [];
+  private moved = -Infinity;
 
   constructor() {
     document.body.prepend(this.box);
@@ -77,7 +82,8 @@ export class Aurora {
   }
 
   move(seconds: number): void {
-    if (this.box.hidden) return;
+    if (this.box.hidden || Math.abs(seconds - this.moved) < STEP_SECONDS) return;
+    this.moved = seconds;
     this.curtains.forEach((el, i) => {
       const [far, speed] = CURTAINS[i]!.way;
       el.style.transform = `translateX(${(far * Math.sin(seconds * speed + i * 2)).toFixed(1)}px)`;

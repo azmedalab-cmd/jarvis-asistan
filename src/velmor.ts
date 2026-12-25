@@ -37,10 +37,14 @@ export function figureOf({ look, ultronColor }: Skin, small = false): Figure | u
 /** Bütün ölçüler bu kutuya göredir; (`x`, `y`) gözbebeğinin ortasıdır. */
 const BOX = { width: 800, height: 460, x: 360, y: 230 };
 const IRIS = 128;
+const PUPIL = 164;
 /** Gözbebeği en çok bu kadar kayar. */
 const REACH = { x: 70, y: 26 };
 const TURN = Math.PI * 2;
-const ALARM = "255,111,125";
+type Rgb = readonly [number, number, number];
+const GROUND: Rgb = [5, 2, 11];
+const ALARM: Rgb = [255, 111, 125];
+const LINES = { crease: [166, 128, 255], upper: [[138, 98, 240], [228, 219, 255], [166, 132, 255]], lower: [205, 190, 252] } as const;
 
 /**
  * Kapakların açık ve kapalı hâli: ilk iki sayı başlangıç noktası, sonra altışar sayılık eğriler; gözbebeğinin ortasına
@@ -48,18 +52,18 @@ const ALARM = "255,111,125";
  */
 const SHAPES = {
   inside: [
-    [-326, 40, -198, -122, -64, -145, 40, -135, 156, -117, 244, -66, 356, -75, 290, 52, 140, 144, 0, 146, -128, 148, -236, 116, -326, 40],
-    [-326, 40, -230, 112, -100, 143, 40, 140, 164, 134, 290, 46, 356, -75, 290, 52, 140, 144, 0, 146, -128, 148, -236, 116, -326, 40],
+    [-318, 26, -206, -112, -80, -146, 30, -142, 146, -136, 262, -74, 344, -44, 280, 60, 138, 122, 4, 122, -122, 122, -228, 94, -318, 26],
+    [-318, 26, -226, 96, -122, 121, 4, 121, 138, 121, 281, 61, 344, -44, 280, 60, 138, 122, 4, 122, -122, 122, -228, 94, -318, 26],
   ],
   upper: [
-    [-336, 46, -206, -128, -64, -152, 40, -142, 156, -126, 246, -72, 372, -78, 250, -50, 156, -108, 40, -128, -64, -138, -196, -116, -336, 46],
-    [-336, 46, -236, 122, -104, 148, 40, 144, 166, 138, 296, 46, 372, -78, 300, 62, 168, 152, 40, 158, -104, 162, -242, 136, -336, 46],
+    [-328, 32, -214, -120, -80, -156, 30, -152, 150, -146, 270, -82, 360, -44, 262, -54, 146, -122, 30, -134, -80, -138, -202, -106, -328, 32],
+    [-328, 32, -240, 82, -126, 118, 4, 118, 140, 118, 286, 46, 360, -44, 292, 74, 146, 140, 4, 139, -128, 139, -240, 110, -328, 32],
   ],
   crease: [
-    [-250, -62, -140, -186, 20, -204, 140, -168, 230, -140, 310, -116, 420, -134, 306, -104, 226, -130, 136, -160, 20, -196, -136, -178, -250, -62],
-    [-250, -34, -140, -126, 20, -136, 140, -108, 230, -88, 310, -84, 420, -122, 306, -72, 226, -78, 136, -100, 20, -128, -136, -118, -250, -34],
+    [-244, -76, -150, -186, -4, -212, 116, -190, 220, -170, 308, -116, 400, -92, 306, -102, 214, -158, 114, -180, -4, -202, -146, -176, -244, -76],
+    [-244, -52, -150, -130, -4, -148, 116, -132, 220, -118, 308, -88, 400, -84, 306, -78, 214, -106, 114, -122, -4, -138, -146, -120, -244, -52],
   ],
-  lower: [[-262, 98, -180, 152, -90, 164, 6, 160, 150, 152, 284, 66, 352, -52, 300, 78, 152, 168, 6, 170, -92, 172, -186, 160, -262, 98]],
+  lower: [[-254, 78, -176, 126, -90, 136, 8, 135, 148, 132, 276, 66, 342, -26, 292, 76, 150, 146, 8, 147, -92, 147, -182, 136, -254, 78]],
 } as const satisfies Record<string, readonly (readonly number[])[]>;
 
 interface Mood {
@@ -80,7 +84,7 @@ const MOOD: Record<Phase, Mood> = {
   off: { lid: 0.3, pupil: 0.95, glow: 0, dim: 0.5, wander: 0, spin: 0 },
   lost: { lid: 0.92, pupil: 0.8, glow: 0, dim: 0.62, wander: 0, spin: 0 },
   waiting: { lid: 0.1, pupil: 1, glow: 0.3, dim: 0, wander: 0.3, spin: 0.02 },
-  hearing: { lid: 0, pupil: 1.18, glow: 0.7, dim: 0, wander: 0, spin: 0.03 },
+  hearing: { lid: 0, pupil: 1.12, glow: 0.7, dim: 0, wander: 0, spin: 0.03 },
   thinking: { lid: 0.2, pupil: 0.8, glow: 0.5, dim: 0, wander: 1, spin: 0.25 },
   speaking: { lid: 0.05, pupil: 1, glow: 0.8, dim: 0, wander: 0.15, spin: 0.04 },
 };
@@ -123,13 +127,13 @@ function paintParts(small: boolean): Pictures {
   return {
     white: picture(BOX.width, BOX.height, scale, (g) => {
       const { x, y } = BOX;
-      g.fillStyle = fade(g, x, y, IRIS * 0.8, 330, [[0, "#6b40d6"], [0.45, "#43249a"], [1, "#1d1046"]]);
+      g.fillStyle = fade(g, x, y, IRIS * 0.8, 330, [[0, "#9a78f2"], [0.45, "#7048d6"], [1, "#3d2292"]]);
       g.fillRect(0, 0, BOX.width, BOX.height);
       for (let i = 0; i < (small ? 0 : 150); i++) {
         const a = random() * TURN;
         const from = IRIS * (1.04 + random() * 0.1);
         const to = from + 30 + random() * 130;
-        g.strokeStyle = `rgba(185,164,245,${0.05 + random() * 0.13})`;
+        g.strokeStyle = `rgba(185,164,245,${(0.05 + random() * 0.13) * 0.6})`;
         g.lineWidth = 0.8 + random();
         g.beginPath();
         g.moveTo(x + Math.cos(a) * from, y + Math.sin(a) * from);
@@ -145,15 +149,15 @@ function paintParts(small: boolean): Pictures {
         g.arc(0, 0, r, 0, TURN);
         g.fill();
       };
-      disc(IRIS + 9, "#150a2e");
-      disc(IRIS, fade(g, 0, 0, 40, IRIS, [[0, "#ffe9b4"], [0.3, "#f2c566"], [0.68, "#b87a2a"], [1, "#3b1e3f"]]));
+      disc(IRIS + 9, "#3b1c7e");
+      disc(IRIS, fade(g, 0, 0, 0, IRIS, [[0.42, "#fff3cf"], [0.62, "#ffd27a"], [0.84, "#eba648"], [1, "#a55f36"]]));
       // Lifler ortaya doğru uzar: gözbebeği küçülünce altında boşluk kalmaz.
       for (let i = 0; i < (small ? 90 : 620); i++) {
         const a = random() * TURN;
         const bend = a + (random() - 0.5) * 0.09;
         const from = 34 + random() * 42;
         const to = IRIS * (0.7 + random() * 0.29);
-        g.strokeStyle = random() < 0.52 ? `rgba(70,30,40,${0.12 + random() * 0.32})` : `rgba(255,236,180,${0.1 + random() * 0.4})`;
+        g.strokeStyle = random() < 0.52 ? `rgba(154,83,32,${(0.12 + random() * 0.32) * 0.32})` : `rgba(255,236,180,${(0.1 + random() * 0.4) * 0.32})`;
         g.lineWidth = (small ? 2 : 0.6) + random() * 1.3;
         g.beginPath();
         g.moveTo(Math.cos(a) * from, Math.sin(a) * from);
@@ -161,9 +165,10 @@ function paintParts(small: boolean): Pictures {
         g.stroke();
       }
     }),
-    pupil: picture(124, 124, scale, (g) => {
-      g.fillStyle = fade(g, 62, 62, 0, 62, [[0, "#0b0518"], [0.88, "#0b0518"], [1, "rgba(11,5,24,0)"]]);
-      g.fillRect(0, 0, 124, 124);
+    pupil: picture(PUPIL, PUPIL, scale, (g) => {
+      const half = PUPIL / 2;
+      g.fillStyle = fade(g, half, half, 0, half, [[0, "#140a2c"], [0.866, "#140a2c"], [1, "rgba(20,10,44,0)"]]);
+      g.fillRect(0, 0, PUPIL, PUPIL);
     }),
     glow: picture(128, 128, 1, (g) => {
       g.fillStyle = fade(g, 64, 64, 0, 64, [[0, "rgba(139,92,246,0.55)"], [0.45, "rgba(139,92,246,0.2)"], [1, "rgba(139,92,246,0)"]]);
@@ -251,7 +256,8 @@ export class VelmorEye implements Figure {
     g.translate(BOX.x - BOX.width / 2, BOX.y - BOX.height / 2);
 
     g.globalAlpha = clamp(now.glow * 0.7 + level * 0.5);
-    put(parts.glow, 0, 0, 900 + 120 * level, 620 + 90 * level);
+    // Tuvalden taşmaz, yoksa kenarda düz bir çizgiyle kesilir.
+    put(parts.glow, BOX.width / 2 - BOX.x, BOX.height / 2 - BOX.y, BOX.width + 20, BOX.height + 10);
     g.globalAlpha = 1;
 
     if (lid < 0.99) {
@@ -263,23 +269,29 @@ export class VelmorEye implements Figure {
       g.translate(this.x * REACH.x, this.y * REACH.y);
       g.rotate(this.angle);
       put(parts.iris, 0, 0, 280);
-      put(parts.pupil, 0, 0, 124 * clamp(now.pupil + level * 0.16, 0.7, 1.35));
+      put(parts.pupil, 0, 0, PUPIL * clamp(now.pupil + level * 0.12, 0.7, 1.24));
       g.restore();
-      // Işığın yansıması gözle birlikte tam kaymaz.
-      g.translate(this.x * REACH.x * 0.35, this.y * REACH.y * 0.35);
-      g.fillStyle = "#fff";
-      g.beginPath();
-      g.ellipse(-34, -40, 14, 10, -0.7, 0, TURN);
-      g.fill();
       if (!this.small) {
         // Üst kapağın gölgesi kapakla birlikte iner.
-        const top = -138 + lid * 190;
+        const top = -146 + lid * 190;
         const shade = g.createLinearGradient(0, top, 0, top + 120);
-        shade.addColorStop(0, "rgba(12,5,30,0.82)");
-        shade.addColorStop(1, "rgba(12,5,30,0)");
+        shade.addColorStop(0, "rgba(26,11,64,0.38)");
+        shade.addColorStop(1, "rgba(26,11,64,0)");
         g.fillStyle = shade;
         g.fillRect(-BOX.x - 40, top, BOX.width + 80, 120);
       }
+      // Işığın yansıması gölgenin üstündedir, parlak kalır; gözle birlikte tam kaymaz.
+      g.save();
+      g.translate(this.x * REACH.x * 0.35, this.y * REACH.y * 0.35);
+      g.fillStyle = "#fff";
+      g.beginPath();
+      g.ellipse(-38, -44, 30, 24, -0.7, 0, TURN);
+      g.fill();
+      g.fillStyle = "rgba(255,255,255,0.85)";
+      g.beginPath();
+      g.arc(36, 38, 11, 0, TURN);
+      g.fill();
+      g.restore();
       if (now.dim > 0.01) {
         g.fillStyle = `rgba(5,2,11,${now.dim})`;
         g.fillRect(-BOX.x - 40, -BOX.y - 20, BOX.width + 80, BOX.height + 40);
@@ -287,19 +299,21 @@ export class VelmorEye implements Figure {
       g.restore();
     }
 
-    const edge = g.createLinearGradient(-330, 0, 370, 0);
-    for (const [at, color] of [[0, "#6a3fd8"], [0.45, "#d9cdff"], [1, "#8b5cf6"]] as const) edge.addColorStop(at, color);
-    const lines = [[SHAPES.crease, "#9e74ff"], [SHAPES.upper, edge], [SHAPES.lower, "#c4b2fa"]] as const;
+    // Kararma ve hata renge karışır, saydamlıkla yapılmaz: saydam dolgu ile kenar çizgisi üst üste binince çift çizgi görünür.
+    const flash = clamp(this.flash * 1.6);
+    const mix = (from: Rgb, to: Rgb, t: number) => from.map((v, i) => v + (to[i]! - v) * t) as unknown as Rgb;
+    const tone = (color: Rgb) => `rgb(${mix(mix(color, GROUND, now.dim * 0.55), ALARM, flash).map(Math.round).join(" ")})`;
+    const upper = g.createLinearGradient(-330, 0, 370, 0);
+    [0, 0.45, 1].forEach((at, i) => upper.addColorStop(at, tone(LINES.upper[i]!)));
+    const lines = [[SHAPES.crease, tone(LINES.crease)], [SHAPES.upper, upper], [SHAPES.lower, tone(LINES.lower)]] as const;
+    // Kendi renginde ince çizgi kapak uçlarını yuvarlar.
+    g.lineWidth = 9;
+    g.lineJoin = "round";
     for (const [shape, color] of lines) {
       path(shape);
-      g.globalAlpha = 1 - now.dim * 0.55;
-      g.fillStyle = color;
+      g.fillStyle = g.strokeStyle = color;
       g.fill();
-      if (this.flash > 0.01) {
-        g.globalAlpha = clamp(this.flash * 1.6);
-        g.fillStyle = `rgb(${ALARM})`;
-        g.fill();
-      }
+      g.stroke();
     }
     g.restore();
   }

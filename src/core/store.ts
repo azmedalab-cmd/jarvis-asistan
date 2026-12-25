@@ -3,6 +3,7 @@ import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
 import { DEVICE_MODES } from "./devices";
+import { cleanColor } from "./mode-color";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
 import { t, tIn } from "../i18n";
@@ -86,6 +87,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gameSummary: true,
   pilot: true,
   orb: true,
+  edgeLight: "on",
   cameraPicture: false,
   look: "velmor",
   ultronColor: "red",
@@ -184,6 +186,7 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   ttsEngine: ["jarvis", "system"],
   voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
   awayAction: ["", "screens", "lock"],
+  edgeLight: ["off", "on", "games"],
   look: ["velmor", "reactor", "sphere", "face"],
   ultronColor: ["red", "orange", "gold", "green", "blue", "purple", "silver"],
 };
@@ -263,6 +266,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
             steps: x.steps
               .filter((s) => s && STEP_ACTIONS.includes(s.action) && text(s.value))
               .map((s) => ({ action: s.action, value: s.value, ...(text(s.screen) && { screen: s.screen }), ...(text(s.url) && { url: s.url }) })),
+            ...(cleanColor(x.color) && { color: cleanColor(x.color)! }),
           }))
       : base.routines,
     memory: Array.isArray(r.memory)
@@ -375,7 +379,9 @@ export class Store {
   upsertRoutine(routine: Routine): void {
     const key = fold(routine.name);
     const i = this.state.routines.findIndex((r) => r.id === routine.id || fold(r.name) === key);
-    if (i >= 0) this.state.routines[i] = { ...routine, id: this.state.routines[i]!.id };
+    const old = this.state.routines[i];
+    // Sözle yeniden tarif edilen modun rengi kaybolmaz.
+    if (old) this.state.routines[i] = { ...(old.color && { color: old.color }), ...routine, id: old.id };
     else this.state.routines.push(routine);
     this.save();
   }

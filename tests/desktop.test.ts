@@ -28,6 +28,16 @@ describe("masaüstünde yüzen küre", () => {
   });
 });
 
+describe("ekran kenarı ışığı", () => {
+  it("sözle açılır, kapanır, oyunda da açılır", async () => {
+    const x = desk();
+    for (const [text, light] of [["kenar ışığını kapat", "off"], ["Ekran kenarı ışığını aç", "on"], ["ekranın kenarındaki ışığı kapat", "off"], ["kenar ışığını oyunda da aç", "games"]] as const) {
+      expect(await x.say(text), text).toMatch(/Kenar ışığı/);
+      expect(x.store.state.settings.edgeLight, text).toBe(light);
+    }
+  });
+});
+
 describe("Ultron görünümü ve Pilot sözle", () => {
   it("görünüş, yüz ve renk", async () => {
     const x = desk();

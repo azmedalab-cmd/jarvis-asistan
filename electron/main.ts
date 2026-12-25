@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -18,6 +18,7 @@ import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { dataFolder, fromJarvis, OLD_NAME } from "./home";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
+import { EDGE_OPTIONS, EdgeWindow } from "./edge";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
@@ -26,8 +27,11 @@ import { onLang, setLang, t } from "../src/i18n";
 /** Kullanıcı görmez. Arayüzün deposu ve indirilen sesler bu adrese bağlıdır: ad değişse de bu değişmez. */
 const ORIGIN = "app://jarvis";
 const ORB_PAGE = `${ORIGIN}/kure.html`;
+const EDGE_PAGE = `${ORIGIN}/isik.html`;
 const HOTKEY = "Control+Alt+J";
 const WEB_ROOT = path.join(__dirname, "../dist");
+/** Küçük boylar içinde ayrı çizilmiştir: Windows tepside ve görev çubuğunda uygun olanı seçer, büyüğü küçültmez. */
+const ICON = path.join(WEB_ROOT, "icons/icon.ico");
 
 // Her şeyden önce: tek kopya kilidi, şifreleme ve arayüzün deposu bu klasörü kullanır. Denemeler kendi klasörünü verir.
 if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", dataFolder(app.getPath("appData")));
@@ -42,9 +46,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
 ]);
 
-/** `glass`: Atölye'de görüntü pencere düğmelerinin altında da sürer. */
-const TITLE_BAR = { color: "#070c13", symbolColor: "#9aacba", height: 55 };
-const GLASS_BAR = { ...TITLE_BAR, color: "#00000000", symbolColor: "#ffffff" };
+/** Zemini saydamdır: seçilen görünüşün rengi ve arkadaki ışık altından görünür. `glass`: Atölye'de görüntü pencere düğmelerinin altında da sürer. */
+const TITLE_BAR = { color: "#00000000", symbolColor: "#bdb0e2", height: 55 };
+const GLASS_BAR = { ...TITLE_BAR, symbolColor: "#ffffff" };
 
 let win: BrowserWindow | undefined;
 let tray: Tray | undefined;
@@ -61,6 +65,7 @@ const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.sen
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 const orb = new OrbWindow();
+const edge = new EdgeWindow();
 const upkeep = new PcUpkeep(() => windows.agent);
 const calendars = new Calendars(() => path.join(app.getPath("userData"), "takvim.key"));
 let models: Models | undefined;
@@ -111,12 +116,12 @@ function createWindow(): void {
     minWidth: 380,
     minHeight: 560,
     show: false,
-    backgroundColor: "#070c13",
+    backgroundColor: "#05020b",
     // Pencerenin başlık çubuğu, arayüzün üst çubuğudur (`.bar`); Windows yalnızca küçültme ve kapatma düğmelerini çizer.
     titleBarStyle: "hidden",
     titleBarOverlay: TITLE_BAR,
     title: "Velmor",
-    icon: path.join(WEB_ROOT, "icons/icon-256.png"),
+    icon: ICON,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -143,19 +148,23 @@ function createWindow(): void {
   win.on("minimize", visible(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url === ORB_PAGE) return { action: "allow", overrideBrowserWindowOptions: ORB_OPTIONS };
+    if (url === EDGE_PAGE) return { action: "allow", overrideBrowserWindowOptions: EDGE_OPTIONS };
     const safe = safeUrl(url);
     if (safe) void shell.openExternal(safe);
     return { action: "deny" };
   });
-  win.webContents.on("did-create-window", (w) => orb.adopt(w, ORB_PAGE));
-  // Sayfa yenilenirse küreyi açan kod gider; yenisi kendi küresini açar.
-  win.webContents.on("did-navigate", () => orb.close());
+  win.webContents.on("did-create-window", (w, { url }) => (url === EDGE_PAGE ? edge.adopt(w, url) : orb.adopt(w, ORB_PAGE)));
+  // Sayfa yenilenirse küreyi ve kenar ışığını açan kod gider; yenisi kendininkini açar.
+  win.webContents.on("did-navigate", () => {
+    orb.close();
+    edge.close();
+  });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   void win.loadURL(`${ORIGIN}/index.html`);
 }
 
 function createTray(): void {
-  tray = new Tray(nativeImage.createFromPath(path.join(WEB_ROOT, "icons/icon-256.png")).resize({ width: 16, height: 16 }));
+  tray = new Tray(ICON);
   tray.setToolTip("Velmor");
   trayMenu();
   onLang(trayMenu);
@@ -427,6 +436,7 @@ function registerIpc(): void {
   handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
   handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
   handle("orb:show", (on: boolean) => orb.show(on === true));
+  handle("edge:show", (on: boolean) => edge.show(on === true));
   handle("world:get", readWorld);
   handle("screens:list", displays);
   handle("screens:identify", identify);
