@@ -83,7 +83,7 @@ export interface Settings {
   speechRate: number;
   volume: number;
   jarvisEffect: boolean;
-  /** Jarvis'in sesi derin ve metalik olsun (`src/voice/effect.ts`) */
+  /** Velmor'un sesi derin ve metalik olsun (`src/voice/effect.ts`) */
   ultronVoice: boolean;
   /** Düğme, pencere, mod ve uyarı sesleri */
   uiSounds: boolean;
@@ -110,7 +110,7 @@ export interface Settings {
   lightMode: boolean;
   /** Oyun kapanınca süresini söylesin mi. */
   gameSummary: boolean;
-  /** Jarvis öndeki programda düğmelere basıp yazabilsin mi (`src/core/pilot.ts`). */
+  /** Velmor öndeki programda düğmelere basıp yazabilsin mi (`src/core/pilot.ts`). */
   pilot: boolean;
   /** Masaüstünde her zaman üstte duran küre (`src/orb.ts`) */
   orb: boolean;
@@ -223,7 +223,8 @@ export interface PcState {
 }
 
 export interface AppState {
-  version: 1;
+  /** 1: uygulamanın adı Jarvis iken; 2: Velmor (`store.ts`, `renamed`) */
+  version: 2;
   /** Son kaydın zamanı (ms). */
   savedAt: number;
   /** Mikrofon en son açık mı bırakıldı; açılışta aynı durumdan sürer. */
@@ -237,11 +238,11 @@ export interface AppState {
   place: Place | null;
   /** Yanlış duyulan sözler için öğrenilen düzeltmeler */
   fixes: HeardFix[];
-  /** Çalışan sayaçlar; Jarvis kapanıp açılsa da sürer */
+  /** Çalışan sayaçlar; Velmor kapanıp açılsa da sürer */
   timers: Countdown[];
   /** Kronometrenin başladığı an (ms); çalışmıyorsa 0 */
   stopwatch: number;
-  /** Jarvis'in fareye son verdiği renk; fareden okunamadığı için burada tutulur */
+  /** Velmor'un fareye son verdiği renk; fareden okunamadığı için burada tutulur */
   light: string;
   /** Açık mod ve bitince geri dönülecek durum */
   active: ActiveMode | null;

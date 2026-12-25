@@ -170,7 +170,7 @@
   .msg[data-enter="info"] { animation: slide var(--grand) var(--arrive) backwards; }
   .msg[data-enter="info"]::before { animation: pop 420ms var(--spring) 90ms backwards; }
   .msg[data-enter="error"] { animation: jolt var(--grand) ease-out; }
-  /* Jarvis'in sözü parça parça aydınlanır; toplam gecikme motion.ts'te sınırlıdır. */
+  /* Velmor'un sözü parça parça aydınlanır; toplam gecikme motion.ts'te sınırlıdır. */
   .ink { animation: appear var(--grand) ease-out var(--late, 0ms) backwards; }
 
   #welcome > * { animation: rise var(--grand) var(--arrive) calc(80ms + sibling-index() * 50ms) backwards; }

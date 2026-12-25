@@ -18,7 +18,7 @@ export interface SpeakerEvents {
 /** Yalnızca adı söylenince verdiği yanıt. */
 export const readyPhrase = (s: Settings) => `${[LANG_PROFILES[s.lang].ready, s.honorific].filter(Boolean).join(", ")}.`;
 
-/** Hazır sese uygulanan efekt; Ultron sesi seçiliyken Jarvis'inki kullanılmaz. */
+/** Hazır sese uygulanan efekt; Ultron sesi seçiliyken Velmor'unki kullanılmaz. */
 export const effectOf = (s: Settings): Effect => (s.ultronVoice ? "ultron" : s.jarvisEffect ? "jarvis" : "");
 
 /** Cümleler arasındaki nefes (sn) */
@@ -42,7 +42,7 @@ interface Clip {
 export class Speaker {
   /** Arayüz sesleri de aynı hoparlörden çıkar. */
   readonly output: Output;
-  /** Jarvis'in sesi duyulmaya başlarken; arayüz sesleri susar. */
+  /** Velmor'un sesi duyulmaya başlarken; arayüz sesleri susar. */
   onVoice?: () => void;
   private worker?: Worker;
   private loading?: Promise<void>;
@@ -150,7 +150,7 @@ export class Speaker {
     const s = this.settings();
     const parts = spokenParts(text);
     if (!parts.length || s.volume === 0) return;
-    if (this.parked && s.ttsEngine === "jarvis") void this.loadJarvis(() => {}).catch((e: Error) => this.events.onError(`Jarvis sesi yüklenemedi: ${e.message}`));
+    if (this.parked && s.ttsEngine === "jarvis") void this.loadJarvis(() => {}).catch((e: Error) => this.events.onError(`Velmor sesi yüklenemedi: ${e.message}`));
     if (!this.speaking) {
       this.speaking = true;
       this.events.onStart();
@@ -204,7 +204,7 @@ export class Speaker {
     }
   }
 
-  // ---- Jarvis sesi ----
+  // ---- Velmor sesi ----
 
   /** Ses düzeyi ve hoparlör hemen, efekt sıradaki cümlede değişir. */
   applySettings(): void {
@@ -302,7 +302,7 @@ export class Speaker {
     const voice = synth && pickSystemVoice(s.lang, s.systemVoice);
     if (!synth || (!voice && synth.getVoices().length)) {
       // Her cevapta yinelenmesin; yazılı cevap zaten ekranda.
-      if (this.warnedAbout !== s.lang) this.events.onError(`Bu cihazda ${LANG_PROFILES[s.lang].label} ses yok. Ayarlar → Ses bölümünden Jarvis sesini indirin.`);
+      if (this.warnedAbout !== s.lang) this.events.onError(`Bu cihazda ${LANG_PROFILES[s.lang].label} ses yok. Ayarlar → Ses bölümünden Velmor sesini indirin.`);
       this.warnedAbout = s.lang;
       queueMicrotask(() => this.finish(id));
       return;

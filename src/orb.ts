@@ -4,8 +4,8 @@ import type { ReactorState } from "./reactor";
 import { Ultron, ULTRON_COLORS } from "./ultron";
 
 /**
- * Masaüstünde yüzen küre: her zaman üstte duran küçük Jarvis. Tıklanınca dinler (cevap sırasında susturur), sürüklenir,
- * sağ tıklanınca Jarvis'in penceresi açılır. Penceresi ana pencereyle aynı süreçte açılır, bu yüzden ayrı bir tarayıcı
+ * Masaüstünde yüzen küre: her zaman üstte duran küçük Velmor. Tıklanınca dinler (cevap sırasında susturur), sürüklenir,
+ * sağ tıklanınca Velmor'un penceresi açılır. Penceresi ana pencereyle aynı süreçte açılır, bu yüzden ayrı bir tarayıcı
  * süreci kadar bellek istemez. Her zamanki görünümü `public/kure.html` içindedir; Ultron seçiliyse sayfadaki tuvale çizilir.
  */
 const PLACE_KEY = "jarvis.kure";

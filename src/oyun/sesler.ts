@@ -94,7 +94,7 @@ export interface SoundDeps {
   element(): HTMLAudioElement;
   /** 0-1; arayüz sesleri kapalıysa 0 */
   volume(): number;
-  /** Jarvis ya da kullanıcı konuşuyor: oyunun sesi araya girmesin. */
+  /** Velmor ya da kullanıcı konuşuyor: oyunun sesi araya girmesin. */
   quiet(): boolean;
 }
 
@@ -136,7 +136,7 @@ export class Sounds {
     singer.src = this.song = URL.createObjectURL(wav(pcm));
   }
 
-  /** Şarkıyı sürdürür ya da durdurur. Jarvis konuşurken kısılır ama saati işler. Döndürdüğü: kaçıncı saniyede */
+  /** Şarkıyı sürdürür ya da durdurur. Velmor konuşurken kısılır ama saati işler. Döndürdüğü: kaçıncı saniyede */
   sing(on: boolean): number | undefined {
     if (!this.song || !singer) return undefined;
     singer.volume = this.deps.quiet() ? 0 : Math.min(1, this.deps.volume() * SONG_GAIN);

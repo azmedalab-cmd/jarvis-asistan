@@ -5,7 +5,7 @@ import { fold } from "./text";
 
 /**
  * Spor, oyun, boyama ve duruş takibi için söylenenler: "biceps çalışalım", "kaç tekrar yaptım", "boyama aç", "kırmızıyla çizeceğim".
- * Söz yalnızca ayrıştırılır; yapan `stage-run.ts`. İlgisi olmayan söz `null` döner ve Jarvis'e kalır.
+ * Söz yalnızca ayrıştırılır; yapan `stage-run.ts`. İlgisi olmayan söz `null` döner ve Velmor'a kalır.
  */
 export type GameId = "balon" | "meyve" | "kacinma" | "ritim" | "tkm" | "alistirma";
 export const GAME_NAMES: Record<GameId, string> = { balon: "Balon patlatma", meyve: "Meyve kesme", kacinma: "Kaçınma", ritim: "Ritim", tkm: "Taş kağıt makas", alistirma: "El alıştırması" };
@@ -40,7 +40,7 @@ export interface StageView {
 }
 
 /** Sözün taşımadığı anlamlar: "bi", "ya", "hadi", "şimdi" */
-const FILLER = /^(?:bir|bi|ya|hadi|haydi|simdi|artik|lutfen|bana|biraz|bakalim|hemen|tamam|peki|e|ee|ay|abi|sen|beni|benimle|seninle|birlikte|beraber|gene|yine|bu|sefer|kez|jarvis|once|acaba|tane|sana|galiba|ben|biz)$/;
+const FILLER = /^(?:bir|bi|ya|hadi|haydi|simdi|artik|lutfen|bana|biraz|bakalim|hemen|tamam|peki|e|ee|ay|abi|sen|beni|benimle|seninle|birlikte|beraber|gene|yine|bu|sefer|kez|jarvis|velmor|once|acaba|tane|sana|galiba|ben|biz)$/;
 /** Başka bir işe ait sözler: böyle bir söz geçiyorsa bu ekranlar karışmaz. */
 const ELSEWHERE = /\b(?:youtube\w*|google\w*|spotify\w*|video\w*|muzik\w*|sarki\w*|haber(?:ler)?\w*|hava|hatirlat\w*|unutturma|alarm\w*|sayac\w*|kronometre\w*|mac|maci|dakika sonra|saat sonra|yarin|dun|modeli\w*|modelini|3d|hologram\w*|atolye\w*|siparis|internette|indir\w*|steam\w*)\b/;
 /** Bilgi sorusu: "squat dizlere zararlı mı", "protein ne işe yarar" */

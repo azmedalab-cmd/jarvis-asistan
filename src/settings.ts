@@ -28,7 +28,7 @@ const STEP_LABEL: Record<StepAction, string> = {
   media: "Müzik / video",
   power_plan: "Güç planı",
   wait: "Bekle (saniye)",
-  say: "Jarvis söylesin",
+  say: "Velmor söylesin",
   ...DEVICE_LABEL,
 };
 const STEP_ICON: Record<StepAction, string> = {
@@ -154,7 +154,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
             assistant.brain.reset();
             void render();
           })),
-        field("Karakter", h("textarea", { rows: 2, value: s().persona, placeholder: "Boş bırakırsanız filmdeki gibi sakin, kibar ve esprili olur.",
+        field("Karakter", h("textarea", { rows: 2, value: s().persona, placeholder: "Boş bırakırsanız sakin, kibar ve esprili olur.",
           onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) }))),
       group("Görünüş", ...lookFields(store)),
       group("Siz",
@@ -174,7 +174,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           h("span", {}, "Windows ile başlat", h("span", {}, "Bilgisayar açılınca arka planda hazır bekler."))),
         desktop && check("lightMode", "Oyunda hafif çalış", "Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır."),
         desktop && check("gameSummary", "Oyun özeti", "Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir."),
-        desktop && check("orb", "Masaüstünde küre", "Her zaman üstte duran küçük Jarvis: tıklayınca dinler, sürükleyince yer değiştirir, sağ tık pencereyi açar. Oyunda ve tam ekranda gizlenir."),
+        desktop && check("orb", "Masaüstünde küre", "Her zaman üstte duran küçük Velmor: tıklayınca dinler, sürükleyince yer değiştirir, sağ tık pencereyi açar. Oyunda ve tam ekranda gizlenir."),
         desktop && check("pilot", "Pilot", "“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur."),
         h("div", { className: "field" },
           h("span", { className: "label" }, "Ayarları taşı"),
@@ -236,7 +236,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
             await save("");
             done();
           } }, "Anahtarı sil")),
-        groq && h("p", { className: "hint" }, "Ücretsiz sınır dolunca Jarvis kendi bildikleriyle cevap verir, ücret alınmaz. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz."));
+        groq && h("p", { className: "hint" }, "Ücretsiz sınır dolunca Velmor kendi bildikleriyle cevap verir, ücret alınmaz. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz."));
     }
     const input = h("input", { id: "api-key", type: "password", placeholder: "gsk_… ya da sk-ant-…", autocomplete: "off", spellcheck: false });
     const error = h("p", { className: "hint", role: "alert" });
@@ -254,14 +254,14 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       if (!problem) done();
     } }, input, button);
     return h("div", { className: "field" }, h("label", { htmlFor: "api-key" }, "Kendi anahtarınız"), form, error,
-      h("p", { className: "hint" }, "Anahtar olmadan da Jarvis çalışır. Her konuda sohbet isterseniz ikisinden birini girin; yalnızca bu cihazda saklanır."),
-      h("p", { className: "hint" }, h("strong", {}, "Groq, ücretsiz kotalı. "), to("https://console.groq.com/keys", "console.groq.com"), " adresinden alınır, kart istemez. Kota dolunca ücret kesilmez, bir süre beklenir. Groq hesabı 18 yaş ister. Sorularınız, Jarvis'e verdiğiniz bilgiler ve hafızası Groq'a (ABD) gider."),
+      h("p", { className: "hint" }, "Anahtar olmadan da Velmor çalışır. Her konuda sohbet isterseniz ikisinden birini girin; yalnızca bu cihazda saklanır."),
+      h("p", { className: "hint" }, h("strong", {}, "Groq, ücretsiz kotalı. "), to("https://console.groq.com/keys", "console.groq.com"), " adresinden alınır, kart istemez. Kota dolunca ücret kesilmez, bir süre beklenir. Groq hesabı 18 yaş ister. Sorularınız, Velmor'a verdiğiniz bilgiler ve hafızası Groq'a (ABD) gider."),
       h("p", { className: "hint" }, h("strong", {}, "Claude, ücretli. "), to("https://platform.claude.com/settings/keys", "platform.claude.com"), " adresinden alınır, kullandıkça ücretlenir. Daha iyi cevap verir ve internette arar."));
   }
 
   function exportFile(): void {
     const url = URL.createObjectURL(new Blob([store.exportJson()], { type: "application/json" }));
-    h("a", { href: url, download: "jarvis-yedek.json" }).click();
+    h("a", { href: url, download: "velmor-yedek.json" }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
   function importFile(): void {
@@ -328,13 +328,13 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       group("Konuşurken",
         check("speakReplies", "Sesli cevap ver", "Kapalıyken cevaplar yalnızca yazılır."),
         h("div", { className: "two" },
-          select("ttsEngine", "Konuşma motoru", [["jarvis", "Jarvis sesi"], ["system", "Cihazın kendi sesi"]], undefined, () => void render()),
+          select("ttsEngine", "Konuşma motoru", [["jarvis", "Velmor sesi"], ["system", "Cihazın kendi sesi"]], undefined, () => void render()),
           jarvis ? select("voice", "Ses", VOICES)
             : select("systemVoice", "Ses", [["", "Otomatik"], ...ownVoices], ownVoices.length ? undefined : `Bu cihazda ${LANG_PROFILES[s().lang].label} ses kurulu değil.`)),
         jarvis && !assistant.speaker.jarvisReady && downloadVoice(() => void render()),
         h("div", { className: "two" },
           range("speechRate", "Konuşma hızı", 0.7, 1.5, 0.05, (n) => `${n.toFixed(2)}×`),
-          range("volume", "Jarvis'in ses düzeyi", 0, 1, 0.05, (n) => `%${Math.round(n * 100)}`)),
+          range("volume", "Velmor'un ses düzeyi", 0, 1, 0.05, (n) => `%${Math.round(n * 100)}`)),
         "setSinkId" in HTMLMediaElement.prototype && jarvis
           ? select("outputDevice", "Ses çıkışı", outputs, assistant.speaker.output.missing ? "Takılana kadar Windows'un varsayılanı kullanılır." : undefined)
           : h("div", { className: "field" }, h("span", { className: "label" }, "Ses çıkışı"), h("p", { className: "hint" }, "Cihazın varsayılan hoparlörü kullanılır.")),
@@ -344,7 +344,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           assistant.speaker.speak(SAMPLE[s().lang](s().honorific));
         } }, icon("speaker"), "Sesi dinle"))),
       group("Arayüz sesleri",
-        check("uiSounds", "Düğme sesleri", "Düğmeler, pencereler, modlar ve uyarılar kısa sesler çıkarır. Jarvis konuşurken ve sizi dinlerken susar."),
+        check("uiSounds", "Düğme sesleri", "Düğmeler, pencereler, modlar ve uyarılar kısa sesler çıkarır. Velmor konuşurken ve sizi dinlerken susar."),
         range("uiVolume", "Düğme seslerinin düzeyi", 0, 1, 0.05, (n) => (n ? `%${Math.round(n * 100)}` : "kapalı"))),
     ];
   }
@@ -352,7 +352,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   /** Sesin tınısı; tek seçimdir ama iki ayrı ayarda durur (`effectOf`). */
   function effect(): HTMLElement {
     const el = h("select", { onchange: () => set({ ultronVoice: el.value === "ultron", ...(el.value !== "ultron" && { jarvisEffect: el.value === "jarvis" }) }) },
-      ...[["", "Sade"], ["jarvis", "Jarvis: hafif hoparlör yankısı"], ["ultron", "Ultron: derin ve metalik"]].map(([value, name]) => h("option", { value: value! }, name!)));
+      ...[["", "Sade"], ["jarvis", "Velmor: hafif hoparlör yankısı"], ["ultron", "Ultron: derin ve metalik"]].map(([value, name]) => h("option", { value: value! }, name!)));
     el.value = effectOf(s());
     return field("Sesin tınısı", el, "Denemek için “Sesi dinle”ye basın.");
   }
@@ -370,7 +370,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
 
   function downloadVoice(done: () => void): HTMLElement {
     const bar = h("progress", { max: 1, value: 0, hidden: true });
-    const note = h("p", { className: "hint", role: "status" }, voiceDownloaded() ? "Jarvis sesi bu cihazda, yüklenmesi gerekiyor." : "Bir kez indirilir (400 MB), sonra internetsiz çalışır.");
+    const note = h("p", { className: "hint", role: "status" }, voiceDownloaded() ? "Velmor sesi bu cihazda, yüklenmesi gerekiyor." : "Bir kez indirilir (400 MB), sonra internetsiz çalışır.");
     const button = h("button", { type: "button", onclick: async () => {
       button.disabled = true;
       bar.hidden = false;
@@ -385,7 +385,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         button.disabled = false;
         bar.hidden = true;
       }
-    } }, voiceDownloaded() ? "Sesi yükle" : "Jarvis sesini indir");
+    } }, voiceDownloaded() ? "Sesi yükle" : "Velmor sesini indir");
     return h("div", { className: "field" }, h("div", {}, button), bar, note);
   }
 
@@ -618,10 +618,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           move("İki açık el", "aralarını açmak yakınlaştırır, kapatmak uzaklaştırır"),
           move("Yumruk", "hiçbir şey yapmaz; eliniz dinlenir"))),
       group("Hareketlerin işi",
-        h("p", { className: "hint" }, "Her harekete istediğiniz işi ya da kendi modunuzu bağlayın. Jarvis konuşurken açık el onu susturur, soru sorduğunda başparmak “evet” demektir."),
+        h("p", { className: "hint" }, "Her harekete istediğiniz işi ya da kendi modunuzu bağlayın. Velmor konuşurken açık el onu susturur, soru sorduğunda başparmak “evet” demektir."),
         h("div", { className: "two" }, ...HAND_GESTURES.map((g) => choose(g.id, g.name, `${g.how.charAt(0).toLocaleUpperCase("tr")}${g.how.slice(1)}.`)))),
       group("Mimiklerin işi",
-        h("p", { className: "hint" }, "Mimiğinizi yarım saniye tutunca yapılır. İsterseniz boş bırakın; Jarvis soru sorduğunda başınızı sallayarak da cevap verebilirsiniz."),
+        h("p", { className: "hint" }, "Mimiğinizi yarım saniye tutunca yapılır. İsterseniz boş bırakın; Velmor soru sorduğunda başınızı sallayarak da cevap verebilirsiniz."),
         h("div", { className: "two" }, ...FACE_GESTURES.map((g) => choose(g.id, g.name)))),
       select("awayAction", "Masadan kalkınca", [["", "Hiçbir şey yapma"], ["screens", "Ekranları kapat, dönünce aç"], ["lock", "Bilgisayarı kilitle"]], "Kamera açıkken bir dakika boyunca yüzünüz, hareket, klavye ve fare hiç yoksa kalktığınız anlaşılır."),
       range("awayMinutes", "Ne kadar sonra yapılsın", 1, 60, 1, (n) => `${n} dakika`),
@@ -679,7 +679,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
             } }, "Sil")))),
         !store.state.memory.length && h("p", { className: "hint" }, "Henüz bir şey öğrenmedi.")),
       group("Yanlış duyduklarının doğrusu",
-        h("p", { className: "hint" }, "Jarvis yanlış duyarsa “Hayır, Spotify dedim” deyin; bir dahaki sefere kendisi düzeltir."),
+        h("p", { className: "hint" }, "Velmor yanlış duyarsa “Hayır, Spotify dedim” deyin; bir dahaki sefere kendisi düzeltir."),
         h("div", { className: "list" }, ...store.state.fixes.toReversed().map((f) =>
           h("div", { className: "item" }, h("p", {}, `“${f.heard}” duyunca: ${f.meant}`, ...(f.sure ? [] : [h("span", { className: "hint" }, " (önce sorar)")])),
             h("button", { type: "button", className: "danger", "aria-label": `Düzeltmeyi sil: ${f.heard}`, onclick: () => {

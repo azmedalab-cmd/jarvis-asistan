@@ -1,4 +1,4 @@
-# JARVIS Windows helper. Reads one JSON request per line from stdin, writes one JSON reply per line.
+# Velmor Windows helper. Reads one JSON request per line from stdin, writes one JSON reply per line.
 # Only the fixed commands below exist; request values are never executed as code.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -162,7 +162,7 @@ public static class Native {
     var info = new BININFO(); info.size = Marshal.SizeOf(typeof(BININFO));
     return SHQueryRecycleBin(null, ref info) == 0 ? new long[] { info.bytes, info.items } : new long[] { 0, 0 };
   }
-  // No question and no window of its own: JARVIS has asked before.
+  // No question and no window of its own: Velmor has asked before.
   public static bool EmptyBin() { return SHEmptyRecycleBin(IntPtr.Zero, null, 7) == 0; }
   public static void Close(long hwnd) { PostMessage(new IntPtr(hwnd), 0x0010, IntPtr.Zero, IntPtr.Zero); }
 }

@@ -49,5 +49,5 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run dist
-      - run: gh release create "$env:GITHUB_REF_NAME" release/JARVIS-Kurulum.exe --title "JARVIS $env:GITHUB_REF_NAME" --generate-notes
+      - run: gh release create "$env:GITHUB_REF_NAME" release/Velmor-Kurulum.exe --title "Velmor $env:GITHUB_REF_NAME" --generate-notes
         env: { GH_TOKEN: "${{ github.token }}" }

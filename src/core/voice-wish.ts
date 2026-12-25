@@ -13,7 +13,7 @@ function lookWish(t: string): Partial<Settings> | null {
   return color && Object.hasOwn(COLORS, color) ? { ultronColor: COLORS[color]! } : null;
 }
 
-/** Jarvis'in kimi dinleyeceği ve hangi tınıyla konuşacağı. `t`: sadeleştirilmiş söz (`tidy`) */
+/** Velmor'un kimi dinleyeceği ve hangi tınıyla konuşacağı. `t`: sadeleştirilmiş söz (`tidy`) */
 export function voiceWish(t: string, { store, teachVoice }: ToolContext, sir: (s: string) => string): string | null {
   const said = t.replace(/^(?:lutfen|artik|bundan sonra|tamam|peki) | (?:lutfen|artik)$/g, "");
   const teach = (): string => {
@@ -40,7 +40,7 @@ export function voiceWish(t: string, { store, teachVoice }: ToolContext, sir: (s
     store.patchSettings({ ultronVoice: true });
     return sir("Bundan sonra böyle konuşurum");
   }
-  if (/^(?:ultron (?:sesini|sesi) (?:kapat|birak)|(?:jarvis|normal|eski|kendi) (?:sesine|sesinle|sesini) (?:don|gec|konus|kullan)|ultron gibi konusma)$/.test(said)) {
+  if (/^(?:ultron (?:sesini|sesi) (?:kapat|birak)|(?:jarvis|velmor|normal|eski|kendi) (?:sesine|sesinle|sesini) (?:don|gec|konus|kullan)|ultron gibi konusma)$/.test(said)) {
     store.patchSettings({ ultronVoice: false });
     return sir("Kendi sesime döndüm");
   }

@@ -243,7 +243,7 @@ function respell(text: string, state: World["state"], apps: string[]): { text: s
 
 /** "Hayır, Spotify dedim", "Developer modu demek istedim" → söylenmek istenen */
 export function correction(text: string): string | null {
-  const m = /^(?:(?:hayır|hayir|yok|yanlış|yanlis|olmadı|öyle değil)[\s,.!]+)*(.+?)[\s,"”]+(?:dedim|demek istedim|demek istiyorum|demek istemiştim|diyecektim|demiştim)(?: (?:sana|jarvis|ben))?[.!]*$/iu.exec(text.trim());
+  const m = /^(?:(?:hayır|hayir|yok|yanlış|yanlis|olmadı|öyle değil)[\s,.!]+)*(.+?)[\s,"”]+(?:dedim|demek istedim|demek istiyorum|demek istemiştim|diyecektim|demiştim)(?: (?:sana|jarvis|velmor|ben))?[.!]*$/iu.exec(text.trim());
   const meant = m?.[1]?.replace(/^[“"]|[”"]$/g, "").replace(/^ben /i, "").trim();
   return !meant || /(^|\s)(ne|neler|öyle|böyle)$/i.test(meant) ? null : meant;
 }

@@ -22,7 +22,7 @@ function askedTopic(text: string): string | null {
   const t = w.join(" ");
   if (w.length > 9) return null;
   const drop = (from: number, to = w.length) => tokens.slice(from, to).join(" ").replace(/['’]\p{L}+$/u, "");
-  const start = /^(peki|bana|biraz|acaba|lutfen|jarvis)$/.test(w[0]!) ? 1 : 0;
+  const start = /^(peki|bana|biraz|acaba|lutfen|jarvis|velmor)$/.test(w[0]!) ? 1 : 0;
   const tail: [RegExp, number][] = [
     [/ (hakkinda|ile ilgili) (kisaca |daha fazla )?(bilgi|bir seyler?) (ver|verir|verebilir|anlat|soyle)( misin)?$/, 0],
     [/ (hakkinda|ile ilgili) ne (biliyorsun|soyleyebilirsin)$/, 0],
@@ -124,7 +124,7 @@ const LIFE = /^(.+?) (?:(ne zaman|hangi yil(?:da)?|kac yilinda|nerede|nerde|kac 
 export function lifeAsked(text: string): { who: string; what: "when" | "where" | "age"; died: boolean; rest: string } | null {
   const tokens = text.trim().replace(/[.!?…]+$/, "").split(/\s+/).filter((x) => fold(x));
   const w = tokens.map(fold);
-  const start = /^(peki|acaba|jarvis)$/.test(w[0] ?? "") ? 1 : 0;
+  const start = /^(peki|acaba|jarvis|velmor)$/.test(w[0] ?? "") ? 1 : 0;
   const m = LIFE.exec(w.slice(start).join(" "));
   if (!m || w.length > 9) return null;
   // "Fetih ne zaman oldu?" ölüm sorusu değildir; harfler Türkçe yazılmışsa ayırt edilir.

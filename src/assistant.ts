@@ -85,7 +85,7 @@ export class Assistant {
   private talkState = newTalk();
   micLevel = 0;
   private talkingUntil = 0;
-  /** Kullanıcı şu an Jarvis'e bir şey söylüyor; oyun ve spor sesleri susar. */
+  /** Kullanıcı şu an Velmor'a bir şey söylüyor; oyun ve spor sesleri susar. */
   get userTalking(): boolean {
     return Date.now() < this.talkingUntil && this.phase() === "hearing";
   }
@@ -324,7 +324,7 @@ export class Assistant {
     this.trustedUntil = this.hearingUntil;
   }
 
-  /** `asked`: süreyi Jarvis ya da kullanıcı açtı; değilse yalnızca konuşma sürdüğü için uzuyordur. */
+  /** `asked`: süreyi Velmor ya da kullanıcı açtı; değilse yalnızca konuşma sürdüğü için uzuyordur. */
   private openHearing(ms: number, asked = true): void {
     this.hearingUntil = Date.now() + ms;
     if (asked) this.askedUntil = this.hearingUntil;
@@ -389,7 +389,7 @@ export class Assistant {
     const command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
       if (STOP_WORDS.has(fold(command ?? text))) this.interrupt(true);
-      // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Jarvis'e söylenen.
+      // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Velmor'a söylenen.
       else if ((command !== null || !s.wakeWord) && !(await this.stranger(who))) {
         this.waiting = { raw: command ?? text, again, at: Date.now() };
         // Ses incelenirken iş bitmiş olabilir.
@@ -450,7 +450,7 @@ export class Assistant {
   /** `others`: konuşulan söz anlaşılmazsa aynı sesin diğer yazılışları */
   async submit(raw: string, others?: () => Promise<Hearing[]>): Promise<void> {
     const s = this.store.state.settings;
-    // Yazarken de "Jarvis, ..." denebilir.
+    // Yazarken de "Velmor, ..." denebilir.
     const text = withoutName(raw, s.assistantName);
     if (!text) return;
     if (this.busy || this.speaker.active) this.interrupt();
@@ -496,7 +496,7 @@ export class Assistant {
       if (local === null && connected) {
         const limit = await this.think(text, abort.signal, provider === "groq");
         if (!limit) return;
-        // Ücretsiz sınır doldu ya da bağlantı yok: anahtarsız Jarvis cevaplar.
+        // Ücretsiz sınır doldu ya da bağlantı yok: anahtarsız Velmor cevaplar.
         this.ui.info(limit);
         const context = { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: true, talk: this.talkState, studio: this.studioLink(), start: (r: Routine) => this.start(r) };
         const own = await runLocal(text, context);
@@ -597,7 +597,7 @@ export class Assistant {
     }
   }
 
-  /** Sayaçlar kayıtta durur: Jarvis kapanıp açılsa da sürer, listeden silinen çalmaz. */
+  /** Sayaçlar kayıtta durur: Velmor kapanıp açılsa da sürer, listeden silinen çalmaz. */
   private watchTimers(): void {
     clearTimeout(this.nextTimer);
     const { timers } = this.store.state;

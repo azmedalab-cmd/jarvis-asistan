@@ -19,14 +19,14 @@ const SURE_S = 0.16;
 const SHOW_S = 1.7;
 
 /**
- * On ellik karşılaşma. Jarvis seçimini sayım başlarken yapar, elinize bakıp değiştirmez. Zorluk arttıkça yalnızca önceki
+ * On ellik karşılaşma. Velmor seçimini sayım başlarken yapar, elinize bakıp değiştirmez. Zorluk arttıkça yalnızca önceki
  * seçimlerinizden ne yapacağınızı tahmin eder.
  */
 export class TasKagitMakas extends Round {
   played = 0;
   wins = 0;
   losses = 0;
-  /** Oyuncunun ve Jarvis'in son eli; `mine` sayım sürerken gizlidir. */
+  /** Oyuncunun ve Velmor'un son eli; `mine` sayım sürerken gizlidir. */
   yours?: Move | undefined;
   mine: Move = "tas";
   state: "count" | "read" | "show" | "again" = "count";
@@ -114,16 +114,16 @@ export class TasKagitMakas extends Round {
     const [x, y] = [width * 0.76, 0.63];
     const shake = state === "count" ? Math.abs(Math.sin((t / WORD_S) * Math.PI)) * 0.07 : 0;
     handAt(g, x, y - shake, 0.3, state === "show" ? SHAPE[this.mine] : "fist", "#a9e6fb");
-    write(g, state === "show" ? `Jarvis: ${NAME[this.mine]}` : "Jarvis", x, 0.79, 0.055, "#a9e6fb");
+    write(g, state === "show" ? `Velmor: ${NAME[this.mine]}` : "Velmor", x, 0.79, 0.055, "#a9e6fb");
     if (state === "count") write(g, ["Taş", "Kağıt", "Makas"][Math.min(2, Math.floor(t / WORD_S))]!, width * 0.4, 0.32, 0.13, "#ffffff", 1.1 - 0.1 * Math.min(1, (t % WORD_S) * 8));
     else if (state === "read") write(g, "Gösterin!", width * 0.4, 0.32, 0.13, "#ffcf3f");
     else if (state === "again") write(g, "Elinizi okuyamadım, yineleyelim", width * 0.4, 0.32, 0.06, "#ffffff");
     else if (this.yours) {
       const won = BEATS[this.mine] === this.yours;
-      write(g, this.yours === this.mine ? "Berabere" : won ? "Kazandınız!" : "Jarvis kazandı", width * 0.4, 0.32, 0.11, won ? "#7deda0" : "#ffffff", Math.min(1, 0.7 + t * 2));
+      write(g, this.yours === this.mine ? "Berabere" : won ? "Kazandınız!" : "Velmor kazandı", width * 0.4, 0.32, 0.11, won ? "#7deda0" : "#ffffff", Math.min(1, 0.7 + t * 2));
       write(g, `Siz: ${NAME[this.yours]}`, width * 0.4, 0.45, 0.055, "#ffffff");
     }
-    write(g, `Siz ${this.wins} · Jarvis ${this.losses}`, width / 2, 0.92, 0.055, "#ffffff");
+    write(g, `Siz ${this.wins} · Velmor ${this.losses}`, width / 2, 0.92, 0.055, "#ffffff");
   }
 }
 

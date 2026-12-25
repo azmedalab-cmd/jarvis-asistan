@@ -152,7 +152,7 @@ const assistant: Assistant = new Assistant(store, platform, {
     reactor.alert();
     (atolye ?? oyun ?? spor)?.tell(text);
     append(message("error", text));
-    if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
+    if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır."));
   },
   confirm: askConfirm,
   mode: (routine, step, ok) => look.mode(routine, step, ok),
@@ -495,13 +495,13 @@ async function refreshSetup(): Promise<void> {
     h("h2", {}, `Merhaba, ben ${s().assistantName}`),
     h("p", {}, "Ücretsiz çalışırım: modlar, hava, haberler, hatırlatıcılar ve notlar için hesap gerekmez."),
     h("ol", {},
-      !web && step(voiceOk, "Jarvis sesi", "Türkçe, Almanca ve İngilizce konuşan ses bu cihazda çalışır.", settings.downloadVoice(() => void refreshSetup())),
+      !web && step(voiceOk, "Velmor sesi", "Türkçe, Almanca ve İngilizce konuşan ses bu cihazda çalışır.", settings.downloadVoice(() => void refreshSetup())),
       step(micOk, "Mikrofon", sttSize(store) ? `Sizi duyması için. Ses tanıma ilk seferde indirilir (${sttSize(store)}).` : "Sizi duyması için izin verin. Mikrofonsuz, yazarak da kullanabilirsiniz.",
         h("button", { type: "button", onclick: () => mic.click() }, "Mikrofonu aç")),
       web && step(installed(), "Ana ekrana ekle",
         ios ? "Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun." : "Tarayıcı menüsünden “Uygulamayı yükle”yi seçin.",
         !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, "Yükle")),
-      step(hasKey !== null, "Serbest sohbet (isteğe bağlı)", "Her konuda sohbet için kendi anahtarınızı girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude. Girmezseniz de Jarvis çalışır.",
+      step(hasKey !== null, "Serbest sohbet (isteğe bağlı)", "Her konuda sohbet için kendi anahtarınızı girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude. Girmezseniz de Velmor çalışır.",
         h("button", { type: "button", className: "ghost", onclick: () => $("open-settings").click() }, "Ayarlarda aç"))),
     h("div", { className: "row", style: "margin-top:16px" },
       h("button", { type: "button", onclick: () => {
@@ -527,7 +527,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 
 store.onChange(showSettings);
 
-/** Sesli cevap kapalıyken Jarvis'in sesi bellekte durmaz; yeniden açılınca ya da bir söz söylenince geri gelir. */
+/** Sesli cevap kapalıyken Velmor'un sesi bellekte durmaz; yeniden açılınca ya da bir söz söylenince geri gelir. */
 let parking: ReturnType<typeof setTimeout> | undefined;
 function parkVoice(): void {
   const mute = !s().speakReplies || s().ttsEngine !== "jarvis" || !s().volume;
@@ -568,7 +568,7 @@ async function boot(): Promise<void> {
   if (platform.kind === "desktop" && store.state.listening) await withProgress((p) => assistant.startListening(p));
   void refreshSetup();
   if (s().ttsEngine === "jarvis" && voiceDownloaded()) {
-    await loadVoice(assistant, () => {}).catch((e) => append(message("error", `Jarvis sesi yüklenemedi: ${e.message}`)));
+    await loadVoice(assistant, () => {}).catch((e) => append(message("error", `Velmor sesi yüklenemedi: ${e.message}`)));
     void refreshSetup();
   }
 }

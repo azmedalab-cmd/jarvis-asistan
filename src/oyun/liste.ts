@@ -167,7 +167,7 @@ export const GAMES: Game[] = [
     },
   },
   {
-    id: "tkm", name: "Taş kağıt makas", line: "Jarvis’e karşı on el. “Gösterin” yazınca elinizi gösterin.", still: 2.1,
+    id: "tkm", name: "Taş kağıt makas", line: "Velmor’a karşı on el. “Gösterin” yazınca elinizi gösterin.", still: 2.1,
     wants: { hands: 2 },
     make: (skill) => new TasKagitMakas(skill),
     demo(g, time) {
@@ -178,7 +178,7 @@ export const GAMES: Game[] = [
     },
   },
   {
-    id: "alistirma", name: "El alıştırması", line: "Köşedeki eli taklit edin; Jarvis’in el hareketlerini öğrenin.", still: 0.9,
+    id: "alistirma", name: "El alıştırması", line: "Köşedeki eli taklit edin; Velmor’un el hareketlerini öğrenin.", still: 0.9,
     wants: { hands: 2 },
     make: (skill) => new Alistirma(skill),
     demo(g, time) {

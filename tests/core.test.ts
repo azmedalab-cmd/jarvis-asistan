@@ -151,7 +151,7 @@ describe("ayarlar", () => {
   });
   it("bozuk kayıtla açılır", () => {
     expect(reviveState({ settings: 5, routines: [null, { name: "x" }], memory: "a", log: {} }, "web").routines).toEqual([]);
-    expect(new Store("desktop", { getItem: () => "{bozuk", setItem: () => {} }).state.settings.assistantName).toBe("Jarvis");
+    expect(new Store("desktop", { getItem: () => "{bozuk", setItem: () => {} }).state.settings.assistantName).toBe("Velmor");
     expect(initialState("web").settings).toMatchObject({ sttEngine: "browser", ttsEngine: "system" });
   });
   it("yedek telefona taşınırken cihaz ayarlarını ezmez", () => {

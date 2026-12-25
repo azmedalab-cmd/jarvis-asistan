@@ -21,7 +21,7 @@ export async function desktopWish(text: string, ctx: ToolContext, sir: (s: strin
 
   const screen = screenWish(text);
   if (screen) {
-    if (!ctx.readScreen) return "Ekranı yalnızca bilgisayardaki Jarvis okuyabilir.";
+    if (!ctx.readScreen) return "Ekranı yalnızca bilgisayardaki Velmor okuyabilir.";
     const seen = await ctx.readScreen();
     return typeof seen === "string" ? seen : tellScreen(screen, seen, sir);
   }
@@ -31,7 +31,7 @@ export async function desktopWish(text: string, ctx: ToolContext, sir: (s: strin
 
   const clip = clipWish(text);
   if (clip) {
-    if (!ctx.clipboard) return "Panoyu yalnızca bilgisayardaki Jarvis okuyabilir.";
+    if (!ctx.clipboard) return "Panoyu yalnızca bilgisayardaki Velmor okuyabilir.";
     if (clip.ask !== "clear") return tellClip(clip, await ctx.clipboard.read(), sir);
     await ctx.clipboard.clear();
     return sir("Panoyu temizledim");

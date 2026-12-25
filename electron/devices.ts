@@ -50,7 +50,7 @@ export function isDevice(a: DeviceAction): a is Device | AskState {
 const HOLD_MS = 10_000;
 
 export class DeviceActions {
-  /** Kendi parlaklığını değiştirtmeyen ekranlar: görüntüyü Jarvis karartır. */
+  /** Kendi parlaklığını değiştirtmeyen ekranlar: görüntüyü Velmor karartır. */
   private dimmed = new Map<string, number>();
   /** Parlaklık istekleri sırayla uygulanır; ekranlar yavaş cevap verir. */
   private turn: Promise<unknown> = Promise.resolve();
@@ -112,7 +112,7 @@ export class DeviceActions {
     return {
       ...(levels && {
         brightness: this.panels().flatMap(({ id }) => {
-          // Görüntüyü Jarvis karartıyorsa ekranın kendi değeri değil, karartma geçerlidir. Hiç okunamıyorsa ekran tam parlaktır.
+          // Görüntüyü Velmor karartıyorsa ekranın kendi değeri değil, karartma geçerlidir. Hiç okunamıyorsa ekran tam parlaktır.
           const level = this.dimmed.get(id) ?? levels.find((x) => x.id === id)?.level ?? 100;
           return [{ screen: id, level }];
         }),
@@ -165,7 +165,7 @@ export class DeviceActions {
         return ok(r + g + b ? `Fare ışığı ${color.name}.` : "Fare ışığı kapalı.");
       }
       case "camera":
-        return no("Kamera yalnızca Jarvis'in penceresinden yönetilir.");
+        return no("Kamera yalnızca Velmor'un penceresinden yönetilir.");
     }
   }
 

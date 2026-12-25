@@ -19,7 +19,7 @@ export function words(text: string): string[] {
 /** Uyandırma adı için ses benzerliği: Whisper "Jarvis"i "Çarvis", "Carvis", "Djarvis" yazabiliyor. */
 export function phonetic(word: string): string {
   return fold(word)
-    .replace(/'.*$/, "") // Jarvis'e → jarvis
+    .replace(/'.*$/, "") // Velmor'a → velmor
     .replace(/dsch|dj|tsch|sch/g, "c")
     .replace(/j/g, "c")
     .replace(/w/g, "v")
@@ -116,11 +116,23 @@ function soundsLike(heard: string, name: string): boolean {
 const MAX_WORDS_BEFORE_NAME = 3;
 const GREETINGS = new Set(["hey", "hei", "ey", "hi", "ok", "okay", "tamam", "selam", "merhaba", "hallo", "hello", "alo", "sevgili"]);
 
+/** Velmor'un eski adı: alışkanlıkla söylenince bir süre daha uyandırır. Almancadaki "Felmor" zaten bir harf uzaktadır. */
+const FORMER = "Jarvis";
+export const namesOf = (name: string): string[] => (phonetic(name) === "velmor" ? [name, FORMER] : [name]);
+
 /**
  * Metinde asistanın adı geçiyorsa addan sonraki komutu döndürür.
  * `null`: ad yok. `""`: yalnızca ad söylenmiş.
  */
 export function afterWakeWord(text: string, name: string): string | null {
+  for (const n of namesOf(name)) {
+    const command = afterName(text, n);
+    if (command !== null) return command;
+  }
+  return null;
+}
+
+function afterName(text: string, name: string): string | null {
   const tokens = text.split(/\s+/).filter((t) => /[\p{L}\p{N}]/u.test(t));
   const nameTokens = name.split(/\s+/).filter(Boolean);
   if (!nameTokens.length) return null;
@@ -139,14 +151,14 @@ export function afterWakeWord(text: string, name: string): string | null {
           .join(" ")
           .replace(/^[\s,.;:!?-]+/, "")
           .trim();
-        // "Müziği kapat Jarvis": ad sondaysa komut önündedir. "Hey Jarvis" ise yalnızca sesleniştir.
+        // "Müziği kapat Velmor": ad sondaysa komut önündedir. "Hey Velmor" ise yalnızca sesleniştir.
         const before = tokens.slice(0, i).filter((t) => !GREETINGS.has(fold(t)));
         return after || before.join(" ").replace(/[\s,;:-]+$/, "");
       }
     }
   }
 
-  // "Oyun modunu etkinleştir Jarvis" gibi adın sonda söylendiği kısa cümleler.
+  // "Oyun modunu etkinleştir Velmor" gibi adın sonda söylendiği kısa cümleler.
   if (tokens.length > nameTokens.length && tokens.length <= 12) {
     const tail = tokens.slice(-nameTokens.length);
     if (soundsLike(phonetic(tail.join("")), target)) {
@@ -159,7 +171,7 @@ export function afterWakeWord(text: string, name: string): string | null {
   return null;
 }
 
-/** Yazılan cümleden baştaki ya da sondaki seslenişi atar; ortadaki ad cümlenin parçasıdır: "Oyun modunda Jarvis ne söylesin?" */
+/** Yazılan cümleden baştaki ya da sondaki seslenişi atar; ortadaki ad cümlenin parçasıdır: "Oyun modunda Velmor ne söylesin?" */
 export function withoutName(text: string, name: string): string {
   const tokens = text.trim().split(/\s+/);
   const n = Math.max(1, name.split(/\s+/).filter(Boolean).length);

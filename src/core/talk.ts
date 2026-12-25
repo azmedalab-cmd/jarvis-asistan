@@ -16,7 +16,7 @@ export interface Talk {
   topic?: Topic | "mode" | "joke" | "riddle" | "fact";
   /** Son önerilen filmin, oyunun adı: "konusu ne", "fragmanını aç" */
   shown?: string;
-  /** Jarvis'in sorduğu soru; sıradaki söz onun cevabı olabilir. */
+  /** Velmor'un sorduğu soru; sıradaki söz onun cevabı olabilir. */
   expects?: Expect;
   /** Yarım sorunun önceki sorularla tamamlanmış hâli; cevap bulunamazsa internette bu aranır. */
   asked?: string;
@@ -243,7 +243,7 @@ function modeIdea(talk: Talk, apps: string[], routines: Routine[], honorific: st
   return `${name} güzel olur: ${idea.about}. Ekleyeyim mi?`;
 }
 
-/** Modda söylenecek söz: "Oyun modunda Jarvis bana ne söylesin?" */
+/** Modda söylenecek söz: "Oyun modunda Velmor bana ne söylesin?" */
 const LINES: [RegExp, string[]][] = [
   [/oyun/, ["Oyun modu etkinleştirildi. İyi oyunlar, efendim.", "Tüm sistemler hazır, efendim. Bol şans.", "Oyun modu devrede. Rakipleriniz için üzgünüm, efendim."]],
   [/ders|calis|okul|odev/, ["Ders modu hazır. İyi çalışmalar, efendim.", "Dikkat dağıtan her şeyi susturdum, efendim. Başlayabilirsiniz."]],
@@ -273,9 +273,9 @@ const TEXTS: [RegExp, string[]][] = [
   ]],
 ];
 
-export const YES = /^(evet|olur|tamam|ekle|kaydet|kur|ara|aynen|tabii?|lutfen|hadi|isterim|yap|olsun|ok|okey|okay)( (evet|ekle|kaydet|lutfen|olur|olsun|ara|yap|kur|onu|bunu|efendim|jarvis))*$|^(bunu|onu|bu modu|o modu) (ekle|kaydet|kur)$/;
+export const YES = /^(evet|olur|tamam|ekle|kaydet|kur|ara|aynen|tabii?|lutfen|hadi|isterim|yap|olsun|ok|okey|okay)( (evet|ekle|kaydet|lutfen|olur|olsun|ara|yap|kur|onu|bunu|efendim|jarvis|velmor))*$|^(bunu|onu|bu modu|o modu) (ekle|kaydet|kur)$/;
 const MORE = /^(baska|baska bir (sey|tane|film|oyun|fikir)|baska (film|oyun|fikir|oner|var mi)|bir (tane )?daha|bunu (izledim|oynadim|okudum|begenmedim)|begenmedim|daha)( (oner|soyle|ver|var mi|anlat))?$/;
-const NO = /^(hayir|yok|istemiyorum|istemem|gerek yok|bosver|kalsin|vazgec)( (tesekkurler|sag ol|jarvis))?$/;
+const NO = /^(hayir|yok|istemiyorum|istemem|gerek yok|bosver|kalsin|vazgec)( (tesekkurler|sag ol|jarvis|velmor))?$/;
 
 export interface TalkContext {
   talk: Talk;
@@ -294,7 +294,7 @@ export interface TalkContext {
   random?: () => number;
   /** Hakkımda kutusu ve hafıza */
   notes?: string[];
-  /** Jarvis'in son sözü */
+  /** Velmor'un son sözü */
   last?: string;
   /** Bir konuyu Vikipedi'den anlatır. */
   look?(topic: string): Promise<string | null>;
@@ -405,7 +405,7 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
     talk.offer = undefined;
     return `${pick(JOKES, talk, random)}.`;
   }
-  // "En sevdiğin yemek ne?" öneri değil, Jarvis'e sorulan bir sorudur.
+  // "En sevdiğin yemek ne?" öneri değil, Velmor'a sorulan bir sorudur.
   const topic = /\ben (cok )?sevdigin\b|\bhediye\w*\b/.test(t) ? undefined : TOPICS.find(([re]) => re.test(t))?.[1];
   if (topic && (topic === "activity" || ASKS.test(t)) && !/\b(nedir|kimdir|kac|nasil|neden|niye|kim)\b/.test(t)) return suggest(topic);
 
@@ -423,7 +423,7 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
   }
 
   // Yardım: araya başka söz girse de ("saat geç ama neler yapabilirsin şu anlık?")
-  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yapiyorsun|yaparsin)\b|^(sen |jarvis )*(ne ise|neye) yar\w*$|\bnasil yardim\w*/.test(t) && !/\bne yapiyorsun$/.test(t)) {
+  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yapiyorsun|yaparsin)\b|^(sen |jarvis |velmor )*(ne ise|neye) yar\w*$|\bnasil yardim\w*/.test(t) && !/\bne yapiyorsun$/.test(t)) {
     const h = c.now.getHours();
     if (/\b(simdi|su an\w*|bugun|gec|gece|aksam)\b/.test(t)) {
       const late = h >= 21 || h < 5;

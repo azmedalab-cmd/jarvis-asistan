@@ -91,7 +91,7 @@ export interface UpkeepContext {
 
 export async function tellUpkeep(wish: UpkeepWish, ctx: UpkeepContext, sir: (s: string) => string): Promise<string> {
   const pc = ctx.upkeep;
-  if (!pc) return "Bilgisayar bakımını yalnızca bilgisayardaki Jarvis yapabilir.";
+  if (!pc) return "Bilgisayar bakımını yalnızca bilgisayardaki Velmor yapabilir.";
   switch (wish.ask) {
     case "openApps":
     case "openStartup":

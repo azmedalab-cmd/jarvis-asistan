@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params, type Provider } from "../src/core/claude";
@@ -15,6 +15,7 @@ import { Calendars } from "./calendar";
 import { clearCopied, copied } from "./clip";
 import { PcUpkeep } from "./upkeep";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
+import { dataFolder, fromJarvis, OLD_NAME } from "./home";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
@@ -22,15 +23,19 @@ import { savePicture } from "./pictures";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
 
+/** Kullanıcı görmez. Arayüzün deposu ve indirilen sesler bu adrese bağlıdır: ad değişse de bu değişmez. */
 const ORIGIN = "app://jarvis";
 const ORB_PAGE = `${ORIGIN}/kure.html`;
 const HOTKEY = "Control+Alt+J";
 const WEB_ROOT = path.join(__dirname, "../dist");
 
+// Her şeyden önce: tek kopya kilidi, şifreleme ve arayüzün deposu bu klasörü kullanır. Denemeler kendi klasörünü verir.
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", dataFolder(app.getPath("appData")));
+
 // Sesin arka plandayken de algılanması için.
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
-// Jarvis'in sözü Windows'ta "çalan müzik" sayılmasın; yoksa klavyenin müzik tuşları Spotify yerine ona gider.
+// Velmor'un sözü Windows'ta "çalan müzik" sayılmasın; yoksa klavyenin müzik tuşları Spotify yerine ona gider.
 app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
 
 protocol.registerSchemesAsPrivileged([
@@ -110,7 +115,7 @@ function createWindow(): void {
     // Pencerenin başlık çubuğu, arayüzün üst çubuğudur (`.bar`); Windows yalnızca küçültme ve kapatma düğmelerini çizer.
     titleBarStyle: "hidden",
     titleBarOverlay: TITLE_BAR,
-    title: "JARVIS",
+    title: "Velmor",
     icon: path.join(WEB_ROOT, "icons/icon-256.png"),
     autoHideMenuBar: true,
     webPreferences: {
@@ -151,7 +156,7 @@ function createWindow(): void {
 
 function createTray(): void {
   tray = new Tray(nativeImage.createFromPath(path.join(WEB_ROOT, "icons/icon-256.png")).resize({ width: 16, height: 16 }));
-  tray.setToolTip("JARVIS");
+  tray.setToolTip("Velmor");
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Aç", click: show },
@@ -200,6 +205,22 @@ function saveRecords(json: string): Promise<void> {
     await writeFile(`${recordsFile()}.yeni`, json, "utf8");
     await rename(`${recordsFile()}.yeni`, recordsFile());
   }));
+}
+
+/** Jarvis'ten Velmor'a geçişte kaydın eski hâli bir kez ayrılır; bir şey ters giderse geri konabilsin. */
+async function keepOldRecords(): Promise<void> {
+  const copy = `${recordsFile()}.jarvis`;
+  if (fromJarvis(await readFile(recordsFile(), "utf8").catch(() => null)) && !(await readFile(copy).catch(() => null))) await copyFile(recordsFile(), copy);
+}
+
+// ---- Windows ile başlama ----
+
+const HIDDEN = ["--hidden"];
+/** Eski kayıt silinen JARVIS.exe'yi gösterir; açıksa yeni programa çevrilir. */
+function moveAutostart(): void {
+  if (!app.isPackaged) return;
+  const old = path.join(path.dirname(process.execPath), `${OLD_NAME}.exe`);
+  if (app.getLoginItemSettings({ path: old, args: HIDDEN }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true, args: HIDDEN });
 }
 
 // ---- Ekranlar ----
@@ -405,8 +426,8 @@ function registerIpc(): void {
   const store = () => (models ??= new Models(path.join(app.getPath("userData"), "modeller")));
   handle("models:find", (words: string, fresh: boolean) => store().search(String(words), fresh === true));
   handle("models:load", (id: string, asked: string) => store().load(String(id), String(asked)));
-  handle("autostart:get", () => app.getLoginItemSettings({ args: ["--hidden"] }).openAtLogin);
-  handle("autostart:set", (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"] }));
+  handle("autostart:get", () => app.getLoginItemSettings({ args: HIDDEN }).openAtLogin);
+  handle("autostart:set", (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: HIDDEN }));
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -424,7 +445,9 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => {});
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
+    await keepOldRecords().catch(console.error);
+    moveAutostart();
     const allowed = new Set(["media", "speaker-selection", "clipboard-sanitized-write", "persistent-storage", "screen-wake-lock"]);
     session.defaultSession.setPermissionRequestHandler((wc, permission, done) =>
       done(wc.getURL().startsWith(`${ORIGIN}/`) && allowed.has(permission)),

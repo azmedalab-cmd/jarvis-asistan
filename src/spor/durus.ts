@@ -1,5 +1,5 @@
 /**
- * Duruş uyarısı: masada uzun süre kambur oturunca Jarvis kibarca uyarır. Bakan `Camera.onPosture`'dür (~10 saniyede bir,
+ * Duruş uyarısı: masada uzun süre kambur oturunca Velmor kibarca uyarır. Bakan `Camera.onPosture`'dür (~10 saniyede bir,
  * oyunda ve tam ekranda susar); burada yalnızca karar verilir. Herkesin dik oturuşu farklı olduğundan ölçü, kullanıcının
  * kendi örneğidir. Bu bir sağlık ölçümü değildir, yalnızca hatırlatır.
  */
@@ -59,7 +59,7 @@ export class PostureWatch {
     this.at = -Infinity;
   }
 
-  /** `quiet`: şu an söze girilmesin (Jarvis konuşuyor, kullanıcı bir şey soruyor); uyarı sonraki bakışa kalır. */
+  /** `quiet`: şu an söze girilmesin (Velmor konuşuyor, kullanıcı bir şey soruyor); uyarı sonraki bakışa kalır. */
   see(p: Posture | null, own: Upright, now: number, quiet = false): boolean {
     const passed = now - this.at;
     // Görünmeyen kişi için ne eklenir ne silinir.
@@ -94,7 +94,7 @@ export interface PostureDeps {
   camera: Pick<Camera, "onPosture">;
   store: Store;
   say(text: string): void;
-  /** Jarvis konuşuyor ya da düşünüyor; araya girilmez. */
+  /** Velmor konuşuyor ya da düşünüyor; araya girilmez. */
   busy(): boolean;
 }
 

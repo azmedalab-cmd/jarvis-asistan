@@ -442,7 +442,7 @@ describe("resmi ve rekoru saklama", () => {
     expect((await savePicture(folder, png, now)).ok).toBe(false);
     expect((await savePicture(folder, new Uint8Array([1, 2, 3]), now)).ok).toBe(false);
     expect((await savePicture(folder, "../kotu", now)).ok).toBe(false);
-    expect(await readdir(path.join(folder, "JARVIS"))).toEqual(["Boyama 2026-12-25 09.05.03.png"]);
+    expect(await readdir(path.join(folder, "Velmor"))).toEqual(["Boyama 2026-12-25 09.05.03.png"]);
     await rm(folder, { recursive: true });
   });
   it("bozuk rekor kaydı atılır", () => {

@@ -2,7 +2,7 @@ import { span } from "./about";
 import { fold } from "./text";
 
 /**
- * Öndeki pencereye bakıp oyun ya da tam ekran uygulama açık mı diye karar verir. Oyun açıkken Jarvis hafif çalışır;
+ * Öndeki pencereye bakıp oyun ya da tam ekran uygulama açık mı diye karar verir. Oyun açıkken Velmor hafif çalışır;
  * oyun kapanınca ne kadar sürdüğünü söyler.
  */
 

@@ -293,7 +293,7 @@ const swipe: Maker = ({ random, width }) => {
   };
 };
 
-/** Jarvis'te iki parmak sayfayı kaydırır, üç parmak sesi ayarlar. Burada yalnızca çubuk oynar. */
+/** Velmor'da iki parmak sayfayı kaydırır, üç parmak sesi ayarlar. Burada yalnızca çubuk oynar. */
 const level: Maker = ({ random, width }) => {
   const three = random() < 0.5;
   const goal = pick(random, [0.15, 0.85]);
@@ -333,7 +333,7 @@ const MOUSE: Maker[] = [click, carry, twice, sling];
 const MOST_S = 14;
 const REST_S = 0.45;
 
-/** Jarvis'in el hareketlerini kısa görevlerle çalıştırır: her görevin nasıl yapıldığı köşede canlı çizilir. */
+/** Velmor'un el hareketlerini kısa görevlerle çalıştırır: her görevin nasıl yapıldığı köşede canlı çizilir. */
 export class Alistirma extends Round {
   task?: Task | undefined;
   done = 0;

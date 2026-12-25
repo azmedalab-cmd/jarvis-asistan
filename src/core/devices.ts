@@ -12,7 +12,7 @@ export interface SoundOutput {
   connected: boolean;
 }
 
-/** Bilgisayara bağlı, Jarvis'in yönetebildiği cihazlar */
+/** Bilgisayara bağlı, Velmor'un yönetebildiği cihazlar */
 export interface Setup {
   outputs: SoundOutput[];
   /** Işığı değişebilen fare var mı */

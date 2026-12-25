@@ -1,13 +1,13 @@
 import { flat, poseOf, raised, type Point } from "./hands";
 
-/** Açık el bu kadar durunca Jarvis susar; müziği durduran hareketten (1,1 sn) kısadır, çünkü geri alınması kolaydır. */
+/** Açık el bu kadar durunca Velmor susar; müziği durduran hareketten (1,1 sn) kısadır, çünkü geri alınması kolaydır. */
 const HOLD_MS = 420;
-/** El bu kadar görünmezse yeniden sayılır; ekran kartı Jarvis'in sesiyle uğraşırken iki bakışın arası uzayabilir. */
+/** El bu kadar görünmezse yeniden sayılır; ekran kartı Velmor'un sesiyle uğraşırken iki bakışın arası uzayabilir. */
 const LOST_MS = 500;
-/** Bu kadar yer değiştiren el durmuyordur: el kol hareketiyle konuşan biri Jarvis'i susturmasın. */
+/** Bu kadar yer değiştiren el durmuyordur: el kol hareketiyle konuşan biri Velmor'u susturmasın. */
 const DRIFT = 0.12;
 
-/** Jarvis konuşurken kameraya gösterilen açık el: "sus". Yalnızca konuşurken bakılır. */
+/** Velmor konuşurken kameraya gösterilen açık el: "sus". Yalnızca konuşurken bakılır. */
 export class Hush {
   private from?: { x: number; y: number; at: number };
   private seenAt = -Infinity;

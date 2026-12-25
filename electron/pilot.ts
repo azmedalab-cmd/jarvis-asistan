@@ -10,7 +10,7 @@ const IDLE_MS = 5 * 60_000;
 const READ_IDLE_MS = 60_000;
 /** Pencereden bundan az harf okunabildiyse yazılar resimden tanınır. */
 const FEW_LETTERS = 60;
-/** Jarvis'in imleci hedefe bu sürede kayar; kullanıcı ne yapılacağını görsün ve isterse durdursun. */
+/** Velmor'un imleci hedefe bu sürede kayar; kullanıcı ne yapılacağını görsün ve isterse durdursun. */
 const GLIDE_MS = 380;
 const STEP_MS = 16;
 /** Fare bu kadar oynarsa (nokta) kullanıcı kendisi devralmış sayılır. */
@@ -189,7 +189,7 @@ export class Pilot {
   }
 }
 
-/** Jarvis'in kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. */
+/** Velmor'un kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. */
 class Pointer {
   private win?: BrowserWindow;
   private at?: { x: number; y: number };

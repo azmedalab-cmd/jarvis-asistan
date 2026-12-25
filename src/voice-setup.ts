@@ -4,7 +4,7 @@ import { localModel } from "./voice/listener";
 
 const FLAG = "jarvis.voice-downloaded";
 
-/** Daha önce indirilen Jarvis sesi açılışta kendiliğinden yüklenir. */
+/** Daha önce indirilen Velmor sesi açılışta kendiliğinden yüklenir. */
 export const voiceDownloaded = () => localStorage.getItem(FLAG) === "1";
 
 export async function loadVoice(assistant: Assistant, onProgress: (ratio: number) => void): Promise<void> {

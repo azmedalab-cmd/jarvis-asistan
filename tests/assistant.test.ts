@@ -162,7 +162,7 @@ describe("telefonda", () => {
     await wait(20);
     x.ready();
     await asked;
-    expect(x.said).toEqual(["Bunu yalnızca bilgisayardaki Jarvis yapabilir, efendim."]);
+    expect(x.said).toEqual(["Bunu yalnızca bilgisayardaki Velmor yapabilir, efendim."]);
   });
 
   it("çalışan sayaç varken 'ne kadar kaldı' sayacı söyler", async () => {

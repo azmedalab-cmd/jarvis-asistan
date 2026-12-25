@@ -3,7 +3,7 @@ import { loudness, scale } from "./pcm";
 
 export type Effect = "" | "jarvis" | "ultron";
 
-/** Jarvis efektinin yankısı (sn) */
+/** Velmor efektinin yankısı (sn) */
 const ECHO = 0.35;
 /** Ultron'un metal gövdesinin çınlaması ve arkasındaki salonun yankısı (sn) */
 const METAL = 0.16;
@@ -30,7 +30,7 @@ export async function withEffect(pcm: Float32Array, rate: number, effect: Effect
   source.start();
   const out = await ctx.startRendering();
   const channels = [out.getChannelData(0), out.getChannelData(1)];
-  // Efekt değişince ses düzeyi değişmesin: Jarvis efekti de sesi bu kadar yükseltir.
+  // Efekt değişince ses düzeyi değişmesin: Velmor efekti de sesi bu kadar yükseltir.
   if (deep) scale(channels, (1.2 * loudness(pcm, rate)) / Math.max(1e-4, loudness(channels[0]!.subarray(0, length), rate)));
   return channels;
 }

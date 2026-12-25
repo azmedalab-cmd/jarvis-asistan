@@ -1,6 +1,6 @@
 /**
  * Model dosyasındaki büyük ağırlıkları dosyadan ayırır. Kütüphane bütün dosyayı önce kendi belleğine alıyor, ağırlıkları
- * oradan ekran kartına kopyalıyor ve o yeri bir daha geri vermiyordu: Jarvis'in sesi susarken de yüzlerce MB tutuyordu.
+ * oradan ekran kartına kopyalıyor ve o yeri bir daha geri vermiyordu: Velmor'un sesi susarken de yüzlerce MB tutuyordu.
  * Ayrılınca ağırlıklar kopyalanmaz, `data` içindeki yerinden doğrudan ekran kartına gider.
  */
 

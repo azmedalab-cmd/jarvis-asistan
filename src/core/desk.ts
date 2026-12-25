@@ -21,7 +21,7 @@ export interface DeskDeps {
 export class Desk {
   private leftAt = 0;
   private timer?: ReturnType<typeof setTimeout>;
-  /** Ekranları Jarvis mi kapattı */
+  /** Ekranları Velmor mu kapattı */
   private dark = false;
   private darkAt = 0;
 

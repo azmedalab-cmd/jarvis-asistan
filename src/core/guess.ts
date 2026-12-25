@@ -5,7 +5,7 @@ import { fold } from "./text";
  * Harf üçlüleriyle karşılaştırır; Türkçe ekler ve yazım hataları benzerliği az bozar.
  */
 interface Intent {
-  /** Jarvis'in anladığı yalın hali; emin olunmayınca kullanıcıya da bu sorulur. */
+  /** Velmor'un anladığı yalın hali; emin olunmayınca kullanıcıya da bu sorulur. */
   say: string;
   /** Bilgisayarda bir şey değiştirir: benzerlik ne olursa olsun önce sorulur. */
   acts?: true;
@@ -41,7 +41,7 @@ const INTENTS: Intent[] = [
   { say: "müziği durdur", acts: true, like: ["müzik sussun", "şarkıyı kes"] },
 ];
 
-const COMMON = new Set("bir bana ben sen mi mu misin musun ne var bu su o ve ile icin jarvis lutfen acaba peki ama cok biraz simdi da de".split(" "));
+const COMMON = new Set("bir bana ben sen mi mu misin musun ne var bu su o ve ile icin jarvis velmor lutfen acaba peki ama cok biraz simdi da de".split(" "));
 
 function grams(text: string): Map<string, number> {
   const out = new Map<string, number>();

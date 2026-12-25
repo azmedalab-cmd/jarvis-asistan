@@ -127,7 +127,7 @@ async function perform(ctx: ToolContext, action: DeviceAction): Promise<string> 
 /** Söylenen Pilot işini yapar; cevabı kullanıcıya söylenecek cümledir. */
 export async function pilot(wish: PilotWish, ctx: ToolContext): Promise<string> {
   const { honorific, pilot: allowed } = ctx.store.state.settings;
-  if (!ctx.pilot) return "Bunu yalnızca bilgisayardaki Jarvis yapabilir.";
+  if (!ctx.pilot) return "Bunu yalnızca bilgisayardaki Velmor yapabilir.";
   return fly(wish, { hands: ctx.pilot, allowed, confirm: ctx.confirm, sleep: ctx.sleep, sir: (s) => `${[s, honorific].filter(Boolean).join(", ")}.` });
 }
 

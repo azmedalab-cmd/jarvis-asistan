@@ -348,7 +348,7 @@ export class Oyun {
     this.deps.closed();
   }
 
-  /** Alttaki tek satır; sohbet arkada kaldığı için Jarvis'in sözleri de burada görünür. */
+  /** Alttaki tek satır; sohbet arkada kaldığı için Velmor'un sözleri de burada görünür. */
   tell(text: string, ms = 5000): void {
     if (this.closed) return;
     clearTimeout(this.noteTimer);

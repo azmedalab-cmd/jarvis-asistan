@@ -1,4 +1,4 @@
-# JARVIS Pilot helper: reads the buttons, fields and text of the window in front and uses them.
+# Velmor Pilot helper: reads the buttons, fields and text of the window in front and uses them.
 # One JSON request per line on stdin, one JSON reply per line on stdout. Only the fixed commands below exist;
 # request values are never executed as code. It runs only while Pilot or screen reading needs it, and nothing it
 # reads is stored: the picture for text recognition stays in memory and never leaves this process.
@@ -169,7 +169,7 @@ public static class Pilot {
     return c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && c != "Shell_SecondaryTrayWnd" && Text(h) != "";
   }
 
-  // The window the user is working in. If Jarvis itself is in front, the one right behind it;
+  // The window the user is working in. If Velmor itself is in front, the one right behind it;
   // small always-on-top helpers do not count.
   static IntPtr Target(int skip) {
     IntPtr front = GetAncestor(GetForegroundWindow(), 2);

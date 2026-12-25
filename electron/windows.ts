@@ -225,7 +225,7 @@ export class WindowsActions {
         await this.agent.call({ cmd: "restorepower", plan: a.plan, overlay: a.overlay });
         return ok("Güç modu eski hâline döndü.");
       case "close_windows": {
-        // Jarvis'in kendisi ve masaüstü listede yoktur; yalnızca hâlâ açık olanlar kapanır.
+        // Velmor'un kendisi ve masaüstü listede yoktur; yalnızca hâlâ açık olanlar kapanır.
         const open = new Set((await this.others()).map((w) => w.hwnd));
         const hwnds = a.hwnds.filter((h) => open.has(h));
         if (!hwnds.length) return no("Kapatılacak pencere yok.");
@@ -241,7 +241,7 @@ export class WindowsActions {
     }
   }
 
-  /** Jarvis'in kendisi, masaüstü ve görev çubuğu dışındaki açık pencereler; en üstteki önce. */
+  /** Velmor'un kendisi, masaüstü ve görev çubuğu dışındaki açık pencereler; en üstteki önce. */
   private async others(): Promise<Win[]> {
     const all = await this.agent.call<Win[]>({ cmd: "windows" });
     return all.filter((w) => w.pid !== process.pid && !(fold(w.process) === "explorer" && /^(program manager|)$/i.test(w.title)));

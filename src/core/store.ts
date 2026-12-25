@@ -6,7 +6,7 @@ import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
 
 /**
- * Her dilin JARVIS üslubu. Filmdeki oyuncuların sesi kopyalanmaz; hitap, tempo ve
+ * Her dilin Velmor üslubu. Filmdeki oyuncuların sesi kopyalanmaz; hitap, tempo ve
  * ses tonu o dildeki dublajın havasını (sakin, kibar, hafif alaycı) verecek şekilde ayarlanır.
  */
 export const LANG_PROFILES: Record<
@@ -48,7 +48,7 @@ export const LANG_PROFILES: Record<
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  assistantName: "Jarvis",
+  assistantName: "Velmor",
   userName: "",
   honorific: LANG_PROFILES.tr.honorific,
   persona: "",
@@ -135,7 +135,7 @@ export function defaultRoutines(kind: "desktop" | "web"): Routine[] {
 
 export function initialState(kind: "desktop" | "web"): AppState {
   return {
-    version: 1,
+    version: 2,
     savedAt: 0,
     listening: false,
     onboarded: false,
@@ -209,6 +209,14 @@ export function mergeSettings(current: Settings, patch: Record<string, unknown>)
   return merged;
 }
 
+/**
+ * Jarvis'ten kalan kayıt ya da yedek: yalnızca "Jarvis" olan ad Velmor olur, kullanıcının koyduğu ad kalır. Bir kez yapılır;
+ * kullanıcı sonradan yeniden "Jarvis" yazarsa ona dokunulmaz.
+ */
+function renamed(old: Partial<Settings> | undefined): Partial<Settings> {
+  return typeof old?.assistantName === "string" && fold(old.assistantName) === "jarvis" ? { assistantName: DEFAULT_SETTINGS.assistantName } : {};
+}
+
 /** Diskten ya da yedek dosyasından gelen veriyi doğrular; bozuk kısımlar varsayılana döner. */
 export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
   const base = initialState(kind);
@@ -216,7 +224,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
   const r = raw as Partial<AppState>;
   const text = (v: unknown): v is string => typeof v === "string";
   return {
-    version: 1,
+    version: 2,
     savedAt: Number(r.savedAt) || 0,
     listening: r.listening === true,
     onboarded: r.onboarded === true,
@@ -224,6 +232,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     settings: mergeSettings(base.settings, {
       honorific: base.settings.honorific,
       ...((r.settings ?? {}) as unknown as Record<string, unknown>),
+      ...(r.version !== 2 && renamed(r.settings)),
     }),
     routines: Array.isArray(r.routines)
       ? r.routines
@@ -293,7 +302,9 @@ function reviveMode(raw: unknown): ActiveMode | null {
 
 const FIX_LIMIT = 200;
 export const LOG_LIMIT = 500;
+/** Eski adla kalır: değişirse kayıtlar kaybolmuş görünür, eski yedekler açılmaz. */
 export const STATE_KEY = "jarvis.state";
+const BACKUP = "jarvis-asistan";
 
 /** İki kayıttan sonuncusu. Tarayıcı deposu diske gecikmeli yazıldığından ani kapanışta eski kalabilir. */
 export function newerRecord(a: string | null, b: string | null): string | null {
@@ -404,7 +415,7 @@ export class Store {
     this.save();
   }
 
-  /** Öğrenilen ses; `null` izi siler ve Jarvis yine herkese cevap verir. */
+  /** Öğrenilen ses; `null` izi siler ve Velmor yine herkese cevap verir. */
   setVoice(voice: number[] | null): void {
     this.state.voice = voice;
     this.patchSettings({ onlyMe: voice !== null });
@@ -454,12 +465,12 @@ export class Store {
   /** API anahtarı bu dosyada hiç bulunmaz; ayrı saklanır. */
   exportJson(): string {
     const { settings, routines, memory, place, fixes, spor } = this.state;
-    return JSON.stringify({ app: "jarvis-asistan", version: 1, settings, routines, memory, place, fixes, spor }, null, 2);
+    return JSON.stringify({ app: BACKUP, version: 2, settings, routines, memory, place, fixes, spor }, null, 2);
   }
 
   importJson(json: string): void {
     const raw = JSON.parse(json) as Record<string, unknown>;
-    if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
+    if (raw.app !== BACKUP) throw new Error("Bu dosya bir Velmor yedeği değil.");
     const own = this.state.settings;
     const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, voice: this.state.voice, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Dik oturuş örneği bu bilgisayarın kamerasına aittir; sporu olmayan eski yedek kaydı silmesin.

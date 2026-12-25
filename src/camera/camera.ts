@@ -26,11 +26,11 @@ export interface CameraDeps {
   say(text: string): void;
   modes(): { id: string; name: string }[];
   startMode(id: string): void;
-  /** Jarvis, adı söylenmeden dinlemeye başlar. */
+  /** Velmor, adı söylenmeden dinlemeye başlar. */
   listen(): void;
   speaking(): boolean;
   silence(): void;
-  /** Jarvis'in cevap beklediği soru; her soruda farklı bir nesnedir. */
+  /** Velmor'un cevap beklediği soru; her soruda farklı bir nesnedir. */
   question(): object | undefined;
   answer(yes: boolean): void;
   /** Kişi masadan kalktı ya da döndü. */
@@ -91,7 +91,7 @@ const SHORT_EXPOSURE = 312.5;
 const EXPOSED = "jarvis.exposure";
 /** El bu kadar süre görünmezse yalnızca ele gereken modeller bellekten çıkar. */
 const UNUSED_MS = 3 * 60_000;
-/** Jarvis'i susturmak için elin fareden ve klavyeden bu kadar önce kalkmış olması yeter. */
+/** Velmor'u susturmak için elin fareden ve klavyeden bu kadar önce kalkmış olması yeter. */
 const HUSH_REST_MS = 400;
 const HUSH_LOOK_MS = 90;
 /** Kapatılan kameranın modelleri kısa süre hazır bekler; hemen yeniden açılınca beklenmez. */
@@ -128,7 +128,7 @@ export class Camera {
   private listeners = new Set<() => void>();
 
   private hush = new Hush();
-  /** Jarvis'in son sustuğu ve "sus" için ellere son bakılan an */
+  /** Velmor'un son sustuğu ve "sus" için ellere son bakılan an */
   private hushedAt = -Infinity;
   private hushAt = -Infinity;
   private hands = new Hands();
@@ -521,7 +521,7 @@ export class Camera {
   private get steering(): boolean {
     return this.stage ? !!this.stage.wants.hands : this.studio !== undefined || this.deps.settings().handControl;
   }
-  /** Jarvis konuşurken "sus" için ellere bakılır; elle yönetme kapalı ya da el fareden yeni kalkmış olsa bile. */
+  /** Velmor konuşurken "sus" için ellere bakılır; elle yönetme kapalı ya da el fareden yeni kalkmış olsa bile. */
   private get hushing(): boolean {
     return !this.stage && !this.studio && this.state === "on" && this.deps.speaking();
   }
@@ -1022,7 +1022,7 @@ export class Camera {
     if (this.quiet >= REST_MS) await this.command(gesture);
   }
 
-  /** Jarvis'in cevap bekleyen bir sorusu var mı? Soru söylenirken süre işlemez. */
+  /** Velmor'un cevap bekleyen bir sorusu var mı? Soru söylenirken süre işlemez. */
   private question(now: number): boolean {
     const question = this.deps.question();
     if (!question) {

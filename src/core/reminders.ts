@@ -7,7 +7,7 @@ import type { Countdown } from "./types";
 
 /**
  * "7'de annemi aramayı hatırlat", "her gün 9'da ilacımı hatırlat", "hatırlatmalarım neler". Hatırlatmalar sayaçlarla aynı
- * listede durur (`timers`): Jarvis kapanıp açılsa da sürer, iptal listeden silmektir. Yinelenen, çaldıkça bir sonrakine kurulur.
+ * listede durur (`timers`): Velmor kapanıp açılsa da sürer, iptal listeden silmektir. Yinelenen, çaldıkça bir sonrakine kurulur.
  */
 const DAY_MS = 86_400_000;
 const WEEK = ["pazar", "pazartesi", "sali", "carsamba", "persembe", "cuma", "cumartesi"];
@@ -83,7 +83,7 @@ export function thing(said: string): string {
 }
 
 const wanted = (text: string) => text.replace(/\s+(?:diye|konusunda)(?=\s+(?:bana\s+)?hat[ıi]rlat)/i, "").replace(/[,.!?]*$/, "");
-const FILLER = /^(?:icin|bana|beni|bir|lutfen|kur|kurar|misin|musun|ver|verir|haber|hatirlat\w*|unutturma|aklima|getir|alarm|uyandir\w*|uyar|saat|saatte|olunca|gelince|tam|gunu|gun|jarvis|sunu|bunu|unutma)$/;
+const FILLER = /^(?:icin|bana|beni|bir|lutfen|kur|kurar|misin|musun|ver|verir|haber|hatirlat\w*|unutturma|aklima|getir|alarm|uyandir\w*|uyar|saat|saatte|olunca|gelince|tam|gunu|gun|jarvis|velmor|sunu|bunu|unutma)$/;
 
 function whenText(at: number, now: number): string {
   const d = new Date(at);
@@ -112,7 +112,7 @@ const DEFAULT_HOUR = 9;
 
 /** Hatırlatmayla ilgili söz; değilse `null`. `confirm`: hepsini silmeden önce sorulur. */
 export async function remind(text: string, store: Store, talk: Talk | undefined, now: Date, confirm: (q: string) => Promise<boolean>, sir: (s: string) => string): Promise<string | null> {
-  const t = fold(text).replace(/^(?:lutfen|hadi|jarvis) /, "").replace(/ (?:lutfen|bakalim)$/, "");
+  const t = fold(text).replace(/^(?:lutfen|hadi|jarvis|velmor) /, "").replace(/ (?:lutfen|bakalim)$/, "");
   const ms = now.getTime();
   const kept = () => store.state.timers.filter((x) => x.at > ms);
   const mine = () => kept().filter(isReminder).sort((a, b) => a.at - b.at);

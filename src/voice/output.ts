@@ -15,7 +15,7 @@ export function onDevices(react: () => void): () => void {
 }
 
 /**
- * Jarvis'in sesinin ve arayüz seslerinin çıktığı hoparlör. Seçili olan takılı değilse Windows'un varsayılanı kullanılır,
+ * Velmor'un sesinin ve arayüz seslerinin çıktığı hoparlör. Seçili olan takılı değilse Windows'un varsayılanı kullanılır,
  * geri gelince kendiliğinden ona dönülür.
  *
  * Canlı ses hattı (AudioContext) yerine hazır ses çalınır: hattı kurmak arayüzü yarım saniye donduruyor, bilgisayar

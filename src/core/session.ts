@@ -59,7 +59,7 @@ async function restoreDevices(d: DeviceState, ctx: ToolContext): Promise<{ back:
   if (d.output !== undefined) await undo("ses çıkışı", [{ type: "audio_output", value: d.output }]);
   await undo("ekran parlaklığı", (d.brightness ?? []).map((b) => ({ type: "brightness", value: String(b.level), screen: b.screen })));
   if (d.mic !== undefined) await undo("mikrofon", [{ type: "mic", value: d.mic ? "mute" : "unmute" }]);
-  // Jarvis'in verdiği bir renk yoksa ışık, farenin kendi rengine bırakılır.
+  // Velmor'un verdiği bir renk yoksa ışık, farenin kendi rengine bırakılır.
   if (d.light !== undefined) await undo("fare ışığı", [{ type: "mouse_light", value: d.light || "normal" }]);
   return { back, failed };
 }

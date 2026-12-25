@@ -9,7 +9,7 @@ const API = "https://api.groq.com/openai/v1";
 export const GROQ_MODEL = "openai/gpt-oss-120b";
 export const isGroqKey = (key: string): boolean => /^gsk_/.test(key);
 
-/** Bilgisayarı kapatma, Pilot, ekran ve ayar araçları yoktur; onları Jarvis zaten kendisi anlar. */
+/** Bilgisayarı kapatma, Pilot, ekran ve ayar araçları yoktur; onları Velmor zaten kendisi anlar. */
 const TOOLS = new Set(["open_app", "close_app", "open_url", "get_weather", "get_news", "set_volume", "media_control", "set_reminder", "set_timer", "remember", "forget", "run_routine"]);
 /** Sistem metni ve konuşma için en çok harf */
 const SYSTEM_CHARS = 6000;
@@ -79,7 +79,7 @@ async function problem(res: Response): Promise<ClaudeError> {
   const said = (body?.error?.message ?? "").slice(0, 200);
   if (res.status === 401) return new ClaudeError("auth", "Groq anahtarı geçersiz. Ayarlar → Genel bölümünden yeniden girin.");
   if (res.status === 403) return new ClaudeError("auth", "Groq bu anahtara izin vermedi.");
-  if (res.status === 404) return new ClaudeError("request", "Groq bu modeli artık sunmuyor. Jarvis'in yeni sürümüne bakın.");
+  if (res.status === 404) return new ClaudeError("request", "Groq bu modeli artık sunmuyor. Velmor'un yeni sürümüne bakın.");
   if (res.status === 413) return new ClaudeError("rate", "Bu konuşma Groq'un ücretsiz sınırına sığmıyor. Daha kısa sorun ya da yeni bir konuşma başlatın.");
   if (res.status === 429) {
     const wait = retryAfter(res);
@@ -191,7 +191,7 @@ export async function groqKeyProblem(key: string, get: typeof fetch = fetch): Pr
     if (res.status === 403) return "Groq bu anahtara izin vermedi.";
     if (!res.ok) return null;
     const { data } = (await res.json()) as { data?: { id: string }[] };
-    return data?.length && !data.some((m) => m.id === GROQ_MODEL) ? "Bu Groq hesabında Jarvis'in kullandığı model açık değil." : null;
+    return data?.length && !data.some((m) => m.id === GROQ_MODEL) ? "Bu Groq hesabında Velmor'un kullandığı model açık değil." : null;
   } catch {
     return null;
   }

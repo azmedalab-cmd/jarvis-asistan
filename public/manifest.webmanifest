@@ -1,6 +1,6 @@
 {
-  "name": "JARVIS",
-  "short_name": "JARVIS",
+  "name": "Velmor",
+  "short_name": "Velmor",
   "description": "Claude Opus 5.6 destekli kişisel sesli asistan",
   "lang": "tr",
   "start_url": "./",

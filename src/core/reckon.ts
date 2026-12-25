@@ -494,7 +494,7 @@ export function clockAt(c: Clock, now: Date, day?: Date, morning = false): Date 
 
 const WAKE = /\b(uyandir\w*|kaldir beni|beni kaldir)\b/;
 const ALARM = /\b(alarm\w*|hatirlat\w*|haber ver\w*|uyar\w*|zamanlayici\w*)\b/;
-const ALARM_FILLER = /^(icin|bana|beni|bir|lutfen|kur|kurar|misin|ayarla|ver|haber|hatirlat\w*|alarm\w*|uyandir\w*|uyar\w*|kaldir|zamanlayici\w*|saat|sabah|aksam|olunca|gelince|tam|gunu|gun|jarvis)$/;
+const ALARM_FILLER = /^(icin|bana|beni|bir|lutfen|kur|kurar|misin|ayarla|ver|haber|hatirlat\w*|alarm\w*|uyandir\w*|uyar\w*|kaldir|zamanlayici\w*|saat|sabah|aksam|olunca|gelince|tam|gunu|gun|jarvis|velmor)$/;
 
 /** "Sabah 7'de beni uyandır", "saat 8 buçukta ilaç içmemi hatırlat" */
 export function parseAlarm(text: string, now: Date): { at: Date; label: string; wake: boolean } | null {

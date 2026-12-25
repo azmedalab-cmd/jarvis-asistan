@@ -123,7 +123,7 @@ export class WhisperEngine {
 const SILENT_STREAM_MS = 12_000;
 /** Bu kadar parça (~20 sn) boyunca tek bir ses kırıntısı bile gelmezse mikrofon kapalı ya da sessizdedir. */
 const DEAD_CHUNKS = 625;
-/** Jarvis susar susmaz söylenen sözün başı: kapalıyken gelen son ~160 ms, açılınca işlenir. */
+/** Velmor susar susmaz söylenen sözün başı: kapalıyken gelen son ~160 ms, açılınca işlenir. */
 const HELD_CHUNKS = 5;
 
 interface TrackReader {

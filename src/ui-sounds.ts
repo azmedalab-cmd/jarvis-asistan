@@ -57,7 +57,7 @@ const SPOR: Record<Parameters<SporSound>[0], Tone> = { ready: "sporReady", rep: 
 /**
  * Düğme ve arayüz sesleri. Bu dosya Ses ajanınındır (bkz. AJANLAR.md); `main.ts` açılışta bir kez çağırır.
  * Sesler ekrandaki değişimi izler, tıpkı `motion.ts` gibi: animasyon ne zaman başlarsa ses de o zaman başlar.
- * Jarvis konuşurken ve kullanıcıyı dinlerken arayüz sessizdir.
+ * Velmor konuşurken ve kullanıcıyı dinlerken arayüz sessizdir.
  */
 export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
   const { speaker } = assistant;
