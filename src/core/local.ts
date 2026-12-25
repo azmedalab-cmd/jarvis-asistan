@@ -781,7 +781,7 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (done !== null) return done;
 
   if (store.kind === "desktop") {
-    if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {
+    if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil(?!ot)|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {
       return statusLine(await tool("get_device_status", {}), /^(pil|sarj|batarya|akku|battery)/.test(t), lang, sir);
     }
     const power: [RegExp, string][] = [

@@ -259,6 +259,8 @@ const same = (a: string, b: string) => {
 
 /** Sözün Atölye'de yapılacak işleri; Atölye'yle ilgisi yoksa `null`. `sure`: sormadan yapılabilir */
 export function spoken(text: string, view: View): { wishes: Wish[]; sure: boolean } | null {
+  // Masaüstünde yüzen küre, "küre" modeli değil
+  if (/^(?:masaustu\w* )?(?:yuzen |kucuk )?kureyi (?:goster|ac|getir|geri getir)$/.test(fold(text))) return null;
   const whole = spokenOne(text, view);
   if (whole?.sure) return whole;
   // "Motor göster ve parçalarına ayır", "çok küçük kaldı, yaklaştır": anlaşılan parçalar yapılır. Anlaşılmayan parça başka bir

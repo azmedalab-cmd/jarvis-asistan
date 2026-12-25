@@ -1,4 +1,17 @@
 import type { ToolContext } from "./tools";
+import type { Settings, UltronColor } from "./types";
+
+const COLORS: Record<string, UltronColor> = { kirmizi: "red", turuncu: "orange", altin: "gold", sari: "gold", yesil: "green", mavi: "blue", mor: "purple", gumus: "silver", gri: "silver" };
+
+/** "Ultron görünümünü aç", "Ultron'un yüzünü göster", "Ultron rengi mavi olsun", "normal görünümüne dön" */
+function lookWish(t: string): Partial<Settings> | null {
+  const said = t.replace(/'\w*/g, "");
+  if (/^(?:normal|eski|her zamanki|jarvis|reaktor) (?:gorunum\w*|gorunus\w*|hal\w*)(?: (?:don|gec|ac|sec|kullan|getir))$|^ultron (?:gorunum\w*|gorunus\w*) (?:kapat|birak|kaldir)$/.test(said)) return { look: "reactor" };
+  if (/^(?:ultron(?:un)? yuz\w*|hologram yuz\w*|insansi gorunum\w*) (?:ac|goster|gec|sec|kullan|don)$/.test(said)) return { look: "face" };
+  if (/^(?:ultron (?:gorunum\w*|gorunus\w*|kure\w*)(?: (?:ac|goster|gec|sec|kullan|don))?|(?:gorunumunu|gorunusunu) ultron yap)$/.test(said)) return { look: "sphere" };
+  const color = /^ultron(?:un)? (?:reng\w* )?(\w+)(?: renk)?(?: (?:yap|olsun))$/.exec(said)?.[1];
+  return color && Object.hasOwn(COLORS, color) ? { ultronColor: COLORS[color]! } : null;
+}
 
 /** Jarvis'in kimi dinleyeceği ve hangi tınıyla konuşacağı. `t`: sadeleştirilmiş söz (`tidy`) */
 export function voiceWish(t: string, { store, teachVoice }: ToolContext, sir: (s: string) => string): string | null {
@@ -30,6 +43,13 @@ export function voiceWish(t: string, { store, teachVoice }: ToolContext, sir: (s
   if (/^(?:ultron (?:sesini|sesi) (?:kapat|birak)|(?:jarvis|normal|eski|kendi) (?:sesine|sesinle|sesini) (?:don|gec|konus|kullan)|ultron gibi konusma)$/.test(said)) {
     store.patchSettings({ ultronVoice: false });
     return sir("Kendi sesime döndüm");
+  }
+  const look = lookWish(said);
+  if (look) {
+    const hidden = look.ultronColor && store.state.settings.look === "reactor";
+    // Renk yalnızca Ultron görünümünde görünür.
+    store.patchSettings({ ...look, ...(hidden && { look: "sphere" as const }) });
+    return sir(look.look === "reactor" ? "Her zamanki görünüşüme döndüm" : look.ultronColor ? "Rengimi değiştirdim" : "Yeni görünüşüm bu. “Normal görünümüne dön” derseniz eskisine dönerim");
   }
   return null;
 }

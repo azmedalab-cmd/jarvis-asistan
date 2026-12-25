@@ -3,6 +3,8 @@ import { runLocal } from "../src/core/local";
 import { initialState, Store } from "../src/core/store";
 import { newTalk } from "../src/core/talk";
 import type { ToolContext } from "../src/core/tools";
+import { upkeepWish } from "../src/core/upkeep";
+import { spoken } from "../src/atolye/words";
 
 function desk(more: Partial<ToolContext> = {}) {
   const saved = new Map<string, string>();
@@ -23,4 +25,32 @@ describe("masaüstünde yüzen küre", () => {
     expect(await x.say("masaüstündeki küreyi göster")).toMatch(/Küre masaüstünde/);
     expect(x.store.state.settings.orb).toBe(true);
   });
+});
+
+describe("Ultron görünümü ve Pilot sözle", () => {
+  it("görünüş, yüz ve renk", async () => {
+    const x = desk();
+    const look = () => [x.store.state.settings.look, x.store.state.settings.ultronColor];
+    await x.say("ultron görünümünü aç");
+    expect(look()).toEqual(["sphere", "red"]);
+    await x.say("Ultron'un yüzünü göster");
+    expect(look()).toEqual(["face", "red"]);
+    await x.say("ultron rengi mavi olsun");
+    expect(look()).toEqual(["face", "blue"]);
+    await x.say("normal görünümüne dön");
+    expect(look()).toEqual(["reactor", "blue"]);
+    await x.say("ultron rengini yeşil yap");
+    expect(look()).toEqual(["sphere", "green"]);
+  });
+
+  it("“pilot modu” pili söylemez, Pilot'u açar", async () => {
+    let opened = 0;
+    const x = desk({ pilot: { on: false, turn: 0, open: async () => (opened++, { ok: true, message: "açık" }) } as unknown as NonNullable<ToolContext["pilot"]> });
+    x.store.state.settings.pilot = true;
+    expect(await x.say("pilot modu")).not.toMatch(/Pil yüzde/);
+    expect(opened).toBe(1);
+  });
+
+  it.each(["bilgisayar neden yavaş", "bilgisayarım neden bu kadar yavaş", "neden bilgisayar kasıyor"])("%s: belleği dolduranlar", (said) => expect(upkeepWish(said)).toEqual({ ask: "memory" }));
+  it("“küreyi göster” Atölye'nin işi değil", () => expect(spoken("küreyi göster", { models: [] } as never)).toBeNull());
 });

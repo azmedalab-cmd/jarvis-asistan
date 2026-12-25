@@ -202,7 +202,7 @@ export function pilotWish(text: string, on: boolean): PilotWish | null {
     prev = t;
     t = t.replace(POLITE, "");
   }
-  if (/^(?:pilot(?:u|'u)?|pilot modu\w*|(?:bilgisayarin |ekranin )?(?:kontrolu|kumandayi)|direksiyona) (?:ac|baslat|calistir|etkinlestir|al|gec|devral)$|^pilot$/.test(t)) return { do: "open" };
+  if (/^(?:pilot(?:u|'u)?|pilot modu\w*|(?:bilgisayarin |ekranin )?(?:kontrolu|kumandayi)|direksiyona) (?:ac|baslat|calistir|etkinlestir|al|gec|devral)$|^pilot(?: modu\w*)?$/.test(t)) return { do: "open" };
   if (/^(?:pilot(?:u|'u)?|pilot modu\w*) (?:kapat|bitir|durdur|sonlandir|birak)$|^(?:kontrolu|kumandayi) (?:birak|bana ver|geri ver)$|^elini cek$/.test(t)) return { do: "close" };
   if (/^(?:burada |ekranda |onde )?(?:hangi|ne) dugmeler\w*(?: var)?$|^(?:burada |ekranda )?(?:neye|nelere|nereye) (?:tiklayabil\w*|basabil\w*)$|^dugmeleri (?:say|listele|goster|soyle|oku)$/.test(t)) return { do: "list" };
 
