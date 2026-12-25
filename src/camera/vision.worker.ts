@@ -115,8 +115,9 @@ async function fastest<T extends { detectForVideo(image: OffscreenCanvas, at: nu
 const SMALL = { width: 80, height: 45 };
 /** Hareket, en az bu kadar arayla gelen iki kareden ölçülür; baş daha sık izlenirken yavaş kıpırtı gözden kaçmasın. */
 const MOTION_MS = 170;
-let before: Uint8Array | undefined;
-let beforeAt = -Infinity;
+/** Son kareler: kalkan el hemen fark edilsin diye alışılmamış kıpırtı her bakışta, bu kadar önceki kareyle karşılaştırılır. */
+let recent: { gray: Uint8Array; at: number }[] = [];
+let motionAt = -Infinity;
 let raw = new Uint8Array(0);
 const trail = new HeadTrail();
 const usual = new Usual(SMALL.width, SMALL.height);
@@ -131,16 +132,19 @@ async function motion(frame: VideoFrame, came: number, seen?: HeadSeen, tracking
   const { width, height } = frame.visibleRect!;
   // Kimse yokken baş izlenmez.
   const head = tracking ? trail.step(thumb(raw, { offset: plane!.offset + (step > 1 ? 1 : 0), stride: plane!.stride }, step, width, height), came, seen) : undefined;
-  if (came - beforeAt < MOTION_MS) return { head };
   const now = new Uint8Array(SMALL.width * SMALL.height);
   for (let y = 0, i = 0; y < SMALL.height; y++) {
     const row = plane!.offset + Math.floor(((y + 0.5) * height) / SMALL.height) * plane!.stride;
     for (let x = 0; x < SMALL.width; x++) now[i++] = raw[row + Math.floor(((x + 0.5) * width) / SMALL.width) * step + (step > 1 ? 1 : 0)]!;
   }
-  const [moved, fresh] = before ? [motionBetween(before, now), usual.update(before, now)] : [0, 0];
-  before = now;
-  beforeAt = came;
-  return { motion: moved, fresh, head };
+  const last = recent.at(-1);
+  const before = recent.findLast((r) => came - r.at >= MOTION_MS);
+  recent = [...(before ? [before] : []), ...recent.filter((r) => came - r.at < MOTION_MS), { gray: now, at: came }];
+  const fresh = before ? usual.update(before.gray, now, Math.min(1, (came - last!.at) / MOTION_MS)) : 0;
+  // Hareketin kendisi art arda sayılır (nöbet, masadan kalkma); aynı kıpırtı iki kez sayılmasın.
+  if (came - motionAt < MOTION_MS) return { fresh, head };
+  motionAt = came;
+  return { motion: before ? motionBetween(before.gray, now) : 0, fresh, head };
 }
 
 const plain = ({ x, y, z }: Point): Point => ({ x, y, z });

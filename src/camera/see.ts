@@ -297,8 +297,8 @@ export class Usual {
   constructor(private readonly width: number, height: number, private readonly cell = { width: 8, height: 5 }) {
     this.cells = new Float32Array(Math.floor(width / cell.width) * Math.floor(height / cell.height));
   }
-  /** Alışılmamış kıpırtı görülen parçaların sayısı */
-  update(before: Uint8Array, now: Uint8Array): number {
+  /** Alışılmamış kıpırtı görülen parçaların sayısı. `share`: önceki bakıştan beri geçen süre / iki karenin arası; sık bakınca alışkanlık hızlanmasın. */
+  update(before: Uint8Array, now: Uint8Array, share = 1): number {
     const { cells, cell, width } = this;
     const columns = Math.floor(width / cell.width);
     const n = Math.min(before.length, now.length);
@@ -312,7 +312,7 @@ export class Usual {
       for (let y = 0; y < cell.height; y++) for (let x = 0; x < cell.width; x++) if (Math.abs(now[from + y * width + x]! - before[from + y * width + x]! - shift) > 18) moved++;
       moved /= cell.width * cell.height;
       if (moved > cells[c]! * 2 + 0.25) fresh++;
-      cells[c]! += (moved - cells[c]!) * 0.05;
+      cells[c]! += (moved - cells[c]!) * 0.05 * share;
     }
     return fresh;
   }
