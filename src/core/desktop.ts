@@ -1,10 +1,11 @@
+import { clipWish, tellClip } from "./clip";
 import { screenWish, tellScreen } from "./onscreen";
 import { fold } from "./text";
 import type { ToolContext } from "./tools";
 import { tellUpkeep, upkeepWish } from "./upkeep";
 
 /**
- * Anahtarsız masaüstü sözleri: yüzen küre, ekrandaki yazı, bilgisayar bakımı. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
+ * Anahtarsız masaüstü sözleri: yüzen küre, ekrandaki yazı, bilgisayar bakımı, pano. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
  * `sir`: cümlenin sonuna hitap ekler.
  */
 export async function desktopWish(text: string, ctx: ToolContext, sir: (s: string) => string): Promise<string | null> {
@@ -27,5 +28,13 @@ export async function desktopWish(text: string, ctx: ToolContext, sir: (s: strin
 
   const upkeep = upkeepWish(text);
   if (upkeep) return tellUpkeep(upkeep, ctx, sir);
+
+  const clip = clipWish(text);
+  if (clip) {
+    if (!ctx.clipboard) return "Panoyu yalnızca bilgisayardaki Jarvis okuyabilir.";
+    if (clip.ask !== "clear") return tellClip(clip, await ctx.clipboard.read(), sir);
+    await ctx.clipboard.clear();
+    return sir("Panoyu temizledim");
+  }
   return null;
 }

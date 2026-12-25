@@ -1,5 +1,6 @@
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../core/types";
 import type { Setup } from "../core/devices";
+import type { Copied } from "../core/clip";
 import type { Upkeep } from "../core/upkeep";
 import type { CalendarEvent } from "../core/ical";
 import type { ScreenText } from "../core/onscreen";
@@ -34,8 +35,9 @@ export interface Platform {
   watchPc(show: (info: PcInfo) => void): () => void;
   /** Öndeki programı kullanma; yalnızca masaüstünde. `watch`: açılınca ve kapanınca haber verir. */
   pilot?: PilotHands & { watch(fn: (on: boolean, why?: "idle" | "stop") => void): void };
-  /** Bilgisayar bakımı. Yalnızca masaüstünde. */
+  /** Bilgisayar bakımı ve pano. Yalnızca masaüstünde. */
   upkeep?: Upkeep;
+  clipboard?: { read(): Promise<Copied>; clear(): Promise<void> };
   /** Takvimdeki etkinlikler; okunamadıysa nedeni. Yalnızca masaüstünde. */
   events?(from: number, to: number): Promise<CalendarEvent[] | string>;
   /** Öndeki pencerenin yazısı; okunamadıysa nedeni. Yalnızca masaüstünde. */

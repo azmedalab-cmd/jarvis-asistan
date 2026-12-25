@@ -51,6 +51,7 @@ export function desktopPlatform(bridge: Bridge): Platform {
     readScreen: bridge.readScreen,
     events: bridge.calendarEvents,
     upkeep: bridge.upkeep,
+    clipboard: bridge.clipboard,
     hasKey: bridge.hasKey,
     setKey: bridge.setKey,
     act: bridge.act,

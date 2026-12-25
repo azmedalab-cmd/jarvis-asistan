@@ -11,6 +11,7 @@ import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
 import { ActivityWatch, PcReader } from "./activity";
 import { Calendars } from "./calendar";
+import { clearCopied, copied } from "./clip";
 import { PcUpkeep } from "./upkeep";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { Models } from "./models";
@@ -373,6 +374,8 @@ function registerIpc(): void {
   handle("upkeep:bin", () => upkeep.bin());
   handle("upkeep:empty-bin", () => upkeep.emptyBin());
   handle("upkeep:open", (page: "apps" | "startup") => upkeep.open(page));
+  handle("clipboard:read", () => copied());
+  handle("clipboard:clear", () => clearCopied());
   handle("calendar:names", () => calendars.names());
   handle("calendar:add", (address: string) => calendars.add(address));
   handle("calendar:remove", (index: number) => calendars.remove(index));

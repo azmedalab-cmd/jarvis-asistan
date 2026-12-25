@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Setup } from "../src/core/devices";
+import type { Copied } from "../src/core/clip";
 import type { Junk, Program, Startup } from "../src/core/upkeep";
 import type { CalendarEvent } from "../src/core/ical";
 import type { ScreenText } from "../src/core/onscreen";
@@ -42,7 +43,7 @@ const bridge = {
   onPilot: (fn: (on: boolean, why?: "idle" | "stop") => void) => void ipcRenderer.on("pilot", (_e, on, why) => fn(on, why)),
   /** Öndeki pencerenin yazısı; okunamadıysa nedeni */
   readScreen: (): Promise<ScreenText | string> => ipcRenderer.invoke("screen:read"),
-  // Bilgisayar bakımı: yalnızca kullanıcı isteyince
+  // Bilgisayar bakımı ve pano: yalnızca kullanıcı isteyince
   upkeep: {
     programs: (): Promise<Program[]> => ipcRenderer.invoke("upkeep:programs"),
     memory: (): Promise<Program[]> => ipcRenderer.invoke("upkeep:memory"),
@@ -53,6 +54,10 @@ const bridge = {
     bin: (): Promise<Junk> => ipcRenderer.invoke("upkeep:bin"),
     emptyBin: (): Promise<boolean> => ipcRenderer.invoke("upkeep:empty-bin"),
     open: (page: "apps" | "startup"): Promise<void> => ipcRenderer.invoke("upkeep:open", page),
+  },
+  clipboard: {
+    read: (): Promise<Copied> => ipcRenderer.invoke("clipboard:read"),
+    clear: (): Promise<void> => ipcRenderer.invoke("clipboard:clear"),
   },
   // Takvim: adres verilir ama geri alınamaz
   calendarNames: (): Promise<string[]> => ipcRenderer.invoke("calendar:names"),

@@ -115,6 +115,7 @@ export class Assistant {
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
       events: platform.events,
       upkeep: platform.upkeep,
+      clipboard: platform.clipboard,
       pilot: platform.pilot,
       readScreen: platform.readScreen,
     };
