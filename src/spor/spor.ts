@@ -1,0 +1,440 @@
+import type { Camera } from "../camera/camera";
+import type { StageFrame } from "../camera/stage";
+import { h, icon } from "../dom";
+import type { Verdict } from "./coach";
+import { drawBody, drawFigure, type Area } from "./draw";
+import { EXERCISES, type View } from "./exercises";
+import type { ExerciseId } from "./figure";
+import { amountText, blocks, demo, Menu } from "./menu";
+import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
+
+export interface SporDeps {
+  camera: Camera;
+  /** Görüntü pencere düğmelerinin altında da sürer. */
+  glass(on: boolean): Promise<void>;
+  spor(): SporState;
+  save(next: SporState): void;
+  /** Yalnızca sesle söyler; sohbete yazılmaz. */
+  say(text: string): void;
+  speaking(): boolean;
+  /** Ekran kapandı; bellek boşaldı. */
+  closed(): void;
+}
+
+/** Çizim saniyede ~30 kezdir: vücut modeli daha hızlı bilgi vermez, ekran kartı ona kalsın. */
+const FRAME_MS = 31;
+/** Duran kişiye model hareketi yeniden göstermeye başlar. */
+const IDLE_MS = 2500;
+/** Yanlış bu kadar sürünce sesle de söylenir; aynı söz ve herhangi iki söz arasındaki en kısa süre */
+const SPEAK_AFTER_MS = 600;
+const SAME_MS = 11_000;
+const ANY_MS = 4000;
+/** Yön verme (geri çekilin) hemen söylenmez: kişi zaten yerine geçiyor olabilir. */
+const HINT_AFTER_MS = 2500;
+/** Düzeltme yazısı en az bu kadar durur ki okunabilsin; yanlış bu sırada düzelirse yeşile döner. */
+const READ_MS = 2200;
+/** Uzun arada kamera ve vücut modeli boşuna çalışmasın; sürdürünce yeniden açılır. */
+const PAUSE_OFF_MS = 60_000;
+
+/**
+ * Spor ekranı. `main.ts` yalnızca açılırken yükler; `close` her şeyi bellekten çıkarır. Kamera menüde kapalıdır,
+ * hareket başlayınca açılır.
+ *
+ * Dışarıdan kullanım (düğmeler de bunları çağırır): `today` bugünkü sporu, `one` tek hareketi başlatır; `pause`, `skip`,
+ * `menu`, `close`; `count` süren setin tekrarıdır.
+ */
+export class Spor {
+  private root: HTMLElement;
+  private video = h("video", { muted: true, autoplay: true, playsInline: true, "aria-hidden": "true" });
+  private canvas = h("canvas", { "aria-hidden": "true" });
+  private modelCanvas = h("canvas", { "aria-hidden": "true" });
+  private views = h("div", { className: "sp-views", role: "group", "aria-label": "Modelin görünümü" });
+  private model = h("figure", { className: "sp-model" }, this.modelCanvas, this.views);
+  private fix = h("p", { className: "sp-fix", hidden: true, role: "status" });
+  private note = h("p", { className: "sp-note", role: "status" });
+  private name = h("h2", {});
+  private number = h("strong", {});
+  private goal = h("span", {});
+  private sets = h("div", {});
+  private score = h("div", { className: "sp-score" }, this.name, h("p", {}, this.number, this.goal), this.sets);
+  private panel = h("div", { className: "sp-panel" });
+  private pauseButton = h("button", { type: "button", className: "ghost" });
+  private skipButton = h("button", { type: "button", className: "ghost" });
+  private g = this.canvas.getContext("2d")!;
+  private mg = this.modelCanvas.getContext("2d")!;
+
+  private menuPages: Menu;
+  private workout?: Workout | undefined;
+  private frame?: StageFrame | undefined;
+  private verdict?: Verdict | undefined;
+  /** Kamera yoksa kullanıcı modelle birlikte yapar, setin bittiğini kendisi söyler. */
+  private blind = false;
+  /** Kullanıcının seçtiği görünüm; seçmediyse kendisi nasıl duruyorsa model de öyle durur. */
+  private chosen?: View | undefined;
+  private yaw = 0;
+  private phase = 0;
+  private demoFrom = 0;
+  private stillAt = 0;
+  private drawnAt = 0;
+  /** Sıradaki çizim; 0 ise çizilmiyor */
+  private raf = 0;
+  private rest?: ReturnType<typeof setTimeout> | undefined;
+  private shown = true;
+  private closed = false;
+  private off: (() => void)[] = [];
+  private lock?: Promise<WakeLockSentinel | undefined> | undefined;
+
+  private warned = false;
+  private spoken = new Map<string, number>();
+  private spokeAt = -Infinity;
+  private fixed = { text: "", at: -Infinity };
+  private pending?: { text: string; at: number } | undefined;
+
+  constructor(private deps: SporDeps) {
+    const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
+    this.root = h("section", { id: "spor", "aria-label": "Spor" },
+      this.video, this.canvas, this.model, this.score, this.fix, this.note, this.panel,
+      h("div", { className: "sp-bar" }, button("Kapat", "close", () => this.close()), h("span", { className: "sp-tools" }, button("Menü", "modes", () => this.menu()), this.pauseButton, this.skipButton)));
+    this.pauseButton.addEventListener("click", () => this.pause());
+    this.skipButton.addEventListener("click", () => this.skip());
+    for (const [view, label] of [["front", "Önden"], ["side", "Yandan"]] as const) {
+      const b = h("button", { type: "button", onclick: () => ((this.chosen = view), this.wake()) }, label);
+      b.dataset.view = view;
+      this.views.append(b);
+    }
+    document.body.append(this.root);
+    document.body.dataset.spor = "open";
+    this.menuPages = new Menu({
+      spor: deps.spor, save: deps.save, start: (tasks) => this.start(tasks),
+      show: (nodes) => {
+        this.panel.replaceChildren(...nodes);
+        this.panel.scrollTop = 0;
+      },
+    });
+    const on = (target: EventTarget, type: string, fn: (e: any) => void, options?: AddEventListenerOptions) => {
+      target.addEventListener(type, fn, options);
+      this.off.push(() => target.removeEventListener(type, fn, options));
+    };
+    // Ana ekranın Esc tuşu (konuşmayı kes) araya girmesin.
+    on(window, "keydown", (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape") this.close();
+      else if (e.code === "Space" && this.workout) this.pause();
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, { capture: true });
+    const size = new ResizeObserver(() => this.resize());
+    size.observe(this.root);
+    // Kutu dinlenirken büyür, menüde ise hiç yer kaplamaz.
+    size.observe(this.modelCanvas);
+    this.off.push(() => size.disconnect(), deps.camera.onChange(() => this.showCamera()));
+    void deps.glass(true);
+    this.menu();
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.sleep();
+    this.off.forEach((fn) => fn());
+    this.stopCamera();
+    this.root.remove();
+    delete document.body.dataset.spor;
+    void this.deps.glass(false);
+    this.deps.closed();
+  }
+
+  /** Pencere gizlenince spor kendiliğinden ara verir; kamera ve çizim durur, sürdürünce yeniden açılır. */
+  visible(on: boolean): void {
+    this.shown = on;
+    if (!this.workout) return;
+    if (on) return this.wake();
+    this.pause(true);
+    this.stopCamera();
+    this.sleep();
+  }
+
+  /** Bugünkü spor; programda bugün için bir şey yoksa `false` */
+  today(): boolean {
+    const tasks = tasksOf(this.deps.spor(), new Date());
+    if (tasks.length) this.start(tasks);
+    return tasks.length > 0;
+  }
+
+  one(id: ExerciseId): void {
+    const { sets, amount } = this.deps.spor().plan.find((p) => p.id === id)!;
+    this.start([{ id, sets, amount, done: 0 }]);
+  }
+
+  menu(): void {
+    this.workout = undefined;
+    this.sleep();
+    this.stopCamera();
+    this.root.dataset.view = "menu";
+    this.menuPages.home();
+  }
+
+  pause(on = !this.workout?.paused): void {
+    const { workout } = this;
+    if (!workout || workout.stage === "done" || on === workout.paused) return;
+    workout.pause(on);
+    this.verdict = undefined;
+    clearTimeout(this.rest);
+    if (on) this.rest = setTimeout(() => this.stopCamera(), PAUSE_OFF_MS);
+    else if (this.deps.camera.state === "off") void this.openCamera();
+    this.showStage();
+  }
+
+  /** Dinlenmeyi ya da seti bitirir. */
+  skip(): void {
+    const { workout } = this;
+    if (!workout) return;
+    if (workout.paused) this.pause(false);
+    if (workout.stage === "rest") workout.next();
+    else workout.finish(this.blind ? workout.task.amount : undefined);
+    this.moved();
+  }
+
+  /** Süren setin tekrarı (plankta saniye) */
+  get count(): number | null {
+    return this.workout?.stage === "work" ? this.workout.count : null;
+  }
+
+  // ---- Seans ----
+
+  private start(tasks: Task[]): void {
+    this.workout = new Workout(tasks.map((t) => ({ ...t })), this.deps.spor().rest, {
+      set: (id, reps, clean) => this.deps.save(withSet(this.deps.spor(), new Date(), id, reps, clean)),
+    });
+    this.root.dataset.view = "train";
+    this.panel.replaceChildren();
+    this.spoken.clear();
+    this.yaw = this.aim();
+    if (!this.warned) this.speak("Ağrı olursa hemen durun.", 0);
+    this.warned = true;
+    this.moved();
+    void this.openCamera();
+    this.wake();
+  }
+
+  /** Yeni set, dinlenme ya da son */
+  private moved(): void {
+    const { workout } = this;
+    if (!workout) return;
+    this.verdict = this.chosen = this.pending = undefined;
+    this.fixed.text = "";
+    this.phase = 0;
+    this.demoFrom = performance.now();
+    if (workout.stage === "done") {
+      this.stopCamera();
+      this.sleep();
+      this.workout = undefined;
+      this.root.dataset.view = "menu";
+      this.speak("Bu kadar. Elinize sağlık.", 0);
+      return this.menuPages.end(workout);
+    }
+    const { name } = EXERCISES[workout.task.id];
+    if (workout.stage === "rest") this.speak(`Güzel. Biraz dinlenin.${workout.task.done ? "" : ` Sırada ${name} var.`}`, 0);
+    else this.speak(`${name}. ${EXERCISES[workout.task.id].start}.`, 0);
+    this.showStage();
+  }
+
+  private showStage(): void {
+    const { workout } = this;
+    if (!workout) return;
+    const { task, stage, paused } = workout;
+    this.root.dataset.stage = paused ? "paused" : stage;
+    this.name.textContent = stage === "rest" ? `Sırada: ${EXERCISES[task.id].name}` : EXERCISES[task.id].name;
+    this.sets.replaceChildren(blocks(task.done, task.sets - task.done));
+    this.pauseButton.replaceChildren(icon(paused ? "sp-surdur" : "sp-dur"), paused ? "Sürdür" : "Ara ver");
+    this.skipButton.replaceChildren(icon("check"), stage === "rest" ? "Dinlenmeyi bitir" : "Seti bitir");
+    this.showNumbers();
+    this.wake();
+  }
+
+  private showNumbers(): void {
+    const { workout } = this;
+    if (!workout) return;
+    const { task, stage } = workout;
+    const rest = stage === "rest";
+    const second = EXERCISES[task.id].unit === "second";
+    put(this.number, String(rest ? Math.max(0, Math.ceil(workout.left / 1000)) : workout.count));
+    put(this.goal, rest ? "saniye dinlenme" : `/ ${amountText(task.id, task.amount)}`);
+    this.score.dataset.unit = second ? "second" : "rep";
+  }
+
+  // ---- Kamera ----
+
+  private async openCamera(): Promise<void> {
+    this.lock ??= navigator.wakeLock?.request("screen").catch(() => undefined);
+    const result = await this.deps.camera.openStage({ body: true }, (frame) => this.see(frame));
+    // Beklerken menüye dönüldüyse ya da pencere gizlendiyse kamera açık kalmasın.
+    if (this.closed || !this.workout || !this.shown) return this.stopCamera();
+    this.blind = !result.ok;
+    this.showCamera();
+  }
+
+  private stopCamera(): void {
+    this.deps.camera.closeStage();
+    this.video.srcObject = null;
+    this.frame = this.verdict = undefined;
+    void this.lock?.then((l) => l?.release()).catch(() => {});
+    this.lock = undefined;
+  }
+
+  private showCamera(): void {
+    if (!this.workout) return;
+    const { stream, state } = this.deps.camera;
+    if (this.video.srcObject !== (stream ?? null)) this.video.srcObject = stream ?? null;
+    this.root.dataset.camera = stream ? "on" : "off";
+    // Kamera sonradan takıldıysa kendiliğinden sayılmaya başlanır.
+    if (state === "on") this.blind = false;
+    else if (state === "missing" || state === "off") this.blind = true;
+    this.wake();
+  }
+
+  private see(frame: StageFrame): void {
+    const { workout } = this;
+    if (this.closed || !workout) return;
+    this.frame = frame;
+    const { stage } = workout;
+    this.verdict = workout.see(frame.body, frame.at, frame.aspect);
+    if (this.verdict) this.coach(this.verdict, workout);
+    if (workout.stage !== stage) this.moved();
+    this.wake();
+  }
+
+  // ---- Söz ----
+
+  /** Antrenörün gördüğünü kısa ve seyrek söyler. */
+  private coach(v: Verdict, workout: Workout): void {
+    const now = performance.now();
+    const text = v.faults[0]?.text ?? (v.state === "away" ? v.hint : "");
+    if (this.pending?.text !== text) this.pending = { text, at: now };
+    if (text && now - this.pending!.at > (v.faults.length ? SPEAK_AFTER_MS : HINT_AFTER_MS)) this.speak(text);
+    if (v.event === "rep" && workout.task.amount >= 6 && workout.task.amount - v.reps === 2) this.speak("Son iki.", 0);
+  }
+
+  private speak(text: string, gap = ANY_MS): void {
+    const now = performance.now();
+    if (now - this.spokeAt < gap || now - (this.spoken.get(text) ?? -Infinity) < SAME_MS || (gap && this.deps.speaking())) return;
+    this.spokeAt = now;
+    this.spoken.set(text, now);
+    this.deps.say(text);
+  }
+
+  // ---- Çizim ----
+
+  private resize(): void {
+    const { clientWidth, clientHeight } = this.root;
+    // Çizgiler kalındır; büyük ekranda her pikseli çizmek ekran kartını boşuna yorar.
+    this.canvas.width = clientWidth;
+    this.canvas.height = clientHeight;
+    const px = Math.round(this.modelCanvas.clientWidth * Math.min(1.5, devicePixelRatio)) || 1;
+    this.modelCanvas.width = this.modelCanvas.height = px;
+    this.wake();
+  }
+
+  private wake(): void {
+    if (!this.raf && !this.closed && this.workout && this.shown) this.raf = requestAnimationFrame(this.loop);
+  }
+
+  private sleep(): void {
+    clearTimeout(this.rest);
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+
+  private loop = (now: number): void => {
+    if (!this.workout) return void (this.raf = 0);
+    this.raf = requestAnimationFrame(this.loop);
+    if (now - this.drawnAt < FRAME_MS) return;
+    const dt = Math.min(200, now - this.drawnAt);
+    this.drawnAt = now;
+    const { stage } = this.workout;
+    this.workout.tick(now);
+    if (this.workout.stage !== stage) this.moved();
+    if (!this.workout) return;
+    this.showNumbers();
+    this.drawModel(now, dt);
+    this.drawUser(now);
+  };
+
+  /** Modelin bakacağı yön (derece) */
+  private aim(): number {
+    const v = this.verdict;
+    const exercise = EXERCISES[this.workout!.task.id];
+    const view = this.chosen ?? (v && v.state !== "away" ? v.view : exercise.view);
+    for (const b of this.views.children as HTMLCollectionOf<HTMLElement>) b.setAttribute("aria-pressed", String(b.dataset.view === view));
+    return view === "front" ? 0 : 80 * (v?.facing ?? 1);
+  }
+
+  private drawModel(now: number, dt: number): void {
+    const { workout, verdict: v, modelCanvas } = this;
+    const { task } = workout!;
+    this.yaw += (this.aim() - this.yaw) * (1 - Math.exp(-dt / 180));
+    // Kullanıcı hareketteyken model onunla ilerler, durunca doğrusunu yeniden gösterir.
+    const moving = v && v.state !== "away" && EXERCISES[task.id].unit === "rep" && (v.state === "work" || v.progress > 0.12);
+    if (moving) this.stillAt = now;
+    if (now - this.stillAt < IDLE_MS && v) {
+      this.phase += ((v.progress ?? 0) - this.phase) * (1 - Math.exp(-dt / 90));
+      this.demoFrom = now;
+    } else this.phase = demo(now - this.demoFrom);
+    const size = modelCanvas.width;
+    this.mg.clearRect(0, 0, size, size);
+    drawFigure(this.mg, task.id, this.phase, size, { yaw: this.yaw, glow: v?.faults.flatMap((f) => f.limbs), path: !moving });
+  }
+
+  /** Görüntünün ekranda kapladığı yer. Kırpılmaz: baş ve ayaklar hep görünsün. */
+  private area(aspect: number): Area {
+    const { width: w, height } = this.canvas;
+    const width = Math.min(w, height * aspect);
+    return { x: (w - width) / 2, y: (height - width / aspect) / 2, width, height: width / aspect };
+  }
+
+  private drawUser(now: number): void {
+    const { g, canvas, frame, verdict: v, workout } = this;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    const spot = v && frame?.body && !frame.body.lost ? drawBody(g, frame.body, v, this.area(frame.aspect), Math.min(120, now - frame.at), now) : null;
+    const fault = v?.faults[0];
+    if (fault && fault.text !== this.fixed.text) this.fixed = { text: fault.text, at: now };
+    const reading = !!v && v.state !== "away" && now - this.fixed.at < READ_MS;
+    if (!fault && !reading) this.fixed.text = "";
+    put(this.fix, this.fixed.text);
+    this.fix.hidden = !this.fixed.text;
+    this.fix.classList.toggle("ok", !fault);
+    if (fault) this.placeFix(spot);
+    put(this.note, this.noteText(workout!, v));
+    this.root.dataset.fault = fault ? "yes" : "";
+  }
+
+  private noteText({ paused, stage, coach }: Workout, v?: Verdict): string {
+    if (paused) return "Ara verdiniz. Sürdürmek için boşluk tuşuna basın.";
+    if (stage === "rest") return "";
+    const { camera } = this.deps;
+    if (camera.state === "opening" || (this.frame === undefined && camera.state === "on")) return camera.state === "on" ? "Kamera hazırlanıyor." : camera.text;
+    if (this.blind) return `${camera.state === "missing" ? camera.text : "Kamerayı açamadım."} Modelle birlikte yapın, bitince “Seti bitir”e basın.`;
+    if (!v) return "";
+    if (v.hint) return v.hint;
+    if (v.faults.length || this.fixed.text) return "";
+    return v.state === "ready" && !v.reps ? "Hazır. Modelle birlikte başlayın." : v.state === "away" ? `${coach.exercise.start}.` : "";
+  }
+
+  /** Düzeltme, yanlış yerin yanında durur; bedenin ve modelin üstüne gelmez. */
+  private placeFix(spot: readonly [number, number] | null): void {
+    const { clientWidth: w, clientHeight: height } = this.root;
+    const { offsetWidth: fw, offsetHeight: fh } = this.fix;
+    const box = { right: this.model.offsetLeft + this.model.offsetWidth, bottom: this.model.offsetTop + this.model.offsetHeight };
+    let [x, y] = spot ? [spot[0] < w / 2 ? spot[0] - fw - 70 : spot[0] + 70, spot[1] - fh / 2] : [(w - fw) / 2, height * 0.68];
+    x = Math.max(14, Math.min(w - fw - 14, x));
+    y = Math.max(70, Math.min(height - fh - 90, y));
+    if (x < box.right + 10 && y < box.bottom + 10) y = box.bottom + 12;
+    this.fix.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+  }
+}
+
+/** Değişmeyen yazı yeniden yazılmaz: ekran okuyucu boşuna konuşmasın, sayfa yeniden dizilmesin. */
+function put(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
+}
