@@ -9,6 +9,15 @@ const GONE_MS = 180;
 /** Fare bu kadar durunca yerini ellere bırakır. */
 const MOUSE_MS = 2500;
 const MOUSE_ID = 0;
+/**
+ * Baş görüntünün üst kenarındayken vücut modeli kişiyi bırakıp küçük, ters bir vücut görebiliyor ve yine de emin oluyor
+ * (Spor'un gerçek denemesinde 1,4 saniye sürdü; `spor/coach.ts`, `ghost`). Boyu bir anda bu oranda değişen vücut yok
+ * sayılır; bu kadar süre öyle kalırsa oyuncu gerçekten yer değiştirmiştir.
+ */
+const SHRINK = 0.62;
+const ADOPT_MS = 2000;
+/** El, pencerenin kenarını bu kadar aşınca yok sayılır. */
+const EDGE = 0.02;
 
 interface Hold {
   x: number;
@@ -27,6 +36,8 @@ interface Hold {
 export class Reader {
   private frame?: StageFrame | undefined;
   private body?: { player: Player; at: number } | undefined;
+  /** Oyuncunun görüntüdeki boyu ve ona uymayan vücudun ilk görüldüğü an */
+  private build?: { size: number; at: number; oddAt?: number | undefined } | undefined;
   private holds = new Map<number, Hold>();
   private mouse = { x: 0, y: 0, down: false, at: -Infinity };
   private last = 0;
@@ -35,12 +46,30 @@ export class Reader {
     this.frame = frame;
     if (frame.fresh !== "body") return;
     const player = playerOf(frame, width);
-    if (player) this.body = { player, at: frame.at };
+    if (player && !this.ghost(player, frame.at)) this.body = { player, at: frame.at };
+  }
+
+  private ghost({ head, shoulders: [a, b] }: Player, at: number): boolean {
+    // Yan dönünce omuzlar daralır, eğilince baş omuzlara iner; ikisi birlikte pek değişmez.
+    const size = Math.hypot(a.x - b.x, a.y - b.y, head.x - (a.x + b.x) / 2, head.y - (a.y + b.y) / 2);
+    const build = (this.build ??= { size, at });
+    const change = size / build.size;
+    if (change > SHRINK && change < 1 / SHRINK) {
+      build.size += (size - build.size) * (1 - Math.exp((build.at - at) / 400));
+      build.oddAt = undefined;
+    } else {
+      build.oddAt ??= at;
+      if (at - build.oddAt < ADOPT_MS) return true;
+      this.build = { size, at };
+      return false;
+    }
+    build.at = at;
+    return false;
   }
 
   /** Kamera kapandı ya da başka bir bilgi istendi. */
   reset(): void {
-    this.frame = this.body = undefined;
+    this.frame = this.body = this.build = undefined;
     this.holds.clear();
   }
 
@@ -53,7 +82,11 @@ export class Reader {
     const dt = Math.max(1, now - this.last);
     this.last = now;
     const { frame, mouse } = this;
-    const hands = (frame?.hands ?? []).map((h) => this.hand(h, frame!, now, width, dt));
+    const hands = (frame?.hands ?? []).map((h) => this.hand(h, frame!, now, width, dt)).filter((h) => {
+      // Kameranın görüntüsü pencereden uzundur, üstü ve altı kesilir. Orada, çoğu zaman kucakta, duran el oyuna karışmasın.
+      const palm = h.touch.at(-1)!;
+      return [h, palm].some((p) => p.y > -EDGE && p.y < 1 + EDGE && p.x > -EDGE && p.x < width + EDGE);
+    });
     const seen = new Set(hands.map((h) => h.id));
     if (mouse.down || now - mouse.at < MOUSE_MS) {
       seen.add(MOUSE_ID);

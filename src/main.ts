@@ -248,8 +248,8 @@ let atolye: Atolye | undefined;
 const atolyeButton = $<HTMLButtonElement>("atolye-open");
 atolyeButton.hidden = !window.jarvis;
 async function openAtolye(): Promise<Atolye> {
-  spor?.close();
   const [{ Atolye }] = await Promise.all([import("./atolye/atolye"), assistant.loadScreens()]);
+  spor?.close();
   oyun?.close();
   return (atolye ??= new Atolye({
     camera: assistant.camera!,
@@ -278,6 +278,7 @@ const oyunButton = $<HTMLButtonElement>("oyun-open");
 oyunButton.hidden = !window.jarvis;
 async function openOyun(): Promise<Oyun> {
   const { Oyun } = await import("./oyun/oyun");
+  // Kamerayı aynı anda tek ekran kullanır.
   atolye?.close();
   spor?.close();
   return (oyun ??= new Oyun({
@@ -307,7 +308,6 @@ const sporButton = $<HTMLButtonElement>("spor-open");
 sporButton.hidden = !window.jarvis;
 async function openSpor(): Promise<Spor> {
   const { Spor } = await import("./spor/spor");
-  // Kamerayı aynı anda tek ekran kullanır.
   atolye?.close();
   oyun?.close();
   return (spor ??= new Spor({

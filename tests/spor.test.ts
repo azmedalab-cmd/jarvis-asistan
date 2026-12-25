@@ -235,3 +235,55 @@ describe("emin değilse kırmızı çizmez, yön verir", () => {
     expect(last.sure(["leftHip", "leftKnee"])).toBe(false);
   });
 });
+
+/** Gerçek kamerayla denerken görülenler */
+describe("gerçek kamerada", () => {
+  /** `scene` her kare için kişinin yerini ve hareketin neresinde olduğunu verir. */
+  function film(id: ExerciseId, ms: number, scene: (ms: number) => View & { t?: number; ghost?: boolean }): Verdict[] {
+    const coach = new Coach(id);
+    const track = new BodyTrack();
+    const all: Verdict[] = [];
+    for (let at = 0; at < ms; at += 40) {
+      const { t = 0, ghost, ...view } = scene(at);
+      const found = seen(jointsOf(POSES[id](t)), view);
+      // Model kişiyi bırakıp duvarda küçük, ters bir beden görür.
+      if (ghost) for (const p of found.points) Object.assign(p, { x: 0.65 + (p.x - 0.5) * 0.5, y: 0.35 - (p.y - 0.3) * 0.5 });
+      all.push(coach.update(track.update(found, at, ASPECT), at, ASPECT));
+    }
+    return all;
+  }
+  const wave = (ms: number) => (ms < 1500 ? 0 : Math.sin((((ms - 1500) / 3200) % 1) * Math.PI) ** 2);
+  const faults = (all: Verdict[]) => [...new Set(all.flatMap((v) => v.faults.map((f) => f.id)))];
+
+  it("hareketin ortasında bir an başka bir şeyi beden sanınca kırmızı olmaz, tekrar yanmaz", () => {
+    const all = film("curl", 1500 + 3 * 3200 + 600, (ms) => ({ t: ms < 1500 + 3 * 3200 ? wave(ms) : 0, ghost: ms > 5500 && ms < 6900 }));
+    expect([faults(all), all.at(-1)!.reps]).toEqual([[], 3]);
+  });
+
+  it("gerçekten uzaklaşan kişiyi hayalet sanıp bırakmaz", () => {
+    const all = film("curl", 12_000, (ms) => (ms < 2000 ? { away: 2 } : { away: 4, t: ms < 6500 ? 0 : wave(ms) }));
+    expect(all.at(-1)!.reps).toBeGreaterThan(0);
+  });
+
+  it("yürürken hazır demez, durunca der", () => {
+    const all = film("curl", 5000, (ms) => ({ shift: ms < 3000 ? -0.7 + ms / 2500 : 0.5, away: 3.4 }));
+    expect(all.slice(0, 74).every((v) => v.state === "away")).toBe(true);
+    expect(all.at(-1)!.state).toBe("ready");
+  });
+
+  it("çok kısa kıpırdanmaya yarım tekrar demez", () => {
+    const all = film("curl", 4000, (ms) => ({ t: ms > 2000 && ms < 2320 ? 0.5 : 0 }));
+    expect([faults(all), all.at(-1)!.reps]).toEqual([[], 0]);
+  });
+
+  it("squatta karşıya dönük durana yan dönmesini önerir, yan durana önermez", () => {
+    const tip = (yaw: number) => film("squat", 3000, () => ({ yaw, away: 3.2 })).at(-1)!;
+    expect([tip(0).state, tip(0).hint]).toEqual(["ready", EXERCISES.squat.turn]);
+    expect(tip(90).hint).toBe("");
+  });
+
+  it("başı kadrajdan taşana geri çekilmesini söyler ama saymayı bırakmaz", () => {
+    const all = film("curl", 1500 + 3200 + 600, (ms) => ({ t: ms < 4700 ? wave(ms) : 0, away: 1.45 }));
+    expect([all.at(-1)!.hint, all.at(-1)!.reps]).toEqual(["Biraz geri çekilin, başınız da görünsün.", 1]);
+  });
+});

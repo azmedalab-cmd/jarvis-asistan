@@ -13,7 +13,10 @@ export interface Game {
   name: string;
   /** Tanıtımda çizimin altında duran tek cümle */
   line: string;
-  /** Yalnızca gereken model çalışır; ekran kartı zayıftır. */
+  /**
+   * Yalnızca gereken model çalışır; ekran kartı zayıftır. Eller hep ikidir: tek el istenince kamera kucakta duran ele
+   * takılıp kaldırılanı görmeyebiliyor (gerçek denemede oldu).
+   */
   wants: StageWants;
   make(skill: Skill): Round;
   /** Ne yapılacağını gösteren canlı çizim (`ogret.ts`) */
@@ -71,7 +74,7 @@ export const GAMES: Game[] = [
   },
   {
     id: "meyve", name: "Meyve kesme", line: "Parmağınızla hızlıca kesip geçin. Bombaya dokunmayın.", still: 0.95,
-    wants: { hands: 1 },
+    wants: { hands: 2 },
     make: (skill) => new Meyve(skill),
     demo(g, time) {
       const t = time % 2.8;
@@ -165,7 +168,7 @@ export const GAMES: Game[] = [
   },
   {
     id: "tkm", name: "Taş kağıt makas", line: "Jarvis’e karşı on el. “Gösterin” yazınca elinizi gösterin.", still: 2.1,
-    wants: { hands: 1 },
+    wants: { hands: 2 },
     make: (skill) => new TasKagitMakas(skill),
     demo(g, time) {
       const t = time % 3.4;
@@ -176,7 +179,7 @@ export const GAMES: Game[] = [
   },
   {
     id: "alistirma", name: "El alıştırması", line: "Köşedeki eli taklit edin; Jarvis’in el hareketlerini öğrenin.", still: 0.9,
-    wants: { hands: 1 },
+    wants: { hands: 2 },
     make: (skill) => new Alistirma(skill),
     demo(g, time) {
       const t = time % 4.8;

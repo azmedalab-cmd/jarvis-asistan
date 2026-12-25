@@ -85,6 +85,12 @@ export function toSegment(p: Vec, a: Vec, b: Vec): number {
 /** El bir adımda en çok bu kadar yol almış sayılır; kamera eli başka yerde bulunca arada kalan her şey vurulmasın. */
 const LEAP = 0.45;
 
+/** Tek elle oynanan oyunun eli: tutan el, yoksa en yukarıdaki; öbürü kucakta duruyor olabilir. */
+export function leading(hands: Hand[]): Hand | undefined {
+  const seen = hands.filter((h) => h.points.length);
+  return seen.find((h) => h.down) ?? seen.sort((a, b) => a.y - b.y)[0] ?? hands[0];
+}
+
 /** Elin dokunan bir yeri, bu adımda `p` merkezli `r` yarıçaplı dairenin içinden geçti mi? */
 export function touches(hand: Hand, p: Vec, r: number): boolean {
   const leap = Math.hypot(hand.dx, hand.dy) > LEAP;

@@ -1,5 +1,5 @@
 import { signOf, type Sign } from "./isaret";
-import { between, clamp, pick, Round, type Hand, type Input, type Random, type Skill, type Vec } from "./kit";
+import { between, clamp, leading, pick, Round, type Hand, type Input, type Random, type Skill, type Vec } from "./kit";
 import { DEMO, go, hand as drawHand, handAt, type Shape } from "./ogret";
 import { write } from "./resim";
 
@@ -182,7 +182,7 @@ const sling: Maker = ({ random, width }) => {
         const before = { ...at };
         fly.y += GRAVITY * dt;
         at = { x: at.x + fly.x * dt, y: at.y + fly.y * dt };
-        if (near(at, target, 0.12) || near({ x: (at.x + before.x) / 2, y: (at.y + before.y) / 2 }, target, 0.12)) return true;
+        if (near(at, target, 0.145) || near({ x: (at.x + before.x) / 2, y: (at.y + before.y) / 2 }, target, 0.145)) return true;
         if (at.y > 1.05 || at.x > width + 0.1 || at.x < -0.1) [at, fly] = [{ ...home }, undefined];
         return false;
       }
@@ -348,7 +348,7 @@ export class Alistirma extends Round {
   }
 
   protected play({ now, dt, hands, width }: Input): void {
-    const hand = hands.find((h) => h.points.length) ?? hands[0];
+    const hand = leading(hands);
     if (!this.task) {
       this.rest -= dt;
       if (this.rest > 0 || !hand) return;

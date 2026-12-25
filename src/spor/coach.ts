@@ -46,10 +46,28 @@ const FIXED = 0.75;
 const BLIND_MS = 700;
 /** Yerini alan kişi bu kadar durunca başlanır. */
 const SETTLE_MS = 700;
+/** Yerinde duran, omuzları gövdesinin bu kadarından çok kaymayandır; yürürken başlanmaz. */
+const STEP = 0.3;
+/**
+ * Baş kadrajın kenarındayken model kişiyi bırakıp duvarda küçük, ters bir beden görebiliyor. Beden bir anda bu oranın
+ * altına inmez, tersinin üstüne çıkmaz; öyle kareye bakılmaz.
+ */
+const SHRINK = 0.68;
+/** Bu kadar süren hayalette son görülen durur, tekrar bozulmaz. */
+const GHOST_MS = 1800;
+/** Bundan uzun süren gerçekten yaklaşmış ya da uzaklaşmıştır. */
+const ADOPT_MS = 2500;
+/** Tekrarın içinde bundan uzun süre görülmediyse yapılışına yarım denmez. */
+const GAP_MS = 300;
+/** Yer önerisi bu kadar sürmeden değişmez, yanıp sönmez. */
+const TIP_MS = 1200;
+/** Burnu bundan yukarıda olanın başı kadrajdan taşıyordur. */
+const HEAD_TOP = 0.05;
 const START = 0.2;
 const FULL = 0.8;
 /** Bundan azı kıpırdanmadır, yarım tekrar değil. */
 const HALF = 0.4;
+const HALF_MS = 600;
 /** Bundan kısa süren tekrar hızlıdır: tamamı ve dönüşü (ms) */
 const FAST_MS = 1300;
 const FAST_BACK_MS = 500;
@@ -76,6 +94,11 @@ export class Coach {
   private blindAt?: number | undefined;
   private started = false;
   private hint = "";
+  private stood?: { x: number; y: number } | undefined;
+  /** Bedenin ekrandaki alışılmış boyu */
+  private size?: number | undefined;
+  private oddAt?: number | undefined;
+  private tip = { text: "", at: -Infinity };
   private rest: Rest = { lean: 0, tilt: 0 };
   private p = 0;
   private reps = 0;
@@ -83,7 +106,7 @@ export class Coach {
   private held = 0;
   private badAt?: number | undefined;
   /** Süren tekrar: `low` dönüşte inilen en düşük yer */
-  private rep?: { at: number; peak: number; topAt: number; full: boolean; low: number; flawed: boolean } | undefined;
+  private rep?: { at: number; peak: number; topAt: number; full: boolean; low: number; flawed: boolean; gap: boolean } | undefined;
   private watch = new Map<string, { value: number; since?: number | undefined; on: boolean; at: number }>();
   private after?: { fault: Fault; until: number } | undefined;
   private last: Verdict;
@@ -99,9 +122,11 @@ export class Coach {
     const passed = Math.min(200, at - (this.at ?? at));
     this.at = at;
     if (!body || body.lost) return this.blind(at, "Sizi göremiyorum. Kameranın karşısına geçin.", !body);
+    if (this.ghost(new Reading(body, aspect), at, passed)) return this.blind(at, "Sizi göremiyorum. Kameranın karşısına geçin.", false);
     const r = this.read(body, aspect);
     const hint = this.place(r);
     if (hint) return this.blind(at, hint, false, r);
+    if (this.rep && this.blindAt !== undefined && at - this.blindAt > GAP_MS) this.rep.gap = true;
     this.blindAt = undefined;
     this.hint = "";
 
@@ -110,11 +135,11 @@ export class Coach {
     this.p += (raw - this.p) * (1 - Math.exp(-passed / SMOOTH_MS));
     if (!this.started) {
       // Kollar havadayken ya da yürürken başlanmaz: önce başlangıç duruşu.
-      const still = exercise.unit === "second" || this.p < START + 0.05;
+      const still = this.stands(r) && (exercise.unit === "second" || this.p < START + 0.05);
       this.settledAt = still ? (this.settledAt ?? at) : undefined;
       this.learn(r, 1);
       if (this.settledAt === undefined || at - this.settledAt < SETTLE_MS) {
-        return (this.last = this.verdict(still ? "ready" : "away", [], this.trust(r), { hint: still ? "" : `${exercise.start}.` }));
+        return (this.last = this.verdict("away", [], this.trust(r), { hint: `${exercise.start}.` }));
       }
       this.started = true;
     }
@@ -125,14 +150,14 @@ export class Coach {
     if (faults.length && this.rep) this.rep.flawed = true;
     if (exercise.unit === "second") this.hold(faults.length > 0, at, passed);
     if (this.after && at < this.after.until && !faults.some((f) => f.id === this.after!.fault.id)) faults.push(this.after.fault);
-    const wants = exercise.wants?.(r) ?? [];
-    const extra = { ...(event && { event }), hint: this.p < START && wants.length && !r.sure(...wants) ? "Biraz geri çekilin, bacaklarınızı da göreyim." : "" };
+    const extra = { ...(event && { event }), hint: this.rep || this.p >= START ? "" : this.suggest(r, at) };
     return (this.last = this.verdict(this.rep || exercise.unit === "second" ? "work" : "ready", faults, this.trust(r), extra));
   }
 
   /** Ara verildi: süren tekrar düşer, sayılanlar kalır. Dönünce yeniden yerini alması beklenir. */
   pause(): void {
-    this.rep = this.settledAt = this.after = undefined;
+    this.rep = this.settledAt = this.after = this.stood = undefined;
+    this.tip = { text: "", at: -Infinity };
     this.started = false;
     this.watch.clear();
   }
@@ -176,11 +201,50 @@ export class Coach {
   /** Görmediği sürece hiçbir şeye yanlış demez; kısa kesinti tekrarı bozmaz. */
   private blind(at: number, hint: string, gone: boolean, r?: Reading): Verdict {
     this.blindAt ??= at;
-    if (this.started && !gone && at - this.blindAt < BLIND_MS) return (this.last = { ...this.last, event: undefined } as Verdict);
+    if (this.started && !gone && at - this.blindAt < (this.oddAt === undefined ? BLIND_MS : GHOST_MS)) return (this.last = { ...this.last, event: undefined } as Verdict);
     this.pause();
+    if (gone) this.size = this.oddAt = undefined;
     this.p = 0;
     this.hint = hint;
     return (this.last = this.verdict("away", [], r ? this.trust(r) : () => false));
+  }
+
+  /** Beden bir anda küçüldü ya da büyüdü: model kişiyi bırakıp başka bir şeyi beden sanmıştır. */
+  private ghost(r: Reading, at: number, passed: number): boolean {
+    const size = Math.hypot(1, r.breadth) * r.trunk;
+    const change = size / (this.size ?? size);
+    if (change > SHRINK && change < 1 / SHRINK) {
+      this.oddAt = undefined;
+      this.size = (this.size ?? size) + (size - (this.size ?? size)) * (1 - Math.exp(-passed / 400));
+      return false;
+    }
+    this.oddAt ??= at;
+    if (at - this.oddAt < ADOPT_MS) return true;
+    this.oddAt = undefined;
+    this.size = size;
+    return false;
+  }
+
+  private stands(r: Reading): boolean {
+    const [l, right] = [r.at("leftShoulder"), r.at("rightShoulder")];
+    const spot = { x: (l.x + right.x) / 2, y: (l.y + right.y) / 2 };
+    if (this.stood && Math.hypot(spot.x - this.stood.x, spot.y - this.stood.y) < STEP * r.trunk) return true;
+    this.stood = spot;
+    return false;
+  }
+
+  /** Saymayı engellemeyen, daha iyi görmek için öneri */
+  private suggest(r: Reading, at: number): string {
+    const { exercise, tip } = this;
+    const wants = exercise.wants?.(r) ?? [];
+    const text =
+      wants.length && !r.sure(...wants) ? "Biraz geri çekilin, bacaklarınızı da göreyim."
+      : !exercise.floor && r.at("nose").y < HEAD_TOP ? "Biraz geri çekilin, başınız da görünsün."
+      : exercise.turn && this.view !== exercise.view ? exercise.turn
+      : "";
+    if (text === tip.text) tip.at = at;
+    else if (at - tip.at >= TIP_MS) this.tip = { text, at };
+    return this.tip.text;
   }
 
   private learn(r: Reading, k: number): void {
@@ -190,7 +254,7 @@ export class Coach {
   private count(at: number): Verdict["event"] | undefined {
     const { p, rep, exercise } = this;
     if (!rep) {
-      if (p > START) this.rep = { at, peak: p, topAt: at, full: false, low: p, flawed: false };
+      if (p > START) this.rep = { at, peak: p, topAt: at, full: false, low: p, flawed: false, gap: false };
       return;
     }
     if (p > rep.peak) Object.assign(rep, { peak: p, topAt: at, low: p });
@@ -202,14 +266,15 @@ export class Coach {
     };
     // Tam indirmeden yeniden kaldırdı: önceki sayılmaz, yenisi buradan başlar.
     if (rep.full && rep.low < 0.5 && p > rep.low + 0.2) {
-      this.rep = { at, peak: p, topAt: at, full: false, low: p, flawed: false };
+      this.rep = { at, peak: p, topAt: at, full: false, low: p, flawed: false, gap: false };
       return half(exercise.back ?? exercise.short);
     }
     if (p > START * 0.9) return;
     this.rep = undefined;
-    if (!rep.full) return rep.peak >= HALF ? half(exercise.short) : undefined;
+    // Üstü görülmeyen tekrarda kişiye inanılır.
+    if (!rep.full && !(rep.gap && rep.peak >= HALF)) return rep.peak >= HALF && at - rep.at >= HALF_MS ? half(exercise.short) : undefined;
     this.reps++;
-    const fast = at - rep.at < FAST_MS || at - rep.topAt < FAST_BACK_MS;
+    const fast = !rep.gap && (at - rep.at < FAST_MS || at - rep.topAt < FAST_BACK_MS);
     if (fast) this.say({ ...FAST, limbs: [] }, at);
     if (!fast && !rep.flawed) this.clean++;
     return "rep";

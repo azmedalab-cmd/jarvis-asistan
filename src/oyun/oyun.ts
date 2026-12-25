@@ -39,7 +39,10 @@ const COUNT_MS = 800;
 const WARM_UP = 0.8;
 /** Düğmenin bu kadar (piksel) yanı da düğme sayılır; havadaki parmak titrer. */
 const SLACK = 22;
-const MENU_WANTS: StageWants = { hands: 1 };
+/** İki el istenir: biri kucakta dururken öbürü seçer (bkz. `Game.wants`). */
+const MENU_WANTS: StageWants = { hands: 2 };
+/** Oyun sürerken yalnızca bu satırdaki (piksel) düğmelere bakılır. */
+const BAR_PX = 80;
 
 /**
  * Oyun ekranı: elle boyama ve elle, vücutla oynanan oyunlar. `main.ts` yalnızca açılırken yükler; `close` her şeyi
@@ -369,6 +372,8 @@ export class Oyun {
     const { phase } = this;
     if (phase === "count" || phase === "play") {
       this.showCursors([]);
+      this.useButtons(hands.filter((x) => x.y * high < BAR_PX));
+      if (this.closed || (this.phase !== "count" && this.phase !== "play")) return;
       return this.playing({ now: at, dt, width, hands, player: this.reader.player(at) });
     }
     const used = this.useButtons(hands);
