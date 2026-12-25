@@ -10,7 +10,7 @@ En önemli iki şey Velmor'un hareketi ve kamerasıdır. Arka planda çok hareke
 |---|---|
 | Zemin | `#05020B` |
 | Kutup ışığı (tek renk, değişen saydamlığı) | `rgb(128 48 255)`, ekrandaki en parlak yeri aşağı yukarı `rgb(35 13 72)` |
-| Parıltı | `#C9B4FF`, ışıması `#8B5CF6` |
+| Parıltı | ışığın renginin beyaza karışmışı, ışıması `#8B5CF6`; modda `--mod-isik` |
 | Kapak çizgisi | `#6A3FD8` → `#D9CDFF` → `#8B5CF6`; kıvrım `#9E74FF`, alt `#C4B2FA` |
 | Göz akı | `#6B40D6` → `#43249A` → `#1D1046` |
 | Altın (iris, ana düğme) | `#F2C566`; iriste `#FFE9B4` → `#F2C566` → `#B87A2A` → `#3B1E3F` |
@@ -19,7 +19,7 @@ En önemli iki şey Velmor'un hareketi ve kamerasıdır. Arka planda çok hareke
 | Simge | `#B9A4F5` |
 | Kutu zemini ve kenarı | `rgb(24 10 54 / .78)`, `rgb(185 164 245 / .36)` |
 
-Altın yalnızca göz ve ana düğmededir. Kırmızı ve yeşil yalnızca yanlış ve doğru içindir. Arka planda mavi yoktur.
+Altın yalnızca göz ve ana düğmededir. Kırmızı ve yeşil yalnızca yanlış ve doğru içindir. Mod açık değilken arka plan yalnızca mordur, mavi yoktur.
 
 Yazı tipi: Velmor'un sözleri `Sitka Display`, öbür her şey `Segoe UI Variable`. Sitka telefonda yoktur; orada yedek olarak Georgia ve serif gelir. Kesin telefon yazısı ekran tasarımında seçilecek.
 
@@ -28,6 +28,26 @@ Yazı tipi: Velmor'un sözleri `Sitka Display`, öbür her şey `Segoe UI Variab
 `ana-ekran.html` içinde `KOYULUK = { guc: 1.3, us: 3.2 }`. `guc` ışığın gücü, `us` büyüdükçe yalnızca ışığın tepeleri kalır. Ölçülen ortalama, iki seçeneğin ortalamasıyla aynıdır. Hareket ederken de genel parlaklık bunun belirgin üstüne çıkmasın.
 
 `#kum` katmanı koyu geçişlerde renk basamaklarını gizler, kaldırılmamalı.
+
+## Mod açıkken
+
+Resmi: `modlar.png`. Düzen, koyuluk, mor göz ve altın iris hiç değişmez. Moda göre yalnızca üç şey değişir: kutup ışığının rengi (parıltılar da ona uyar), gözün hâli ve yazı.
+
+Karşılama yazısının yerine modun adı, kısa bir cümle, ne zamandır açık olduğu ve "Modu bitir" düğmesi gelir. Düğme açık lavantadır (`#DCD1FF`, yazısı `#1B0D3A`); altın mikrofonda kalır.
+
+| Mod | Işık | guc | kapak | bebek |
+|---|---|---|---|---|
+| Oyun | mor-pembe `rgb(226 44 236)` | 0,95 | 0 | 1,25 |
+| Film | kehribar `rgb(255 138 38)` | 0,6 | 0,42 | 1,1 |
+| Developer | mavi `rgb(38 112 255)` | 0,95 | 0,12 | 0,7 |
+| Yemek | turkuaz `rgb(24 196 222)` | 0,8 | 0,24 | 1 |
+| Rengi seçilmemiş mod | mor `rgb(128 48 255)` | 1 | 0 | 1 |
+
+`guc`, `KOYULUK.guc` ile çarpılır: açık renkler göze daha parlak geldiği için kısılır.
+
+**Kullanıcının kendi modları:** Mod eklerken renk, hazır renklerden seçilir: mor, mor-pembe, kehribar, mavi, turkuaz. Serbest renk kutusu yoktur; böylece her mod aynı koyulukta kalır ve yazılar okunur. Kırmızı ve yeşil listede olmaz. Seçilmezse mor kullanılır. Gözün hâli de üç seçenektir: dikkatli (0 / 1,25), odaklı (0,12 / 0,7), rahat (0,24 / 1). Listeye yeni renk eklenirse `guc` değeri öbürleriyle yan yana bakılarak ayarlanır.
+
+Mod başlarken ve biterken renk yavaşça geçer; perdeler yeni renkle bir kez çizilip `opacity` ile değiştirilir.
 
 ## Katmanlar, arkadan öne
 
@@ -53,7 +73,7 @@ Yazı tipi: Velmor'un sözleri `Sitka Display`, öbür her şey `Segoe UI Variab
 - `velmor.bak(x, y)`: piksel; en çok ±70 ve ±26. Kamera kullanıcıyı gördüğünde göz buradan izler.
 - `velmor.bebek(k)`: 0,7 ile 1,3 arası; dinlerken büyür.
 
-Tarayıcıda denemek için: `ana-ekran.html?kapak=0.5&bak=45,8&bebek=1.2`
+Tarayıcıda denemek için: `ana-ekran.html?kapak=0.5&bak=45,8&bebek=1.2`, modlar için `?mod=oyun`
 
 ## Uygulamaya konurken
 

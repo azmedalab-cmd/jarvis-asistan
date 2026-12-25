@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>Velmor 1, 16-32 piksel</title>
+<defs></defs>
+<path fill="#7B4CF2" d="M257 120C190 110 90 80 16 8C-8 130 0 260 44 340C96 420 176 470 257 508Z"/><g transform="matrix(-1 0 0 1 512 0)"><path fill="#7B4CF2" d="M257 120C190 110 90 80 16 8C-8 130 0 260 44 340C96 420 176 470 257 508Z"/></g><circle cx="132" cy="272" r="92" fill="#FFCF70"/><circle cx="132" cy="272" r="40" fill="#12082B"/><circle cx="380" cy="272" r="92" fill="#FFCF70"/><circle cx="380" cy="272" r="40" fill="#12082B"/><path fill="#E6DEFF" d="M16 8C80 110 190 130 256 214V452L206 330C170 220 60 180 16 8Z"/><g transform="matrix(-1 0 0 1 512 0)"><path fill="#E6DEFF" d="M16 8C80 110 190 130 256 214V452L206 330C170 220 60 180 16 8Z"/></g>
+</svg>
