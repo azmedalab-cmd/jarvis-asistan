@@ -11,6 +11,7 @@ import { findPlaces } from "./core/world";
 import { LANG_PROFILES, newId, type Store } from "./core/store";
 import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
+import { postureSettings } from "./spor/durus-settings";
 import { browserSpeechAvailable } from "./voice/listener";
 import { onDevices } from "./voice/output";
 import { systemVoices } from "./voice/speaker";
@@ -113,7 +114,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "jarvisEffect" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet" | "postureWatch", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -569,6 +570,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     };
     // Seçilen kamera takılı değilse listede yoktur; kutu boş görünmesin.
     const gone: [string, string][] = s().cameraDevice && !cameras.some(([id]) => id === s().cameraDevice) ? [[s().cameraDevice, "Seçtiğiniz kamera (şu an bağlı değil)"]] : [];
+    const posture = postureSettings(store, camera);
     const move = (what: string, does: string) => h("li", {}, h("b", {}, what), `: ${does}`);
     return [
       h("p", { className: "hint" }, "Kamera siz açana kadar kapalıdır. Görüntü yalnızca bu bilgisayarda işlenir, kaydedilmez ve hiçbir yere gönderilmez."),
@@ -597,6 +599,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       select("awayAction", "Masadan kalkınca", [["", "Hiçbir şey yapma"], ["screens", "Ekranları kapat, dönünce aç"], ["lock", "Bilgisayarı kilitle"]], "Kamera açıkken bir dakika boyunca yüzünüz, hareket, klavye ve fare hiç yoksa kalktığınız anlaşılır."),
       range("awayMinutes", "Ne kadar sonra yapılsın", 1, 60, 1, (n) => `${n} dakika`),
       check("greet", "Masaya gelince karşıla", "Kamera açıkken döndüğünüzü görünce selam verir ve son kullandığınız modu önerir. Modu siz “evet” demeden açmaz."),
+      group("Duruş",
+        check("postureWatch", "Uzun süre kambur oturunca uyar", "Kamera zaten açıkken yaklaşık 10 saniyede bir bakar; en çok yarım saatte bir, kibarca söyler. Kısa eğilmeleri saymaz, oyunda ve tam ekranda susar.",
+          () => s().postureWatch && !store.state.spor.upright && void posture.sample()),
+        posture.node),
       h("p", { className: "hint" }, `“${s().assistantName}, nasıl görünüyorum?”, “odayı tara”, “odaya göz kulak ol” ve “el hareketlerini say” da diyebilirsiniz.`),
     ];
   }
