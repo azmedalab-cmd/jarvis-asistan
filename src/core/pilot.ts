@@ -69,6 +69,11 @@ const MONEY_NAMES =
 const MONEY = new RegExp(`(?:^|[ '])(?:${MONEY_NAMES.split(" ").join("|")}|yapi kredi|kuveyt turk|satin alma|kart bilgi\\w*|credit card|kreditkarte|password manager|parola yonetici\\w*|sifre yonetici\\w*|google pay|apple pay)(?=$|[ '])`);
 const CARD = /\b(?:cvv|cvc|kart numarasi|kart no|kartennummer|kreditkartennummer|card number|iban|son kullanma|ablaufdatum|expiry date)\b/;
 
+/** Yazısı bile okunmayacak pencere: parola kasası, banka, ödeme */
+export function secret(w: Pick<PilotWindow, "path" | "title">): boolean {
+  return VAULT.test(w.path) || MONEY.test(fold(w.title));
+}
+
 /** Pilot'un kullanmayacağı pencere; sorun yoksa `null`. Ana süreç her bakışta sorar. `games`: Windows'un oyun saydığı dosyalar */
 export function refusal(w: PilotWindow, items: Item[] = [], games: ReadonlySet<string> = new Set()): string | null {
   if (VAULT.test(w.path)) return "Parola ve güvenlik pencerelerini kullanmam; onu siz yapmalısınız.";
@@ -379,6 +384,8 @@ export interface PilotContext {
   sir(text: string): string;
 }
 
+/** Pencerenin kendi düğmeleri ve kaydırma çubuğu; sayılınca işe yarayanları boğar. */
+const FRAME = /^(?:(?:zuruck|vorwarts|back|forward|geri|ileri) (?:um|by) |(?:page|line|sayfa|satir) (?:up|down|yukari|asagi)$|system$|sistem$|minimi|maximi|simge durumuna|ekrani kapla|wiederherstellen|restore|onceki boyut|schliessen$|close$|kapat$)/;
 const KIND_NAME: Partial<Record<Kind, string>> = { button: "düğmesine bastım", link: "bağlantısına tıkladım", tab: "sekmesine geçtim", menu: "menüsüne tıkladım", check: "kutusunu değiştirdim", radio: "seçeneğini seçtim", item: "öğesini seçtim", combo: "listesini açtım" };
 const brief = (name: string) => (name.length > 60 ? `${name.slice(0, 57).trim()}…` : name);
 export const SETTINGS_OFF = "Pilot ayarlardan kapalı. Ayarlar, Genel bölümünden açabilirsiniz.";
@@ -417,7 +424,7 @@ export async function fly(wish: PilotWish, ctx: PilotContext): Promise<string> {
   };
   switch (wish.do) {
     case "list": {
-      const names = [...new Set(seen.items.filter((i) => (i.kind === "button" || i.kind === "tab" || i.kind === "menu" || i.kind === "link") && !i.off && i.name.length < 40).map((i) => i.name))];
+      const names = [...new Set(seen.items.filter((i) => (i.kind === "button" || i.kind === "tab" || i.kind === "menu" || i.kind === "link") && !i.off && i.name.length < 40 && !FRAME.test(fold(i.name))).map((i) => i.name))];
       return names.length ? `Şunları görüyorum: ${names.slice(0, 10).join(", ")}${names.length > 10 ? ` ve ${names.length - 10} tane daha` : ""}.` : sir("Bu pencerede adını okuyabildiğim bir düğme yok");
     }
     case "scroll":

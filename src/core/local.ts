@@ -616,6 +616,7 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     say: touched,
     sleep: async () => {},
     get: async () => Promise.reject(new Error("deneme")),
+    ...(ctx.tools.readScreen && { readScreen: async () => (touched(), "") }),
     ...(ctx.tools.pilot && {
       pilot: { on: ctx.tools.pilot.on, turn: 0, look: async () => (touched(), ""), run: async () => (touched(), { ok: true, message: "" }), focused: async () => null, open: async () => (touched(), { ok: true, message: "" }), halt: touched, close: touched },
     }),

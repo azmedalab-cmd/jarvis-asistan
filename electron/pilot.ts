@@ -1,10 +1,15 @@
 import { BrowserWindow, screen } from "electron";
-import { PILOT_KEYS, refusal, type Focused, type Order, type PilotWindow, type Seen } from "../src/core/pilot";
+import { PILOT_KEYS, refusal, secret, type Focused, type Order, type PilotWindow, type Seen } from "../src/core/pilot";
+import type { Part, ScreenText } from "../src/core/onscreen";
 import type { ActionResult } from "../src/core/types";
 import { Agent } from "./windows";
 
 /** Kullanılmayan Pilot bu kadar sonra kapanır (ms). */
 const IDLE_MS = 5 * 60_000;
+/** Yalnızca ekran okunduysa yardımcı bu kadar sonra kapanır (ms). */
+const READ_IDLE_MS = 60_000;
+/** Pencereden bundan az harf okunabildiyse yazılar resimden tanınır. */
+const FEW_LETTERS = 60;
 /** Jarvis'in imleci hedefe bu sürede kayar; kullanıcı ne yapılacağını görsün ve isterse durdursun. */
 const GLIDE_MS = 380;
 const STEP_MS = 16;
@@ -20,12 +25,14 @@ const TROUBLE: Record<string, string> = {
   disabled: "O düğmeye şu an basılamıyor.",
   front: "Pencereyi öne getiremedim, bu yüzden bıraktım.",
   covered: "Düğmenin üstü kapalı olduğu için basmadım.",
+  old: "Bu eski programda satırın yerini tam bulamıyorum; yanlış satıra basmamak için bıraktım.",
   password: "Parola alanına yazmam; onu siz yazmalısınız.",
   nofield: "Yazı yazılacak bir alan seçili değil. Önce alana tıklayın ya da adını söyleyin.",
   focus: "O alana geçemedim.",
   moved: "Fareyi oynattınız, bıraktım.",
   stopped: "Durdum.",
   end: "Daha fazla kaymıyor.",
+  noocr: "Bu pencerenin yazısı okunamıyor; Windows'ta yazı tanıma dili kurulu değil.",
   blocked: "Windows buna izin vermedi. Program yönetici olarak açılmış olabilir.",
 };
 const tell = (e: unknown): string => {
@@ -42,6 +49,8 @@ const listed = <T>(x: T[] | null | undefined): T[] => (Array.isArray(x) ? x : []
  */
 export class Pilot {
   private agent?: Agent;
+  /** Pilot açık mı; ekran okurken yardımcı çalışır ama Pilot açılmış olmaz. */
+  private flying = false;
   private idle?: ReturnType<typeof setTimeout>;
   private pointer = new Pointer();
   private last?: Seen;
@@ -55,18 +64,46 @@ export class Pilot {
   ) {}
 
   get on(): boolean {
-    return !!this.agent;
+    return this.flying;
+  }
+
+  private helper(): Agent {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.close("idle"), this.flying ? IDLE_MS : READ_IDLE_MS);
+    return (this.agent ??= new Agent(this.script, () => this.close("stop")));
   }
 
   private use(): Agent {
-    clearTimeout(this.idle);
-    this.idle = setTimeout(() => this.close("idle"), IDLE_MS);
-    if (!this.agent) {
-      this.agent = new Agent(this.script, () => this.close("stop"));
-      void this.agent.call({ cmd: "watch", on: true }).catch(() => {});
+    const start = !this.flying;
+    this.flying = true;
+    const agent = this.helper();
+    if (start) {
+      void agent.call({ cmd: "watch", on: true }).catch(() => {});
       this.news(true);
     }
-    return this.agent;
+    return agent;
+  }
+
+  /**
+   * Öndeki pencerenin yazısı. Önce Windows'un erişilebilirlik bilgisi okunur; yazı orada yoksa (resim, oyun, eski program)
+   * pencerenin resminden Windows'un kendi yazı tanıması okur. Resim yardımcının belleğinden dışarı çıkmaz, kaydedilmez.
+   */
+  async read(hwnd?: string): Promise<ScreenText | string> {
+    try {
+      const agent = this.helper();
+      const seen = await agent.call<(Bare & { parts?: Part[] }) | null>({ cmd: "read", skip: process.pid, ...(hwnd && { hwnd }) });
+      if (!seen) return "Önde açık bir program göremiyorum.";
+      if (secret(seen)) return "Banka, ödeme ve parola pencerelerini okumam.";
+      const parts = listed(seen.parts);
+      const letters = (list: Part[]) => list.reduce((n, p) => n + p.t.length, 0);
+      if (letters(parts) < FEW_LETTERS) {
+        const pictured = await agent.call<(Bare & { parts?: Part[] }) | null>({ cmd: "picture", hwnd: seen.hwnd }).catch((e) => (letters(parts) ? null : Promise.reject(e)));
+        if (pictured && letters(listed(pictured.parts)) > letters(parts)) return { path: seen.path, title: seen.title, parts: listed(pictured.parts), pictured: true };
+      }
+      return { path: seen.path, title: seen.title, parts };
+    } catch (e) {
+      return tell(e);
+    }
   }
 
   open(): ActionResult {
@@ -84,9 +121,10 @@ export class Pilot {
     this.turn++;
     this.last = undefined;
     this.pointer.hide();
-    if (!this.agent) return;
-    this.agent.finish();
+    this.agent?.finish();
     this.agent = undefined;
+    if (!this.flying) return;
+    this.flying = false;
     this.news(false, why);
   }
 

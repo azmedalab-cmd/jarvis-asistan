@@ -113,6 +113,7 @@ export class Assistant {
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
       pilot: platform.pilot,
+      readScreen: platform.readScreen,
     };
     this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps, screens: () => this.screens });
     this.tools = tools;

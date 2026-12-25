@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Setup } from "../src/core/devices";
+import type { ScreenText } from "../src/core/onscreen";
 import type { Focused, Order, Seen } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
@@ -37,6 +38,8 @@ const bridge = {
   pilotFocused: (hwnd: string): Promise<Focused | null> => ipcRenderer.invoke("pilot:focused", hwnd),
   pilotRun: (hwnd: string, order: Order): Promise<ActionResult> => ipcRenderer.invoke("pilot:run", hwnd, order),
   onPilot: (fn: (on: boolean, why?: "idle" | "stop") => void) => void ipcRenderer.on("pilot", (_e, on, why) => fn(on, why)),
+  /** Öndeki pencerenin yazısı; okunamadıysa nedeni */
+  readScreen: (): Promise<ScreenText | string> => ipcRenderer.invoke("screen:read"),
   // Masaüstünde yüzen küre
   orbPlace: (at: { x: number; y: number } | null): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:place", at),
   orbDrag: (step: "start" | "move" | "end"): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:drag", step),

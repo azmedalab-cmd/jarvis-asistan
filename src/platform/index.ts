@@ -1,5 +1,6 @@
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../core/types";
 import type { Setup } from "../core/devices";
+import type { ScreenText } from "../core/onscreen";
 import type { PilotHands } from "../core/pilot";
 import type { StreamFn } from "../core/brain";
 import type { Bridge } from "../../electron/preload";
@@ -31,6 +32,8 @@ export interface Platform {
   watchPc(show: (info: PcInfo) => void): () => void;
   /** Öndeki programı kullanma; yalnızca masaüstünde. `watch`: açılınca ve kapanınca haber verir. */
   pilot?: PilotHands & { watch(fn: (on: boolean, why?: "idle" | "stop") => void): void };
+  /** Öndeki pencerenin yazısı; okunamadıysa nedeni. Yalnızca masaüstünde. */
+  readScreen?(): Promise<ScreenText | string>;
   /** Onay gibi durumlarda pencereyi öne getirir. */
   show(): Promise<void>;
 }

@@ -359,6 +359,7 @@ function registerIpc(): void {
   handle("pilot:look", (hwnd?: string) => pilot.look(hwnd));
   handle("pilot:focused", (hwnd: string) => pilot.focused(hwnd));
   handle("pilot:run", (hwnd: string, order: Order) => pilot.run(hwnd, order));
+  handle("screen:read", (hwnd?: string) => pilot.read(hwnd));
   handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
   handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
   handle("orb:show", (on: boolean) => orb.show(on === true));

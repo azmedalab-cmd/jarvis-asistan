@@ -1,8 +1,9 @@
+import { screenWish, tellScreen } from "./onscreen";
 import { fold } from "./text";
 import type { ToolContext } from "./tools";
 
 /**
- * Anahtarsız masaüstü sözleri: yüzen küre. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
+ * Anahtarsız masaüstü sözleri: yüzen küre, ekrandaki yazı. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
  * `sir`: cümlenin sonuna hitap ekler.
  */
 export async function desktopWish(text: string, ctx: ToolContext, sir: (s: string) => string): Promise<string | null> {
@@ -14,6 +15,13 @@ export async function desktopWish(text: string, ctx: ToolContext, sir: (s: strin
     if (ctx.store.state.settings.orb === on) return sir(on ? "Küre zaten masaüstünde" : "Küre zaten gizli");
     ctx.store.patchSettings({ orb: on });
     return sir(on ? "Küre masaüstünde" : "Küreyi gizledim. “Küreyi göster” deyince geri gelir");
+  }
+
+  const screen = screenWish(text);
+  if (screen) {
+    if (!ctx.readScreen) return "Ekranı yalnızca bilgisayardaki Jarvis okuyabilir.";
+    const seen = await ctx.readScreen();
+    return typeof seen === "string" ? seen : tellScreen(screen, seen, sir);
   }
   return null;
 }

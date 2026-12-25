@@ -1,12 +1,15 @@
 # JARVIS Pilot helper: reads the buttons, fields and text of the window in front and uses them.
 # One JSON request per line on stdin, one JSON reply per line on stdout. Only the fixed commands below exist;
-# request values are never executed as code. It runs only while Pilot is on, and nothing it reads is stored.
+# request values are never executed as code. It runs only while Pilot or screen reading needs it, and nothing it
+# reads is stored: the picture for text recognition stays in memory and never leaves this process.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $source = @'
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -47,6 +50,11 @@ public static class Pilot {
   [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetAwarenessFromDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int v, int size);
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
@@ -97,6 +105,7 @@ public static class Pilot {
     if (cmd == "watch") { Watch(Get(body, "on", false)); return true; }
     if (cmd == "look") return Look(Wanted(body), Get(body, "texts", false));
     if (cmd == "read") return Read(Wanted(body));
+    if (cmd == "picture") return Picture(Wanted(body));
     stopped = false;
     GetCursorPos(out start);
     var h = new IntPtr(long.Parse(Get(body, "hwnd", "0")));
@@ -329,8 +338,12 @@ public static class Pilot {
     Front(h);
     Check(h);
     var type = c.ControlType;
-    bool row = type == ControlType.ListItem || type == ControlType.TreeItem || type == ControlType.DataItem || type == ControlType.TabItem || type == ControlType.RadioButton;
+    bool line = type == ControlType.ListItem || type == ControlType.TreeItem || type == ControlType.DataItem;
+    bool row = line || type == ControlType.TabItem || type == ControlType.RadioButton;
+    bool stretched = line && Stretched(h);
     object p;
+    // Many lists do not notice a selection made from outside, but they do notice a click.
+    if (how == "click" && line && !stretched) { try { Press(how, e, h); return; } catch (Trouble t) { if (t.Message != "covered") throw; } }
     if (how == "click" && type != ControlType.Edit && type != ControlType.Document) {
       if (row && e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) { Quick(((SelectionItemPattern)p).Select); return; }
       if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { Quick(((InvokePattern)p).Invoke); return; }
@@ -342,7 +355,14 @@ public static class Pilot {
       }
     }
     if (how == "double" && row && e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { Quick(((InvokePattern)p).Invoke); return; }
+    if (stretched) throw new Trouble("old");
     Press(how, e, h);
+  }
+
+  // Windows stretches old programs on scaled screens and reports their rows a little off.
+  static bool Stretched(IntPtr h) {
+    uint x, y;
+    return GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(h)) == 0 && GetDpiForMonitor(MonitorFromWindow(h, 2), 0, out x, out y) == 0 && x != 96;
   }
 
   // The real mouse, only where a program offers no other way; it goes back to where the user left it.
@@ -361,7 +381,7 @@ public static class Pilot {
     SetCursorPos(start.X, start.Y);
   }
 
-  // Old programs on scaled screens can report a place that is slightly off; never press the neighbour instead.
+  // Something else may lie on top of it; never press that instead.
   static bool Hits(POINT at, AutomationElement e) {
     var seen = AutomationElement.FromPoint(new System.Windows.Point(at.X, at.Y));
     for (int i = 0; seen != null && i < 8; i++) {
@@ -487,26 +507,97 @@ public static class Pilot {
     }
     if (parts.Count == 0) {
       var cache = new CacheRequest();
-      cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.BoundingRectangleProperty);
+      cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.BoundingRectangleProperty); cache.Add(AutomationElement.ControlTypeProperty);
+      Condition said = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text);
+      if (web) said = new OrCondition(said, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink));
       AutomationElementCollection found;
-      using (cache.Activate()) found = (web && best != null ? best : root).FindAll(TreeScope.Descendants, new AndCondition(shown, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)));
+      using (cache.Activate()) found = (web && best != null ? best : root).FindAll(TreeScope.Descendants, new AndCondition(shown, said));
       int length = 0;
       foreach (AutomationElement e in found) {
         string t = (e.Cached.Name ?? "").Trim();
         var r = e.Cached.BoundingRectangle;
         if (t == "" || r.IsEmpty || r.Width < 2 || r.Height < 2) continue;
-        parts.Add(new Dictionary<string, object> { { "t", t.Length > 2000 ? t.Substring(0, 2000) : t }, { "x", (int)r.X }, { "y", (int)r.Y }, { "w", (int)r.Width }, { "h", (int)r.Height } });
+        var part = new Dictionary<string, object> { { "t", t.Length > 2000 ? t.Substring(0, 2000) : t }, { "x", (int)r.X }, { "y", (int)r.Y }, { "w", (int)r.Width }, { "h", (int)r.Height } };
+        if (e.Cached.ControlType == ControlType.Hyperlink) part["link"] = true;
+        parts.Add(part);
         if ((length += t.Length) > 20000 || parts.Count > 1500) break;
       }
     }
     reply["parts"] = parts;
     return reply;
   }
+
+  // ---- Picture of one window for Windows' own text recognition; kept in memory only ----
+
+  public static byte[] Pixels;
+  public static int PixelWidth, PixelHeight;
+
+  static object Picture(IntPtr h) {
+    var reply = About(h);
+    int w = Math.Min((int)reply["w"], 6000), t = Math.Min((int)reply["h"], 6000);
+    if (w < 40 || t < 40) throw new Trouble("gone");
+    using (var bmp = new Bitmap(w, t, PixelFormat.Format32bppArgb)) {
+      using (var g = Graphics.FromImage(bmp)) {
+        IntPtr dc = g.GetHdc();
+        // Only this window is drawn, so nothing of the windows around or above it gets in.
+        bool ok = PrintWindow(h, dc, 2);
+        g.ReleaseHdc(dc);
+        if (!ok) throw new Trouble("blocked");
+      }
+      var data = bmp.LockBits(new Rectangle(0, 0, w, t), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+      Pixels = new byte[w * t * 4];
+      Marshal.Copy(data.Scan0, Pixels, 0, Pixels.Length);
+      bmp.UnlockBits(data);
+      for (int i = 3; i < Pixels.Length; i += 4) Pixels[i] = 255;
+    }
+    PixelWidth = w; PixelHeight = t;
+    return reply;
+  }
 }
 '@
 
-Add-Type -TypeDefinition $source -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase, System.Core, System.Web.Extensions
+Add-Type -TypeDefinition $source -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase, System.Core, System.Drawing, System.Web.Extensions
+
+# Windows' own text recognition, on this computer. Loaded the first time it is needed.
+function Wait-Result($operation, [Type]$type) {
+  $task = $script:asTask.MakeGenericMethod($type).Invoke($null, @($operation))
+  if (-not $task.Wait(10000)) { throw 'slow' }
+  $task.Result
+}
+function Read-Picture {
+  if (-not $script:engine) {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    [void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+    [void][Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
+    $script:asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1 } | Select-Object -First 1
+    $script:engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+    if (-not $script:engine) { throw 'noocr' }
+  }
+  $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer([Pilot]::Pixels)
+  [Pilot]::Pixels = $null
+  $picture = [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($buffer, [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Pilot]::PixelWidth, [Pilot]::PixelHeight)
+  try {
+    $found = Wait-Result ($script:engine.RecognizeAsync($picture)) ([Windows.Media.Ocr.OcrResult])
+    @(foreach ($line in $found.Lines) {
+      $parts = @($line.Words); $box = $parts[0].BoundingRect; $end = $parts[-1].BoundingRect
+      @{ t = $line.Text; x = [int]$box.X; y = [int]$box.Y; w = [int]($end.X + $end.Width - $box.X); h = [int]$box.Height }
+    })
+  } finally { $picture.Dispose() }
+}
+function Out-Ascii([string]$json) { [regex]::Replace($json, '[^\x20-\x7e]', { param($m) '\u{0:x4}' -f [int]$m.Value[0] }) }
 
 while ($null -ne ($line = [Console]::In.ReadLine())) {
-  if ($line.Trim()) { [Console]::Out.WriteLine([Pilot]::Run($line)) }
+  if (-not $line.Trim()) { continue }
+  $reply = [Pilot]::Run($line)
+  if ([Pilot]::Pixels) {
+    # The window's picture was taken: answer with the text in it.
+    $about = $reply | ConvertFrom-Json
+    try {
+      $lines = @(Read-Picture)
+      $about.result | Add-Member -NotePropertyName parts -NotePropertyValue $lines
+      $reply = Out-Ascii ($about | ConvertTo-Json -Depth 6 -Compress)
+    } catch { $reply = Out-Ascii (@{ id = $about.id; ok = $false; error = "$($_.Exception.Message)" } | ConvertTo-Json -Compress) }
+    [Pilot]::Pixels = $null
+  }
+  [Console]::Out.WriteLine($reply)
 }
