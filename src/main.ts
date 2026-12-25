@@ -1,8 +1,10 @@
 import "./styles.css";
 import "./atolye/atolye.css";
+import "./oyun/oyun.css";
 import { Assistant, UNUSED_MS, type Phase } from "./assistant";
 import type { Atolye } from "./atolye/atolye";
 import { CLOSED, spoken } from "./atolye/words";
+import type { Oyun } from "./oyun/oyun";
 import { Camera } from "./camera/camera";
 import type { Reply } from "./core/brain";
 import { safeUrl } from "./core/actions";
@@ -111,6 +113,7 @@ const assistant: Assistant = new Assistant(store, platform, {
     live = undefined;
     // Sohbet, Atölye'nin arkasında kalır; ne duyulduğu orada da görünsün.
     atolye?.tell(`“${text}”`, 4000);
+    oyun?.tell(`“${text}”`, 4000);
     append(message("user", text));
     log.scrollTop = log.scrollHeight;
   },
@@ -127,18 +130,18 @@ const assistant: Assistant = new Assistant(store, platform, {
   done: (reply) => {
     live?.classList.remove("live");
     // Sohbet, Atölye'nin arkasında kalır; cevap orada da yazar.
-    if (reply?.text) atolye?.tell(reply.text, 6000 + reply.text.length * 60);
+    if (reply?.text) (atolye ?? oyun)?.tell(reply.text, 6000 + reply.text.length * 60);
     const sources = reply && sourcesOf(reply);
     if (sources) live?.append(sources);
     live = undefined;
   },
   info: (text) => {
-    atolye?.tell(text);
+    (atolye ?? oyun)?.tell(text);
     append(message("info", text));
   },
   error: (text, kind) => {
     reactor.alert();
-    atolye?.tell(text);
+    (atolye ?? oyun)?.tell(text);
     append(message("error", text));
     if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Jarvis ücretsiz komutlarla çalışır."));
   },
@@ -239,6 +242,7 @@ const atolyeButton = $<HTMLButtonElement>("atolye-open");
 atolyeButton.hidden = !window.jarvis;
 async function openAtolye(): Promise<Atolye> {
   const [{ Atolye }] = await Promise.all([import("./atolye/atolye"), assistant.loadScreens()]);
+  oyun?.close();
   return (atolye ??= new Atolye({
     camera: assistant.camera!,
     models: window.jarvis!,
@@ -258,6 +262,34 @@ async function openAtolye(): Promise<Atolye> {
   }));
 }
 atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", `Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
+
+// ---- Oyun: elle boyama, elle ve vücutla oynanan oyunlar; kodu yalnızca açılınca yüklenir ----
+
+let oyun: Oyun | undefined;
+const oyunButton = $<HTMLButtonElement>("oyun-open");
+oyunButton.hidden = !window.jarvis;
+async function openOyun(): Promise<Oyun> {
+  const { Oyun } = await import("./oyun/oyun");
+  atolye?.close();
+  return (oyun ??= new Oyun({
+    camera: assistant.camera!,
+    sound: {
+      element: () => assistant.speaker.output.element(),
+      volume: () => (s().uiSounds ? s().uiVolume : 0),
+      quiet: () => assistant.speaker.audible || assistant.phase() === "hearing",
+    },
+    records: () => store.state.games,
+    setRecord: (id, record) => store.setGame(id, record),
+    savePicture: window.jarvis!.savePicture,
+    glass: window.jarvis!.glass,
+    closed: () => {
+      oyun = undefined;
+      reactor.wake();
+      oyunButton.focus();
+    },
+  }));
+}
+oyunButton.addEventListener("click", () => void openOyun().catch((e) => append(message("error", `Oyun açılamadı: ${e instanceof Error ? e.message : e}`))));
 
 // "Bana bir motor göster", "parçalarına ayır": söz önce burada anlaşılmaya çalışılır, Atölye kapalıysa açılır.
 assistant.studio = {
@@ -357,6 +389,7 @@ let windowVisible = true;
 window.jarvis?.onVisible((on) => {
   windowVisible = on;
   atolye?.visible(on);
+  oyun?.visible(on);
   if (on) reactor.wake();
 });
 window.jarvis?.onTalk(() => void talk());
@@ -442,7 +475,7 @@ store.onChange(parkVoice);
 const reactor = startReactor($<HTMLCanvasElement>("reactor"), () => ({
   phase: assistant.phase(),
   level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
-  hidden: !windowVisible || !!atolye,
+  hidden: !windowVisible || !!atolye || !!oyun,
   light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
 }));
 showSettings();

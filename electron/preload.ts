@@ -73,6 +73,8 @@ const bridge = {
   loadModel: (id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> => ipcRenderer.invoke("models:load", id, asked),
   isLaptop: (): Promise<boolean> => ipcRenderer.invoke("screens:laptop"),
   glass: (on: boolean): Promise<void> => ipcRenderer.invoke("window:glass", on),
+  /** Boyama: resmi Resimler klasörüne kaydeder. */
+  savePicture: (png: Uint8Array): Promise<ActionResult> => ipcRenderer.invoke("picture:save", png),
   onVisible: (fn: (visible: boolean) => void) => void ipcRenderer.on("window:visible", (_e, on) => fn(on)),
   onTalk: (fn: () => void) => void ipcRenderer.on("talk", () => fn()),
 };
