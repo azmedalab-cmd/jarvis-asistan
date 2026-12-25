@@ -9,6 +9,8 @@ const GONE_MS = 180;
 /** Fare bu kadar durunca yerini ellere bırakır. */
 const MOUSE_MS = 2500;
 const MOUSE_ID = 0;
+/** El, pencerenin kenarını bu kadar aşınca yok sayılır. */
+const EDGE = 0.02;
 
 interface Hold {
   x: number;
@@ -53,7 +55,11 @@ export class Reader {
     const dt = Math.max(1, now - this.last);
     this.last = now;
     const { frame, mouse } = this;
-    const hands = (frame?.hands ?? []).map((h) => this.hand(h, frame!, now, width, dt));
+    const hands = (frame?.hands ?? []).map((h) => this.hand(h, frame!, now, width, dt)).filter((h) => {
+      // Kameranın görüntüsü pencereden uzundur, üstü ve altı kesilir. Orada, çoğu zaman kucakta, duran el oyuna karışmasın.
+      const palm = h.touch.at(-1)!;
+      return [h, palm].some((p) => p.y > -EDGE && p.y < 1 + EDGE && p.x > -EDGE && p.x < width + EDGE);
+    });
     const seen = new Set(hands.map((h) => h.id));
     if (mouse.down || now - mouse.at < MOUSE_MS) {
       seen.add(MOUSE_ID);

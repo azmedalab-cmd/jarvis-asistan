@@ -11,7 +11,7 @@ import { curve, flood, steady } from "../src/oyun/boya";
 import { playerOf, Reader } from "../src/oyun/eller";
 import { signOf, type Sign } from "../src/oyun/isaret";
 import { Kacinma } from "../src/oyun/kacinma";
-import { Skill, toSegment, touches, type Hand, type Player, type Round, type Vec } from "../src/oyun/kit";
+import { leading, Skill, toSegment, touches, type Hand, type Player, type Round, type Vec } from "../src/oyun/kit";
 import { Meyve } from "../src/oyun/meyve";
 import { Ritim } from "../src/oyun/ritim";
 import { lengthOf, songPcm, SONGS } from "../src/oyun/sarki";
@@ -319,6 +319,16 @@ describe("el okuma", () => {
     expect(reader.read(30, 2)[0]).toMatchObject({ down: false, released: true });
     expect(reader.read(4000, 2)).toHaveLength(0);
   });
+  it("pencerenin altında kalan el yok sayılır, kaldırılan el seçilir", () => {
+    // Pencere görüntüden basıktır: görüntünün 0,97'si pencerenin altına düşer.
+    const reader = new Reader();
+    const low = { ...hand(0.3, "open"), id: 1, y: 0.97, fingers: hand(0.3, "open").fingers.map((f) => ({ ...f, y: 0.95 })) };
+    reader.see({ ...frame(0, [low, hand(0.6, "open")]), aspect: 4 / 3 }, WIDTH);
+    expect(reader.read(0, WIDTH).map((h) => h.id)).toEqual([7]);
+    const [lap, up] = [shaped("yumruk", 0.5, 0.9), shaped("iki", 1.2, 0.4, { id: 2 })];
+    expect(leading([lap, up])?.id).toBe(2);
+    expect(leading([{ ...lap, down: true }, up])?.id).toBe(1);
+  });
   it("omuzları görünmeyen oyuncu yok sayılır", () => {
     const points = Array.from({ length: 33 }, (_, i) => ({ ...point(i === 11 ? 0.4 : i === 12 ? 0.6 : 0.5, i ? 0.7 : 0.4), seen: 1 }));
     const f = { ...frame(0, []), body: { points, world: [], crouch: 0.2, confidence: 1, lost: false } };
@@ -359,6 +369,23 @@ describe("boyama", () => {
     const spans = flood(data, undefined, w, h, 5, 5);
     expect(painted(spans, 0, 29)).toBe(true);
     expect(painted(spans, 30, 5)).toBe(false);
+  });
+  it("karmaşık resimde hiçbir yeri atlamaz, hiçbir yere taşmaz", () => {
+    for (let seed = 1; seed < 60; seed++) {
+      const random = dice(seed * 77);
+      const data = paper();
+      for (let i = 0; i < w * h; i++) if (random() < 0.38) data.set([229, 57, 70, 255], i * 4);
+      const start = Math.floor(random() * h) * w + Math.floor(random() * w);
+      const red = (i: number) => data[i * 4 + 3]! > 0;
+      // Nokta nokta yayılan basit doldurma, sonra kenardan iki piksel büyütme
+      const filled = new Set([start]);
+      for (const i of filled) for (const [j, ok] of [[i - 1, i % w > 0], [i + 1, i % w < w - 1], [i - w, i >= w], [i + w, i + w < w * h]] as const) if (ok && red(j) === red(start)) filled.add(j);
+      const grown = new Set([...filled].flatMap((i) => Array.from({ length: 25 }, (_, k) => [(i % w) + (k % 5) - 2, Math.floor(i / w) + Math.floor(k / 5) - 2] as const).filter(([x, y]) => x >= 0 && y >= 0 && x < w && y < h).map(([x, y]) => y * w + x)));
+      const spans = flood(data, undefined, w, h, start % w, Math.floor(start / w));
+      const got = new Set<number>();
+      for (let i = 0; i < spans.length; i += 3) for (let x = spans[i + 1]!; x < spans[i + 2]!; x++) got.add(spans[i]! * w + x);
+      expect([...got].sort((a, b) => a - b), `tohum ${seed}`).toEqual([...grown].sort((a, b) => a - b));
+    }
   });
   it("tam çizgiye basınca yanındaki boşluk dolar, kağıdın dışı boştur", () => {
     expect(flood(paper(), walls(), w, h, 10, 15).length).toBeGreaterThan(0);

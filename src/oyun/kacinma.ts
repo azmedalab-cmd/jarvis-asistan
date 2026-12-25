@@ -68,7 +68,7 @@ export class Kacinma extends Round {
       this.sounds.push("tick");
     }
     if (this.next <= 0 && !this.beam && this.left > 1.5) {
-      this.next = mix(1.35, 0.6, level) * between(this.random, 0.75, 1.25);
+      this.next = mix(1.8, 0.6, level) * between(this.random, 0.75, 1.25);
       this.drop(player, width);
     }
     this.things = this.things.filter((t) => this.fall(t, player, dt));
@@ -90,13 +90,13 @@ export class Kacinma extends Round {
     const { head } = player;
     const wide = Math.max(0.12, player.shoulders[1].x - player.shoulders[0].x);
     const star = this.random() < 0.27;
-    // Taşların yarısı oyuncunun olduğu yere, gerisi çevresine düşer: duran da çarpar, kaçan da dikkat eder.
-    const off = star ? between(this.random, 0.6, 1.5) * (this.random() < 0.5 ? -1 : 1) : this.random() < 0.5 ? between(this.random, -0.25, 0.25) : between(this.random, -1.5, 1.5);
+    // Taşların bir kısmı oyuncunun olduğu yere, gerisi çevresine düşer: duran da çarpar, kaçan da dikkat eder.
+    const off = star ? between(this.random, 0.6, 1.5) * (this.random() < 0.5 ? -1 : 1) : this.random() < mix(0.38, 0.55, level) ? between(this.random, -0.25, 0.25) : between(this.random, -1.5, 1.5);
     const r = star ? Math.max(0.035, wide * 0.17) : Math.max(0.04, wide * mix(0.2, 0.27, level));
     this.things.push({
       what: star ? "star" : "rock", r,
       x: clamp(head.x + off * wide, 0.06 * width, 0.94 * width), y: -r,
-      vy: mix(0.34, 0.82, level) * between(this.random, 0.9, 1.15) * (star ? 0.85 : 1),
+      vy: mix(0.27, 0.82, level) * between(this.random, 0.9, 1.15) * (star ? 0.85 : 1),
       turn: 0, spin: between(this.random, -2, 2), passed: false,
     });
   }
@@ -107,7 +107,10 @@ export class Kacinma extends Round {
     t.turn += t.spin * dt;
     const { head, shoulders } = player;
     const atHead = Math.hypot(t.x - head.x, t.y - head.y) < head.r + t.r * (t.what === "star" ? 1.3 : 0.8);
-    const atShoulders = toSegment(t, shoulders[0], shoulders[1]) < t.r * 0.85;
+    // Omzun ucunu sıyıran taş çarpmış sayılmaz; gerçek denemede kaçtığını sanan oyuncu can yitiriyordu.
+    const [a, b] = shoulders;
+    const inner = (from: Vec, to: Vec): Vec => ({ x: mix(from.x, to.x, 0.12), y: mix(from.y, to.y, 0.12) });
+    const atShoulders = toSegment(t, inner(a, b), inner(b, a)) < t.r * 0.75;
     if (t.what === "star") {
       if (!atHead && !atShoulders) return t.y < 1.2;
       this.stars++;

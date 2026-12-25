@@ -59,6 +59,9 @@ export class Boyama {
   private desk: HTMLElement;
   private chooser: HTMLElement;
   private box = { x: 0, y: 0, w: 1, h: 1 };
+  private saveButton: HTMLElement;
+  /** Son hâli kaydedildi */
+  private saved = false;
   private wetBox?: [number, number, number, number] | undefined;
 
   constructor(private deps: PaintDeps) {
@@ -67,11 +70,12 @@ export class Boyama {
       ...COLORS.map(([color, name]) => h("button", { type: "button", title: name, "aria-label": name, "data-color": color, style: `--c:${color}`, onclick: () => this.pickColor(color) })));
     const tool = (id: Tool, name: string) => h("button", { type: "button", "data-tool": id, onclick: () => this.pickTool(id) }, icon(`oy-${id}`), name);
     const act = (name: string, glyph: string, run: () => void, className = "") => h("button", { type: "button", className, onclick: run }, icon(glyph), name);
+    this.saveButton = act("Kaydet", "oy-save", () => void this.save(), "wide");
     const tools = h("div", { className: "by-tools", role: "group", "aria-label": "Araçlar" },
       tool("brush", "Fırça"), tool("bucket", "Kova"), tool("eraser", "Silgi"), act("Geri al", "oy-undo", () => this.undo()),
       ...SIZES.map((size, i) => h("button", { type: "button", "data-size": size, "aria-label": `${["İnce", "Orta", "Kalın", "Çok kalın"][i]} çizgi`, style: `--d:${8 + i * 9}px`, onclick: () => this.pickSize(size) })),
       act("Temizle", "oy-clear", () => this.clear()), act("Sayfa", "oy-page", () => this.choose()),
-      act("Kaydet", "oy-save", () => void this.save(), "wide"));
+      this.saveButton);
     this.desk = h("div", { className: "by-desk", hidden: true }, colors, this.paper, tools);
     this.chooser = h("div", { className: "oy-panel" }, h("h2", {}, "Hangi sayfayı boyayalım?"),
       h("div", { className: "by-pages" },
@@ -108,11 +112,18 @@ export class Boyama {
     this.base.getContext("2d")!.clearRect(0, 0, PAPER.w, PAPER.h);
     this.redraw();
     this.dirty = false;
+    this.keep(false);
     this.chooser.hidden = true;
     this.desk.hidden = false;
     // Boyama sayfasında ilk iş çoğu zaman alan doldurmaktır.
     this.pickTool(drawn ? "bucket" : "brush");
     this.resize();
+  }
+
+  /** Havadan basan kişi alttaki yazıya bakmıyor; kaydedildiği düğmenin üstünde yazar. */
+  private keep(saved: boolean): void {
+    this.saved = saved;
+    this.saveButton.lastChild!.textContent = saved ? "Kaydedildi" : "Kaydet";
   }
 
   resize(): void {
@@ -252,6 +263,7 @@ export class Boyama {
     this.g.globalCompositeOperation = "source-over";
     this.ops.push(op);
     this.dirty = true;
+    this.keep(false);
     // Eski işler tek resimde birleşir; geri alınamazlar ama bellek büyümez.
     while (this.ops.length > UNDOS) this.apply(this.base.getContext("2d")!, this.ops.shift()!);
   }
@@ -267,6 +279,7 @@ export class Boyama {
     if (!this.ops.pop()) return this.deps.tell("Geri alınacak bir şey yok.");
     this.redraw();
     this.dirty = true;
+    this.keep(false);
     this.deps.play("undo");
   }
 
@@ -284,6 +297,7 @@ export class Boyama {
   /** Yalnızca resim kaydedilir; kamera görüntüsü hiçbir zaman içine girmez. */
   async save(): Promise<boolean> {
     this.finish(0, performance.now());
+    if (this.saved) return this.deps.tell("Bu resim zaten kaydedildi."), true;
     const out = canvas("");
     const g = out.getContext("2d")!;
     g.fillStyle = "#fff";
@@ -295,6 +309,7 @@ export class Boyama {
     const result = blob ? await this.deps.save(new Uint8Array(await blob.arrayBuffer())) : { ok: false, message: "Resim hazırlanamadı." };
     if (result.ok) {
       this.dirty = false;
+      this.keep(true);
       this.deps.play("save");
     }
     this.deps.tell(result.message);

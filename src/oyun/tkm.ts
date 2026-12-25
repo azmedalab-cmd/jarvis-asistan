@@ -1,4 +1,4 @@
-import { mix, pick, Round, type Input, type Random, type Skill } from "./kit";
+import { leading, mix, pick, Round, type Input, type Random, type Skill } from "./kit";
 import { signOf } from "./isaret";
 import { handAt, type Shape } from "./ogret";
 import { write } from "./resim";
@@ -56,7 +56,8 @@ export class TasKagitMakas extends Round {
       }
       if (word >= 3) this.go("read");
     } else if (this.state === "read") {
-      const move = hands.map(moveOf).find(Boolean);
+      const hand = leading(hands);
+      const move = hand && moveOf(hand);
       if (!move) this.seen = undefined;
       else if (this.seen?.move === move) this.seen.for += dt;
       else this.seen = { move, for: 0 };
