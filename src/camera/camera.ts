@@ -87,6 +87,8 @@ const LIPS_MS = 45;
 const POSTURE_MS = 10_000;
 /** Ana ekran görünürken baş bu aralıkla izlenir; göz ona yumuşakça bakar. */
 const GAZE_MS = 95;
+/** Yüzü bu kadar süredir okunmayan kişinin başı izlenmez. */
+const HEAD_KEPT_MS = 20_000;
 /** İz bu kadar süre yer vermediyse göz, yüz modelinin seyrek okumalarıyla yetinir. */
 const TRAIL_LOST_MS = 450;
 const POSTURE_FAST_MS = 150;
@@ -190,6 +192,8 @@ export class Camera {
   private gazing = new Gaze();
   /** Yüz modelinin bulduğu, izin henüz almadığı yer */
   private headSeen?: HeadSeen | undefined;
+  /** Yüzün en son okunduğu an */
+  private headAt = -Infinity;
   /** İzin başı en son verdiği an */
   private trailAt = -Infinity;
   private nod = new Nod();
@@ -801,10 +805,12 @@ export class Camera {
       if (!looks.length) continue;
       const head = looks.includes("motion") ? this.headSeen : undefined;
       if (head) this.headSeen = undefined;
-      eye.look(frame, looks, now, this.cameAt, head);
+      // Baş yalnızca yüzü görülen biri varken izlenir.
+      const trail = !this.stage && !this.studio && this.pace !== "game" && now - this.headAt < HEAD_KEPT_MS;
+      eye.look(frame, looks, now, this.cameAt, trail, head);
       // Başın deseni, yüzün okunduğu kareden alınır; o kareye izi süren de bakmış olmalı.
       const { hands } = this.eyes;
-      if (eye.model === "face" && !this.stage && !this.studio && this.pace !== "game" && !hands.busy && hands.saw !== frame.timestamp) hands.look(frame, ["motion"], (this.motionAt = now), this.cameAt);
+      if (eye.model === "face" && !this.stage && !this.studio && this.pace !== "game" && !hands.busy && hands.saw !== frame.timestamp) hands.look(frame, ["motion"], (this.motionAt = now), this.cameAt, true);
     }
   }
 
@@ -834,7 +840,7 @@ export class Camera {
     }
     if (eye.model === "hands") {
       const looks: Look[] = [];
-      if (now - this.motionAt > (near || this.studio ? 600 : this.visible && this.pace === "full" && !this.presence.away ? GAZE_MS : 200 * this.slow)) {
+      if (now - this.motionAt > (near || this.studio ? 600 : this.visible && this.pace === "full" && now - this.headAt < HEAD_KEPT_MS ? GAZE_MS : 200 * this.slow)) {
         looks.push("motion");
         this.motionAt = now;
       }
@@ -1028,6 +1034,7 @@ export class Camera {
         const { box } = s.face;
         const now = performance.now();
         this.headSeen = { box, at: s.came };
+        this.headAt = now;
         // İz sürerken yeri o verir: yüz okuması birkaç kare geriden gelir, gözü geri çekmesin.
         if (now - this.trailAt > TRAIL_LOST_MS) this.gazing.see({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, now);
       }

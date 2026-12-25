@@ -85,6 +85,26 @@ function glide(axis: Axis, dt: number): number {
 
 // ---- Başın izi ----
 
+/**
+ * Başın aranacağı küçük kare (~160 × 120). `shrink` gibi her pikseli toplamaz, her noktada dördünü okur: baş büyüktür,
+ * sürekli çalışan bu iz ise ucuz olmalıdır.
+ */
+export function thumb(raw: Uint8Array, { offset, stride }: { offset: number; stride: number }, step: number, width: number, height: number): Gray {
+  const k = Math.max(1, Math.round(width / 160));
+  const small = { width: Math.floor(width / k), height: Math.floor(height / k) };
+  const data = new Uint8Array(small.width * small.height);
+  const [a, b] = [Math.floor(k / 4), Math.floor((k * 3) / 4)];
+  for (let y = 0, i = 0; y < small.height; y++) {
+    const up = offset + (y * k + a) * stride;
+    const down = offset + (y * k + b) * stride;
+    for (let x = 0; x < small.width; x++, i++) {
+      const [l, r] = [(x * k + a) * step, (x * k + b) * step];
+      data[i] = (raw[up + l]! + raw[up + r]! + raw[down + l]! + raw[down + r]!) >> 2;
+    }
+  }
+  return { ...small, data };
+}
+
 const [COLUMNS, ROWS] = [9, 11];
 /** İki bakış arasında başın aranacağı en uzak yer (küçük karede piksel) */
 const REACH = 12;

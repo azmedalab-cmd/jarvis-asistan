@@ -3,8 +3,7 @@ import loader from "@mediapipe/tasks-vision/vision_wasm_module_internal.js?url";
 import binary from "@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url";
 import { FaceLandmarker, HandLandmarker, ObjectDetector, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { cached } from "../voice/download";
-import { shrink } from "./flow";
-import { HeadTrail, type HeadSeen } from "./gaze";
+import { HeadTrail, thumb, type HeadSeen } from "./gaze";
 import type { Box, Point } from "./hands";
 import { headOf, motionBetween, Usual, type FaceReading, type Found } from "./see";
 import { mark } from "../i18n/mark";
@@ -18,7 +17,7 @@ import { mark } from "../i18n/mark";
  */
 export type Model = "hands" | "hand" | "body" | "face" | "things";
 export type Look = Model | "motion";
-export type ToVision = { type: "load"; look: Model; cpu: boolean } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number; came: number; head?: HeadSeen | undefined };
+export type ToVision = { type: "load"; look: Model; cpu: boolean } | { type: "frame"; frame: VideoFrame; looks: Look[]; at: number; came: number; head?: HeadSeen | undefined; trail?: boolean | undefined };
 export interface Sight {
   type: "sight";
   at: number;
@@ -123,15 +122,15 @@ const trail = new HeadTrail();
 const usual = new Usual(SMALL.width, SMALL.height);
 
 /** Karenin parlaklık katmanı doğrudan okunur; tuvale çizip geri okumak bunun yüzlerce katı sürüyor. */
-async function motion(frame: VideoFrame, came: number, seen?: HeadSeen): Promise<Pick<Sight, "motion" | "fresh" | "head">> {
+async function motion(frame: VideoFrame, came: number, seen?: HeadSeen, tracking = false): Promise<Pick<Sight, "motion" | "fresh" | "head">> {
   const size = frame.allocationSize();
   if (raw.length !== size) raw = new Uint8Array(size);
   const [plane] = await frame.copyTo(raw);
   // Kameralar parlaklığı ayrı katmanda verir (I420, NV12); renkli biçimlerde yeşil kanal yeterlidir.
   const step = /^(RGB|BGR)/.test(frame.format ?? "") ? 4 : 1;
   const { width, height } = frame.visibleRect!;
-  const gray = shrink(raw, { offset: plane!.offset + (step > 1 ? 1 : 0), stride: plane!.stride }, step, width, height);
-  const head = trail.step(gray, came, seen);
+  // Kimse yokken baş izlenmez.
+  const head = tracking ? trail.step(thumb(raw, { offset: plane!.offset + (step > 1 ? 1 : 0), stride: plane!.stride }, step, width, height), came, seen) : undefined;
   if (came - beforeAt < MOTION_MS) return { head };
   const now = new Uint8Array(SMALL.width * SMALL.height);
   for (let y = 0, i = 0; y < SMALL.height; y++) {
@@ -146,13 +145,13 @@ async function motion(frame: VideoFrame, came: number, seen?: HeadSeen): Promise
 
 const plain = ({ x, y, z }: Point): Point => ({ x, y, z });
 
-async function look({ frame, looks, at, came, head }: Extract<ToVision, { type: "frame" }>): Promise<Sight> {
+async function look({ frame, looks, at, came, head, trail: tracking }: Extract<ToVision, { type: "frame" }>): Promise<Sight> {
   const started = performance.now();
   const width = frame.displayWidth;
   const height = frame.displayHeight;
   const aspect = width / height;
   const sight: Sight = { type: "sight", at, came, aspect, took: 0 };
-  if (looks.includes("motion")) Object.assign(sight, await motion(frame, came, head));
+  if (looks.includes("motion")) Object.assign(sight, await motion(frame, came, head, tracking));
   if ((looks.includes("hands") || looks.includes("hand")) && hands) {
     const found = hands.detectForVideo(frame, at);
     sight.hands = found.landmarks.map((h) => h.map(plain));

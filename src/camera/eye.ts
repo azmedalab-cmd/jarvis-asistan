@@ -39,11 +39,11 @@ export class Eye {
     this.stop();
   }
 
-  look(frame: VideoFrame, looks: Look[], at: number, came: number, head?: HeadSeen): void {
+  look(frame: VideoFrame, looks: Look[], at: number, came: number, trail?: boolean, head?: HeadSeen): void {
     this.busy = true;
     this.saw = frame.timestamp;
     const copy = frame.clone();
-    this.send({ type: "frame", frame: copy, looks, at, came, head }, [copy]);
+    this.send({ type: "frame", frame: copy, looks, at, came, trail, head }, [copy]);
   }
 
   stop(): void {
