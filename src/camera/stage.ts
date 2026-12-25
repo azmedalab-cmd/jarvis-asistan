@@ -132,7 +132,7 @@ export function ahead(p: Moving, ms: number): { x: number; y: number } {
 /**
  * Nokta kaç ms sonra `y` yüksekliğine iner ya da çıkar? Sayım karenin anından (`at`) başlar; oraya gitmiyorsa `Infinity`.
  * Vuruşta sesi beklemeden başlatmak için: `at + arrival(parmak, y) - performance.now()` ses kartının gecikmesinden azsa
- * çalın, ~45 ms'den uzaksa sonraki kareyi bekleyin. Çaldıktan sonra el inmeyi bırakmadan (`vy` sıfıra yakın ya da eksi)
+ * çalın, ~45 ms'den uzaksa sonraki kareyi bekleyin. Yalnızca inerken (`vy` > 0,1) sayın. Çaldıktan sonra el inmeyi bırakmadan (`vy` sıfıra yakın ya da eksi)
  * yenisini beklemeyin: çizgiye varmadan çalınan vuruş, aynı inişte ikinci kez sayılır.
  * Gerçek denemede kullanıcının vuruşları ekranın yalnızca onda biri kadardı ve sabit çizginin (0,60) hemen üstünde durup
  * sayılmayanlar oldu: çalgının yüzeyi elin dinlendiği yere yakın olsun ya da inişin durması da vuruş sayılsın.
@@ -202,6 +202,9 @@ export class Motion {
     this.reads = [];
   }
 }
+
+/** Elin hızı ile parmağın ele göre hızının toplamı. Giden elde ters yöne sıçrayan parmak yanlış okunmuştur; o an hızı yoktur. */
+const joined = (hand: number, own: number): number => (Math.abs(hand) > MOVES / 2 && hand * (hand + own) < 0 ? 0 : hand + own);
 
 class Spot {
   private x = new Motion();
@@ -309,9 +312,6 @@ interface Track {
   /** İzin hızı */
   glide: Spot;
   gliding: Moving;
-  /** Parmak uçlarının avuca göre hareketi */
-  tips: Spot[];
-  tipping: Moving[];
   firstAt: number;
   palm: Spot;
   spots: Spot[];
@@ -362,21 +362,24 @@ export class StageHands {
 
   /** Elin `at` anındaki hâli */
   private shown(track: Track): StageHand {
-    const { hand, trail, gliding, tipping, seenAt, missed } = track;
+    const { hand, trail, gliding, seenAt, missed } = track;
     const known = Math.max(seenAt, trail.at);
     const moved = trail.at > seenAt ? trail.moved : undefined;
     // Elin tamamı desenle taşınır; parmağın ele göre hareketi modelin ölçtüğü hızla sürer.
     const s = Math.min(FAR_MS, known - seenAt) / 1000;
-    const carry = <T extends Moving>(p: T, own = { vx: 0, vy: 0 }): T => (moved ? { ...p, x: p.x - moved.x + own.vx * s, y: p.y + moved.y + own.vy * s, vx: gliding.vx + own.vx, vy: gliding.vy + own.vy } : p);
+    const carry = <T extends Moving>(p: T): T => {
+      const [vx, vy] = [p.vx - hand.vx, p.vy - hand.vy];
+      return moved ? { ...p, x: p.x - moved.x + vx * s, y: p.y + moved.y + vy * s, vx: joined(gliding.vx, vx), vy: joined(gliding.vy, vy) } : p;
+    };
     // Hızlı inen eli model gözden kaçırır, 0,15-0,3 saniye sonra aşağıda bulur. Desen de kaybolduysa el gidişini sürdürür:
     // son yerinde dursaydı, tahminle çalınan vuruş el bulununca bir daha sayılırdı.
     const lost = missed > 0 && !trail.ok;
     const passed = this.at - known;
-    const go = <T extends Moving>(p: T, own?: Moving): T => {
-      const q = carry(p, own);
+    const go = <T extends Moving>(p: T): T => {
+      const q = carry(p);
       return passed > 0 ? { ...q, ...ahead(q, passed), ...(lost && passed >= COAST_MS && { vx: 0, vy: 0 }) } : q;
     };
-    return { ...go(hand), lost, points: hand.points.map((p) => go(p)), fingers: hand.fingers.map((p, i) => go(p, tipping[i])), confidence: hand.confidence * (lost ? 0.7 : 0.9) ** missed };
+    return { ...go(hand), lost, points: hand.points.map(go), fingers: hand.fingers.map(go), confidence: hand.confidence * (lost ? 0.7 : 0.9) ** missed };
   }
 
   update(f: StageInput): StageHand[] {
@@ -414,7 +417,7 @@ export class StageHands {
     }
     for (const track of this.tracks) {
       if (done.has(track) || f.at <= track.seenAt || (f.solo && this.tracks.length > 1)) continue;
-      if (!track.missed++) [track.palm, ...track.spots, ...track.tips].forEach((s) => s.rest());
+      if (!track.missed++) [track.palm, ...track.spots].forEach((s) => s.rest());
     }
     const before = this.tracks.length;
     this.tracks = this.tracks.filter((t) => t.trail.ok || f.at - Math.max(t.seenAt, t.trail.at) < LOST_MS);
@@ -423,7 +426,7 @@ export class StageHands {
       if (this.tracks.length >= 2) break;
       const hand: StageHand = { id: this.nextId++, x: 0, y: 0, vx: 0, vy: 0, side: "right", facing: "palm", turn: 1, grip: "none", roll: 0, size: 0, confidence: 0, lost: false, fingers: [], points: [] };
       const track: Track = {
-        hand, missed: 0, trail: new Trail(), glide: new Spot(), gliding: { x: 0, y: 0, vx: 0, vy: 0 }, tips: FINGERS.map(() => new Spot()), tipping: [],
+        hand, missed: 0, trail: new Trail(), glide: new Spot(), gliding: { x: 0, y: 0, vx: 0, vy: 0 },
         calmAt: f.at, seenAt: f.at, firstAt: f.at, palm: new Spot(), spots: Array.from({ length: 21 }, () => new Spot()), bends: FINGERS.map(() => new Motion()), vote: 0, turn: 0,
       };
       this.move(track, h, f);
@@ -443,13 +446,15 @@ export class StageHands {
     const { hand } = track;
     // Süzgeç, son okumalardan geçen doğruyu izler; ani dönen elde o doğru eli ıskalar. El hareketliyken okunan yer olduğu gibi alınır.
     const live = clamp((track.trail.then(f.at)?.speed ?? 0) / LIVE);
-    const place = (s: Spot, x: number, y: number): Moving => {
-      const p = s.next({ x, y }, f.at);
-      return { ...p, x: p.x + (x - p.x) * live, y: p.y + (y - p.y) * live };
-    };
-    const points = track.spots.map((s, i) => place(s, 1 - h.points[i]!.x, h.points[i]!.y));
-    const middleOf = middle({ points: h.points.map((p) => ({ x: 1 - p.x, y: p.y })) });
-    track.tipping = track.tips.map((s, i) => s.next({ x: 1 - h.points[JOINTS[i]![3]!]!.x - middleOf.x, y: h.points[JOINTS[i]![3]!]!.y - middleOf.y }, f.at));
+    const read = h.points.map((p) => ({ x: 1 - p.x, y: p.y }));
+    const center = middle({ points: read });
+    const smooth = track.palm.next(center, f.at);
+    const palm = { ...smooth, x: smooth.x + (center.x - smooth.x) * live, y: smooth.y + (center.y - smooth.y) * live };
+    // Parmaklar avuca göre süzülür: bir okumada sıçrayan parmak elin hızıyla karışmasın.
+    const points = track.spots.map((s, i): Moving => {
+      const p = s.next({ x: read[i]!.x - center.x, y: read[i]!.y - center.y }, f.at);
+      return { x: palm.x + p.x, y: palm.y + p.y, vx: joined(palm.vx, p.vx), vy: joined(palm.vy, p.vy) };
+    });
     if (h.side) {
       const { side, score } = h.side;
       const vote = clamp(Math.log(score / Math.max(1e-3, 1 - score)), 0, VOTE);
@@ -473,7 +478,7 @@ export class StageHands {
     track.trail.anchor(this.shots, h.points, f.at);
     track.hand = {
       ...hand,
-      ...place(track.palm, middleOf.x, middleOf.y),
+      ...palm,
       grip: gripOf(h.points, f.aspect, hand.grip),
       roll: Math.atan2(wrist.x - base.x, wrist.y - base.y),
       size: h.size,
