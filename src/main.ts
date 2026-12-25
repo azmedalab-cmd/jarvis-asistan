@@ -20,6 +20,7 @@ import { $, h } from "./dom";
 import { setupLook, setupSaid, showStatus } from "./look";
 import { applySkin, colorOf } from "./look-settings";
 import { Aurora } from "./aurora";
+import { handView } from "./camera/hand-view";
 import { mirror } from "./camera/picture";
 import { edgeAllowed, EdgeLight } from "./edge";
 import { MODE_COLORS, openModeLight } from "./core/mode-color";
@@ -243,6 +244,7 @@ if (window.jarvis) {
     showCamera();
     if (!assistant.camera!.wanted) desk.forget();
   });
+  handView(assistant.camera, document.querySelector<HTMLElement>(".stage")!, () => windowVisible && !["atolye", "oyun", "spor"].some((k) => k in document.body.dataset));
 
   platform.pilot?.watch((on, why) => {
     document.body.dataset.pilot = on ? "on" : "";

@@ -37,6 +37,8 @@ export interface Hand {
   roll: number;
   confidence: number;
   lost: boolean;
+  /** Çizilecek 21 nokta, penceredeki yerleriyle */
+  points?: { x: number; y: number }[];
 }
 
 type Mode = "turn" | "move" | "part";

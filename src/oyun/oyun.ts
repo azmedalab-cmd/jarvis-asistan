@@ -2,6 +2,7 @@ import type { Camera } from "../camera/camera";
 import type { StageFrame, StageWants } from "../camera/stage";
 import type { GameRecord } from "../core/types";
 import { h, icon } from "../dom";
+import { HandLayer, LightHands, type LitHand } from "../camera/light";
 import { Reader } from "./eller";
 import { clamp, Skill, type Hand, type Input, type Round } from "./kit";
 import { GAMES, type Game } from "./liste";
@@ -49,6 +50,8 @@ const BAR_PX = 80;
  *
  * Dışarıdan kullanım: `open("balon")` (kimlikler `liste.ts` içinde), `tell`.
  */
+const lit = (x: Hand): LitHand => ({ id: x.id, points: x.points, pinch: x.down, faint: x.lost || x.sure < 0.4 });
+
 export class Oyun {
   private root: HTMLElement;
   private video = h("video", { muted: true, autoplay: true, playsInline: true, "aria-hidden": "true" });
@@ -74,6 +77,9 @@ export class Oyun {
   private wanted = 0;
   private size = { w: 1, h: 1, scale: 1 };
   private cursors: HTMLElement[] = [];
+  /** Oyun sırasında eller oyunun kendi tuvaline, seçim ekranında düğmelerin üstüne çizilir. */
+  private lights = new LightHands();
+  private overlay = new HandLayer("oy-lights");
   private aimed = new Set<Element>();
   private raf = 0;
   private last = 0;
@@ -98,6 +104,7 @@ export class Oyun {
       this.video, this.canvas, this.hudBox, this.panel,
       h("div", { className: "oy-bar" }, button(t("Kapat"), "close", () => this.close()), this.toMenu),
       this.note, this.marks);
+    this.marks.append(this.overlay.root);
     document.body.append(this.root);
     document.body.dataset.oyun = "open";
     this.listen();
@@ -290,6 +297,7 @@ export class Oyun {
     if (!this.asleep) this.deps.camera.closeStage();
     this.video.srcObject = null;
     this.canvas.width = this.canvas.height = 0;
+    this.overlay.drop();
     dropSprites();
     this.root.remove();
     delete document.body.dataset.oyun;
@@ -367,7 +375,7 @@ export class Oyun {
     this.drain(round);
     round.draw(g, input);
     this.effects.draw(g, input.dt);
-    for (const x of input.hands) if (!x.lost) cursor(g, x, x.down);
+    this.showHands(input);
     if (this.paused) write(g, this.game!.wants.body ? t("Sizi göremiyorum") : t("Elinizi göremiyorum"), input.width / 2, 0.5, 0.08, "#ffffff");
     else if (round.ticking && round.left < 5.05 && Math.ceil(round.left) !== this.lastTick && round.left > 0) {
       this.lastTick = Math.ceil(round.left);
@@ -396,7 +404,7 @@ export class Oyun {
     g.globalAlpha = clamp((1 - k) * 3);
     write(g, String(3 - step), input.width / 2, 0.46, 0.3, "#ffffff", 1.15 - 0.15 * clamp(k * 5));
     g.globalAlpha = 1;
-    for (const x of input.hands) if (!x.lost) cursor(g, x, x.down);
+    this.showHands(input);
   }
 
   private drain(round: Round): void {
@@ -422,6 +430,12 @@ export class Oyun {
   }
 
   // ---- Elle basılan düğmeler ----
+
+  /** Kameradaki el ışıklı çizgidir, fare halka. */
+  private showHands({ hands, now }: Input): void {
+    this.lights.draw(this.g, hands.map(lit), now);
+    for (const x of hands) if (!x.points.length) cursor(this.g, x, x.down);
+  }
 
   private useButtons(hands: Hand[]): void {
     const aimed = new Set<Element>();
@@ -450,6 +464,8 @@ export class Oyun {
   private showCursors(hands: Hand[]): void {
     const { cursors } = this;
     const shown = hands.filter((x) => x.points.length);
+    const { w, h: high } = this.size;
+    this.overlay.draw(shown.map((x) => ({ ...lit(x), points: x.points.map((p) => ({ x: (p.x * high) / w, y: p.y })) })), performance.now());
     while (cursors.length < shown.length) {
       const el = h("i", { className: "oy-hand" });
       this.marks.append(el);

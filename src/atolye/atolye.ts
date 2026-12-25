@@ -15,6 +15,7 @@ import { partInfo } from "./parts";
 import { forJarvis, readWish, spoken, toEnglish, type View, type Wish } from "./words";
 import { t } from "../i18n";
 import { mark } from "../i18n/mark";
+import { HandLayer } from "../camera/light";
 import { showPicture } from "../camera/picture";
 
 export interface AtolyeDeps {
@@ -83,6 +84,8 @@ export class Atolye {
   private stage: Stage;
   private grips: Grips;
   private hands: Hand[] = [];
+  /** Kameranın 30 karesi ekranda akıcı görünsün diye noktalar yumuşakça izlenir. */
+  private lights = new HandLayer("at-lights", 0.04);
   private cursors: { el: HTMLElement; x: number; y: number; id: number }[] = [];
   private hover?: Mark;
   private labels: Mark[] = [];
@@ -109,6 +112,7 @@ export class Atolye {
       h("div", { className: "at-foot" }, this.caption, this.cards, this.note,
         h("form", { onsubmit: (e: Event) => this.submit(e) }, this.input, h("button", { type: "submit" }, t("Gönder"))), this.credit),
       this.picker);
+    this.marks.append(this.lights.root);
     document.body.append(this.root);
     document.body.dataset.atolye = "open";
     this.stage = new Stage(this.canvas, {
@@ -174,6 +178,7 @@ export class Atolye {
     this.video.srcObject = null;
     this.stopWorker();
     this.stage.dispose();
+    this.lights.drop();
     this.root.remove();
     delete document.body.dataset.atolye;
     void this.deps.models.glass(false);
@@ -212,7 +217,7 @@ export class Atolye {
   private see(frame: StudioFrame): void {
     if (this.closed) return;
     const { aspect } = this.stage;
-    this.setHands(frame.hands.map(({ id, grip, roll, confidence, lost, ...hand }) => ({ id, grip, roll, confidence, lost, ...place(frame, hand, aspect) })), frame.at);
+    this.setHands(frame.hands.map(({ id, grip, roll, confidence, lost, points, ...hand }) => ({ id, grip, roll, confidence, lost, points: points.map((p) => place(frame, p, aspect)), ...place(frame, hand, aspect) })), frame.at);
   }
 
   /** Elleri uygular; denemede kamera yerine buradan verilir. */
@@ -242,7 +247,7 @@ export class Atolye {
     }
     while (cursors.length > hands.length) cursors.pop()!.el.remove();
     const k = 1 - Math.exp(-dt / 0.045);
-    let moving = false;
+    let moving = this.lights.draw(hands.map((x) => ({ id: x.id, points: x.points ?? [], pinch: x.grip === "pinch", faint: x.lost || x.confidence < 0.4 })), performance.now());
     hands.forEach((hand, i) => {
       const c = cursors[i]!;
       if (c.id !== hand.id) Object.assign(c, { id: hand.id, x: hand.x, y: hand.y });

@@ -4,6 +4,7 @@ import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
 import { shrink } from "./flow";
 import { Gaze, type GazePoint, type HeadSeen } from "./gaze";
+import type { LitHand } from "./light";
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { Hush } from "./hush";
 import { describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Found } from "./see";
@@ -87,6 +88,8 @@ const LIPS_MS = 45;
 const POSTURE_MS = 10_000;
 /** Ana ekran görünürken baş bu aralıkla izlenir; göz ona yumuşakça bakar. */
 const GAZE_MS = 95;
+/** Çizilen el, bu kadar süre yeni okuma gelmezse söner. */
+const LIT_MS = 400;
 /** Yüzü bu kadar süredir okunmayan kişinin başı izlenmez. */
 const HEAD_KEPT_MS = 20_000;
 /** İz bu kadar süre yer vermediyse göz, yüz modelinin seyrek okumalarıyla yetinir. */
@@ -272,6 +275,14 @@ export class Camera {
   get gaze(): GazePoint | undefined {
     return this.state === "on" ? this.gazing.at(performance.now()) : undefined;
   }
+  /** Elle yönetirken görünen eller, çizilmek için: noktalar 0-1 arasında ve aynalıdır. Görünmüyorsa boş */
+  lit(now: number): LitHand[] {
+    const { hands, at } = this.litHands;
+    if (this.state !== "on" || now - at > LIT_MS) return [];
+    const pinch = this.handState === "pinch";
+    return hands.map((h, id) => ({ id, points: h.map((p) => ({ x: 1 - p.x, y: p.y })), pinch, faint: this.handState === "busy" || this.handState === "none" }));
+  }
+  private litHands: { hands: Point[][]; at: number } = { hands: [], at: -Infinity };
   private seated(here: boolean): void {
     this.seats.forEach((fn) => fn(here));
   }
@@ -1164,6 +1175,7 @@ export class Camera {
       return;
     }
     this.onHands?.(hands);
+    this.litHands = { hands, at: performance.now() };
     if (hands.length) {
       this.handAt = s.at;
       this.back(s.at);
