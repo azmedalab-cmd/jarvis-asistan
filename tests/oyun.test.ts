@@ -329,6 +329,26 @@ describe("el okuma", () => {
     expect(leading([lap, up])?.id).toBe(2);
     expect(leading([{ ...lap, down: true }, up])?.id).toBe(1);
   });
+  it("bir an beliren küçük, ters vücut oyuncu sanılmaz; oyuncu uzaklaşırsa yeni boyu öğrenilir", () => {
+    const seen = (k: number, flip: number, x = 0.5) => ({
+      ...frame(0, []), fresh: "body" as const,
+      body: { points: Array.from({ length: 33 }, (_, i) => ({ ...point(i === 11 ? x - 0.09 * k : i === 12 ? x + 0.09 * k : x, i > 10 ? 0.5 : 0.5 - 0.25 * k * flip), seen: 1 })), world: [], crouch: 0, confidence: 1, lost: false },
+    });
+    const reader = new Reader();
+    const play = (from: number, to: number, f: StageFrame) => { for (let t = from; t < to; t += 33) reader.see({ ...f, at: t }, 16 / 9); };
+    play(0, 2000, seen(1, 1));
+    const { head } = reader.player(2000)!;
+    play(2000, 3400, seen(0.5, -1, 0.7));
+    expect(reader.player(2600)?.head).toEqual(head);
+    expect(reader.player(3400)).toBeUndefined();
+    play(3400, 3500, seen(1, 1));
+    expect(reader.player(3500)?.head.x).toBeCloseTo(head.x);
+    // Yan dönmek ve eğilmek boyu bu kadar değiştirmez.
+    play(3500, 4000, seen(0.8, 1));
+    expect(reader.player(4000)?.shoulders[1].x).toBeCloseTo(1.017, 2);
+    play(4000, 6400, seen(0.4, 1));
+    expect(reader.player(6400)?.head.y).toBeCloseTo(0.4);
+  });
   it("omuzları görünmeyen oyuncu yok sayılır", () => {
     const points = Array.from({ length: 33 }, (_, i) => ({ ...point(i === 11 ? 0.4 : i === 12 ? 0.6 : 0.5, i ? 0.7 : 0.4), seen: 1 }));
     const f = { ...frame(0, []), body: { points, world: [], crouch: 0.2, confidence: 1, lost: false } };
@@ -384,7 +404,7 @@ describe("boyama", () => {
       const spans = flood(data, undefined, w, h, start % w, Math.floor(start / w));
       const got = new Set<number>();
       for (let i = 0; i < spans.length; i += 3) for (let x = spans[i + 1]!; x < spans[i + 2]!; x++) got.add(spans[i]! * w + x);
-      expect([...got].sort((a, b) => a - b), `tohum ${seed}`).toEqual([...grown].sort((a, b) => a - b));
+      expect(got.size === grown.size && [...got].every((i) => grown.has(i)), `tohum ${seed}`).toBe(true);
     }
   });
   it("tam çizgiye basınca yanındaki boşluk dolar, kağıdın dışı boştur", () => {
