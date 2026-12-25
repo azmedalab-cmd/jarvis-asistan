@@ -754,8 +754,10 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
       for (let n = 0; n < STEPS; n++) {
         const from2 = STEPS + way * n;
         const part2 = way > 0 ? from2 : from2 - 1;
-        const s = share((n + 1) / STEPS);
-        const angle = mix(turnA[part2], turnB[part2], s) + (fold ? way * fold((n + 1) / STEPS) : 0);
+        const rest = (n + 1) / STEPS;
+        const s = share(rest);
+        const soft = s + 1.05 * s * (1 - s) * Math.max(0, 1 - rest * 2.5);
+        const angle = mix(turnA[part2], turnB[part2], soft) + (fold ? way * fold(rest) : 0);
         const far = mix(long(a, part2), long(b, part2), s) * way * size;
         out.x[from2 + way] = out.x[from2] + Math.cos(angle) * far;
         out.y[from2 + way] = out.y[from2] + Math.sin(angle) * far;
@@ -1089,7 +1091,7 @@ void main() {
   float d = mix(max(abs(s) - w, -end), length(vec2(over, s)) - w, uShape.y);
   // Yürüyen uç yuvarlaktır, varınca işaretteki gibi düz kesilir.
   float front = past * uLong;
-  d = mix(length(vec2(max(w - front, 0.0), s)) - w, d, smoothstep(0.98, 1.08, uDraw));
+  d = mix(length(vec2(max(w - front, 0.0), s)) - w, d, smoothstep(1.0, 1.06, uDraw));
   float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0) * color.a;
   float far = max(d, 0.0);
   float halo = exp(-far / mix(6.5, 9.0, hot)) * smoothstep(29.0, 12.0, far) * (0.05 * uShape.y + 0.34 * e + 0.22 * run + 0.6 * uFlash + 0.12 * uBlush + 0.55 * hot + 0.3 * glint) * smoothstep(0.0, 3.0, w);
@@ -1300,16 +1302,18 @@ void main() {
 
   // design/canli/sign.ts
   var AWAKE = {
-    ring: { x: 0, y: 0, out: 0, in: 0, hot: 0, bloom: 0, fibre: 0, show: 0 },
+    ring: { out: 0, in: 0, hot: 0, bloom: 0, fibre: 0, show: 0 },
+    spark: { at: 0, bloom: 0, show: 0 },
     hoop: 9,
+    gap: 1,
     wings: 1,
     cool: 9,
-    trail: 0,
     fold: () => 0,
     share: () => 1,
     turn: 1,
     glint: -9999,
     mark: 0,
+    zoom: 1,
     grow: 1,
     pupil: 1,
     shine: 1,
@@ -1318,9 +1322,13 @@ void main() {
     reveal: 1
   };
   var SCORES = {
-    full: { fall: [0.1, 0.66], core: [0.64, 1.02], hoop: [0.86, 1.42], wings: [1.2, 1.74], fold: [1.3, 1.98], glint: [1.88, 2.3], beat: [2.28, 3.02], light: [2.5, 3.7], end: 3.7 },
-    short: { fall: [-0.1, 0.02], core: [0, 0.2], hoop: [0.03, 0.26], wings: [0.04, 0.26], fold: [0.05, 0.34], glint: [0.2, 0.42], beat: [0.4, 0.92], light: [0.56, 1.3], end: 1.3 }
+    full: { fall: [0.1, 0.72], core: [0.53, 0.95], hoop: [0.72, 1.3], wings: [0.8, 1.38], fold: [0.86, 1.62], glint: [1.6, 2.04], beat: [2.02, 2.76], light: [2.24, 3.5], end: 3.5 },
+    short: { fall: [-2, -1], core: [0, 0.22], hoop: [0.03, 0.27], wings: [0.04, 0.27], fold: [0.05, 0.36], glint: [0.22, 0.44], beat: [0.4, 0.94], light: [0.56, 1.3], end: 1.3 },
+    close: { fall: [0, 0.4], core: [0.27, 0.5], hoop: [0.36, 0.62], wings: [0.38, 0.64], fold: [0.38, 0.76], glint: [9, 10], beat: [0.72, 1.24], light: [0.84, 1.44], end: 1.44 }
   };
+  var PAST = 1.06;
+  var FLOOR = 246;
+  var TOP = 340;
   var part = (t, [a, b]) => clamp((t - a) / (b - a));
   var back = (u, over) => 1 + (over + 1) * (u - 1) ** 3 + over * (u - 1) ** 2;
   var hump = (u) => u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2;
@@ -1329,15 +1337,15 @@ void main() {
     return x * x * x * (x * (6 * x - 15) + 10) + 0.045 * hump((u - 0.62) / 0.38);
   };
   function sparkAt(u) {
-    const k = (1 - u) ** 1.9;
-    return [30 * Math.sin(u * 4.4 + 0.5) * k + 34 * k, -330 * k];
+    const y = (TOP + FLOOR) * clamp(u) ** 1.55 - TOP;
+    return [74 * Math.max(0, -y / TOP) ** 1.7, y];
   }
   function stage(score, t) {
-    const { fall, core, hoop, wings, fold, glint: glint2 } = score;
+    const { fall, core, hoop, wings, fold, glint: glint2, end } = score;
     const [from2, to2] = score.beat;
-    const fell = part(t, fall);
+    const fell = Math.max(0, (t - fall[0]) / (fall[1] - fall[0]));
+    const landed = Math.max(0, t - fall[1]);
     const open2 = part(t, core);
-    const [x, y] = sparkAt(smooth(fell) * 0.35 + fell * 0.65);
     const turn = beat(part(t, score.beat));
     const ready = 0.075 * hump(part(t, [from2 - 0.14, from2 + 0.2 * (to2 - from2)]));
     const lag = 0.16 * (to2 - from2);
@@ -1345,27 +1353,32 @@ void main() {
     const swell = smooth(part(t, [from2 + 0.1 * (to2 - from2), from2 + 0.62 * (to2 - from2)]));
     const grown = back(open2, 1.6);
     const flash = hump(part(t, [core[0] - 0.06, core[0] + 0.34]));
-    const drawn = (span, cool) => t < span[1] ? smooth(part(t, span)) * 0.6 + part(t, span) * 0.4 : 1.1 + (t - span[1]) * cool;
+    const drawn = (span, cool) => PAST * (1 - (1 - part(t, span)) ** 1.7) + Math.max(0, t - span[1]) * cool;
     return {
       ring: {
-        x: open2 > 0 ? 0 : x,
-        y: open2 > 0 ? 0 : y,
-        out: t < fall[0] ? 0 : mix(mix(3.4, CORE.out, grown), EYE.iris.r, swell),
+        out: mix(CORE.out * grown, EYE.iris.r, swell),
         in: mix(CORE.in * smooth(part(t, [core[0] + 0.07, core[1]])), EYE.pupil.r * 1.1, swell),
         hot: Math.max(1 - open2 * 1.3, flash * 0.8, 0.1 * hump(part(t, glint2))),
-        bloom: (0.35 + 0.65 * smooth(fell * 5)) * (1 + 0.9 * flash) * mix(1, 0.3, open2) * (1 + 0.06 * Math.sin(t * 21) * (1 - open2)),
+        // Işıma işaret durunca söner: logo düz hâliyle görünür.
+        bloom: (1 + 0.9 * flash) * (1 - open2) ** 0.7 + 0.12 * (1 - smooth(part(t, [core[1], core[1] + 0.3]))) + 0.2 * swell,
         fibre: swell,
-        show: smooth(part(t, [fall[0], fall[0] + 0.16])) * (1 - smooth(part(t, [from2 + 0.55 * (to2 - from2), from2 + 0.8 * (to2 - from2)])))
+        show: (open2 > 0 ? 1 : 0) * (1 - smooth(part(t, [from2 + 0.55 * (to2 - from2), from2 + 0.8 * (to2 - from2)])))
+      },
+      spark: {
+        at: fell,
+        bloom: smooth(fell * 5) * (1 + 1.5 * hump(landed / 0.22 + 0.25)) * (1 + 0.06 * Math.sin(t * 21)),
+        show: smooth(fell * 4) * (1 - smooth(landed / 0.16))
       },
       hoop: t < hoop[0] ? 0 : drawn(hoop, 1.7),
+      gap: smooth(part(t, [wings[0], wings[0] + 0.55 * (wings[1] - wings[0])])),
       wings: part(t, wings) ** 0.8,
       cool: 1 + Math.max(0, t - wings[1]) * 1.7,
-      trail: fell > 0 && open2 < 1 ? smooth(fell) * 0.35 + fell * 0.65 : 0,
       fold: (far) => 1.12 * (1 - back(part(t - 0.14 * (fold[1] - fold[0]) * far, fold), 1.15)),
       share,
       turn,
       glint: mix(-330, 330, part(t, glint2)) + (part(t, glint2) <= 0 || part(t, glint2) >= 1 ? -9999 : 0),
       mark: 1 - smooth(part(t, [from2 + 0.05, to2 - 0.04])),
+      zoom: 1.07 - 0.07 * smooth(part(t, [core[0], glint2[0] < end ? glint2[0] : from2])),
       grow: mix(CORE.out / EYE.iris.r, 1, swell),
       // Karanlıktan gelen gözbebeği büyüktür; ışıkta küçülür, sonra olağan hâline açılır.
       pupil: mix(1.24, 1, smooth(part(t, [to2 - 0.16, to2 + 0.1]))) - 0.2 * hump(part(t, [to2 - 0.1, to2 + 0.62])),
@@ -1589,7 +1602,7 @@ void main() {
     }
     /** Kapanış, açılışın tersi. Bitince ekran karanlıktır; `open` yeniden uyandırır. */
     close() {
-      return this.play("short", -1);
+      return this.play("close", -1);
     }
     /** Açılışı kesmeden hızlandırır. */
     skip() {
@@ -1862,7 +1875,7 @@ void main() {
         uRes: [w * dense, h * dense],
         uCenter: [eye.x * dense, mix(home, h / 2, smooth(go)) * dense],
         uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
-        uScale: unit2 * dense * zoom * mix(swell, MARK.scale, s.mark)
+        uScale: unit2 * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark)
       };
       const eyeUv = [eye.x / w, eye.y / h];
       const echo = { uEcho: this.echo, uEchoAt: this.echoAt };
@@ -1906,9 +1919,9 @@ void main() {
       const look = 1 - smooth(at * 2.5);
       const lid = life.lid * look;
       this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
-      const { ring } = s;
+      const { ring, spark } = s;
       if (ring.show > 3e-3 && ring.out > 0)
-        scene.ring(place, { uAt: [ring.x, ring.y], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
+        scene.ring(place, { uAt: [0, 0], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
       const open2 = s.turn > 0 ? clamp((1 - lid) * 10) : 0;
       if (open2 > 0)
         scene.eyeball(place, {
@@ -1943,9 +1956,11 @@ void main() {
       LINES.forEach((name, slot) => {
         const hoop = name === "lower";
         if (hoop ? s.hoop <= 0 : s.wings <= 0 || name === "crease" && s.turn <= 0) return;
-        scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
+        scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * s.gap * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
       });
-      if (s.trail > 0) scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75 * (1 - smooth((s.trail - 0.9) / 0.1) * 0.9)] });
+      if (!spark.show) return;
+      scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75] });
+      scene.ring(place, { uAt: sparkAt(spark.at), uSpread: 154, uOut: 3.6, uIn: 0, uHot: 1, uBloom: spark.bloom, uFibre: 0, uShow: spark.show });
     }
     /** Kapakların yeni biçimi; yalnızca bir şey kıpırdayınca hesaplanır. */
     shape(s, face) {
@@ -1959,7 +1974,7 @@ void main() {
         bend(VEE_THREAD, rest.upper, s.share, drawn.upper, s.fold, s.wings);
         bend(VEE_THREAD, rest.crease, (far) => s.share(far * 1.35), drawn.crease, s.fold, s.wings);
         bend(HOOP_THREAD, rest.lower, (far) => s.share(far * 0.6), drawn.lower);
-        if (s.trail > 0) this.trace(s.trail);
+        if (s.spark.show) this.trace(s.spark.at, sign.way);
       }
       ball(face, scene.ball, sign && { upper: drawn.upper, lower: drawn.lower, rest: rest.lower });
       LINES.forEach((name, slot) => {
@@ -1977,13 +1992,13 @@ void main() {
       });
       scene.shape("ball", "thread");
     }
-    /** Kıvılcımın arkasında bıraktığı iz */
-    trace(at) {
+    /** Kıvılcımın arkasında bıraktığı iz; kapanışta göğe dönerken altında kalır. */
+    trace(at, way) {
       const { trail } = this;
       for (let i = 0; i < ROWS; i++) {
         const k = i / (ROWS - 1);
-        [trail.x[i], trail.y[i]] = sparkAt(Math.max(0, at - 0.34 * (1 - k)));
-        trail.w[i] = 2.6 * k ** 1.5;
+        [trail.x[i], trail.y[i]] = sparkAt(at - way * 0.2 * (1 - k));
+        trail.w[i] = 2.8 * k ** 1.5;
       }
       strip(trail, (_x, _y, out) => void out.set([1, 0.8, 0.45, 1]), this.scene.threads, TRAIL);
     }
@@ -2079,7 +2094,7 @@ void main() {
     velmor.mood = "waiting";
     hear();
     body.remove("kapanis", "acilis");
-    if (!velmor.calm) body.add("karanlik");
+    body.toggle("karanlik", !velmor.calm);
     velmor.onmoment = (moment) => {
       if (moment !== "beat") return;
       body.remove("karanlik");
@@ -2089,7 +2104,7 @@ void main() {
     await velmor.open(score);
   }
   async function close() {
-    body.remove("acilis");
+    body.remove("acilis", "karanlik");
     body.add("kapanis");
     await velmor.close();
   }

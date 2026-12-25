@@ -186,7 +186,7 @@ void main() {
   float d = mix(max(abs(s) - w, -end), length(vec2(over, s)) - w, uShape.y);
   // Yürüyen uç yuvarlaktır, varınca işaretteki gibi düz kesilir.
   float front = past * uLong;
-  d = mix(length(vec2(max(w - front, 0.0), s)) - w, d, smoothstep(0.98, 1.08, uDraw));
+  d = mix(length(vec2(max(w - front, 0.0), s)) - w, d, smoothstep(1.0, 1.06, uDraw));
   float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0) * color.a;
   float far = max(d, 0.0);
   float halo = exp(-far / mix(6.5, 9.0, hot)) * smoothstep(29.0, 12.0, far) * (0.05 * uShape.y + 0.34 * e + 0.22 * run + 0.6 * uFlash + 0.12 * uBlush + 0.55 * hot + 0.3 * glint) * smoothstep(0.0, 3.0, w);

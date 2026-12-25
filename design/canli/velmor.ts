@@ -215,12 +215,12 @@ export class Velmor {
    * Açılış imzası: kıvılcım, altın halka, işaret, uyanan göz. "full" 3,7 sn, "short" 1,3 sn. Göz uyanınca biter; az
    * harekette hemen. Kullanıcıyı bekletmez: `skip` hızlandırır, komutlar bu sırada da çalışabilir.
    */
-  open(score: ScoreName = "full"): Promise<void> {
+  open(score: "full" | "short" = "full"): Promise<void> {
     return this.play(score, 1);
   }
   /** Kapanış, açılışın tersi. Bitince ekran karanlıktır; `open` yeniden uyandırır. */
   close(): Promise<void> {
-    return this.play("short", -1);
+    return this.play("close", -1);
   }
   /** Açılışı kesmeden hızlandırır. */
   skip(): void {
@@ -518,7 +518,7 @@ export class Velmor {
       uRes: [w * dense, h * dense],
       uCenter: [eye.x * dense, mix(home, h / 2, smooth(go)) * dense],
       uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
-      uScale: unit * dense * zoom * mix(swell, MARK.scale, s.mark),
+      uScale: unit * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark),
     };
     const eyeUv = [eye.x / w, eye.y / h];
     const echo: Values = { uEcho: this.echo, uEchoAt: this.echoAt };
@@ -571,9 +571,9 @@ export class Velmor {
     const lid = life.lid * look;
     this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
 
-    const { ring } = s;
+    const { ring, spark } = s;
     if (ring.show > 0.003 && ring.out > 0)
-      scene.ring(place, { uAt: [ring.x, ring.y], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
+      scene.ring(place, { uAt: [0, 0], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
 
     const open = s.turn > 0 ? clamp((1 - lid) * 10) : 0;
     if (open > 0)
@@ -610,9 +610,11 @@ export class Velmor {
     LINES.forEach((name, slot) => {
       const hoop = name === "lower";
       if (hoop ? s.hoop <= 0 : s.wings <= 0 || (name === "crease" && s.turn <= 0)) return;
-      scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
+      scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * s.gap * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
     });
-    if (s.trail > 0) scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75 * (1 - smooth((s.trail - 0.9) / 0.1) * 0.9)] });
+    if (!spark.show) return;
+    scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75] });
+    scene.ring(place, { uAt: sparkAt(spark.at), uSpread: 154, uOut: 3.6, uIn: 0, uHot: 1, uBloom: spark.bloom, uFibre: 0, uShow: spark.show });
   }
 
   /** Kapakların yeni biçimi; yalnızca bir şey kıpırdayınca hesaplanır. */
@@ -628,7 +630,7 @@ export class Velmor {
       // Kıvrım V'den ayrılır: kökü aynıdır, ucu kanadın üst tüyü gibi geriden gelir.
       bend(VEE_THREAD, rest.crease, (far) => s.share(far * 1.35), drawn.crease, s.fold, s.wings);
       bend(HOOP_THREAD, rest.lower, (far) => s.share(far * 0.6), drawn.lower);
-      if (s.trail > 0) this.trace(s.trail);
+      if (s.spark.show) this.trace(s.spark.at, sign.way);
     }
     ball(face, scene.ball, sign && { upper: drawn.upper, lower: drawn.lower, rest: rest.lower });
     LINES.forEach((name, slot) => {
@@ -646,13 +648,13 @@ export class Velmor {
     });
     scene.shape("ball", "thread");
   }
-  /** Kıvılcımın arkasında bıraktığı iz */
-  private trace(at: number): void {
+  /** Kıvılcımın arkasında bıraktığı iz; kapanışta göğe dönerken altında kalır. */
+  private trace(at: number, way: 1 | -1): void {
     const { trail } = this;
     for (let i = 0; i < ROWS; i++) {
       const k = i / (ROWS - 1);
-      [trail.x[i], trail.y[i]] = sparkAt(Math.max(0, at - 0.34 * (1 - k)));
-      trail.w[i] = 2.6 * k ** 1.5;
+      [trail.x[i], trail.y[i]] = sparkAt(at - way * 0.2 * (1 - k));
+      trail.w[i] = 2.8 * k ** 1.5;
     }
     strip(trail, (_x, _y, out) => void out.set([1, 0.8, 0.45, 1]), this.scene.threads, TRAIL);
   }

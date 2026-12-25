@@ -2,7 +2,6 @@
 import { EdgeLight } from "./edge";
 import type { Mood } from "./look";
 import { seeded } from "./paint";
-import type { ScoreName } from "./sign";
 import { createVelmor, PLAIN, type Theme } from "./velmor";
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
@@ -100,11 +99,11 @@ function set(mood: Mood): void {
 }
 
 /** Açılış imzası. Yazılar kanat çırpışıyla gelir; tıklayınca açılış hızlanır. */
-async function open(score: ScoreName = "full"): Promise<void> {
+async function open(score: "full" | "short" = "full"): Promise<void> {
   velmor.mood = "waiting";
   hear();
   body.remove("kapanis", "acilis");
-  if (!velmor.calm) body.add("karanlik");
+  body.toggle("karanlik", !velmor.calm);
   velmor.onmoment = (moment) => {
     if (moment !== "beat") return;
     body.remove("karanlik");
@@ -114,7 +113,7 @@ async function open(score: ScoreName = "full"): Promise<void> {
   await velmor.open(score);
 }
 async function close(): Promise<void> {
-  body.remove("acilis");
+  body.remove("acilis", "karanlik");
   body.add("kapanis");
   await velmor.close();
 }

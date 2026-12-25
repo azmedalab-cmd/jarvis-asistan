@@ -96,8 +96,11 @@ export function bend(a: Thread, b: Thread, share: (far: number) => number, out: 
     for (let n = 0; n < STEPS; n++) {
       const from = STEPS + way * n;
       const part = way > 0 ? from : from - 1;
-      const s = share((n + 1) / STEPS);
-      const angle = mix(turnA[part]!, turnB[part]!, s) + (fold ? way * fold((n + 1) / STEPS) : 0);
+      const rest = (n + 1) / STEPS;
+      const s = share(rest);
+      // Ortadaki köşe önce açılır: iplik kırılmış gibi değil, kökünden esnemiş gibi görünür.
+      const soft = s + 1.05 * s * (1 - s) * Math.max(0, 1 - rest * 2.5);
+      const angle = mix(turnA[part]!, turnB[part]!, soft) + (fold ? way * fold(rest) : 0);
       const far = mix(long(a, part), long(b, part), s) * way * size;
       out.x[from + way] = out.x[from]! + Math.cos(angle) * far;
       out.y[from + way] = out.y[from]! + Math.sin(angle) * far;

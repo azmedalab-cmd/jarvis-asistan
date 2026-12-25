@@ -14,9 +14,9 @@ Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ek
 | `theme` | Açık modun ışığı ve göz hâli: `{ light: [r, g, b], power, lid, pupil }`, `tasarim.md` "Mod açıkken" tablosundan; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
 | `level` | 0-1 ses gücü; dinlerken kullanıcının, konuşurken Velmor'un sesi |
 | `look(x, y)`, `lookAt(px, py)`, `lookAway()` | Bakılacak yer (-1..1 ya da tuvaldeki piksel). Kamera kullanıcının yerini `look` ile verir; kişi gidince `lookAway` |
-| `open()`, `open("short")`, `close()` | Açılış imzası 3,7 sn, kısası 1,3 sn, kapanış 1,3 sn. Az harekette hemen biter |
-| `skip()` | Açılışı kesmeden hızlandırır; tıklama ve tuş buna bağlanır |
-| `onmoment` | Açılışın anları (`spark`, `core`, `hoop`, `wings`, `beat`, `awake`). Yazılar `beat` ile gelir; sesler de bunlara bağlanabilir |
+| `open()`, `open("short")`, `close()` | Açılış imzası 3,5 sn, kısası 1,3 sn, kapanış 1,4 sn. İlk açılışta uzunu, sonrakilerde kısası. Az harekette hemen biter. Komutlar bu sırada da çalışır; kapanış istenirse beklenmeden kesilebilir |
+| `skip()` | Açılışı kesmeden hızlandırır (kalan ~0,5 sn sürer); tıklama ve tuş buna bağlanır |
+| `onmoment` | Açılışın anları (`spark`, `core`, `hoop`, `wings`, `beat`, `awake`). Yazılar `beat` ile gelir; sesler de bunlara bağlanabilir. Az harekette hiçbiri gelmez, yazılar hemen gösterilir (`sayfa.ts`, `open`) |
 | `enter()`, `leave()` | Gözün içinden geçiş (1,05 ve 0,95 sn). `enter` bitince öbür ekran gösterilir; arkada ışıklar ve tozlar sürer |
 | `pace` | `document.body.dataset.pace`: `light` saniyede ~12 kare, `game` son karede durur |
 | `calm` | Az hareket. Verilmezse Windows'un ayarına uyar; yalnızca renk ve kapak geçişleri kalır |
