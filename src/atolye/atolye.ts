@@ -7,6 +7,7 @@ import { h, icon } from "../dom";
 import type { AtolyeSound } from "../ui-sounds";
 import { Grips, LOOSE, place, type Hand } from "./grips";
 import type { Hologram, HoloInfo } from "./hologram";
+import { tint } from "./hologram";
 import { computer, motor, reading, type SamplePart } from "./samples";
 import { Stage } from "./stage";
 import { narrator, type Narrate } from "./tell";
@@ -16,6 +17,7 @@ import { forJarvis, readWish, spoken, toEnglish, type View, type Wish } from "./
 import { t } from "../i18n";
 import { mark } from "../i18n/mark";
 import { showPicture } from "../camera/picture";
+import { barButton, Says, workBar } from "../work";
 
 export interface AtolyeDeps {
   /** Yazı kutusuna yazılan soru ya da istek Velmor'a gider: "hava nasıl" */
@@ -43,11 +45,14 @@ const PER_MODEL = 60_000;
 const MAX_FILE = 200_000_000;
 /** İşlemcinin anlık sıçramaları parçayı kızartmasın: son okumaların ortalaması */
 const CPU_READS = 4;
-const HINT = mark("Ne görmek istersiniz? (motor, Eyfel Kulesi, bilgisayarım)");
+const HINT = mark("Ne görmek istersiniz? (motor, Eyfel Kulesi)");
 /** Dosyada adı yazmayan parça (`model.worker.ts`) */
 const NAMELESS = /^(?:Parça|Teil|Part) \d+$/;
 const HELP = mark("Tutup çevirin, iki elle büyütün, yumruğunuzla taşıyın. İki elinizi açınca parçalarına ayrılır.");
 const HELP_MOUSE = mark("Sol tuşla çevirin, sağ tuşla taşıyın, tekerlekle büyütün. Çift tıklayınca parçalarına ayrılır.");
+
+/** Elle de basılabilen düğmeler */
+const TOUCH = ".at-cards button, .at-quick button";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,7 +78,9 @@ export class Atolye {
   private marks = h("div", { className: "at-marks", "aria-hidden": "true" });
   private cards = h("div", { className: "at-cards", hidden: true });
   private caption = h("p", { className: "at-caption", hidden: true });
-  private note = h("p", { className: "at-note", role: "status" });
+  /** Sol altta Velmor ve sözü */
+  private says = new Says();
+  private shortcuts = h("div", { className: "at-quick" });
   private credit = h("p", { className: "at-credit" });
   private input = h("input", { type: "text", placeholder: t(HINT), autocomplete: "off", spellcheck: false, "aria-label": t("Ne görmek istersiniz?"), enterkeyhint: "send" });
   /** Arama sürerken modelin geleceği yerde dönen ışık (motion.css) */
@@ -99,15 +106,17 @@ export class Atolye {
   private pc?: PcInfo;
   private closed = false;
   private off: (() => void)[] = [];
-  private noteTimer?: ReturnType<typeof setTimeout>;
+  private bar: ReturnType<typeof workBar>;
 
   constructor(private deps: AtolyeDeps) {
-    const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
+    tint(document.body.dataset.look === "velmor");
+    this.bar = workBar(barButton(t("Dosyadan aç"), "file", () => this.picker.click()), barButton(t("Sıfırla"), "reset", () => this.reset()), barButton(t("Kapat"), "close", () => this.close()));
     this.root = h("section", { id: "atolye", "aria-label": t("Atölye") },
       this.video, this.canvas, this.wait, this.marks,
-      h("div", { className: "at-bar" }, button(t("Sıfırla"), "reset", () => this.reset()), button(t("Kapat"), "close", () => this.close())),
-      h("div", { className: "at-foot" }, this.caption, this.cards, this.note,
-        h("form", { onsubmit: (e: Event) => this.submit(e) }, this.input, h("button", { type: "submit" }, t("Gönder"))), this.credit),
+      this.bar.root, this.cards,
+      h("div", { className: "at-foot" }, this.caption, this.says.root,
+        h("div", { className: "at-ask" }, this.shortcuts,
+          h("form", { onsubmit: (e: Event) => this.submit(e) }, this.input, h("button", { type: "submit", "aria-label": t("Gönder"), title: t("Gönder") }, icon("send")))), this.credit),
       this.picker);
     document.body.append(this.root);
     document.body.dataset.atolye = "open";
@@ -123,6 +132,7 @@ export class Atolye {
       tick: (dt) => this.moveCursors(dt),
     });
     this.grips = new Grips(this.stage);
+    this.showQuick();
     this.stage.mouse();
     this.listen();
     void this.deps.models.glass(true);
@@ -169,7 +179,8 @@ export class Atolye {
     this.stopPresenting();
     this.unwatch?.();
     this.off.forEach((fn) => fn());
-    clearTimeout(this.noteTimer);
+    this.says.stop();
+    this.bar.off();
     this.deps.camera.closeStudio();
     this.video.srcObject = null;
     this.stopWorker();
@@ -198,13 +209,16 @@ export class Atolye {
     this.showCamera();
     // Kamera geç hazır olduysa süren aramanın ya da sorunun yazısı silinmesin.
     if ("busy" in this.root.dataset || !this.cards.hidden || this.presenting) return;
-    this.tell(result.ok ? t(HELP) : `${result.message} ${t(HELP_MOUSE)}`, 12_000);
+    this.tell(result.ok ? "" : result.message, 12_000);
   }
 
   private showCamera(): void {
     const { stream, state, text } = this.deps.camera;
     showPicture(this.video, stream);
     this.root.dataset.camera = stream ? "on" : "off";
+    this.root.dataset.picture = this.video.hidden ? "off" : "on";
+    const seeing = state === "on";
+    this.says.tip(t(seeing ? HELP : HELP_MOUSE));
     if (state === "opening") this.tell(text, 60_000);
     if (state !== "on" && this.hands.length) this.setHands([]);
   }
@@ -223,14 +237,14 @@ export class Atolye {
     const free = hands.find((x) => x.grip !== "pinch" && x.grip !== "fist" && !x.lost);
     if (free && !this.grips.holding) this.point(free.x, free.y);
     else if (!hands.length) this.setHover(null);
-    if (!this.cards.hidden) this.aim(free);
+    this.aim(free);
     this.stage.wake();
   }
 
-  /** Elin üstünde durduğu seçenek kartı, fareyle gelinmiş gibi aydınlanır. */
+  /** Elin üstünde durduğu seçenek kartı ya da kısa düğme, fareyle gelinmiş gibi aydınlanır. */
   private aim(hand?: Hand): void {
     const over = hand && this.cardAt(hand.x, hand.y);
-    for (const card of this.cards.children) card.classList.toggle("aim", card === over);
+    for (const b of this.root.querySelectorAll(TOUCH)) b.classList.toggle("aim", b === over);
   }
 
   private moveCursors(dt: number): boolean {
@@ -260,14 +274,14 @@ export class Atolye {
     el.style.transform = `translate(${(x * this.root.clientWidth).toFixed(1)}px, ${(y * this.root.clientHeight).toFixed(1)}px)`;
   }
 
-  /** Elle bir seçenek kartına dokunma */
+  /** Elle bir seçenek kartına ya da kısa düğmeye dokunma */
   private press(x: number, y: number): boolean {
     const el = this.cardAt(x, y);
     el?.click();
     return !!el;
   }
   private cardAt(x: number, y: number): HTMLButtonElement | null | undefined {
-    return document.elementFromPoint(x * this.root.clientWidth, y * this.root.clientHeight)?.closest<HTMLButtonElement>(".at-cards button");
+    return document.elementFromPoint(x * this.root.clientWidth, y * this.root.clientHeight)?.closest<HTMLButtonElement>(TOUCH);
   }
 
   // ---- Etiketler ----
@@ -430,12 +444,22 @@ export class Atolye {
   /** Ekrana kısa süre yazar. Sunum sürerken altyazı zaten yazar. */
   tell(text: string, ms = 9000): void {
     if (this.presenting && !this.caption.hidden && text === this.caption.textContent) return;
-    clearTimeout(this.noteTimer);
-    if (this.note.textContent !== text) {
-      this.note.textContent = text;
-      this.note.dataset.enter = "rise";
-    }
-    this.noteTimer = setTimeout(() => (this.note.textContent = ""), ms);
+    this.says.tell(text, ms);
+  }
+
+  /** Söz söylemeden de yapılabilsin diye kısa düğmeler: o an işe yarayanlar görünür. Söz yokken modelin adı yazar. */
+  private showQuick(): void {
+    const m = this.stage.focus;
+    this.says.idle(m ? m.info.title : t("Ne görmek istersiniz?"));
+    const list: [string, Wish][] = this.presenting
+      ? [[t("Durdur"), { do: "stop" }]]
+      : [
+          ...(m?.splits ? [[t("Parçala"), { do: "split" }], [t("Topla"), { do: "join" }]] as [string, Wish][] : []),
+          ...(m ? [[t("Anlat"), { do: "present" }]] as [string, Wish][] : [[t("Örnek motor"), { do: "motor" }]] as [string, Wish][]),
+          ...(m?.info.kind === "pc" ? [] : [[t("Bilgisayarımı göster"), { do: "pc" }]] as [string, Wish][]),
+        ];
+    this.shortcuts.hidden = !this.cards.hidden;
+    this.shortcuts.replaceChildren(...list.map(([text, wish]) => h("button", { type: "button", className: "ghost", onclick: () => void this.act(wish) }, text)));
   }
 
   /** Yeni istek: süren arama, seçenekler ve sunum bırakılır. */
@@ -525,6 +549,7 @@ export class Atolye {
   private showCredit(): void {
     const lines = this.stage.models.flatMap(({ info: { credit } }) => (credit ? [`${credit.name}, ${credit.author || t("adı yok")} (${credit.license}, Sketchfab)`] : []));
     this.credit.textContent = [...new Set(lines)].join(" · ");
+    this.showQuick();
   }
 
   /** `what`: kullanıcının sözüyle aranacak şey */
@@ -587,6 +612,7 @@ export class Atolye {
         f.thumb ? h("img", { src: f.thumb, alt: "" }) : h("span", { className: "blank" }),
         h("strong", {}, f.name),
         h("span", {}, `${f.parts > 1 ? t`${f.parts} parça` : t("Tek parça")}${f.author ? `, ${f.author}` : ""}`))));
+    this.showQuick();
   }
 
   private async pick(n: number): Promise<void> {
@@ -670,7 +696,7 @@ export class Atolye {
 
   showMotor(): void {
     this.begin();
-    this.tell(t("Parçalarına ayırmak için iki elinizi açın ya da “parçala” yazın."));
+    this.tell(t("Parçalarına ayırmak için iki elinizi açın ya da Parçala düğmesine basın."));
     this.put3d({ title: t("Örnek motor"), kind: "motor" }, motor());
   }
 
@@ -742,6 +768,7 @@ export class Atolye {
     const on = () => this.presenting === run && !this.closed;
     this.setHover(null);
     this.root.dataset.presenting = "";
+    this.showQuick();
     this.stage.spinning = model;
     model.presented = true;
     this.stage.wake();
@@ -779,6 +806,7 @@ export class Atolye {
     this.stage.spinning = this.stage.front = undefined;
     delete this.root.dataset.presenting;
     this.caption.hidden = true;
+    this.showQuick();
     this.deps.silence();
     if (model) {
       model.presented = false;

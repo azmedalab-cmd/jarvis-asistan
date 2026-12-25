@@ -20,6 +20,7 @@ import { onDevices } from "./voice/output";
 import { effectOf, systemVoices } from "./voice/speaker";
 import { voiceTeaching } from "./voice-teach";
 import { loadVoice, voiceDownloaded } from "./voice-setup";
+import { lend } from "./work";
 import { locale, lowerFirst, onLang, t, translated, upperFirst } from "./i18n";
 
 const STEP_LABEL: Record<StepAction, string> = translated({
@@ -780,13 +781,17 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   const tip = $("settings-tip");
   const said = $("said-text");
   let before = "";
+  let loans: (() => void)[] = [];
   const borrow = () => {
     before = said.textContent!;
     delete aside.dataset.told;
-    aside.prepend($("orb"), $("said"));
     aside.append($("status"));
+    loans = [lend("said", aside), lend("orb", aside)];
   };
-  const giveBack = () => $("camera-note").before($("orb"), $("said"), $("status"));
+  const giveBack = () => {
+    for (const back of loans) back();
+    $("camera-note").before($("status"));
+  };
   // Velmor bu sırada bir şey söylerse önerinin yerine o yazar.
   new MutationObserver(() => {
     if (!dialog.open || !said.textContent || said.textContent === before) return;

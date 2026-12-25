@@ -262,9 +262,24 @@ body[data-talk] #doors button.toggle { flex: 1 1 0; flex-direction: column; gap:
 #doors button.toggle::before { width: 23px; height: 23px; background: var(--arc); }
 
 /* Atölye, Spor ve Oyun açıkken kameranın çalıştığını gösteren işaret */
-#camera-mark { position: fixed; top: 12px; right: calc(100vw - env(titlebar-area-width, 100vw) + 16px); z-index: 60; display: none; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 15px; background: var(--glass); color: var(--ink); font-size: 13.5px; pointer-events: none; }
-body:is([data-atolye], [data-oyun], [data-spor]) #camera-mark:not([hidden]) { display: flex; }
-#camera-mark .icon { width: 17px; height: 17px; color: var(--arc); }
+#camera-mark { display: none; }
+.bar-actions > #camera-mark:not([hidden]) { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-right: 6px; padding: 0 18px 0 15px; border-radius: 22px; background: color-mix(in srgb, var(--arc) 14%, var(--ground)); font-size: 15px; font-weight: 500; white-space: nowrap; }
+#camera-mark .icon { color: var(--arc); }
+
+/* ---- Atölye, Spor ve Oyunlar'ın ortak parçaları (`work.ts`) ---- */
+
+body:is([data-atolye], [data-oyun], [data-spor]) .aurora { opacity: 0.55; }
+.work-bar { position: absolute; inset: 0 0 auto; z-index: 2; }
+.work-bar .icon { color: var(--arc); }
+/* Velmor sol altta küçük durur ve konuşur. */
+.says { display: flex; align-items: center; gap: 22px; min-width: 0; }
+.says-eye { flex: none; width: 128px; }
+body .says .says-eye #orb { width: 100%; }
+.says-text { display: grid; gap: 5px; min-width: 0; }
+.says-line { max-width: 27em; font: 400 23px/1.32 var(--voice); overflow-wrap: anywhere; text-wrap: balance; }
+.says-line[data-size="small"] { display: -webkit-box; max-width: 36em; overflow: hidden; font-size: 18.5px; line-height: 1.4; -webkit-line-clamp: 5; -webkit-box-orient: vertical; text-wrap: pretty; }
+.says-hint { max-width: 62ch; color: var(--soft); font-size: 14.5px; text-wrap: pretty; }
+.says-hint:empty { display: none; }
 
 /* "Beni göster": köşede küçük ayna */
 #mirror { position: fixed; right: 20px; top: 76px; z-index: 60; width: 240px; margin: 0; border: 1px solid var(--edge); border-radius: 16px; overflow: hidden; background: var(--ground); }
@@ -550,6 +565,11 @@ fieldset[hidden] { display: none; }
   .bar { min-height: 56px; padding: 6px 8px 6px 16px; padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 8px); }
   .bar-actions button { width: 44px; min-height: 44px; padding: 0; }
   .bar .mark { width: 26px; height: 26px; }
+  .bar-actions > #camera-mark:not([hidden]) { justify-content: center; gap: 0; width: 44px; margin: 0; padding: 0; font-size: 0; }
+  .says { gap: 14px; }
+  .says-eye { width: 88px; }
+  .says-line { font-size: 19px; }
+  .says-line[data-size="small"] { font-size: 16px; }
   .bar-actions .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .stage { flex: 1; gap: 14px; padding: 0 16px 14px; }
   body[data-talk] .stage { flex: none; gap: 10px; justify-content: flex-start; }

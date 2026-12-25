@@ -620,13 +620,19 @@ function reactorState(): ReactorState {
   return {
     phase: assistant.phase(),
     level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
-    hidden: !windowVisible || !!atolye || !!oyun || !!spor,
+    hidden: !windowVisible || !eyeShown,
     light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
     skin: s(),
     working: document.body.dataset.pilot === "on" || (!moment.hidden && moment.dataset.state === "start"),
   };
 }
+/** Oyun oynanırken göz gizlidir; görünmeyen göz çizilmez. */
+let eyeShown = true;
 const reactor = startReactor($<HTMLCanvasElement>("reactor"), reactorState, (seconds) => aurora.move(seconds));
+new ResizeObserver(([orb]) => {
+  eyeShown = orb!.contentRect.width > 0;
+  if (eyeShown) reactor.wake();
+}).observe($("orb"));
 showSettings();
 for (const e of store.state.log) append(message(e.who, e.text));
 showTalk(localStorage.getItem(TALK_KEY) === "1", false);

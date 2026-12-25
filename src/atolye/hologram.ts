@@ -17,7 +17,23 @@ void main() {
   vN = normalMatrix * normal; vV = -p.xyz;
   gl_Position = projectionMatrix * p;
 }`;
-/** 0: mavi, 0,5: turuncu, 1: kırmızı */
+/** Işığın rengi: gövdenin koyuluğu, ışığı, parlayınca ışığı ve kenar çizgisi. Mavi Reaktör ve Ultron'da, mor Velmor'dadır. */
+const TINTS = {
+  blue: { uBody: [0.01, 0.07, 0.13], uBase: [0.2, 0.74, 1], uLit: [0.72, 0.95, 1], uLine: [0.5, 0.92, 1] },
+  violet: { uBody: [0.05, 0.016, 0.14], uBase: [0.44, 0.24, 1], uLit: [0.86, 0.78, 1], uLine: [0.66, 0.52, 1] },
+} as const;
+const color = { uBody: { value: new Vector3() }, uBase: { value: new Vector3() }, uLit: { value: new Vector3() }, uLine: { value: new Vector3() } };
+/** Bütün modellerin rengini değiştirir. */
+export function tint(violet: boolean): void {
+  const to = TINTS[violet ? "violet" : "blue"];
+  for (const k of Object.keys(color) as (keyof typeof color)[]) {
+    const [r, g, b] = to[k];
+    color[k].value.set(r, g, b);
+  }
+}
+tint(false);
+
+/** 0: kendi rengi, 0,5: turuncu, 1: kırmızı */
 const HEAT = `
 vec3 heated(vec3 cool, float heat) {
   return mix(mix(cool, vec3(1.0, 0.66, 0.2), min(1.0, heat * 2.0)), vec3(1.0, 0.22, 0.14), max(0.0, heat * 2.0 - 1.0));
@@ -25,6 +41,7 @@ vec3 heated(vec3 cool, float heat) {
 const FRAGMENT = `
 precision mediump float;
 uniform float uGlow; uniform float uHeat; uniform float uFade; uniform float uSweep;
+uniform vec3 uBody; uniform vec3 uBase; uniform vec3 uLit;
 varying vec3 vN; varying vec3 vV;
 ${HEAT}
 void main() {
@@ -34,21 +51,22 @@ void main() {
   float facing = abs(dot(n, normalize(vV)));
   float rim = (1.0 - facing) * (1.0 - facing);
   float scan = 0.86 + 0.14 * sin(gl_FragCoord.y * 1.5708);
-  vec3 light = heated(mix(vec3(0.2, 0.74, 1.0), vec3(0.72, 0.95, 1.0), uGlow * 0.7), uHeat);
+  vec3 light = heated(mix(uBase, uLit, uGlow * 0.7), uHeat);
   float lit = (0.2 + 0.09 * n.y + 0.34 * uGlow + 0.42 * uHeat) * scan + 0.9 * rim;
   float alpha = min(0.96, 0.68 + 0.26 * rim + 0.12 * uGlow + 0.2 * uHeat) * uFade * step(0.0, below);
-  gl_FragColor = vec4((vec3(0.01, 0.07, 0.13) + light * (lit + 1.4 * edge)) * alpha, alpha);
+  gl_FragColor = vec4((uBody + light * (lit + 1.4 * edge)) * alpha, alpha);
 }`;
 const LINE_VERTEX = `varying vec2 vY;
 void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vY = vec2(p.y, -p.z); gl_Position = projectionMatrix * p; gl_Position.z -= 0.0004 * gl_Position.w; }`;
 const LINE_FRAGMENT = `
 precision mediump float;
 uniform float uGlow; uniform float uHeat; uniform float uFade; uniform float uInner; uniform float uSweep;
+uniform vec3 uLine;
 varying vec2 vY;
 ${HEAT}
 void main() {
   float a = mix(0.8 + 0.2 * uGlow, 0.17, uInner) * uFade * step(vY.x / vY.y, uSweep);
-  gl_FragColor = vec4(mix(heated(vec3(0.5, 0.92, 1.0), uHeat), vec3(1.0), 0.25 + 0.35 * uGlow) * a, a);
+  gl_FragColor = vec4(mix(heated(uLine, uHeat), vec3(1.0), 0.25 + 0.35 * uGlow) * a, a);
 }`;
 /**
  * Belirme ve silinme: ekranda aşağıdan yukarı çıkan bir ışık çizgisi (`uSweep`). Altı görünür, üstü saydamdır; aynı
@@ -158,7 +176,7 @@ export class Hologram {
       .setAttribute("position", new BufferAttribute(p.positions, 3))
       .setAttribute("normal", new BufferAttribute(p.normals, 3))
       .setIndex(new BufferAttribute(p.positions.length / 3 < 65536 ? Uint16Array.from(p.index) : p.index, 1));
-    const uniforms = { uGlow: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 1 }, uSweep: this.sweep };
+    const uniforms = { uGlow: { value: 0 }, uHeat: { value: 0 }, uFade: { value: 1 }, uSweep: this.sweep, ...color };
     const mesh = new Mesh(geometry, new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide }));
     if (p.edges.length) {
       const edges = new BufferGeometry().setAttribute("position", new BufferAttribute(p.edges, 3));

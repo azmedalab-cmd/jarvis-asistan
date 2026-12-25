@@ -2,11 +2,16 @@
 import type { Words } from "./index";
 
 export default {
-  "Ne görmek istersiniz? (motor, Eyfel Kulesi, bilgisayarım)": ["Was möchten Sie sehen? (Motor, Eiffelturm, mein Computer)", "What would you like to see? (engine, Eiffel Tower, my computer)"],
+  "Ne görmek istersiniz? (motor, Eyfel Kulesi)": ["Was möchten Sie sehen? (Motor, Eiffelturm)", "What would you like to see? (engine, Eiffel Tower)"],
   "Tutup çevirin, iki elle büyütün, yumruğunuzla taşıyın. İki elinizi açınca parçalarına ayrılır.": ["Greifen und drehen, mit zwei Händen vergrößern, mit der Faust verschieben. Zwei offene Hände zerlegen es in Teile.", "Grab to turn, use two hands to enlarge, move it with your fist. Open both hands to take it apart."],
   "Sol tuşla çevirin, sağ tuşla taşıyın, tekerlekle büyütün. Çift tıklayınca parçalarına ayrılır.": ["Links ziehen dreht, rechts ziehen verschiebt, das Mausrad vergrößert. Doppelklick zerlegt es in Teile.", "Drag left to turn, right to move, scroll to enlarge. Double-click takes it apart."],
   "3D modeller": ["3D-Modelle", "3D models"],
   "Ne görmek istersiniz?": ["Was möchten Sie sehen?", "What would you like to see?"],
+  "Dosyadan aç": ["Datei öffnen", "Open a file"],
+  "Parçala": ["Zerlegen", "Take apart"],
+  "Topla": ["Zusammensetzen", "Put together"],
+  "Anlat": ["Erklären", "Explain"],
+  "Bilgisayarımı göster": ["Meinen Computer zeigen", "Show my computer"],
   "Sıfırla": ["Zurücksetzen", "Reset"],
   "Sunumu durdurdum.": ["Ich habe die Vorführung angehalten.", "I stopped the presentation."],
   "“{0}” tek parça, ayrılmıyor. Parçalı bir model için “örnek motor” yazın.": ["„{0}“ besteht aus einem Stück und lässt sich nicht zerlegen. Für ein Modell mit Teilen schreiben Sie „Beispielmotor“.", "“{0}” is a single piece and does not come apart. For a model with parts, type “sample engine”."],
@@ -42,7 +47,7 @@ export default {
   "Bu dosya çok büyük; en çok 200 MB olabilir.": ["Diese Datei ist zu groß; höchstens 200 MB.", "This file is too large; the limit is 200 MB."],
   "{0} açılıyor.": ["{0} wird geöffnet.", "Opening {0}."],
   "Model açılamadı.": ["Das Modell ließ sich nicht öffnen.", "The model could not be opened."],
-  "Parçalarına ayırmak için iki elinizi açın ya da “parçala” yazın.": ["Zum Zerlegen öffnen Sie beide Hände oder schreiben „zerlegen“.", "To take it apart, open both hands or type “take apart”."],
+  "Parçalarına ayırmak için iki elinizi açın ya da Parçala düğmesine basın.": ["Zum Zerlegen öffnen Sie beide Hände oder tippen auf Zerlegen.", "To take it apart, open both hands or press Take apart."],
   "Örnek motor": ["Beispielmotor", "Sample engine"],
   "Bilgisayarınızın bilgileri okunuyor.": ["Die Daten Ihres Computers werden gelesen.", "Reading your computer’s details."],
   "Bilgisayarınız": ["Ihr Computer", "Your computer"],
