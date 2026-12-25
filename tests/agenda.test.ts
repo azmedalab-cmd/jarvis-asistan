@@ -85,3 +85,8 @@ describe("sabah özeti", () => {
     expect(x.store.state.timers).toEqual([{ label: "sabah özeti", at: new Date(2026, 11, 25, 8).getTime(), remind: true, every: [0, 1, 2, 3, 4, 5, 6], run: "briefing" }]);
   });
 });
+
+describe("haber verilen toplantı takvim sorusu değildir", () => {
+  it.each(["bunu hatırla: yarın toplantı var", "yarın toplantı var", "unutma yarın doktor randevum var", "yarın toplantı var bilgisini unut"])("%s", (said) => expect(agendaWish(said, NOW)).toBeNull());
+  it.each(["yarın toplantım var mı", "yarın ne var takvimimde", "bugün takvimimde ne var"])("%s: takvime bakılır", (said) => expect(agendaWish(said, NOW)).toMatchObject({ ask: "day" }));
+});

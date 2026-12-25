@@ -33,14 +33,16 @@ export function agendaWish(text: string, now: Date): AgendaWish | null {
   };
   if (/\b(?:takvim|ajanda|randevu|etkinli[kg]|toplanti)\w*\b.*\b(?:ekle|kaydet|olustur|koy|sil|tasi|ertele|iptal)\w*$/.test(t)) return { ask: "write" };
   if (/\b(?:bos|musait|dolu) (?:muyum|miyim)$|\b(?:isim|planim) var mi$/.test(t) && !clockIn(text)) return { ask: "free", ...span() };
-  if (!NOUN.test(t)) return null;
+  // "Bunu hatırla: yarın toplantı var", "toplantı var bilgisini unut": takvimin değil, hafızanın işi
+  if (!NOUN.test(t) || /\b(?:hatirla|unut|unutma|not (?:al|et)|aklinda (?:tut|olsun|bulunsun)|haberin olsun|hafiza\w*)\b/.test(t)) return null;
   if (/^(?:bir )?(?:siradaki|sonraki|en yakin|ilk) (?:etkinli[kg]|toplanti|randevu|programim)\w*(?: (?:ne|ne zaman|hangisi|kacta|nedir))*$/.test(t)) return { ask: "next" };
   const when = /^(.+?) (?:ne zaman|saat kacta|kacta|hangi gun)$/.exec(t);
   if (when) {
     const what = when[1]!.replace(/\b(?:bugunku|yarinki|benim)\b/g, "").replace(/(randevu|toplanti|etkinli[kg])\w*$/, "").trim();
     return what ? { ask: "when", what } : { ask: "next" };
   }
-  const asks = /\b(?:ne|neler|nasil|var|oku|goster|bak|say|listele|kac)\b/.test(t) || /^(?:bugunku |yarinki |bu haftaki )?(?:takvimim?|ajandam?|programim|randevularim|etkinliklerim|toplantilarim|gundemim)i?$/.test(t);
+  // "Yarın toplantı var" bir soru değil, haberdir.
+  const asks = /\b(?:ne|neler|nasil|var (?:mi|miydi)|oku|goster|bak|say|listele|kac)\b/.test(t) || /^(?:bugunku |yarinki |bu haftaki )?(?:takvimim?|ajandam?|programim|randevularim|etkinliklerim|toplantilarim|gundemim)i?$/.test(t);
   // "Takvim uygulamasını aç" bir programdır.
   return asks && !/\b(?:uygulama|ac)\w*$/.test(t) ? { ask: "day", ...span() } : null;
 }
