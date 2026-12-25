@@ -28,7 +28,8 @@ export class Agent {
   private nextId = 1;
   private waiting = new Map<number, { resolve(v: any): void; reject(e: Error): void }>();
 
-  constructor(private script: string) {}
+  /** `event`: yardımcının sorulmadan gönderdiği haber (Pilot'ta iki kez Esc). */
+  constructor(private script: string, private event?: (name: string) => void) {}
 
   private start(): ChildProcessWithoutNullStreams {
     const child = spawn(
@@ -39,6 +40,7 @@ export class Agent {
     readline.createInterface({ input: child.stdout }).on("line", (line) => {
       try {
         const reply = JSON.parse(line);
+        if (typeof reply.event === "string") return this.event?.(reply.event);
         const w = this.waiting.get(reply.id);
         this.waiting.delete(reply.id);
         if (reply.ok) w?.resolve(reply.result);

@@ -1,5 +1,6 @@
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../core/types";
 import type { Setup } from "../core/devices";
+import type { PilotHands } from "../core/pilot";
 import type { StreamFn } from "../core/brain";
 import type { Bridge } from "../../electron/preload";
 import { desktopPlatform } from "./desktop";
@@ -28,6 +29,8 @@ export interface Platform {
   identify(labels: { id: string; text: string }[]): Promise<void>;
   /** Bilgisayarın canlı bilgileri; yalnızca izleyen varken okunur. Dönen işlev izlemeyi bitirir. */
   watchPc(show: (info: PcInfo) => void): () => void;
+  /** Öndeki programı kullanma; yalnızca masaüstünde. `watch`: açılınca ve kapanınca haber verir. */
+  pilot?: PilotHands & { watch(fn: (on: boolean, why?: "idle" | "stop") => void): void };
   /** Onay gibi durumlarda pencereyi öne getirir. */
   show(): Promise<void>;
 }

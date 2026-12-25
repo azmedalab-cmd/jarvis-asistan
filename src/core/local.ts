@@ -21,7 +21,8 @@ import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { asideOff, borrowed, clauses, isGreeting, manyWishes, runOn, wishLike } from "./split";
 import { casual, distance, fold, mend, plainly } from "./text";
-import { NOT_CONFIRMED, runTool, type ToolContext } from "./tools";
+import { pilotWish } from "./pilot";
+import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
 
 /**
@@ -159,6 +160,13 @@ function searchUrl(raw: string): string | null {
   if (m) return go(m[1]!, tokens.slice(1, -1).join(" "));
   const other = /^(?:suche|search)(?: (?:auf|bei|on))?(?: (google|youtube))?(?: (?:nach|for))? /.exec(t);
   return other ? go(other[1] ?? "", tokens.slice(other[0].trim().split(" ").length).join(" ")) : null;
+}
+
+/** "YouTube'da lofi aç": arama yetmez, video açılsın. "… ara" ise yalnızca aramadır. */
+function wantsVideo(raw: string): string | null {
+  const tokens = raw.trim().replace(/[.!?]+$/, "").split(/\s+/);
+  const m = /^youtube'?[dt][ae]n? (?:bana )?(.+) (?:ac|cal|oynat|izle|dinle|baslat)$/.exec(tokens.map(fold).join(" "));
+  return m ? tokens.slice(-1 - m[1]!.split(" ").length, -1).join(" ") : null;
 }
 
 const IN_BROWSER = /^(chrome|firefox|edge|opera|brave|vivaldi|tarayici)(?:'?(?:n?d[ae]n?|t[ae]n?|y?l[ae]))$/;
@@ -493,6 +501,8 @@ async function wishes(raw: string, ctx: LocalContext): Promise<Wishes | null> {
   const t = fold(text);
   if ((first.length < 2 && runOn(text).length < 2) || ONE_WISH.test(`${t} `) || t.split(" ").length > 40) return null;
   if (parseMode(text, ctx.apps, ctx.screens) || parseBrowse(text, ctx.apps) || calculate(text) !== null) return null;
+  // "Arama kutusuna kedi yaz ve ara" tek iştir.
+  if (ctx.tools.pilot && pilotWish(text, ctx.tools.pilot.on)?.do === "type") return null;
   // Söylenen parçaların birbirini tamamlaması ("hava nasıl ve yarın") yalnızca açık ayraçla olur.
   const kind = async (part: string, before: string[], fresh: boolean): Promise<"act" | "answer" | "no"> => {
     const sub = { ...ctx, earlier: [...(ctx.earlier ?? []), ...before], fresh };
@@ -605,6 +615,9 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     say: touched,
     sleep: async () => {},
     get: async () => Promise.reject(new Error("deneme")),
+    ...(ctx.tools.pilot && {
+      pilot: { on: ctx.tools.pilot.on, turn: 0, look: async () => (touched(), ""), run: async () => (touched(), { ok: true, message: "" }), focused: async () => null, open: async () => (touched(), { ok: true, message: "" }), halt: touched, close: touched },
+    }),
   };
   const dry: LocalContext = { ...ctx, ...(ctx.studio && { studio: { hears: ctx.studio.hears, run: touched } }), tools, sources: [], talk: { ...(ctx.talk ?? newTalk()), used: new Set(ctx.talk?.used) } };
   const reply = await understand(completed(text, dry) ?? text, dry);
@@ -740,6 +753,9 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     return result.ok ? sir(result.message) : result.message;
   }
 
+  const wish = lang === "tr" && store.kind === "desktop" ? pilotWish(text, ctx.tools.pilot?.on ?? false) : null;
+  if (wish) return pilot(wish, ctx.tools);
+
   if (store.kind === "desktop") {
     if (/^(bilgisayarin durumu|sistem durumu|durum raporu|systemstatus|system status|status report)( ne| nasil| nedir)?$|^(pil|sarj|batarya|akku|battery)\w*( \w+)?( ne kadar| kac| durumu)?( kaldi)?$/.test(t)) {
       return statusLine(await tool("get_device_status", {}), /^(pil|sarj|batarya|akku|battery)/.test(t), lang, sir);
@@ -790,6 +806,8 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (!action || (store.kind === "web" && action.type !== "open_url")) return null;
   const result = await ctx.tools.act(action).catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));
   if (!result.ok) return result.message;
+  const video = lang === "tr" && action.type === "open_url" ? wantsVideo(text) : null;
+  if (video && playFirstVideo(video, ctx.tools)) return sir(`YouTube'da “${video}” arıyorum, ilk videoyu açacağım`);
   const said = DONE[lang];
   if ("screen" in action && action.screen && lang === "tr") return sir(result.message);
   if (action.type === "open_app") return sir(said.open(action.url ? new URL(action.url).hostname.replace(/^www\./, "") : action.name));

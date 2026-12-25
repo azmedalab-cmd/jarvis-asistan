@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
   greet: false,
   lightMode: true,
   gameSummary: true,
+  pilot: true,
 };
 
 export function newId(): string {

@@ -11,7 +11,7 @@ afterEach(() => void vi.useRealTimers());
 describe("bilgisayarın canlı bilgisi", () => {
   it("yalnızca izleyen varken, kaç izleyen olursa olsun tek okumayla okunur", async () => {
     let reads = 0;
-    const platform = desktopPlatform({ onText: () => {}, pcInfo: async () => (reads++, INFO) } as unknown as Bridge);
+    const platform = desktopPlatform({ onText: () => {}, onPilot: () => {}, pcInfo: async () => (reads++, INFO) } as unknown as Bridge);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(reads).toBe(0);
     const seen: PcInfo[] = [];
@@ -32,7 +32,7 @@ describe("bilgisayarın canlı bilgisi", () => {
 
   it("okuma hata verirse izleme sürer", async () => {
     let reads = 0;
-    const platform = desktopPlatform({ onText: () => {}, pcInfo: async () => { if (!reads++) throw new Error("yok"); return INFO; } } as unknown as Bridge);
+    const platform = desktopPlatform({ onText: () => {}, onPilot: () => {}, pcInfo: async () => { if (!reads++) throw new Error("yok"); return INFO; } } as unknown as Bridge);
     const seen: PcInfo[] = [];
     platform.watchPc((x) => seen.push(x));
     await vi.advanceTimersByTimeAsync(2_100);

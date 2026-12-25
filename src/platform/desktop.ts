@@ -18,8 +18,36 @@ export function desktopPlatform(bridge: Bridge): Platform {
     timer = watchers.size ? setTimeout(() => void readPc(), PC_MS) : undefined;
   };
 
+  let pilotOn = false;
+  let turn = 0;
+  bridge.onPilot((on) => {
+    pilotOn = on;
+    if (!on) turn++;
+  });
+
   return {
     kind: "desktop",
+    pilot: {
+      get on() {
+        return pilotOn;
+      },
+      get turn() {
+        return turn;
+      },
+      look: bridge.pilotLook,
+      run: bridge.pilotRun,
+      focused: bridge.pilotFocused,
+      open: bridge.pilotOpen,
+      halt: () => {
+        turn++;
+        if (pilotOn) void bridge.pilotHalt();
+      },
+      close: () => {
+        turn++;
+        void bridge.pilotClose();
+      },
+      watch: bridge.onPilot,
+    },
     hasKey: bridge.hasKey,
     setKey: bridge.setKey,
     act: bridge.act,

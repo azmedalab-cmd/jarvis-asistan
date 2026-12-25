@@ -112,6 +112,7 @@ export class Assistant {
       say: (t) => this.say(t),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
+      pilot: platform.pilot,
     };
     this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps, screens: () => this.screens });
     this.tools = tools;
@@ -357,6 +358,7 @@ export class Assistant {
   interrupt(): void {
     this.waiting = undefined;
     this.studio?.hush();
+    this.platform.pilot?.halt();
     this.busy?.abort();
     this.speaker.stop();
     this.update();

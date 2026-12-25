@@ -6,12 +6,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params } from "../src/core/claude";
 import { safeUrl } from "../src/core/actions";
+import type { Order } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
 import { ActivityWatch, PcReader } from "./activity";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
+import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
 
 const ORIGIN = "app://jarvis";
@@ -45,6 +47,7 @@ const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
 const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings);
 const pc = new PcReader(windows.agent);
+const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 let models: Models | undefined;
 
 const CSP = [
@@ -343,6 +346,12 @@ function registerIpc(): void {
   handle("device:setup", () => devices.setup());
   handle("device:hand", (move: HandMove) => devices.hand(move));
   handle("device:apps", () => windows.listApps());
+  handle("pilot:open", () => pilot.open());
+  handle("pilot:close", () => pilot.close());
+  handle("pilot:halt", () => pilot.halt());
+  handle("pilot:look", (hwnd?: string) => pilot.look(hwnd));
+  handle("pilot:focused", (hwnd: string) => pilot.focused(hwnd));
+  handle("pilot:run", (hwnd: string, order: Order) => pilot.run(hwnd, order));
   handle("world:get", readWorld);
   handle("screens:list", displays);
   handle("screens:identify", identify);
@@ -365,6 +374,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
     activity.set(false);
+    pilot.close();
     windows.stop();
     deviceAgent.finish();
   });

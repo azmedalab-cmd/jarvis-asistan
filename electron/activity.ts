@@ -34,7 +34,8 @@ function alive(pid: number): boolean {
 export class ActivityWatch {
   private activity = new Activity();
   private timer?: ReturnType<typeof setTimeout>;
-  private games: ReadonlySet<string> = new Set();
+  /** Windows'un oyun saydığı programların dosyaları; izleme kapalıysa boş */
+  games: ReadonlySet<string> = new Set();
   private gamesAt = -Infinity;
   private run = 0;
 

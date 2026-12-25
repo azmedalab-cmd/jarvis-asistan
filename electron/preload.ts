@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Setup } from "../src/core/devices";
-import type { DeviceAction, Display, PcInfo } from "../src/core/types";
+import type { Focused, Order, Seen } from "../src/core/pilot";
+import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
 import type { HandMove } from "./devices";
 import type { Credit, Search } from "../src/atolye/types";
@@ -28,6 +29,14 @@ const bridge = {
   watchActivity: (on: boolean): Promise<void> => ipcRenderer.invoke("activity:watch", on),
   onActivity: (fn: (news: ActivityNews) => void) => void ipcRenderer.on("activity", (_e, news) => fn(news)),
   pcInfo: (): Promise<PcInfo> => ipcRenderer.invoke("pc:info"),
+  // Pilot: öndeki programı kullanma
+  pilotOpen: (): Promise<ActionResult> => ipcRenderer.invoke("pilot:open"),
+  pilotClose: (): Promise<void> => ipcRenderer.invoke("pilot:close"),
+  pilotHalt: (): Promise<void> => ipcRenderer.invoke("pilot:halt"),
+  pilotLook: (hwnd?: string): Promise<Seen | string> => ipcRenderer.invoke("pilot:look", hwnd),
+  pilotFocused: (hwnd: string): Promise<Focused | null> => ipcRenderer.invoke("pilot:focused", hwnd),
+  pilotRun: (hwnd: string, order: Order): Promise<ActionResult> => ipcRenderer.invoke("pilot:run", hwnd, order),
+  onPilot: (fn: (on: boolean, why?: "idle" | "stop") => void) => void ipcRenderer.on("pilot", (_e, on, why) => fn(on, why)),
   // Atölye: 3D model arama ve indirme, camın üstünde duran pencere düğmeleri
   findModels: (words: string, fresh: boolean): Promise<Search> => ipcRenderer.invoke("models:find", words, fresh),
   loadModel: (id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> => ipcRenderer.invoke("models:load", id, asked),

@@ -1,0 +1,215 @@
+import { BrowserWindow, screen } from "electron";
+import { PILOT_KEYS, refusal, type Focused, type Order, type PilotWindow, type Seen } from "../src/core/pilot";
+import type { ActionResult } from "../src/core/types";
+import { Agent } from "./windows";
+
+/** Kullanılmayan Pilot bu kadar sonra kapanır (ms). */
+const IDLE_MS = 5 * 60_000;
+/** Jarvis'in imleci hedefe bu sürede kayar; kullanıcı ne yapılacağını görsün ve isterse durdursun. */
+const GLIDE_MS = 380;
+const STEP_MS = 16;
+/** Fare bu kadar oynarsa (nokta) kullanıcı kendisi devralmış sayılır. */
+const MOVED = 12;
+const SIZE = { width: 72, height: 72 };
+/** İmlecin ucu, penceresinin içinde burada durur (`public/imlec.html`). */
+const TIP = 20;
+
+const TROUBLE: Record<string, string> = {
+  slow: "Program zamanında cevap vermedi.",
+  gone: "O pencere ya da düğme artık yok. Bir daha söyler misiniz?",
+  disabled: "O düğmeye şu an basılamıyor.",
+  front: "Pencereyi öne getiremedim, bu yüzden bıraktım.",
+  covered: "Düğmenin üstü kapalı olduğu için basmadım.",
+  password: "Parola alanına yazmam; onu siz yazmalısınız.",
+  nofield: "Yazı yazılacak bir alan seçili değil. Önce alana tıklayın ya da adını söyleyin.",
+  focus: "O alana geçemedim.",
+  moved: "Fareyi oynattınız, bıraktım.",
+  stopped: "Durdum.",
+  end: "Daha fazla kaymıyor.",
+  blocked: "Windows buna izin vermedi. Program yönetici olarak açılmış olabilir.",
+};
+const tell = (e: unknown): string => {
+  const code = e instanceof Error ? e.message : String(e);
+  return TROUBLE[code] ?? (/^[\w ]+$/.test(code) ? "Bu pencerede yapamadım." : code);
+};
+
+type Bare = PilotWindow & { x: number; y: number; w: number; h: number };
+const listed = <T>(x: T[] | null | undefined): T[] => (Array.isArray(x) ? x : []);
+
+/**
+ * Pilot'un Windows tarafı. Yardımcısı yalnızca Pilot açıkken çalışır. Kullanılmayacak pencereler ve parola alanları burada,
+ * her işten önce yeniden denetlenir; arayüzden gelen istek buna karışamaz.
+ */
+export class Pilot {
+  private agent?: Agent;
+  private idle?: ReturnType<typeof setTimeout>;
+  private pointer = new Pointer();
+  private last?: Seen;
+  /** İş sürerken artarsa o iş bırakılır. */
+  private turn = 0;
+
+  constructor(
+    private script: string,
+    private news: (on: boolean, why?: "idle" | "stop") => void,
+    private games: () => ReadonlySet<string>,
+  ) {}
+
+  get on(): boolean {
+    return !!this.agent;
+  }
+
+  private use(): Agent {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.close("idle"), IDLE_MS);
+    if (!this.agent) {
+      this.agent = new Agent(this.script, () => this.close("stop"));
+      void this.agent.call({ cmd: "watch", on: true }).catch(() => {});
+      this.news(true);
+    }
+    return this.agent;
+  }
+
+  open(): ActionResult {
+    this.use();
+    return { ok: true, message: "" };
+  }
+
+  /** Süren işi bırakır. */
+  halt(): void {
+    this.turn++;
+  }
+
+  close(why?: "idle" | "stop"): void {
+    clearTimeout(this.idle);
+    this.turn++;
+    this.last = undefined;
+    this.pointer.hide();
+    if (!this.agent) return;
+    this.agent.finish();
+    this.agent = undefined;
+    this.news(false, why);
+  }
+
+  /** Penceredeki düğme ve alanlar; bakılamıyorsa nedeni. */
+  async look(hwnd?: string): Promise<Seen | string> {
+    try {
+      const seen = await this.use().call<(Seen & Bare) | null>({ cmd: "look", skip: process.pid, ...(hwnd && { hwnd }) });
+      if (!seen) return "Önde açık bir program göremiyorum.";
+      const items = listed(seen.items);
+      const no = refusal(seen, items, this.games());
+      if (no) return no;
+      if (!seen.path && !items.length) return TROUBLE.blocked!;
+      return (this.last = { hwnd: seen.hwnd, pid: seen.pid, path: seen.path, title: seen.title, look: seen.look, items });
+    } catch (e) {
+      return tell(e);
+    }
+  }
+
+  async focused(hwnd: string): Promise<Focused | null> {
+    if (hwnd !== this.last?.hwnd) return null;
+    return this.use().call<Focused | null>({ cmd: "focused", hwnd }).catch(() => null);
+  }
+
+  async run(hwnd: string, order: Order): Promise<ActionResult> {
+    const { last } = this;
+    const no = (message: string): ActionResult => ({ ok: false, message });
+    // Yalnızca az önce bakılmış ve sakıncası olmayan pencerede iş yapılır.
+    if (!last || last.hwnd !== hwnd) return no(TROUBLE.gone!);
+    const turn = ++this.turn;
+    try {
+      const agent = this.use();
+      if (order.do === "scroll") {
+        if (!["down", "up", "top", "bottom"].includes(order.to)) return no("Bilinmeyen yön.");
+        await agent.call({ cmd: "scroll", hwnd, to: order.to });
+        return { ok: true, message: "" };
+      }
+      if (order.do === "key") {
+        if (!Object.hasOwn(PILOT_KEYS, order.key)) return no("Bilinmeyen tuş.");
+        await agent.call({ cmd: "keys", hwnd, keys: PILOT_KEYS[order.key]!.vk });
+        return { ok: true, message: "" };
+      }
+      const item = order.n === undefined ? undefined : last.items[order.n];
+      if (order.n !== undefined && (!item || order.look !== last.look)) return no(TROUBLE.gone!);
+      if (item) {
+        const moved = await this.pointer.glide({ x: item.x + item.w / 2, y: item.y + Math.min(item.h / 2, 40) });
+        if (moved) return no(TROUBLE.moved!);
+      }
+      // Kayarken "dur" denmiş ya da Pilot kapanmış olabilir.
+      if (turn !== this.turn) return no(TROUBLE.stopped!);
+      if (order.do === "type") {
+        if (item?.password) return no(TROUBLE.password!);
+        await agent.call({ cmd: "type", hwnd, look: order.look, ...(item && { n: item.n }), text: String(order.text).slice(0, 2000), clear: order.clear === true });
+      } else {
+        if (!["click", "double", "right"].includes(order.how) || !item) return no("Bilinmeyen tıklama.");
+        this.pointer.press();
+        await agent.call({ cmd: "click", hwnd, look: order.look, n: item.n, how: order.how });
+      }
+      return { ok: true, message: "" };
+    } catch (e) {
+      return no(tell(e));
+    }
+  }
+}
+
+/** Jarvis'in kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. */
+class Pointer {
+  private win?: BrowserWindow;
+  private at?: { x: number; y: number };
+  private fading?: ReturnType<typeof setTimeout>;
+
+  private async window(): Promise<BrowserWindow> {
+    if (this.win) return this.win;
+    const w = (this.win = new BrowserWindow({
+      ...SIZE, frame: false, transparent: true, show: false, focusable: false, skipTaskbar: true, resizable: false, movable: false, hasShadow: false, alwaysOnTop: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    }));
+    w.setIgnoreMouseEvents(true);
+    w.setAlwaysOnTop(true, "screen-saver");
+    w.on("closed", () => this.win === w && (this.win = undefined));
+    await w.loadURL("app://jarvis/imlec.html").catch(() => {});
+    return w;
+  }
+
+  /** `to`: gerçek piksel. Yolda kullanıcı fareyi oynatırsa `true` döner ve durur. */
+  async glide(to: { x: number; y: number }): Promise<boolean> {
+    const w = await this.window();
+    if (w.isDestroyed()) return false;
+    clearTimeout(this.fading);
+    const start = screen.getCursorScreenPoint();
+    const end = screen.screenToDipPoint({ x: Math.round(to.x), y: Math.round(to.y) });
+    const from = this.at ?? start;
+    const place = (x: number, y: number) => w.setBounds({ x: Math.round(x) - TIP, y: Math.round(y) - TIP, ...SIZE });
+    place(from.x, from.y);
+    w.showInactive();
+    const since = Date.now();
+    for (let part = 0; part < 1; ) {
+      await new Promise((r) => setTimeout(r, STEP_MS));
+      if (w.isDestroyed()) return false;
+      const mouse = screen.getCursorScreenPoint();
+      if (Math.abs(mouse.x - start.x) + Math.abs(mouse.y - start.y) > MOVED) return this.fade(), true;
+      part = Math.min(1, (Date.now() - since) / GLIDE_MS);
+      const eased = 1 - (1 - part) ** 3;
+      place(from.x + (end.x - from.x) * eased, from.y + (end.y - from.y) * eased);
+    }
+    this.at = end;
+    this.fade();
+    return false;
+  }
+
+  press(): void {
+    void this.win?.webContents.executeJavaScript("document.body.className = ''; void document.body.offsetWidth; document.body.className = 'press'").catch(() => {});
+  }
+
+  /** İş bitince imleç kısa süre daha görünür; ekranda duran saydam pencere boşuna çizilmesin. */
+  private fade(): void {
+    clearTimeout(this.fading);
+    this.fading = setTimeout(() => this.win?.hide(), 2_500);
+  }
+
+  hide(): void {
+    clearTimeout(this.fading);
+    this.at = undefined;
+    this.win?.destroy();
+    this.win = undefined;
+  }
+}

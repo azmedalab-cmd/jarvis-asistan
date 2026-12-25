@@ -183,6 +183,11 @@ if (window.jarvis) {
     if (!assistant.camera!.wanted) desk.forget();
   });
 
+  platform.pilot?.watch((on, why) => {
+    document.body.dataset.pilot = on ? "on" : "";
+    if (why === "stop") append(message("info", "Pilot durdu."));
+  });
+
   // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
 
   let watched: boolean | undefined;
