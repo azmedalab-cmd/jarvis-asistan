@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>Velmor</title>
+<defs><linearGradient id="zemin" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#3D2191"/><stop offset="1" stop-color="#1A0D3F"/></linearGradient></defs>
+<rect width="512" height="512" rx="96" fill="url(#zemin)"/><g transform="translate(15.4 15.4) scale(0.94)">
+  <path fill="#AE92FF" d="M0 300C70 130 170 40 280 40C380 40 450 90 512 160C480 370 380 472 250 472C140 472 50 400 0 300Z"/>
+  <circle cx="258" cy="256" r="196" fill="#160C31"/>
+  <path fill="#FFD27A" d="M112 144H204L262 296L320 144H410L300 412H222Z"/>
+</g></svg>
