@@ -51,13 +51,28 @@ const TAU=Math.PI*2,mix=(a,b,t)=>a+(b-a)*t;
  const f=g.createLinearGradient(0,175,0,300);f.addColorStop(0,"rgba(26,12,56,0)");f.addColorStop(.55,"rgba(26,12,56,.78)");f.addColorStop(1,"#1A0C38");g.fillStyle=f;g.fillRect(0,0,W,H);
  // Bütün ışığın kısılması: 0 parlak, 1 karanlık
  g.fillStyle="rgba(12,4,28,.27)";g.fillRect(0,0,W,H)}
+// ---- Koyuluk: ana-ekran.html?koyu=1 çok koyu, ?koyu=2 neredeyse siyah ----
+const koyu=+new URLSearchParams(location.search).get("koyu");
+if(koyu){
+ // Yalnızca ışığın tepeleri kalır (üs), gerisi zemine iner. Tam boyda ve kumlayarak hesaplanır: koyu geçişte basamak görünmez.
+ const {zemin,guc,us}=koyu===1?{zemin:[8,3,18],guc:.6,us:2.3}:{zemin:[3,1,7],guc:.27,us:2.4};
+ const g=isik.getContext("2d"),kucuk=document.createElement("canvas");kucuk.width=480;kucuk.height=300;kucuk.getContext("2d").drawImage(isik,0,0);
+ isik.width=1440;isik.height=900;g.imageSmoothingQuality="high";g.filter="blur(5px)";g.drawImage(kucuk,-12,-8,1464,916);g.filter="none";
+ const im=g.getImageData(0,0,1440,900),d=im.data;
+ for(let i=0;i<d.length;i+=4){const p=Math.pow(Math.max(0,d[i+2]-52)/150,us)*guc,kum=()=>Math.random()+Math.random()-.5;
+  // Işığın rengi hep mordur; mavi kenarlar da mora döner.
+  d[i]=zemin[0]+74*p+kum();d[i+1]=zemin[1]+26*p+kum();d[i+2]=zemin[2]+150*p+kum()}
+ g.putImageData(im,0,0);
+ document.body.style.setProperty("--zemin",`rgb(${zemin})`);
+}
 // ---- Velmor'un gözü ----
 {const g=goz.getContext("2d"),X=720,Y=312,R=128;
  const P=(dx,dy)=>`${X+dx} ${Y+dy}`;
  // Üst kenar kapağın altına girer, iki uç kapakla aynı noktada birleşir.
  const eye=new Path2D(`M${P(-326,40)}C${P(-198,-122)} ${P(-64,-145)} ${P(40,-135)}C${P(156,-117)} ${P(244,-66)} ${P(356,-75)}C${P(290,52)} ${P(140,144)} ${P(0,146)}C${P(-128,148)} ${P(-236,116)} ${P(-326,40)}Z`);
  // Gözün arkası koyudur: mor zeminde kapak çizgileri ve altın iris öne çıkar.
- const halo=g.createRadialGradient(X,Y,90,X,Y,450);halo.addColorStop(0,"rgba(14,4,34,.85)");halo.addColorStop(.6,"rgba(14,4,34,.5)");halo.addColorStop(1,"rgba(14,4,34,0)");g.save();g.translate(0,Y*.32);g.scale(1,.68);g.fillStyle=halo;g.fillRect(0,-200,1440,1500);g.restore();
+ const golge=["14,4,34","8,3,18","3,1,7"][koyu]??"14,4,34";
+ const halo=g.createRadialGradient(X,Y,90,X,Y,450);halo.addColorStop(0,`rgba(${golge},.85)`);halo.addColorStop(.6,`rgba(${golge},.5)`);halo.addColorStop(1,`rgba(${golge},0)`);g.save();g.translate(0,Y*.32);g.scale(1,.68);g.fillStyle=halo;g.fillRect(0,-200,1440,1500);g.restore();
  // göz akı: mor, köşelere doğru koyulaşır
  const w=g.createRadialGradient(X,Y,R*.8,X,Y,330);w.addColorStop(0,"#6B40D6");w.addColorStop(.45,"#43249A");w.addColorStop(1,"#1D1046");g.fillStyle=w;g.fill(eye);
  g.save();g.clip(eye);
