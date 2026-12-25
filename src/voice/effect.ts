@@ -9,10 +9,13 @@ const ECHO = 0.35;
 const METAL = 0.16;
 const HALL = 0.7;
 /** Ultron'un sesi bu orana iner. Ses o kadar hızlı üretilip yavaş çalınır: perdeyle birlikte gövde de büyür, süre değişmez. */
-export const DEEP = 0.77;
+export const DEEP = 0.84;
 
 /** Hazır sesin çalınma hızı; konuşma motorundan da ters oranda hızlı ses istenir. */
 export const pitchOf = (effect: Effect): number => (effect === "ultron" ? DEEP : 1);
+
+/** Ultron biraz ağır konuşur: motordan zaten hızlı ses istendiği için, yoksa kelimelerin sonu yutuluyor. */
+export const paceOf = (effect: Effect): number => (effect === "ultron" ? 0.88 : 1);
 
 /** Efekti işlenmiş ses; efekt yoksa sesin kendisi */
 export async function withEffect(pcm: Float32Array, rate: number, effect: Effect): Promise<Float32Array[]> {
@@ -63,16 +66,16 @@ function buildUltron(ctx: BaseAudioContext, input: AudioNode, output: AudioNode)
   // Hırıltı: sesin düzeyi saniyede 58 kez titrer.
   const growl = new GainNode(ctx, { gain: 0 });
   const motor = new OscillatorNode(ctx, { type: "triangle", frequency: 58 });
-  motor.connect(new GainNode(ctx, { gain: 0.42 })).connect(growl.gain);
+  motor.connect(new GainNode(ctx, { gain: 0.2 })).connect(growl.gain);
   motor.start();
   clear.connect(growl).connect(mix);
 
   // Metal gövde: katlı olmayan üst seslerle kısa bir çınlama
   const metal = new ConvolverNode(ctx, { buffer: plate(ctx, METAL) });
-  clear.connect(metal).connect(new GainNode(ctx, { gain: 0.34 })).connect(mix);
+  clear.connect(metal).connect(new GainNode(ctx, { gain: 0.18 })).connect(mix);
 
   const hall = new ConvolverNode(ctx, { buffer: impulse(ctx, HALL) });
-  mix.connect(hall).connect(new GainNode(ctx, { gain: 0.09 })).connect(output);
+  mix.connect(hall).connect(new GainNode(ctx, { gain: 0.05 })).connect(output);
 }
 
 function impulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {

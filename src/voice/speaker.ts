@@ -1,6 +1,6 @@
 import type { Lang, Settings } from "../core/types";
 import { LANG_PROFILES } from "../core/store";
-import { pitchOf, withEffect, type Effect } from "./effect";
+import { paceOf, pitchOf, withEffect, type Effect } from "./effect";
 import { Output } from "./output";
 import { envelope, wav } from "./pcm";
 import { spokenParts } from "./tts-text";
@@ -122,7 +122,7 @@ export class Speaker {
   private utterance(text: string): Utterance {
     const s = this.settings();
     const effect = effectOf(s);
-    return { text, lang: s.lang, voice: s.voice, speed: (1.05 * s.speechRate * LANG_PROFILES[s.lang].rate) / pitchOf(effect), effect };
+    return { text, lang: s.lang, voice: s.voice, speed: (1.05 * s.speechRate * LANG_PROFILES[s.lang].rate * paceOf(effect)) / pitchOf(effect), effect };
   }
 
   private send(m: TtsIn): void {
