@@ -1,3 +1,4 @@
+import { VELMOR } from "../camera/isikli-el";
 import { leading, mix, pick, Round, type Input, type Random, type Skill } from "./kit";
 import { signOf } from "./isaret";
 import { handAt, type Shape } from "./ogret";
@@ -114,7 +115,7 @@ export class TasKagitMakas extends Round {
     const { state, t: s } = this;
     const [x, y] = [width * 0.76, 0.63];
     const shake = state === "count" ? Math.abs(Math.sin((s / WORD_S) * Math.PI)) * 0.07 : 0;
-    handAt(g, x, y - shake, 0.3, state === "show" ? SHAPE[this.mine] : "fist", "#a9e6fb");
+    handAt(g, x, y - shake, 0.3, state === "show" ? SHAPE[this.mine] : "fist", VELMOR);
     write(g, state === "show" ? `Velmor: ${NAME[this.mine]}` : "Velmor", x, 0.79, 0.055, "#a9e6fb");
     if (state === "count") write(g, NAME[MOVES[Math.min(2, Math.floor(s / WORD_S))]!], width * 0.4, 0.32, 0.13, "#ffffff", 1.1 - 0.1 * Math.min(1, (s % WORD_S) * 8));
     else if (state === "read") write(g, t("Gösterin!"), width * 0.4, 0.32, 0.13, "#ffcf3f");

@@ -1,3 +1,4 @@
+import { VELMOR } from "../camera/isikli-el";
 import type { StageWants } from "../camera/stage";
 import { Alistirma } from "./alistirma";
 import { Balon, star } from "./balon";
@@ -175,7 +176,7 @@ export const GAMES: Game[] = translated([
       const t = time % 3.4;
       const up = t < 1.5 ? Math.abs(Math.sin((t / 0.5) * Math.PI)) * 26 : 0;
       handAt(g, 140, 205 - up, 100, t < 1.5 ? "fist" : "scissors");
-      handAt(g, 350, 205 - up, 100, t < 1.5 ? "fist" : "open", "#a9e6fb");
+      handAt(g, 350, 205 - up, 100, t < 1.5 ? "fist" : "open", VELMOR);
     },
   },
   {
@@ -185,7 +186,7 @@ export const GAMES: Game[] = translated([
     demo(g, time) {
       const t = time % 4.8;
       const shape = (["pinch", "scissors", "rock", "thumb"] as const)[Math.floor(t / 1.2)]!;
-      handAt(g, 130, 205, 100, shape, "#a9e6fb");
+      handAt(g, 130, 205, 100, shape, VELMOR);
       handAt(g, 350, 205, 100, t % 1.2 < 0.45 ? "open" : shape);
       if (t % 1.2 > 0.6) burst(g, 350, 60, (t % 1.2 - 0.6) / 0.6, "#7deda0");
     },

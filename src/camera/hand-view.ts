@@ -9,7 +9,7 @@ const STEP_MS = 30;
  * anlar. El yokken hiç çizilmez. `visible`: ana ekran görünüyor mu (pencere açık, üstünde Atölye ya da oyun yok)
  */
 export function handView(camera: Camera, home: HTMLElement, visible: () => boolean): void {
-  const layer = new HandLayer("hand-view", 0.05);
+  const layer = new HandLayer("hand-view", 0.05, false);
   home.append(layer.root);
   let running = false;
   const step = () => {
