@@ -7,8 +7,12 @@ import { add, both, jointsOf, mix, POSES, seated, sub, turned, type ExerciseId, 
 type G = CanvasRenderingContext2D;
 type P = readonly [x: number, y: number];
 
-export const GOOD = "#45e08a";
-export const WRONG = "#ff4438";
+export const GOOD = "#6fe3a4";
+export const WRONG = "#ff5d6c";
+/** Emin olunmayan yer ve baş: yeşil ya da kırmızı değildir. */
+const LIGHT = "#dcd1ff";
+/** Işıma, çizginin altındaki aynı renkte kalın ve saydam çizgidir; bulanıklık her karede pahalıdır. */
+const HALO = { more: 16, alpha: 0.2 };
 /** Hareketin yolu. Beyaza yakındır: Ultron'un kırmızısında "yanlış" sanılmasın. */
 const WAY = "#e6f6fc";
 /** [açık, asıl, gölge] */
@@ -273,6 +277,20 @@ export interface Area {
   height: number;
 }
 
+/** Baş boş bir halkadır: kulakların ortasında, omuz genişliğine göre. */
+function drawHead(g: G, body: Body, point: (p: BodyPart) => P, thick: number): void {
+  if ((["nose", "leftEar", "rightEar"] as const).some((p) => body.points[BODY[p]]!.seen < 0.3)) return;
+  const [nose, a, b] = [point("nose"), point("leftEar"), point("rightEar")];
+  const middle: P = [(a[0] + b[0] + nose[0]) / 3, (a[1] + b[1] + nose[1]) / 3];
+  // Yandan görünen kişide kulaklar üst üste gelir; burun ile kulağın arası o zaman başın enini verir.
+  const wide = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.62, Math.hypot(nose[0] - (a[0] + b[0]) / 2, nose[1] - (a[1] + b[1]) / 2) * 1.05, thick * 1.8);
+  g.strokeStyle = LIGHT;
+  g.lineWidth = thick * 0.5;
+  g.beginPath();
+  g.arc(...middle, wide, 0, 7);
+  g.stroke();
+}
+
 /** İskeleti çizer; en önemli yanlışın yanına yazılacak yeri döndürür. */
 export function drawBody(g: G, body: Body, v: Verdict, area: Area, late: number, now: number): P | null {
   const point = (p: BodyPart): P => {
@@ -289,22 +307,23 @@ export function drawBody(g: G, body: Body, v: Verdict, area: Area, late: number,
   g.lineCap = "round";
   for (const { s, bad, sure } of bones) {
     const [a, b] = [point(s[0]), point(s[1])];
-    const width = bad ? thick * 1.55 : sure ? thick : thick * 0.55;
-    for (const [color, extra] of [["rgb(3 12 20 / 0.55)", thick * 0.55], [bad ? WRONG : sure && v.state !== "away" ? GOOD : "rgb(255 255 255 / 0.55)", 0]] as const) {
-      g.strokeStyle = color;
-      g.lineWidth = width + extra;
-      g.beginPath();
-      g.moveTo(...a);
-      g.lineTo(...b);
+    const known = bad || (sure && v.state !== "away");
+    const width = bad ? thick * 1.5 : known ? thick : thick * 0.5;
+    g.strokeStyle = bad ? WRONG : known ? GOOD : LIGHT;
+    g.beginPath();
+    g.moveTo(...a);
+    g.lineTo(...b);
+    if (known) {
+      g.globalAlpha = HALO.alpha;
+      g.lineWidth = width + HALO.more * (area.height / 830);
       g.stroke();
     }
+    g.globalAlpha = known ? 1 : 0.55;
+    g.lineWidth = width;
+    g.stroke();
   }
-  g.fillStyle = "#fff";
-  for (const p of new Set(bones.filter((b) => b.sure || b.bad).flatMap((b) => b.s))) {
-    g.beginPath();
-    g.arc(...point(p), thick * 0.42, 0, 7);
-    g.fill();
-  }
+  g.globalAlpha = 1;
+  drawHead(g, body, point, thick);
   const [main] = v.faults;
   if (!main?.push) return main?.limbs[0] ? point(main.limbs[0][1]) : null;
   const from = point(main.push.part);

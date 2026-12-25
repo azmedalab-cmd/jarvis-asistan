@@ -18,6 +18,7 @@ import { postureSettings } from "./spor/durus-settings";
 import { browserSpeechAvailable } from "./voice/listener";
 import { onDevices } from "./voice/output";
 import { effectOf, systemVoices } from "./voice/speaker";
+import { isikliEl } from "./camera/isikli-el";
 import { voiceTeaching } from "./voice-teach";
 import { loadVoice, voiceDownloaded } from "./voice-setup";
 import { lend } from "./work";
@@ -608,7 +609,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const [cameras, screens] = await Promise.all([devices("videoinput"), assistant.loadScreens()]);
     stopPreview();
     const video = h("video", { muted: true, autoplay: true, playsInline: true, className: "preview", "aria-label": t("Kameranın gördüğü") });
-    const dots = h("canvas", { width: 320, height: 240, "aria-hidden": "true" });
+    const dots = h("canvas", { width: 480, height: 360, "aria-hidden": "true" });
     // Kendi görüntüsü yalnızca istenince gelir; ellerin çizgisi her zaman görünür.
     let shown = false;
     const seen = h("div", { className: "seen" }, video, dots);
@@ -690,18 +691,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     const g = canvas.getContext("2d")!;
     const { width, height } = canvas;
     g.clearRect(0, 0, width, height);
-    g.strokeStyle = g.fillStyle = getComputedStyle(canvas).color;
-    g.lineWidth = 2;
     // Önizleme görüntünün yanlarını kırpar (object-fit: cover).
     const wide = (aspect * height) / width;
-    const at = (p: Point): [number, number] => [((p.x - 0.5) * Math.max(1, wide) + 0.5) * width, ((p.y - 0.5) * Math.max(1, 1 / wide) + 0.5) * height];
-    for (const hand of hands) {
-      for (const line of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]) {
-        g.beginPath();
-        line.forEach((i, n) => (n ? g.lineTo(...at(hand[i]!)) : g.moveTo(...at(hand[i]!))));
-        g.stroke();
-      }
-    }
+    const at = (p: Point) => ({ x: ((p.x - 0.5) * Math.max(1, wide) + 0.5) * width, y: ((p.y - 0.5) * Math.max(1, 1 / wide) + 0.5) * height });
+    for (const hand of hands) isikliEl(g, hand.map(at));
   }
 
   // ---- Hakkımda: kullanıcının yazdıkları ve konuşurken öğrenilenler ----

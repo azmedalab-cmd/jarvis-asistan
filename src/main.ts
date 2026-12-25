@@ -20,6 +20,7 @@ import { $, h } from "./dom";
 import { setupLook, setupSaid, showStatus } from "./look";
 import { applySkin, colorOf } from "./look-settings";
 import { Aurora } from "./aurora";
+import { handView } from "./camera/hand-view";
 import { mirror } from "./camera/picture";
 import { edgeAllowed, EdgeLight } from "./edge";
 import { MODE_COLORS, openModeLight, rgbOf } from "./core/mode-color";
@@ -243,6 +244,7 @@ if (window.jarvis) {
     showCamera();
     if (!assistant.camera!.wanted) desk.forget();
   });
+  handView(assistant.camera, document.querySelector<HTMLElement>(".stage")!, () => windowVisible && !["atolye", "oyun", "spor"].some((k) => k in document.body.dataset));
 
   platform.pilot?.watch((on, why) => {
     document.body.dataset.pilot = on ? "on" : "";
@@ -617,9 +619,12 @@ function parkVoice(): void {
 store.onChange(parkVoice);
 function reactorState(): ReactorState {
   const moment = $("moment");
+  const gaze = assistant.camera?.gaze;
   return {
     phase: assistant.phase(),
-    level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
+    // Kullanıcı yeni geldiyse göz bir an parlar.
+    level: Math.max(assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, (gaze?.spark ?? 0) * 0.7),
+    gaze,
     hidden: !windowVisible || !eyeShown,
     light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
     skin: s(),

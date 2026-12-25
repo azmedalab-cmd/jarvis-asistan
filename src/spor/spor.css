@@ -45,8 +45,8 @@ body[data-spor] > :is(header, main) { display: none; }
 .sp-score p { display: grid; justify-items: end; color: var(--sp-soft); font-size: 22px; line-height: 1.1; }
 .sp-score strong { color: var(--ink); font-size: clamp(88px, 21vh, 190px); font-weight: 400; line-height: 0.92; font-variant-numeric: tabular-nums; }
 
-.sp-fix { position: absolute; left: 0; top: 0; z-index: 1; width: max-content; max-width: min(420px, 46vw); padding: 10px 20px; border: 2px solid #ff4438; border-radius: 14px; background: #4a0f0af2; color: #fff; font: 400 clamp(22px, 4vh, 34px)/1.2 var(--display); text-wrap: balance; }
-.sp-fix.ok { border-color: #45e08a; background: #0a3521f2; }
+.sp-fix { position: absolute; left: 0; top: 0; z-index: 1; width: max-content; max-width: min(420px, 46vw); padding: 10px 20px; border: 2px solid #ff5d6c; border-radius: 14px; background: #4a0f0af2; color: #fff; font: 400 clamp(22px, 4vh, 34px)/1.2 var(--display); text-wrap: balance; }
+.sp-fix.ok { border-color: #6fe3a4; background: #0a3521f2; }
 .sp-note { position: absolute; left: 50%; bottom: 20px; width: max-content; max-width: min(92%, 40ch); translate: -50% 0; padding: 10px 22px; border-radius: 14px; background: var(--sp-glass); font: 400 clamp(22px, 4.2vh, 36px)/1.25 var(--display); text-align: center; text-wrap: balance; }
 .sp-note:empty { display: none; }
 /* Söylenen ve cevabı, birkaç saniye notun yerinde durur: modeli ve düğmeleri örtmez. */
@@ -131,5 +131,5 @@ body[data-spor] > :is(header, main) { display: none; }
 .posture canvas { display: block; width: 140px; height: 140px; }
 .posture figcaption { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; font-size: 14px; }
 .posture .bad .icon { color: var(--bad); }
-.posture .good .icon { color: #45e08a; }
+.posture .good .icon { color: #6fe3a4; }
 @media (max-width: 720px) { .posture { grid-template-columns: minmax(0, 1fr); } }

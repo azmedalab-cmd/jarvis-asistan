@@ -235,6 +235,12 @@ body[data-talk] #said { display: none; }
 #said-more { border-color: transparent; background: none; color: var(--soft); font-size: 15px; }
 #camera-note { max-width: 44ch; text-align: center; color: var(--soft); font-size: 14.5px; text-wrap: balance; }
 #camera-note:empty { display: none; }
+/* Işıklı eller: her elin kendi boyunda bir tuvali vardır, yalnızca kaydırılır (src/camera/light.ts). */
+.light-hands { overflow: hidden; pointer-events: none; }
+.light-hands canvas { position: absolute; left: 0; top: 0; width: 360px; height: 360px; max-width: none; margin: 0; background: none; transform-origin: 0 0; will-change: transform; }
+/* Elle yönetirken gözün yanındaki ışıklı el; el yokken boştur. */
+.stage { position: relative; }
+.hand-view { position: absolute; left: 20px; top: 0; width: clamp(120px, 17vw, 210px); aspect-ratio: 4 / 3; }
 
 /* Ana ekranda mikrofon yazı kutusundadır (`#listen`); sesli cevap Sohbet'te ve Ayarlar'dadır. */
 .stage-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
