@@ -1071,6 +1071,49 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
   });
 });
 
+describe("çömelme", () => {
+  /** Metre olarak gövde (kalçaya göre, y aşağı); bacaklar görünmez. */
+  const TORSO: Record<number, [number, number]> = { 0: [0, -0.72], 7: [0.08, -0.74], 8: [-0.08, -0.74], 11: [0.18, -0.5], 12: [-0.18, -0.5], 23: [0.1, 0], 24: [-0.1, 0] };
+  /** `down`: kalçanın inişi, `bow`: omuzların kalçaya göre inişi (metre), `away`: kameraya uzaklık (metre) */
+  const seen = ({ down = 0, bow = 0, away = 2, hips = 0.9 }) => {
+    const world = Array.from({ length: 33 }, (_, i) => ({ x: TORSO[i]?.[0] ?? 0, y: (TORSO[i]?.[1] ?? 0.4) + (i < 13 ? bow : 0), z: 0 }));
+    const points = world.map((p, i) => ({ x: 0.5 + p.x / away / (4 / 3), y: 0.5 + (p.y + 0.3 + down) / away, z: 0, seen: i > 24 ? 0.1 : i > 22 ? hips : TORSO[i] ? 1 : 0.3 }));
+    return { points, world };
+  };
+  const run = (track: BodyTrack, from: number, ms: number, pose: (t: number) => Parameters<typeof seen>[0]) => {
+    const all: number[] = [];
+    for (let t = 0; t < ms; t += 40) all.push(track.update(seen(pose(t / ms)), from + t)!.crouch);
+    return all;
+  };
+  const once = (t: number) => Math.sin(t * Math.PI) ** 2;
+
+  it("ayaklar ve bel görünmeden anlaşılır", () => {
+    const track = new BodyTrack();
+    expect(Math.max(...run(track, 0, 1000, () => ({ hips: 0.2 })))).toBe(0);
+    const squat = run(track, 1000, 2000, (t) => ({ down: 0.45 * once(t), hips: 0.2 }));
+    expect(Math.max(...squat)).toBe(1);
+    expect(squat.at(-1)).toBeLessThan(0.1);
+    expect(Math.max(...run(track, 3000, 2000, (t) => ({ down: 0.22 * once(t), hips: 0.2 })))).toBeCloseTo(0.5, 0.9);
+  });
+
+  it("kameraya yaklaşmak ve belden eğilmek çömelmek değildir", () => {
+    const track = new BodyTrack();
+    run(track, 0, 1000, () => ({}));
+    expect(Math.max(...run(track, 1000, 2000, (t) => ({ away: 2 - 0.8 * once(t) })))).toBeLessThan(0.1);
+    expect(Math.max(...run(track, 3000, 2000, (t) => ({ bow: 0.3 * once(t) })))).toBeLessThan(0.1);
+  });
+
+  it("otururken başlayan, ayağa kalkınca yeniden öğrenilir; zıplamak ayakta duruşu değiştirmez", () => {
+    const track = new BodyTrack();
+    run(track, 0, 1000, () => ({ down: 0.45 }));
+    run(track, 1000, 1500, () => ({}));
+    expect(run(track, 2500, 500, () => ({})).at(-1)).toBe(0);
+    run(track, 3000, 400, (t) => ({ down: -0.3 * once(t) }));
+    expect(run(track, 3400, 500, () => ({})).at(-1)).toBe(0);
+    expect(Math.max(...run(track, 4000, 1000, () => ({ down: 0.45 })))).toBe(1);
+  });
+});
+
 describe("yan duran elin parmakları", () => {
   /** Metre olarak el: `closed` parmakları kapalı, dikey eksende `yaw` derece dönük */
   const hand3 = (yaw: number, closed: number[]) => {

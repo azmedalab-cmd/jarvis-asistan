@@ -856,7 +856,7 @@ export class Camera {
       hands.update({ hands: s.hands, world: s.world, sides: s.sides, aspect: s.aspect, at, solo: s.solo, busy: stage.busy });
       if (s.hands.length) this.handAt = s.at;
     }
-    if (s.body !== undefined) body.update(s.body, at);
+    if (s.body !== undefined) body.update(s.body, at, s.aspect);
     if (s.face !== undefined && stage.wants.lips) lips.update(s.face && { pucker: s.face.shapes.mouthPucker ?? 0, mouth: s.face.mouth }, at);
     if (s.hands?.length || s.body) {
       stage.seenAt = s.at;

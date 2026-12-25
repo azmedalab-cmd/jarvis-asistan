@@ -83,7 +83,7 @@ export type BodyPart = keyof typeof BODY;
 export interface BodyPoint extends Moving {
   /**
    * 0-1: nokta görünüyor mu? Görüntünün dışındaysa 0'dır. Yarıdan azsa ona göre karar vermeyin. Masadaki kamerada ayaklar
-   * ayaktayken bile çoğu zaman görünmez, çömelince dizler de çıkar: çömelmeyi diz açısından değil omuzların inişinden sayın.
+   * ayaktayken bile çoğu zaman görünmez, çömelince dizler de çıkar: çömelmeyi diz açısından değil `crouch` ile sayın.
    */
   seen: number;
 }
@@ -92,6 +92,12 @@ export interface Body {
   points: BodyPoint[];
   /** Aynı noktalar metre olarak, kalçanın ortasına göre (y aşağı, z kameradan uzağa artı). Açılar buradan ölçülür: `angleAt`. */
   world: Point[];
+  /**
+   * 0 ayakta, 1 iyice çömelmiş (yarım çömelme ~0,5). Omuzların inişinden bulunur, bacakların görünmesi gerekmez; kameraya
+   * yaklaşmak değiştirmez. Ayakta duruş kendiliğinden öğrenilir: kullanıcı yarım saniye dik dursun. Oturmak da çömelmek
+   * gibidir. Bel görünmüyorsa öne eğilmek ayırt edilemez.
+   */
+  crouch: number;
   /** Omuz ve kalçaların görünürlüğü (0-1) */
   confidence: number;
   /** Vücut bir an görünmüyor; bilgiler son hâlidir. */
@@ -542,17 +548,67 @@ const TRUNK = [BODY.leftShoulder, BODY.rightShoulder, BODY.leftHip, BODY.rightHi
 /** Bir an görünmeyen vücut tekrarı bölmesin. */
 const BODY_LOST_MS = 500;
 
+/** Bir noktanın ayaktaki yüksekliği (metre, aşağısı artı) ve şimdi ondan ne kadar indiği */
+class Standing {
+  private base?: number;
+  private lastAt = 0;
+  /** Bundan yüksekte durulmaya başlanan an ve o sıradaki en alçak yer */
+  private higher?: { at: number; h: number } | undefined;
+
+  next(h: number, at: number): number {
+    this.base ??= h;
+    const passed = at - this.lastAt;
+    this.lastAt = at;
+    if (h < this.base - STANDS) {
+      this.higher = { at: this.higher?.at ?? at, h: Math.max(this.higher?.h ?? h, h) };
+      // Zıplayan yarım saniye havada kalmaz; kalan, ayağa kalkmıştır.
+      if (at - this.higher.at > 500) [this.base, this.higher] = [this.higher.h, undefined];
+    } else {
+      this.higher = undefined;
+      if (h < this.base + STANDS) this.base += (h - this.base) * Math.min(1, passed / 3000);
+    }
+    return h - this.base;
+  }
+}
+/** Ayakta duranın bu kadar oynaması çömelme değildir (metre). */
+const STANDS = 0.05;
+/** İyice çömelenin omuzları bu kadar iner. */
+const SQUAT = 0.4;
+/** Yeri ve büyüklüğü duruştan en az etkilenen noktalar: burun, kulaklar, omuzlar, kalçalar */
+const FRAME = [0, 7, 8, 11, 12, 23, 24];
+
 export class BodyTrack {
   body?: Body | undefined;
+  private shoulders = new Standing();
+  private hips = new Standing();
   private spots = Array.from({ length: 33 }, () => new Spot());
   private seenAt = -Infinity;
 
   reset(): void {
     this.body = undefined;
     this.spots.forEach((s) => s.rest());
+    [this.shoulders, this.hips] = [new Standing(), new Standing()];
   }
 
-  update(found: { points: (Point & { seen: number })[]; world: Point[] } | null, at: number): Body | undefined {
+  /** Omuzların, varsa kalçaların, kameranın baktığı yüksekliğe göre metre olarak inişinden */
+  private crouch(points: BodyPoint[], world: Point[], aspect: number, at: number): number {
+    const seen = (...ids: number[]) => Math.min(...ids.map((i) => points[i]!.seen));
+    if (seen(11, 12) < 0.5) return this.body?.crouch ?? 0;
+    // Bir metrenin görüntüdeki boyu: aynı noktaların iki ölçüdeki yayılmasının oranı
+    const spread = (of: (i: number) => { x: number; y: number }) => {
+      const total = FRAME.reduce((sum, i) => sum + points[i]!.seen, 0);
+      const mean = FRAME.reduce((m, i) => ({ x: m.x + (of(i).x * points[i]!.seen) / total, y: m.y + (of(i).y * points[i]!.seen) / total }), { x: 0, y: 0 });
+      return Math.sqrt(FRAME.reduce((sum, i) => sum + points[i]!.seen * ((of(i).x - mean.x) ** 2 + (of(i).y - mean.y) ** 2), 0));
+    };
+    const meter = spread((i) => ({ x: points[i]!.x * aspect, y: points[i]!.y })) / (spread((i) => world[i]!) || 1);
+    const height = (a: number, b: number) => ((points[a]!.y + points[b]!.y) / 2 - 0.5) / (meter || 1);
+    let drop = this.shoulders.next(height(11, 12), at);
+    // Öne eğilenin omuzları iner, kalçası yerinde kalır.
+    if (seen(23, 24) > 0.6) drop = Math.min(drop, this.hips.next(height(23, 24), at) * 1.3 + STANDS);
+    return clamp((drop - STANDS) / (SQUAT - STANDS));
+  }
+
+  update(found: { points: (Point & { seen: number })[]; world: Point[] } | null, at: number, aspect = 4 / 3): Body | undefined {
     if (!found || found.points.length !== 33) {
       if (at - this.seenAt > BODY_LOST_MS) this.reset();
       else if (this.body) this.body = { ...this.body, lost: true, confidence: this.body.confidence * 0.7 };
@@ -565,7 +621,7 @@ export class BodyTrack {
       return { ...this.spots[i]!.next({ x: 1 - p.x, y: p.y }, at), seen: inside ? clamp(p.seen) : 0 };
     });
     const world = found.world.map((p) => ({ x: -p.x, y: p.y, z: p.z }));
-    return (this.body = { points, world, confidence: TRUNK.reduce((sum, i) => sum + points[i]!.seen, 0) / TRUNK.length, lost: false });
+    return (this.body = { points, world, crouch: this.crouch(points, world, aspect, at), confidence: TRUNK.reduce((sum, i) => sum + points[i]!.seen, 0) / TRUNK.length, lost: false });
   }
 }
 
