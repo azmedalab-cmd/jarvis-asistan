@@ -668,7 +668,7 @@ export class Camera {
       const now = performance.now();
       this.every += 0.1 * (Math.min(200, now - this.cameAt) - this.every);
       this.cameAt = now;
-      if (this.stage?.wants.hands && this.stage.hands.count && !this.flowing) void this.flow(this.stage, frame.clone(), now);
+      if (this.visible && this.stage?.wants.hands && this.stage.hands.count && !this.flowing) void this.flow(this.stage, frame.clone(), now);
       this.pass();
     }
   }

@@ -1114,6 +1114,42 @@ describe("çömelme", () => {
   });
 });
 
+describe("kameranın karesinden el izi", () => {
+  it("parlaklık okunur, eller modeli beklemeden gönderilir; okunamayan kare işi bozmaz", async () => {
+    const { camera } = open();
+    const got: StageFrame[] = [];
+    void camera.openStage({ hands: 2 }, (f) => got.push(f));
+    const inner = camera as unknown as { stage: { hands: StageHands }; flowing: boolean; flow(stage: object, frame: object, at: number): Promise<void> };
+    const [W, H] = [320, 240];
+    let closed = 0;
+    // Düz zeminde aşağı inen parlak bir el
+    const frame = (y: number, broken = false) => ({
+      format: "NV12",
+      visibleRect: { width: W, height: H },
+      allocationSize: () => (W * H * 3) / 2,
+      copyTo: async (to: Uint8Array) => {
+        if (broken) throw new Error("okunamadı");
+        to.fill(60);
+        for (let v = -40; v < 40; v++) for (let u = -30; u < 30; u++) to[(Math.round(y * H) + v) * W + W / 2 + u] = 120 + ((u * 7 + v * 5) & 63);
+        return [{ offset: 0, stride: W }, { offset: W * H, stride: W }];
+      },
+      close: () => closed++,
+    });
+    const palm = (y: number) => [hand(0.5, y, PALM).map((p) => ({ ...p, z: 0 }))];
+    const stage = inner.stage;
+    await inner.flow(stage, frame(0.4), 0);
+    stage.hands.update({ hands: palm(0.4), aspect: 4 / 3, at: 0, busy: false });
+    const start = stage.hands.hands[0]!.y;
+    for (let i = 1; i <= 4; i++) await inner.flow(stage, frame(0.4 + i * 0.03), i * 33);
+    expect(got.at(-1)).toMatchObject({ fresh: "hands", at: 4 * 33 });
+    expect(got.at(-1)!.hands[0]!.y - start).toBeCloseTo(0.12, 1.5);
+    await inner.flow(stage, frame(0.6, true), 5 * 33);
+    expect([got.at(-1)!.at, inner.flowing, closed]).toEqual([4 * 33, false, 6]);
+    camera.closeStage();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("yan duran elin parmakları", () => {
   /** Metre olarak el: `closed` parmakları kapalı, dikey eksende `yaw` derece dönük */
   const hand3 = (yaw: number, closed: number[]) => {
@@ -1243,6 +1279,12 @@ describe("eli iki okuma arasında izleme", () => {
     expect(stage.hands).toHaveLength(1);
     expect(stage.hands[0]!.lost).toBe(false);
     expect(stage.hands[0]!.y).toBeGreaterThan(0.55);
+    // Kare okunamaz olursa el asılı kalmaz.
+    const stale = new StageHands();
+    path.slice(0, 2).forEach((y, i) => stale.see(scene(0.4, y), i * 33));
+    stale.update(input(path[1]!, 33));
+    for (let at = 100; at < 1200; at += 100) stale.update(input(null, at));
+    expect(stale.hands).toEqual([]);
     // Desen de yoksa el kaybolmuştur.
     stage.see({ width: W, height: H, data: new Uint8Array(W * H).fill(20) }, 7 * 33);
     expect(stage.hands[0]!.lost).toBe(true);

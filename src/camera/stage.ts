@@ -446,7 +446,7 @@ export class StageHands {
       if (!track.missed++) [track.palm, ...track.spots].forEach((s) => s.rest());
     }
     const before = this.tracks.length;
-    this.tracks = this.tracks.filter((t) => t.trail.ok || f.at - Math.max(t.seenAt, t.trail.at) < LOST_MS);
+    this.tracks = this.tracks.filter((t) => (t.trail.ok && f.at - t.seenAt < TRAIL_MS) || f.at - Math.max(t.seenAt, t.trail.at) < LOST_MS);
     if (this.tracks.length < before) this.missingAt = f.at;
     for (const h of [...free].sort((a, b) => b.size - a.size)) {
       if (this.tracks.length >= 2) break;
