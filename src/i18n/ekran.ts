@@ -112,6 +112,7 @@ export default {
   "Yeni sohbet": ["Neues Gespräch", "New conversation"],
   "Ayarlar": ["Einstellungen", "Settings"],
   "Sohbet": ["Gespräch", "Conversation"],
+  "Ana ekran": ["Startseite", "Home"],
   "Mesaj": ["Nachricht", "Message"],
   "Yazın ya da adımı söyleyin": ["Schreiben Sie oder sagen Sie meinen Namen", "Type, or say my name"],
   "Ayar bölümleri": ["Bereiche der Einstellungen", "Settings sections"],

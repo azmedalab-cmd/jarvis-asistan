@@ -1,5 +1,5 @@
 import type { Assistant, Phase } from "./assistant";
-import { openModeLight, rgbOf } from "./core/mode-color";
+import { colorOfMode, MODE_COLORS, openModeLight, rgbOf } from "./core/mode-color";
 import type { Store } from "./core/store";
 import type { Lang, Routine } from "./core/types";
 import { $, h, icon } from "./dom";
@@ -23,11 +23,18 @@ function greeting(honorific: string): string {
   return `${[hello, honorific].filter(Boolean).join(", ")}.`;
 }
 
+/** Bundan uzun söz (harf) ana ekranda küçük yazılır. */
+const LONG = 90;
+
 /** Gözün altındaki söz: Velmor'un son cevabı, henüz yoksa selamı. Sığmayan cevabın tamamı Sohbet'tedir. */
 export function setupSaid(store: Store, openTalk: () => void): { heard(text: string): void; write(text: string, bad?: boolean): void; add(text: string): void } {
   const [box, heard, line, more] = [$("said"), $("heard"), $("said-text"), $("said-more")];
   let empty = true;
-  const fit = () => (more.hidden = line.scrollHeight <= line.clientHeight + 2);
+  /** Uzun söz küçük yazılır; ona da sığmayanın tamamı Sohbet'te okunur. */
+  const fit = () => {
+    line.dataset.size = line.textContent!.length > LONG ? "small" : "";
+    more.hidden = line.scrollHeight <= line.clientHeight + 2;
+  };
   const greet = () => {
     if (empty) line.textContent = `${greeting(store.state.settings.honorific)} ${t("Sizin için ne yapabilirim?")}`;
   };
@@ -89,12 +96,24 @@ export function setupLook(store: Store, assistant: Assistant): Look {
       h("div", {}, h("h2", {}, hello), h("p", {}, t("Sizin için ne yapabilirim?"))),
       ...(modes.length ? [h("div", {}, h("h3", {}, t("Modlarınız")), h("div", { className: "modes" }, ...modes.map((r) =>
         h("button", { type: "button", "aria-label": t`${r.name}, başlat`, onclick: () => send(r.name) },
-          h("span", { className: "name" }, r.name),
-          h("span", { className: "icons" }, ...[...new Set(r.steps.map((s) => stepIcon(s.action)))].slice(0, 5).map(icon))))))] : []),
+          h("span", { className: "name", style: `--c: ${rgbOf(MODE_COLORS[colorOfMode(r)])}` }, r.name),
+          h("span", { className: "icons" }, ...[...new Set(r.steps.map((s) => stepIcon(s.action)))].slice(0, 3).map(icon))))))] : []),
       h("div", {}, h("h3", {}, t("Deneyin")), h("div", { className: "asks" }, ...ASKS[settings.lang](!!place).map((text) =>
         h("button", { type: "button", onclick: () => send(text) }, text)))),
     );
   }
+
+  // ---- Yazı kutusundaki mikrofon: kutu boşken Gönder'in yerinde durur, asıl düğmeyle aynı işi yapar ----
+
+  const [mic, listen] = [$("mic"), $("listen")];
+  const mirror = () => {
+    listen.setAttribute("aria-pressed", mic.getAttribute("aria-pressed")!);
+    listen.setAttribute("aria-label", mic.textContent!);
+    listen.title = mic.textContent!;
+  };
+  new MutationObserver(mirror).observe(mic, { attributes: true, attributeFilter: ["aria-pressed"], childList: true });
+  mirror();
+  listen.addEventListener("click", () => mic.click());
 
   // ---- Mod anı ----
 
@@ -115,7 +134,7 @@ export function setupLook(store: Store, assistant: Assistant): Look {
   function open(kind: "start" | "end", name: string, text: string, ...more: HTMLElement[]): void {
     moment.dataset.state = kind;
     state.textContent = text;
-    moment.replaceChildren(h("div", {}, h("h2", {}, name), state), ...more);
+    moment.replaceChildren(h("div", { className: "card" }, h("h2", {}, name), state, ...more));
     moment.hidden = false;
   }
 

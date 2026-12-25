@@ -16,11 +16,11 @@
   </head>
   <body data-look="velmor">
     <header class="bar">
+      <img class="mark" src="./isaret.svg" alt="" width="30" height="30" />
       <h1 id="name">Velmor</h1>
       <button id="mode-chip" type="button" hidden></button>
       <div class="bar-actions">
         <button id="camera" class="ghost" type="button" aria-pressed="false" hidden><span class="icon" style="--icon: var(--i-camera)"></span><span class="label">Kamera kapalı</span></button>
-        <button id="new-chat" class="ghost" type="button"><span class="icon" style="--icon: var(--i-new)"></span><span class="label">Yeni sohbet</span></button>
         <button id="open-settings" class="ghost" type="button"><span class="icon" style="--icon: var(--i-settings)"></span><span class="label">Ayarlar</span></button>
       </div>
     </header>
@@ -44,20 +44,25 @@
       <section id="moment" role="status" hidden></section>
 
       <section class="talk" aria-label="Sohbet">
+        <div class="talk-head">
+          <h2>Sohbet</h2>
+          <button id="new-chat" class="ghost" type="button"><span class="icon" style="--icon: var(--i-plus)"></span><span class="label">Yeni sohbet</span></button>
+        </div>
         <div id="log" tabindex="0" aria-live="polite"></div>
         <div id="welcome"></div>
         <form id="composer">
           <label class="sr" for="text">Mesaj</label>
           <textarea id="text" rows="1" placeholder="Yazın ya da adımı söyleyin" autocomplete="off" enterkeyhint="send"></textarea>
           <button type="submit" title="Gönder"><span class="icon" style="--icon: var(--i-send)"></span><span class="sr">Gönder</span></button>
+          <button id="listen" type="button" aria-pressed="false"><span class="icon"></span></button>
         </form>
       </section>
 
       <nav id="doors" aria-label="Bölümler">
         <button id="atolye-open" class="toggle" type="button" hidden>Atölye</button>
         <button id="spor-open" class="toggle" type="button" hidden>Spor</button>
-        <button id="oyun-open" class="toggle" type="button" hidden>Oyun</button>
-        <button id="talk-open" class="toggle" type="button" aria-expanded="false">Sohbet</button>
+        <button id="oyun-open" class="toggle" type="button" hidden>Oyunlar</button>
+        <button id="talk-open" class="toggle" type="button" aria-expanded="false"><span class="to-talk">Sohbet</span><span class="to-home">Ana ekran</span></button>
       </nav>
     </main>
 
