@@ -1,6 +1,6 @@
 # Velmor tasarım notu
 
-Kullanıcının seçtikleri: logo 1 (altın V'li mor göz), ana ekranda ilk taslaktaki altın irisli göz, siyaha yakın mor zemin (`koyuluk.png` içindeki 1 ile 2'nin ortası). Logo gözü ile ana ekrandaki göz bilerek farklıdır.
+Kullanıcının seçtikleri: logo olarak halka içinde V (`isaret-1.svg`), ana ekranda sıcak bakışlı badem göz, siyaha yakın mor zemin (`koyuluk.png` içindeki 1 ile 2'nin ortası). Logodaki altın halka gözü yalnızca sezdirir; ana ekrandaki badem göz ayrı bir çizimdir ve logo yerine kullanılmaz.
 
 En önemli iki şey Velmor'un hareketi ve kamerasıdır. Arka planda çok hareket olsun; ama göz her zaman en parlak ve en dikkat çeken yer kalsın.
 
@@ -11,9 +11,10 @@ En önemli iki şey Velmor'un hareketi ve kamerasıdır. Arka planda çok hareke
 | Zemin | `#05020B` |
 | Kutup ışığı (tek renk, değişen saydamlığı) | `rgb(128 48 255)`, ekrandaki en parlak yeri aşağı yukarı `rgb(35 13 72)` |
 | Parıltı | ışığın renginin beyaza karışmışı, ışıması `#8B5CF6`; modda `--mod-isik` |
-| Kapak çizgisi | `#6A3FD8` → `#D9CDFF` → `#8B5CF6`; kıvrım `#9E74FF`, alt `#C4B2FA` |
-| Göz akı | `#6B40D6` → `#43249A` → `#1D1046` |
-| Altın (iris, ana düğme) | `#F2C566`; iriste `#FFE9B4` → `#F2C566` → `#B87A2A` → `#3B1E3F` |
+| Kapak çizgisi | `#8A62F0` → `#E4DBFF` → `#A684FF`; kıvrım `#A680FF`, alt `#CDBEFC` |
+| Göz akı | `#9A78F2` → `#7048D6` → `#3D2292` |
+| İris | `#FFF3CF` → `#FFD27A` → `#EBA648` → `#A55F36`; çevresi `#3B1C7E`, gözbebeği `#140A2C` |
+| Altın (ana düğme) | `#F2C566` |
 | Altının üstündeki yazı ve simge | `#2A1C05` |
 | Yazı | `#F1ECFF`; ikincil `#CFC4F0`; ipucu `#BDB0E2` |
 | Simge | `#B9A4F5` |
@@ -22,6 +23,24 @@ En önemli iki şey Velmor'un hareketi ve kamerasıdır. Arka planda çok hareke
 Altın yalnızca göz ve ana düğmededir. Kırmızı ve yeşil yalnızca yanlış ve doğru içindir. Mod açık değilken arka plan yalnızca mordur, mavi yoktur.
 
 Yazı tipi: Velmor'un sözleri `Sitka Display`, öbür her şey `Segoe UI Variable`. Sitka telefonda yoktur; orada yedek olarak Georgia ve serif gelir. Kesin telefon yazısı ekran tasarımında seçilecek.
+
+## Logo
+
+`isaret-1.svg`: halkayı kesen, uçlara doğru incelen V; çatalda ortası boş altın halka. Çizim olduğu gibi kullanılır, eğilmez, gölge ya da ışıma eklenmez.
+
+| Kural | Değer |
+|---|---|
+| Renk | yukarıdan aşağı `#BBA6FF` → `#6A3FE8`, altın halka `#F2C566` |
+| Tek renk | `isaret-1-beyaz.svg`; gerekirse bütünü tek koyu mor `#2B1A5E`. Altın halka da aynı renge döner |
+| Boşluk payı | her yanda en az altın halkanın dış çapı kadar (logo eninin beşte biri) |
+| En küçük boy | asıl çizim 64 piksel; altında `ikon/` içindeki kalın çizimler |
+| Yanındaki yazı | "Velmor"; yazı tipi henüz seçilmedi |
+
+Küçük boylar ayrı çizilir: 40-48 için `simge-orta.svg`, 24-32 için `simge-kucuk.svg`, 16-20 için `simge-mini.svg`. Boy küçüldükçe V ve halka kalınlaşır, altın göz büyür ve çatala iner; yoksa V, kollarını açmış insana benziyor. Büyük simge küçültülerek kullanılmaz.
+
+Öneri, onaylanmadı: `isaret-1-oneri.svg` büyük çizimde de altın gözü biraz büyütüp çatala indirir (`isaret-1-oneri.png` ikisini yan yana gösterir). Seçilene kadar `isaret-1.svg` geçerlidir.
+
+Hepsi `python ikon.py` ile üretilir. Kullanılmayan denemeler `eski-logolar/` içindedir.
 
 ## Koyuluk
 
@@ -37,15 +56,15 @@ Karşılama yazısının yerine modun adı, kısa bir cümle, ne zamandır açı
 
 | Mod | Işık | guc | kapak | bebek |
 |---|---|---|---|---|
-| Oyun | mor-pembe `rgb(226 44 236)` | 0,95 | 0 | 1,25 |
-| Film | kehribar `rgb(255 138 38)` | 0,6 | 0,42 | 1,1 |
-| Developer | mavi `rgb(38 112 255)` | 0,95 | 0,12 | 0,7 |
+| Oyun | mor-pembe `rgb(226 44 236)` | 0,95 | 0 | 1,14 |
+| Film | kehribar `rgb(255 138 38)` | 0,6 | 0,42 | 1 |
+| Developer | mavi `rgb(38 112 255)` | 0,95 | 0,1 | 0,74 |
 | Yemek | turkuaz `rgb(24 196 222)` | 0,8 | 0,24 | 1 |
 | Rengi seçilmemiş mod | mor `rgb(128 48 255)` | 1 | 0 | 1 |
 
 `guc`, `KOYULUK.guc` ile çarpılır: açık renkler göze daha parlak geldiği için kısılır.
 
-**Kullanıcının kendi modları:** Mod eklerken renk, hazır renklerden seçilir: mor, mor-pembe, kehribar, mavi, turkuaz. Serbest renk kutusu yoktur; böylece her mod aynı koyulukta kalır ve yazılar okunur. Kırmızı ve yeşil listede olmaz. Seçilmezse mor kullanılır. Gözün hâli de üç seçenektir: dikkatli (0 / 1,25), odaklı (0,12 / 0,7), rahat (0,24 / 1). Listeye yeni renk eklenirse `guc` değeri öbürleriyle yan yana bakılarak ayarlanır.
+**Kullanıcının kendi modları:** Mod eklerken renk, hazır renklerden seçilir: mor, mor-pembe, kehribar, mavi, turkuaz. Serbest renk kutusu yoktur; böylece her mod aynı koyulukta kalır ve yazılar okunur. Kırmızı ve yeşil listede olmaz. Seçilmezse mor kullanılır. Gözün hâli de üç seçenektir: dikkatli (0 / 1,14), odaklı (0,1 / 0,74), rahat (0,24 / 1). Listeye yeni renk eklenirse `guc` değeri öbürleriyle yan yana bakılarak ayarlanır.
 
 Mod başlarken ve biterken renk yavaşça geçer; perdeler yeni renkle bir kez çizilip `opacity` ile değiştirilir.
 
@@ -62,8 +81,8 @@ Mod başlarken ve biterken renk yavaşça geçer; perdeler yeni renkle bir kez �
 | `#goz-ic` | kapakların arasında görünen yer | `velmor.kapak` keser |
 | `#goz-ak` | mor göz akı | durur |
 | `#goz-bakis` › `#goz-iris`, `#goz-bebek` | iris ve gözbebeği | `velmor.bak`, `velmor.bebek`; iris ayrıca döndürülebilir |
-| `#goz-isik` | yansıma | bakışın üçte biri kadar kendiliğinden kayar |
 | `#goz-kapak-golge` | üst kapağın gölgesi | `velmor.kapak` ile iner |
+| `#goz-isik` | yansıma; parlak kalsın diye gölgenin üstündedir | bakışın üçte biri kadar kendiliğinden kayar |
 | `#kapak-kivrim`, `#kapak-ust`, `#kapak-alt` | kapak çizgileri (SVG) | `velmor.kapak` |
 | `#yazilar` › `#ust-cubuk`, `#soz`, `#komut` (`#mikrofon`), `#kapilar` | yazılar ve düğmeler | her biri ayrı |
 
@@ -71,7 +90,7 @@ Mod başlarken ve biterken renk yavaşça geçer; perdeler yeni renkle bir kez �
 
 - `velmor.kapak(t)`: 0 açık, 1 kapalı. Kırpma, uykulu bakış ve gülümseme bundan yapılır.
 - `velmor.bak(x, y)`: piksel; en çok ±70 ve ±26. Kamera kullanıcıyı gördüğünde göz buradan izler.
-- `velmor.bebek(k)`: 0,7 ile 1,3 arası; dinlerken büyür.
+- `velmor.bebek(k)`: 0,7 ile 1,3 arası; dinlerken büyür. Gözbebeği artık temelde iridir: 1,2'nin üstünde iris incelir, oraya kısa süreli çıkılır.
 
 Tarayıcıda denemek için: `ana-ekran.html?kapak=0.5&bak=45,8&bebek=1.2`, modlar için `?mod=oyun`
 
@@ -81,4 +100,4 @@ Tarayıcıda denemek için: `ana-ekran.html?kapak=0.5&bak=45,8&bebek=1.2`, modla
 - `document.body.dataset.pace` "full" değilken hareket durur ya da yavaşlar; `prefers-reduced-motion` açıkken durur.
 - Taslağın hareketli hâlinin hızı henüz ölçülmedi.
 - Taslak 1440x900 içindir; küçük pencere ve telefon düzeni ekran tasarımında yapılacak.
-- Simgeler `ikon/` içindedir. Tepside `icon-16.png` (ölçekli ekranda 20, 24, 32) kullanılmalı; büyük simge 16'ya küçültülünce V zayıf kalır.
+- Simgeler `ikon/` içindedir ve `public/icons` ile `build/icon.png` yerine aynı adlarla kopyalanır. Tepside `icon-16.png` (ölçekli ekranda 20, 24, 32) kullanılmalı; `electron/main.ts` şimdi 256'lığı 16'ya küçültüyor, orada ince uçlar kaybolur.
