@@ -1,6 +1,7 @@
 import type { Settings } from "../core/types";
 import type { HandGesture } from "./hands";
 import type { Expression } from "./see";
+import { lowerFirst, t, translated } from "../i18n";
 
 /** Hareketlere ve mimiklere bağlanabilen işler. İmleç, tıklama, kaydırma ve ses sabittir; gerisini kullanıcı seçer. */
 
@@ -9,7 +10,7 @@ export type FaceGesture = Extract<Expression, "wink" | "kiss" | "brows" | "brow"
 export type Gesture = HandGesture | FaceGesture;
 
 /** `usual`: kullanıcı değiştirmediyse yapılan iş */
-export const HAND_GESTURES: { id: HandGesture; name: string; how: string; usual: string }[] = [
+export const HAND_GESTURES: { id: HandGesture; name: string; how: string; usual: string }[] = translated([
   { id: "palm", name: "Açık eli tutmak", how: "bir saniye, kıpırdatmadan", usual: "play_pause" },
   { id: "swipe_right", name: "Açık eli sağa savurmak", how: "en kolayı sol elinizle; sağ elinizi önce yavaşça sola alın", usual: "next" },
   { id: "swipe_left", name: "Açık eli sola savurmak", how: "en kolayı sağ elinizle; sol elinizi önce yavaşça sağa alın", usual: "previous" },
@@ -20,18 +21,18 @@ export const HAND_GESTURES: { id: HandGesture; name: string; how: string; usual:
   { id: "ok", name: "Tamam işareti", how: "baş ve işaret parmağı halka, diğer üçü açık", usual: "" },
   { id: "rock", name: "Rock işareti", how: "işaret ve serçe parmak açık", usual: "mute" },
   { id: "call", name: "Telefon işareti", how: "baş ve serçe parmak açık", usual: "listen" },
-];
-export const FACE_GESTURES: { id: FaceGesture; name: string }[] = [
+]);
+export const FACE_GESTURES: { id: FaceGesture; name: string }[] = translated([
   { id: "wink", name: "Göz kırpmak" },
   { id: "brows", name: "Kaşları kaldırmak" },
   { id: "brow", name: "Tek kaşı kaldırmak" },
   { id: "kiss", name: "Öpücük yapmak" },
   { id: "side", name: "Ağzı yana kaydırmak" },
   { id: "open", name: "Ağzı açmak" },
-];
+]);
 
 /** Kimlik, ayarlardaki adı, yapınca ekranda görünen söz */
-export const GESTURE_ACTIONS: [id: string, label: string, done: string][] = [
+export const GESTURE_ACTIONS: [id: string, label: string, done: string][] = translated([
   ["listen", "Dinlemeyi başlat", "sizi dinliyorum"],
   ["play_pause", "Müziği durdur ya da sürdür", "müzik durdu ya da sürdü"],
   ["next", "Sonraki şarkı", "sonraki şarkı"],
@@ -43,13 +44,13 @@ export const GESTURE_ACTIONS: [id: string, label: string, done: string][] = [
   ["task_view", "Açık pencereleri göster", "açık pencereler"],
   ["desktop", "Masaüstünü göster", "masaüstü"],
   ["screenshot", "Ekran görüntüsü al (Resimler klasörüne)", "ekran görüntüsü alındı"],
-  ["back", "Tarayıcıda geri", "geri"],
-  ["forward", "Tarayıcıda ileri", "ileri"],
-  ["slide_next", "Sonraki slayt (sağ ok)", "sonraki"],
+  ["back", "Tarayıcıda geri", "geri¦söz"],
+  ["forward", "Tarayıcıda ileri", "ileri¦söz"],
+  ["slide_next", "Sonraki slayt (sağ ok)", "sonraki¦söz"],
   ["slide_previous", "Önceki slayt (sol ok)", "önceki"],
   ["fullscreen", "Tam ekran (F11)", "tam ekran"],
   ["escape", "Kapat ya da vazgeç (Esc)", "vazgeçildi"],
-];
+]);
 const KNOWN = new Set(GESTURE_ACTIONS.map(([id]) => id));
 /** "mode:<kimlik>" bir modu başlatır. */
 export const MODE = "mode:";
@@ -74,8 +75,8 @@ export function actionOf(settings: Settings, gesture: Gesture): string {
 type Modes = { id: string; name: string }[];
 
 export function actionTitle(action: string, modes: Modes): string {
-  if (action.startsWith(MODE)) return modes.find((m) => MODE + m.id === action)?.name ?? "silinmiş mod";
-  return GESTURE_ACTIONS.find(([id]) => id === action)?.[1] ?? "Hiçbir şey";
+  if (action.startsWith(MODE)) return modes.find((m) => MODE + m.id === action)?.name ?? t("silinmiş mod");
+  return GESTURE_ACTIONS.find(([id]) => id === action)?.[1] ?? t("Hiçbir şey");
 }
 
 /** "Hangi el hareketleri var?" sorusunun cevabı */
@@ -83,12 +84,12 @@ export function describeGestures(settings: Settings, modes: Modes): string {
   const own = [...HAND_GESTURES, ...FACE_GESTURES].flatMap((g) => {
     const action = actionOf(settings, g.id);
     const title = actionTitle(action, modes);
-    return action ? [`${g.name}: ${action.startsWith(MODE) ? title : title.charAt(0).toLocaleLowerCase("tr") + title.slice(1).replace(/ \(.*\)$/, "")}`] : [];
+    return action ? [`${g.name}: ${action.startsWith(MODE) ? title : lowerFirst(title).replace(/ \(.*\)$/, "")}`] : [];
   });
   return [
-    "İşaret parmağı imleci gezdirir; başparmakla birleştirmek tıklar, orta parmağı başparmakla birleştirmek sağ tıklar",
-    "İki parmak kaydırır, üç parmağı yükseltip indirmek sesi ayarlar, iki açık eli ayırmak yakınlaştırır",
+    t("İşaret parmağı imleci gezdirir; başparmakla birleştirmek tıklar, orta parmağı başparmakla birleştirmek sağ tıklar"),
+    t("İki parmak kaydırır, üç parmağı yükseltip indirmek sesi ayarlar, iki açık eli ayırmak yakınlaştırır"),
     ...own,
-    "Ben soru sorunca başınızı sallayarak da cevap verebilirsiniz",
+    t("Ben soru sorunca başınızı sallayarak da cevap verebilirsiniz"),
   ].join(". ");
 }

@@ -6,6 +6,7 @@ import type { Hearing } from "../core/repair";
 import type { Settings } from "../core/types";
 import type { SttIn, SttModel, SttOut } from "./stt.worker";
 import type { Heard } from "./who";
+import { t } from "../i18n";
 
 /** Cihazda çalışacak model: Türkçenin kendine özel, daha hızlı ve doğru bir modeli var. */
 export const localModel = (s: Pick<Settings, "lang" | "sttEngine">): SttModel =>
@@ -52,10 +53,10 @@ export interface Listener {
 
 const micMessage = (e: unknown): string => {
   const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError") return "Mikrofon izni verilmedi. Yazarak devam edebilirsiniz.";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "Mikrofon bulunamadı. Yazarak devam edebilirsiniz.";
-  if (name === "NotReadableError") return "Mikrofon başka bir uygulama tarafından kullanılıyor.";
-  return `Mikrofon açılamadı: ${e instanceof Error ? e.message : String(e)}`;
+  if (name === "NotAllowedError") return t("Mikrofon izni verilmedi. Yazarak devam edebilirsiniz.");
+  if (name === "NotFoundError" || name === "OverconstrainedError") return t("Mikrofon bulunamadı. Yazarak devam edebilirsiniz.");
+  if (name === "NotReadableError") return t("Mikrofon başka bir uygulama tarafından kullanılıyor.");
+  return t`Mikrofon açılamadı: ${e instanceof Error ? e.message : String(e)}`;
 };
 
 const devices = async () => (await navigator.mediaDevices.enumerateDevices().catch(() => [])) ?? [];
@@ -82,7 +83,7 @@ export class WhisperEngine {
         else if (m.type === "error" && m.fatal) {
           this.model = "";
           this.loading = undefined;
-          reject(new Error(m.message));
+          reject(new Error(t(m.message)));
         } else this.onMessage(m);
       };
       this.send({ type: "load", model });
@@ -94,14 +95,14 @@ export class WhisperEngine {
   loadWho(onProgress: (ratio: number) => void): Promise<void> {
     return new Promise((resolve, reject) => {
       const { worker } = this;
-      if (!worker) return reject(new Error("Önce mikrofonu açın."));
+      if (!worker) return reject(new Error(t("Önce mikrofonu açın.")));
       const take = ({ data: m }: MessageEvent<SttOut>) => {
         if (m.type !== "who-load") return;
         onProgress(Math.min(1, m.loaded / m.total));
         if (!m.done && m.failed === undefined) return;
         worker.removeEventListener("message", take);
         if (m.done) resolve();
-        else reject(new Error(m.failed));
+        else reject(new Error(t(m.failed!)));
       };
       worker.addEventListener("message", take);
       this.send({ type: "who-load" });
@@ -123,7 +124,7 @@ export class WhisperEngine {
 const SILENT_STREAM_MS = 12_000;
 /** Bu kadar parça (~20 sn) boyunca tek bir ses kırıntısı bile gelmezse mikrofon kapalı ya da sessizdedir. */
 const DEAD_CHUNKS = 625;
-/** Jarvis susar susmaz söylenen sözün başı: kapalıyken gelen son ~160 ms, açılınca işlenir. */
+/** Velmor susar susmaz söylenen sözün başı: kapalıyken gelen son ~160 ms, açılınca işlenir. */
 const HELD_CHUNKS = 5;
 
 interface TrackReader {
@@ -199,13 +200,13 @@ export class WhisperListener implements Listener {
       else if (m.type === "who") this.asked.get(m.of)?.(m.heard);
       else if (m.type === "again") this.waiting.get(m.of)?.(m.list);
       else if (m.type === "speech") this.events.onSpeech();
-      else if (m.type === "error") this.events.onError(m.message);
+      else if (m.type === "error") this.events.onError(t(m.message));
     };
     this.engine.send({ type: "reset" });
     // Bilgisayar uykudan dönünce ya da sürücü takılınca akış hata vermeden susabiliyor.
     this.lastChunk = Date.now();
     this.watchdog = setInterval(() => {
-      if (Date.now() - this.lastChunk > SILENT_STREAM_MS) this.events.onLost("Mikrofondan ses gelmiyor.", true);
+      if (Date.now() - this.lastChunk > SILENT_STREAM_MS) this.events.onLost(t("Mikrofondan ses gelmiyor."), true);
     }, 5000);
     this.offDevices = onDevices(() => void this.follow());
   }
@@ -242,7 +243,7 @@ export class WhisperListener implements Listener {
     }
     const track = this.stream.getAudioTracks()[0]!;
     track.onended = () => {
-      this.events.onLost("Mikrofon bağlantısı kesildi.", true);
+      this.events.onLost(t("Mikrofon bağlantısı kesildi."), true);
     };
     this.micId = mic.id;
     this.device = mic.label && track.label.endsWith(mic.label) ? mic.label : track.label;
@@ -263,10 +264,10 @@ export class WhisperListener implements Listener {
 
   private static warned = new Set<string>();
   private warnDead(): void {
-    const name = this.device || "Mikrofon";
+    const name = this.device || t("Mikrofon");
     if (WhisperListener.warned.has(name)) return;
     WhisperListener.warned.add(name);
-    this.events.onError(`${name}: hiç ses gelmiyor. Kapalı ya da sessizde olabilir; başka bir mikrofonu Ayarlar, Ses bölümünden seçebilirsiniz.`);
+    this.events.onError(t`${name}: hiç ses gelmiyor. Kapalı ya da sessizde olabilir; başka bir mikrofonu Ayarlar, Ses bölümünden seçebilirsiniz.`);
   }
 
   private async readByContext(stream: MediaStream, onChunk: (chunk: Float32Array) => void): Promise<() => void> {
@@ -362,7 +363,7 @@ export class BrowserListener implements Listener {
   constructor(private events: ListenerEvents) {}
 
   async start(): Promise<void> {
-    if (!recognitionClass()) throw new Error("Bu tarayıcı ses tanımayı desteklemiyor. Yazarak devam edebilir ya da Chrome/Safari kullanabilirsiniz.");
+    if (!recognitionClass()) throw new Error(t("Bu tarayıcı ses tanımayı desteklemiyor. Yazarak devam edebilir ya da Chrome/Safari kullanabilirsiniz."));
     this.active = true;
     this.failures = 0;
     this.open();
@@ -391,7 +392,7 @@ export class BrowserListener implements Listener {
       this.failures++;
       if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture" || this.failures >= 3) {
         const network = e.error === "network";
-        this.events.onLost(network ? "Ses tanıma için internet gerekiyor." : "Mikrofona erişilemiyor. Yazarak devam edebilirsiniz.", network);
+        this.events.onLost(network ? t("Ses tanıma için internet gerekiyor.") : t("Mikrofona erişilemiyor. Yazarak devam edebilirsiniz."), network);
       }
     };
     rec.onend = () => {

@@ -7,6 +7,7 @@ import { Meyve, whole } from "./meyve";
 import { DEMO, go, hand, handAt, person } from "./ogret";
 import { Ritim } from "./ritim";
 import { TasKagitMakas } from "./tkm";
+import { translated } from "../i18n";
 
 export interface Game {
   id: string;
@@ -56,7 +57,7 @@ function burst(g: CanvasRenderingContext2D, x: number, y: number, k: number, col
   g.globalAlpha = 1;
 }
 
-export const GAMES: Game[] = [
+export const GAMES: Game[] = translated([
   {
     id: "balon", name: "Balon patlatma", line: "Elinizle balonlara dokunun. Dikenlilere dokunmayın.", still: 0.75,
     wants: { hands: 2 },
@@ -167,7 +168,7 @@ export const GAMES: Game[] = [
     },
   },
   {
-    id: "tkm", name: "Taş kağıt makas", line: "Jarvis’e karşı on el. “Gösterin” yazınca elinizi gösterin.", still: 2.1,
+    id: "tkm", name: "Taş kağıt makas", line: "Velmor’a karşı on el. “Gösterin” yazınca elinizi gösterin.", still: 2.1,
     wants: { hands: 2 },
     make: (skill) => new TasKagitMakas(skill),
     demo(g, time) {
@@ -178,7 +179,7 @@ export const GAMES: Game[] = [
     },
   },
   {
-    id: "alistirma", name: "El alıştırması", line: "Köşedeki eli taklit edin; Jarvis’in el hareketlerini öğrenin.", still: 0.9,
+    id: "alistirma", name: "El alıştırması", line: "Köşedeki eli taklit edin; Velmor’un el hareketlerini öğrenin.", still: 0.9,
     wants: { hands: 2 },
     make: (skill) => new Alistirma(skill),
     demo(g, time) {
@@ -189,23 +190,4 @@ export const GAMES: Game[] = [
       if (t % 1.2 > 0.6) burst(g, 350, 60, (t % 1.2 - 0.6) / 0.6, "#7deda0");
     },
   },
-];
-
-/** Boyamanın çizimi: parmaklar birleşince çizer, ayrılınca kalem kalkar. */
-export function paintDemo(g: CanvasRenderingContext2D, time: number): void {
-  const t = time % 4.4;
-  const at = (k: number) => ({ x: 90 + k * 290, y: 120 - Math.sin(k * Math.PI * 2) * 48 });
-  const k = go(t, 0.7, 2, 0, 1);
-  g.strokeStyle = "#ff7fbf";
-  g.lineWidth = 15;
-  g.lineCap = g.lineJoin = "round";
-  if (k > 0) {
-    g.beginPath();
-    for (let i = 0; i <= 40 * k; i++) g.lineTo(at(i / 40).x, at(i / 40).y);
-    g.lineTo(at(k).x, at(k).y);
-    g.stroke();
-  }
-  const lift = go(t, 3, 0.5, 0, 1) - go(t, 3.9, 0.5, 0, 1);
-  const p = t > 3.9 ? at(1 - go(t, 3.9, 0.5, 0, 1)) : at(k);
-  hand(g, p.x, p.y - lift * 26, 76, t > 0.5 && t < 2.85 ? "pinch" : "open", 0.1);
-}
+]);

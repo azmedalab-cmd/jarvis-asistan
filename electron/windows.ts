@@ -7,6 +7,7 @@ import { findApp, isBrowser, launchable, windowsOf, type OpenWindow } from "../s
 import { fold } from "../src/core/text";
 import type { ActionResult, DeviceAction, InstalledApp, PcState } from "../src/core/types";
 import { parseVolume, safeUrl } from "../src/core/actions";
+import { lang, t } from "../src/i18n";
 
 const TIMEOUT_MS = 20_000;
 /** Uygulamanın penceresini bu kadar süre bekler; Discord gibi önce güncelleme penceresi açanlar için uzun. */
@@ -51,7 +52,7 @@ export class Agent {
     });
     const died = () => {
       if (this.child === child) this.child = undefined;
-      for (const w of this.waiting.values()) w.reject(new Error("Windows yardımcısı kapandı."));
+      for (const w of this.waiting.values()) w.reject(new Error(t("Windows yardımcısı kapandı.")));
       this.waiting.clear();
     };
     child.on("exit", died);
@@ -68,7 +69,7 @@ export class Agent {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
-        reject(new Error("Windows zamanında cevap vermedi."));
+        reject(new Error(t("Windows zamanında cevap vermedi.")));
       }, TIMEOUT_MS);
       this.waiting.set(id, {
         resolve: (v) => (clearTimeout(timer), resolve(v)),
@@ -98,8 +99,8 @@ const POWER: { match: RegExp; name: string; plan: string; overlay: string }[] = 
 ];
 
 // Kullanıcının verdiği ada Türkçe ek uydurma: "2. ekranda" ama "Televizyon üzerinde".
-const at = (name = "") => (/ekran$/i.test(name) ? `${name}da` : `${name} üzerinde`);
-const onto = (name = "") => (/ekran$/i.test(name) ? `${name}a` : `${name} üzerine`);
+const at = (name = "") => (lang() === "tr" && /ekran$/i.test(name) ? `${name}da` : t`${name} üzerinde`);
+const onto = (name = "") => (lang() === "tr" && /ekran$/i.test(name) ? `${name}a` : t`${name} üzerine`);
 
 const ok = (message: string): ActionResult => ({ ok: true, message });
 const no = (message: string): ActionResult => ({ ok: false, message });
@@ -142,69 +143,69 @@ export class WindowsActions {
     switch (a.type) {
       case "open_app": {
         const app = findApp(a.name, await this.listApps()) ?? findApp(a.name, await this.listApps(true));
-        if (!app) return no(`"${a.name}" bu bilgisayarda bulunamadı.`);
+        if (!app) return no(t`"${a.name}" bu bilgisayarda bulunamadı.`);
         const url = a.url ? safeUrl(a.url) : null;
-        if (a.url && !url) return no("Bu bağlantı türü açılamaz.");
+        if (a.url && !url) return no(t("Bu bağlantı türü açılamaz."));
         const browser = url && isBrowser(app.name) ? await this.browser(app.name) : undefined;
         if (url && !browser) {
           await this.openExternal(url);
-          return ok(`${app.name} bu siteyle açılamadı; site varsayılan tarayıcıda açıldı.`);
+          return ok(t`${app.name} bu siteyle açılamadı; site varsayılan tarayıcıda açıldı.`);
         }
-        const what = url ? `${new URL(url).hostname.replace(/^www\./, "")} ${app.name} içinde` : app.name;
+        const what = url ? t`${new URL(url).hostname.replace(/^www\./, "")} ${app.name} içinde` : app.name;
         const start = () => (browser ? this.browse(browser, url!, !!a.screen || !!a.own) : this.agent.call({ cmd: "launch", id: app.id }));
         return this.openOn(what, app.name, a, start);
       }
       case "move_app": {
         const to = a.screen ? this.middleOf(a.screen) : null;
-        if (!to) return no(`${a.screenName ?? "Bu ekran"} bağlı değil.`);
+        if (!to) return no(t`${a.screenName ?? t("Bu ekran")} bağlı değil.`);
         const targets = windowsOf(a.name, await this.others());
-        if (!targets.length) return no(`"${a.name}" adında açık bir pencere yok.`);
+        if (!targets.length) return no(t`"${a.name}" adında açık bir pencere yok.`);
         const moved = await Promise.all(targets.map((w) => this.move(w, to)));
-        return moved.some(Boolean) ? ok(`${a.name} ${onto(a.screenName)} taşındı.`) : no(`Windows ${a.name} penceresini taşımaya izin vermedi.`);
+        return moved.some(Boolean) ? ok(t`${a.name} ${onto(a.screenName)} taşındı.`) : no(t`Windows ${a.name} penceresini taşımaya izin vermedi.`);
       }
       case "close_app": {
         const targets = windowsOf(a.name, await this.others());
-        if (!targets.length) return no(`"${a.name}" adında açık bir pencere yok.`);
+        if (!targets.length) return no(t`"${a.name}" adında açık bir pencere yok.`);
         await this.agent.call({ cmd: "close", hwnds: targets.map((w) => w.hwnd) });
-        return ok(`${a.name} için kapatma isteği gönderildi (${targets.length} pencere).`);
+        return ok(t`${a.name} için kapatma isteği gönderildi (${targets.length} pencere).`);
       }
       case "open_url": {
         const url = safeUrl(a.url);
-        if (!url) return no("Bu bağlantı türü açılamaz.");
+        if (!url) return no(t("Bu bağlantı türü açılamaz."));
         const browser = (a.screen || a.own) && url.startsWith("http") ? await this.browser() : undefined;
         if (!browser) {
           await this.openExternal(url);
-          return ok(`Bağlantı açıldı: ${url}`);
+          return ok(t`Bağlantı açıldı: ${url}`);
         }
         return this.openOn(new URL(url).hostname.replace(/^www\./, ""), browser.name, a, () => this.browse(browser, url, true));
       }
       case "volume": {
         const v = parseVolume(a.value);
-        if (!v) return no(`Ses düzeyi anlaşılamadı: ${a.value}`);
+        if (!v) return no(t`Ses düzeyi anlaşılamadı: ${a.value}`);
         if (v.kind === "mute") {
           await this.agent.call({ cmd: "setvolume", mute: v.mute });
-          return ok(v.mute ? "Ses kapatıldı." : "Ses açıldı.");
+          return ok(v.mute ? t("Ses kapatıldı.") : t("Ses açıldı."));
         }
         const current = v.kind === "change" ? (await this.agent.call<{ level: number }>({ cmd: "getvolume" })).level * 100 : 0;
         const level = Math.min(100, Math.max(0, Math.round(current + v.amount)));
         await this.agent.call({ cmd: "setvolume", level: level / 100, mute: false });
-        return ok(`Ses düzeyi %${level}.`);
+        return ok(t`Ses düzeyi %${level}.`);
       }
       case "media": {
         const vk = MEDIA_KEYS[a.value];
-        if (!vk) return no(`Bilinmeyen medya komutu: ${a.value}`);
+        if (!vk) return no(t`Bilinmeyen medya komutu: ${a.value}`);
         await this.agent.call({ cmd: "key", vk });
-        return ok("Medya komutu gönderildi.");
+        return ok(t("Medya komutu gönderildi."));
       }
       case "power_plan": {
         const p = POWER.find((x) => x.match.test(fold(a.value)));
-        if (!p) return no(`Bilinmeyen güç planı: ${a.value}`);
+        if (!p) return no(t`Bilinmeyen güç planı: ${a.value}`);
         try {
           await this.agent.call({ cmd: "powerplan", plan: p.plan, overlay: p.overlay, balanced: p.name === "dengeli" });
         } catch {
-          return no("Bu bilgisayar güç planı değiştirmeyi desteklemiyor.");
+          return no(t("Bu bilgisayar güç planı değiştirmeyi desteklemiyor."));
         }
-        return ok(`Güç planı: ${p.name}.`);
+        return ok(t`Güç planı: ${p.name}.`);
       }
       case "snapshot": {
         const [sound, power, windows] = await Promise.all([
@@ -221,27 +222,27 @@ export class WindowsActions {
         return ok(JSON.stringify(state));
       }
       case "restore_power":
-        if (!GUID.test(a.plan) || !GUID.test(a.overlay)) return no("Eski güç modu bilinmiyor.");
+        if (!GUID.test(a.plan) || !GUID.test(a.overlay)) return no(t("Eski güç modu bilinmiyor."));
         await this.agent.call({ cmd: "restorepower", plan: a.plan, overlay: a.overlay });
-        return ok("Güç modu eski hâline döndü.");
+        return ok(t("Güç modu eski hâline döndü."));
       case "close_windows": {
-        // Jarvis'in kendisi ve masaüstü listede yoktur; yalnızca hâlâ açık olanlar kapanır.
+        // Velmor'un kendisi ve masaüstü listede yoktur; yalnızca hâlâ açık olanlar kapanır.
         const open = new Set((await this.others()).map((w) => w.hwnd));
         const hwnds = a.hwnds.filter((h) => open.has(h));
-        if (!hwnds.length) return no("Kapatılacak pencere yok.");
+        if (!hwnds.length) return no(t("Kapatılacak pencere yok."));
         await this.agent.call({ cmd: "close", hwnds });
-        return ok(`${hwnds.length} pencere kapatıldı.`);
+        return ok(t`${hwnds.length} pencere kapatıldı.`);
       }
       case "system":
         return this.system(a.value);
       case "status":
         return ok(await this.status());
       default:
-        return no("Bilinmeyen komut.");
+        return no(t("Bilinmeyen komut."));
     }
   }
 
-  /** Jarvis'in kendisi, masaüstü ve görev çubuğu dışındaki açık pencereler; en üstteki önce. */
+  /** Velmor'un kendisi, masaüstü ve görev çubuğu dışındaki açık pencereler; en üstteki önce. */
   private async others(): Promise<Win[]> {
     const all = await this.agent.call<Win[]>({ cmd: "windows" });
     return all.filter((w) => w.pid !== process.pid && !(fold(w.process) === "explorer" && /^(program manager|)$/i.test(w.title)));
@@ -272,19 +273,19 @@ export class WindowsActions {
   private async openOn(what: string, app: string, on: { screen?: string; screenName?: string }, start: () => Promise<unknown>): Promise<ActionResult> {
     if (!on.screen) {
       await start();
-      return ok(`${what} açıldı.`);
+      return ok(t`${what} açıldı.`);
     }
     const to = this.middleOf(on.screen);
     if (!to) {
       await start();
-      return ok(`${what} açıldı, ama ${on.screenName} bağlı değil.`);
+      return ok(t`${what} açıldı, ama ${on.screenName ?? ""} bağlı değil.`);
     }
     const before = await this.others();
     await start();
     const placed = this.place(app, before, to);
     const soon = await Promise.race([placed.first, new Promise<undefined>((r) => setTimeout(r, ANSWER_MS))]);
-    if (soon === false) return ok(`${what} açıldı, ama Windows penceresini taşımaya izin vermedi.`);
-    return ok(soon ? `${what} ${at(on.screenName)} açıldı.` : `${what} açılıyor; penceresi gelince ${onto(on.screenName)} alacağım.`);
+    if (soon === false) return ok(t`${what} açıldı, ama Windows penceresini taşımaya izin vermedi.`);
+    return ok(soon ? t`${what} ${at(on.screenName)} açıldı.` : t`${what} açılıyor; penceresi gelince ${onto(on.screenName)} alacağım.`);
   }
 
   /** Pencereleri izler ve her birini bir kez taşır; `first` ilk pencere taşınınca sonuçlanır. */
@@ -322,26 +323,26 @@ export class WindowsActions {
       new Promise<ActionResult>((resolve) => {
         const p = spawn("shutdown.exe", args, { windowsHide: true });
         p.on("error", (e) => resolve(no(e.message)));
-        p.on("exit", (code) => resolve(code === 0 ? ok("Tamam. 15 saniye içinde iptal edilebilir.") : no("Windows isteği reddetti.")));
+        p.on("exit", (code) => resolve(code === 0 ? ok(t("Tamam. 15 saniye içinde iptal edilebilir.")) : no(t("Windows isteği reddetti."))));
       });
     switch (value) {
       case "lock":
         await this.agent.call({ cmd: "lock" });
-        return ok("Bilgisayar kilitlendi.");
+        return ok(t("Bilgisayar kilitlendi."));
       case "sleep":
         // Uyku çağrısı bilgisayar uyanınca döner; bekleme.
         void this.agent.call({ cmd: "sleep" }).catch(() => {});
-        return ok("Bilgisayar uyku moduna geçiyor.");
+        return ok(t("Bilgisayar uyku moduna geçiyor."));
       case "shutdown":
         return shutdown("/s", "/t", "15");
       case "restart":
         return shutdown("/r", "/t", "15");
       case "cancel_shutdown": {
         const r = await shutdown("/a");
-        return r.ok ? ok("Kapatma iptal edildi.") : no("İptal edilecek bir kapatma yok.");
+        return r.ok ? ok(t("Kapatma iptal edildi.")) : no(t("İptal edilecek bir kapatma yok."));
       }
       default:
-        return no("Bilinmeyen sistem komutu.");
+        return no(t("Bilinmeyen sistem komutu."));
     }
   }
 

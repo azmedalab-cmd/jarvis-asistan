@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params, type Provider } from "../src/core/claude";
@@ -15,31 +15,40 @@ import { Calendars } from "./calendar";
 import { clearCopied, copied } from "./clip";
 import { PcUpkeep } from "./upkeep";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
+import { dataFolder, fromJarvis, OLD_NAME } from "./home";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
+import { EDGE_OPTIONS, EdgeWindow } from "./edge";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
-import { savePicture } from "./pictures";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
+import { onLang, setLang, t } from "../src/i18n";
 
+/** Kullanıcı görmez. Arayüzün deposu ve indirilen sesler bu adrese bağlıdır: ad değişse de bu değişmez. */
 const ORIGIN = "app://jarvis";
 const ORB_PAGE = `${ORIGIN}/kure.html`;
+const EDGE_PAGE = `${ORIGIN}/isik.html`;
 const HOTKEY = "Control+Alt+J";
 const WEB_ROOT = path.join(__dirname, "../dist");
+/** Küçük boylar içinde ayrı çizilmiştir: Windows tepside ve görev çubuğunda uygun olanı seçer, büyüğü küçültmez. */
+const ICON = path.join(WEB_ROOT, "icons/icon.ico");
+
+// Her şeyden önce: tek kopya kilidi, şifreleme ve arayüzün deposu bu klasörü kullanır. Denemeler kendi klasörünü verir.
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", dataFolder(app.getPath("appData")));
 
 // Sesin arka plandayken de algılanması için.
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
-// Jarvis'in sözü Windows'ta "çalan müzik" sayılmasın; yoksa klavyenin müzik tuşları Spotify yerine ona gider.
+// Velmor'un sözü Windows'ta "çalan müzik" sayılmasın; yoksa klavyenin müzik tuşları Spotify yerine ona gider.
 app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
 ]);
 
-/** `glass`: Atölye'de görüntü pencere düğmelerinin altında da sürer. */
-const TITLE_BAR = { color: "#070c13", symbolColor: "#9aacba", height: 55 };
-const GLASS_BAR = { ...TITLE_BAR, color: "#00000000", symbolColor: "#ffffff" };
+/** Zemini saydamdır: seçilen görünüşün rengi ve arkadaki ışık altından görünür. `glass`: Atölye'de görüntü pencere düğmelerinin altında da sürer. */
+const TITLE_BAR = { color: "#00000000", symbolColor: "#bdb0e2", height: 55 };
+const GLASS_BAR = { ...TITLE_BAR, symbolColor: "#ffffff" };
 
 let win: BrowserWindow | undefined;
 let tray: Tray | undefined;
@@ -56,6 +65,7 @@ const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.sen
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 const orb = new OrbWindow();
+const edge = new EdgeWindow();
 const upkeep = new PcUpkeep(() => windows.agent);
 const calendars = new Calendars(() => path.join(app.getPath("userData"), "takvim.key"));
 let models: Models | undefined;
@@ -106,12 +116,12 @@ function createWindow(): void {
     minWidth: 380,
     minHeight: 560,
     show: false,
-    backgroundColor: "#070c13",
+    backgroundColor: "#05020b",
     // Pencerenin başlık çubuğu, arayüzün üst çubuğudur (`.bar`); Windows yalnızca küçültme ve kapatma düğmelerini çizer.
     titleBarStyle: "hidden",
     titleBarOverlay: TITLE_BAR,
-    title: "JARVIS",
-    icon: path.join(WEB_ROOT, "icons/icon-256.png"),
+    title: "Velmor",
+    icon: ICON,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -138,27 +148,37 @@ function createWindow(): void {
   win.on("minimize", visible(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url === ORB_PAGE) return { action: "allow", overrideBrowserWindowOptions: ORB_OPTIONS };
+    if (url === EDGE_PAGE) return { action: "allow", overrideBrowserWindowOptions: EDGE_OPTIONS };
     const safe = safeUrl(url);
     if (safe) void shell.openExternal(safe);
     return { action: "deny" };
   });
-  win.webContents.on("did-create-window", (w) => orb.adopt(w, ORB_PAGE));
-  // Sayfa yenilenirse küreyi açan kod gider; yenisi kendi küresini açar.
-  win.webContents.on("did-navigate", () => orb.close());
+  win.webContents.on("did-create-window", (w, { url }) => (url === EDGE_PAGE ? edge.adopt(w, url) : orb.adopt(w, ORB_PAGE)));
+  // Sayfa yenilenirse küreyi ve kenar ışığını açan kod gider; yenisi kendininkini açar.
+  win.webContents.on("did-navigate", () => {
+    orb.close();
+    edge.close();
+  });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   void win.loadURL(`${ORIGIN}/index.html`);
 }
 
 function createTray(): void {
-  tray = new Tray(nativeImage.createFromPath(path.join(WEB_ROOT, "icons/icon-256.png")).resize({ width: 16, height: 16 }));
-  tray.setToolTip("JARVIS");
-  tray.setContextMenu(
+  tray = new Tray(ICON);
+  tray.setToolTip("Velmor");
+  trayMenu();
+  onLang(trayMenu);
+  tray.on("click", show);
+}
+
+function trayMenu(): void {
+  tray!.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Aç", click: show },
-      { label: "Konuş", accelerator: HOTKEY, click: () => win?.webContents.send("talk") },
+      { label: t("Aç"), click: show },
+      { label: t("Konuş"), accelerator: HOTKEY, click: () => win?.webContents.send("talk") },
       { type: "separator" },
       {
-        label: "Tamamen kapat",
+        label: t("Tamamen kapat"),
         click: () => {
           quitting = true;
           app.quit();
@@ -166,7 +186,6 @@ function createTray(): void {
       },
     ]),
   );
-  tray.on("click", show);
 }
 
 // ---- API anahtarı: Windows hesabına bağlı şifreleme (DPAPI) ile saklanır, arayüze hiç verilmez ----
@@ -193,13 +212,35 @@ async function getChat(): Promise<Anthropic | string | undefined> {
 const recordsFile = () => path.join(app.getPath("userData"), "kayitlar.json");
 let saving = Promise.resolve();
 
+/** Bu taraftaki cümleler de (tepsi, cihaz cevapları) kayıttaki dilde yazılır. */
+function followLang(json: string | null): void {
+  const lang = json && JSON.parse(json)?.settings?.lang;
+  if (lang === "tr" || lang === "de" || lang === "en") setLang(lang);
+}
+
 function saveRecords(json: string): Promise<void> {
-  JSON.parse(json); // Bozuk veriyle sağlam kopyanın üstüne yazma.
+  followLang(json); // Bozuk veri burada hata verir; sağlam kopyanın üstüne yazılmaz.
   // Önce yanına yazıp sonra yer değiştirir: yarıda kesilirse eski kopya durur.
   return (saving = saving.catch(() => {}).then(async () => {
     await writeFile(`${recordsFile()}.yeni`, json, "utf8");
     await rename(`${recordsFile()}.yeni`, recordsFile());
   }));
+}
+
+/** Jarvis'ten Velmor'a geçişte kaydın eski hâli bir kez ayrılır; bir şey ters giderse geri konabilsin. */
+async function keepOldRecords(): Promise<void> {
+  const copy = `${recordsFile()}.jarvis`;
+  if (fromJarvis(await readFile(recordsFile(), "utf8").catch(() => null)) && !(await readFile(copy).catch(() => null))) await copyFile(recordsFile(), copy);
+}
+
+// ---- Windows ile başlama ----
+
+const HIDDEN = ["--hidden"];
+/** Eski kayıt silinen JARVIS.exe'yi gösterir; açıksa yeni programa çevrilir. */
+function moveAutostart(): void {
+  if (!app.isPackaged) return;
+  const old = path.join(path.dirname(process.execPath), `${OLD_NAME}.exe`);
+  if (app.getLoginItemSettings({ path: old, args: HIDDEN }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true, args: HIDDEN });
 }
 
 // ---- Ekranlar ----
@@ -208,7 +249,7 @@ function displays(): Display[] {
   const primary = screen.getPrimaryDisplay().id;
   return screen.getAllDisplays().map((d) => ({
     id: String(d.id),
-    label: d.label || (d.internal ? "Dahili ekran" : ""),
+    label: d.label || (d.internal ? t("Dahili ekran") : ""),
     primary: d.id === primary,
     ...d.bounds,
   }));
@@ -295,9 +336,9 @@ function identify(labels: { id: string; text: string }[]): void {
 
 async function readWorld(address: string): Promise<string> {
   const url = new URL(address);
-  if (url.protocol !== "https:" || !WORLD_HOSTS.includes(url.hostname)) throw new Error("Bu adres okunamaz.");
+  if (url.protocol !== "https:" || !WORLD_HOSTS.includes(url.hostname)) throw new Error(t("Bu adres okunamaz."));
   const res = await net.fetch(url.href, { credentials: "omit", signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`Kaynak cevap vermedi (${res.status}).`);
+  if (!res.ok) throw new Error(t`Kaynak cevap vermedi (${res.status}).`);
   return res.text();
 }
 
@@ -309,7 +350,7 @@ function trusted(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
 
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R): void {
   ipcMain.handle(channel, (e, ...args) => {
-    if (!trusted(e)) throw new Error("Yetkisiz istek.");
+    if (!trusted(e)) throw new Error(t("Yetkisiz istek."));
     return fn(...(args as A));
   });
 }
@@ -317,15 +358,14 @@ function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R):
 /** Klasörün yeri arayüzden gelmez, OBS'in ayarından okunur. */
 async function openRecordings(): Promise<ActionResult> {
   const folder = await recordings();
-  if (!folder) return { ok: false, message: "OBS'in kayıt klasörünü bulamadım." };
+  if (!folder) return { ok: false, message: t("OBS'in kayıt klasörünü bulamadım.") };
   const problem = await shell.openPath(folder);
-  return problem ? { ok: false, message: `Klasör açılamadı: ${problem}` } : { ok: true, message: "Kayıt klasörü açıldı" };
+  return problem ? { ok: false, message: t`Klasör açılamadı: ${problem}` } : { ok: true, message: t("Kayıt klasörü açıldı") };
 }
 
 const running = new Map<string, AbortController>();
 
 function registerIpc(): void {
-  handle("picture:save", (bytes: unknown) => savePicture(app.getPath("pictures"), bytes));
   handle("key:has", async (): Promise<Provider | null> => {
     const c = await getChat();
     return c ? (typeof c === "string" ? "groq" : "claude") : null;
@@ -337,7 +377,7 @@ function registerIpc(): void {
       await Promise.all([rm(keyFile("claude"), { force: true }), rm(keyFile("groq"), { force: true })]);
       return null;
     }
-    if (!safeStorage.isEncryptionAvailable()) return "Windows şifreli saklama kullanılamıyor.";
+    if (!safeStorage.isEncryptionAvailable()) return t("Windows şifreli saklama kullanılamıyor.");
     const candidate = isGroqKey(key) ? key : new Anthropic({ apiKey: key });
     const problem = typeof candidate === "string" ? await groqKeyProblem(candidate) : await keyProblem(candidate);
     if (problem) return problem;
@@ -349,7 +389,7 @@ function registerIpc(): void {
   });
   handle("claude:stream", async (id: string, params: Params) => {
     const c = await getChat();
-    if (!c) return { error: { kind: "auth", message: "Önce Ayarlar'dan bir sohbet anahtarı girin." } };
+    if (!c) return { error: { kind: "auth", message: t("Önce Ayarlar'dan bir sohbet anahtarı girin.") } };
     const abort = new AbortController();
     running.set(id, abort);
     try {
@@ -396,6 +436,7 @@ function registerIpc(): void {
   handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
   handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
   handle("orb:show", (on: boolean) => orb.show(on === true));
+  handle("edge:show", (on: boolean) => edge.show(on === true));
   handle("world:get", readWorld);
   handle("screens:list", displays);
   handle("screens:identify", identify);
@@ -405,8 +446,8 @@ function registerIpc(): void {
   const store = () => (models ??= new Models(path.join(app.getPath("userData"), "modeller")));
   handle("models:find", (words: string, fresh: boolean) => store().search(String(words), fresh === true));
   handle("models:load", (id: string, asked: string) => store().load(String(id), String(asked)));
-  handle("autostart:get", () => app.getLoginItemSettings({ args: ["--hidden"] }).openAtLogin);
-  handle("autostart:set", (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"] }));
+  handle("autostart:get", () => app.getLoginItemSettings({ args: HIDDEN }).openAtLogin);
+  handle("autostart:set", (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: HIDDEN }));
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -424,7 +465,10 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => {});
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
+    await keepOldRecords().catch(console.error);
+    followLang(await readFile(recordsFile(), "utf8").catch(() => null));
+    moveAutostart();
     const allowed = new Set(["media", "speaker-selection", "clipboard-sanitized-write", "persistent-storage", "screen-wake-lock"]);
     session.defaultSession.setPermissionRequestHandler((wc, permission, done) =>
       done(wc.getURL().startsWith(`${ORIGIN}/`) && allowed.has(permission)),

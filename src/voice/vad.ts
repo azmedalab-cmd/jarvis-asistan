@@ -37,7 +37,7 @@ const NOTHING = 0.1;
 const LINGER = 20;
 
 /**
- * Oda sessizken konuşma algılama modelini dinlendirir; Jarvis günün çoğunda sessizliği dinler. Kararı model verir, bu yalnızca
+ * Oda sessizken konuşma algılama modelini dinlendirir; Velmor günün çoğunda sessizliği dinler. Kararı model verir, bu yalnızca
  * "sorulmaya değer mi" der. Sessizken gelen son parçalar tutulur ve ses yükselince önce onlar verilir: sözün başı kaybolmaz.
  */
 export class Gate {

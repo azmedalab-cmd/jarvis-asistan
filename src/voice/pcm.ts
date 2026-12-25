@@ -1,7 +1,7 @@
 /** Ham sesle (PCM) yapılan işler. Tarayıcıya bağlı değildir; işçide de testte de çalışır. */
 
 const FRAME = 0.01;
-/** Jarvis'in cümlelerinin ortak düzeyi (konuşulan yerlerin ortalaması) ve tepe sınırı */
+/** Velmor'un cümlelerinin ortak düzeyi (konuşulan yerlerin ortalaması) ve tepe sınırı */
 const LOUDNESS = 0.11;
 const PEAK = 0.89;
 

@@ -59,7 +59,7 @@ async function restoreDevices(d: DeviceState, ctx: ToolContext): Promise<{ back:
   if (d.output !== undefined) await undo("ses çıkışı", [{ type: "audio_output", value: d.output }]);
   await undo("ekran parlaklığı", (d.brightness ?? []).map((b) => ({ type: "brightness", value: String(b.level), screen: b.screen })));
   if (d.mic !== undefined) await undo("mikrofon", [{ type: "mic", value: d.mic ? "mute" : "unmute" }]);
-  // Jarvis'in verdiği bir renk yoksa ışık, farenin kendi rengine bırakılır.
+  // Velmor'un verdiği bir renk yoksa ışık, farenin kendi rengine bırakılır.
   if (d.light !== undefined) await undo("fare ışığı", [{ type: "mouse_light", value: d.light || "normal" }]);
   return { back, failed };
 }
@@ -197,5 +197,6 @@ export function endsMode(text: string): string | null {
   const m =
     /^(?:(?:bu|su|acik) )?(?:(.+?) )?(?:mod(?:u|unu|um|umu|dan|undan)?)(?: (?:artik|simdi|hemen))? (?:bitir|bitirir|bitti|bitsin|bit|kapat|kapatir|kapansin|sonlandir|durdur|cik|cikalim|devre disi birak|iptal et|deaktif et)(?: m[iu]s[iu]n(?:iz)?)?$/.exec(t);
   if (m) return m[1] ?? "";
+  if (/^(?:den |diesen )?modus (?:beenden|aus)$|^(?:beende|stopp) (?:den |diesen )?modus$|^(?:end|stop|exit) (?:the |this )?mode$/.test(t)) return "";
   return /^(?:her seyi )?(?:normale|eski haline|eski hale|eskiye|eskisi gibi) (?:don|dondur|getir|al|yap)$/.test(t) ? "" : null;
 }

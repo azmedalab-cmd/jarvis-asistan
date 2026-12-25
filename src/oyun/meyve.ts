@@ -1,5 +1,6 @@
 import { between, mix, pick, Round, toSegment, type Hand, type Input, type Random, type Skill, type Vec } from "./kit";
 import { sprite } from "./resim";
+import { t } from "../i18n";
 
 const FRUITS = {
   karpuz: { r: 0.092, juice: "#ff4d5e", points: 1 },
@@ -77,7 +78,7 @@ export class Meyve extends Round {
     if (!this.stunned) for (const hand of hands) this.slash(hand);
     if (this.swipe.count > 2 && this.time - this.swipe.at > SWIPE_S) {
       this.score += this.swipe.count;
-      this.effects.push({ kind: "text", x: width / 2, y: 0.3, color: "#ffcf3f", text: `${this.swipe.count} meyve birden!` });
+      this.effects.push({ kind: "text", x: width / 2, y: 0.3, color: "#ffcf3f", text: t`${this.swipe.count} meyve birden!` });
       this.sounds.push("gold");
       this.swipe.count = 0;
     }

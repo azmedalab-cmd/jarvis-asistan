@@ -29,6 +29,7 @@ import { remind } from "./reminders";
 import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
 import { voiceWish } from "./voice-wish";
+import { t as phrase } from "../i18n";
 
 /**
  * Claude'a gitmeden anlaşılan komutlar: ücretsiz, internetsiz ve anında.
@@ -298,7 +299,7 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
 export async function runLocal(raw: string, ctx: LocalContext): Promise<string | null> {
   const text = (ctx.tools.store.state.settings.lang === "tr" && loosely(raw, ctx.now)) || raw;
   if (!ctx.alone) {
-    // Jarvis'in kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
+    // Velmor'un kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
     const { offer } = ctx.talk ?? {};
     if (offer?.kind === "command" && YES.test(fold(text))) {
       ctx.talk!.offer = undefined;
@@ -359,7 +360,7 @@ async function answer(text: string, ctx: LocalContext): Promise<string | null> {
   }
   if (full) return null;
   if (store.state.settings.lang !== "tr") return lookedUp(text, ctx);
-  if (store.kind === "web" && onlyOnPc(text)) return `Bunu yalnızca bilgisayardaki Jarvis yapabilir${store.state.settings.honorific ? `, ${store.state.settings.honorific}` : ""}.`;
+  if (store.kind === "web" && onlyOnPc(text)) return `Bunu yalnızca bilgisayardaki Velmor yapabilir${store.state.settings.honorific ? `, ${store.state.settings.honorific}` : ""}.`;
   for (const said of new Set([text.trim(), mend(text), casual(text)])) {
     const known = await lookedUp(said, ctx);
     if (known) return known;
@@ -435,7 +436,7 @@ function absent(text: string, ctx: LocalContext): boolean {
   return !!name && stems(name).some((x) => PROGRAMS.test(x)) && !appNamed(name, ctx.apps) && !siteNamed(name);
 }
 
-/** Jarvis'in sorduğu sorunun cevabı. Söz kendi başına bir istekse `null`: o zaman her zamanki yol geçerlidir. */
+/** Velmor'un sorduğu sorunun cevabı. Söz kendi başına bir istekse `null`: o zaman her zamanki yol geçerlidir. */
 async function expected(text: string, e: Expect, ctx: LocalContext): Promise<string | null> {
   const { store } = ctx.tools;
   const c = chatOf(ctx);
@@ -670,7 +671,7 @@ const notesOf = ({ settings, memory }: ToolContext["store"]["state"]): string[] 
 
 const MEMORY_MS = 6 * 3_600_000;
 
-/** Yarım soruyu son saatlerdeki sorulara bakarak tamamlar. Sorular kayıttan okunur; Jarvis kapanıp açılsa da unutulmaz. */
+/** Yarım soruyu son saatlerdeki sorulara bakarak tamamlar. Sorular kayıttan okunur; Velmor kapanıp açılsa da unutulmaz. */
 function completed(text: string, ctx: LocalContext): string | null {
   const { state } = ctx.tools.store;
   if (state.settings.lang !== "tr" || ctx.fresh) return null;
@@ -697,7 +698,7 @@ function completed(text: string, ctx: LocalContext): string | null {
 function remembered(text: string, ctx: LocalContext, sir: (s: string) => string): string | null {
   const t = fold(text);
   const said = (who: "user" | "assistant") => ctx.tools.store.state.log.filter((x) => x.who === who).map((x) => x.text);
-  if (/^(ne dedin|ne demistin|son ne dedin|az once ne dedin|anlamadim|duyamadim|tekrar (et|soyle|eder misin|soyler misin)|tekrarla|tekrarlar misin|bir daha soyle\w*)( jarvis)?$/.test(t)) return said("assistant").at(-1) ?? null;
+  if (/^(ne dedin|ne demistin|son ne dedin|az once ne dedin|anlamadim|duyamadim|tekrar (et|soyle|eder misin|soyler misin)|tekrarla|tekrarlar misin|bir daha soyle\w*)( jarvis| velmor)?$/.test(t)) return said("assistant").at(-1) ?? null;
   if (/\b(onceki|eski|son) (sorularim|sorduklarim)\b|\bneler sor(dum|mustum)\b/.test(t)) {
     const list = said("user").slice(-5);
     return list.length ? `Son sorduklarınız: ${list.map((x) => `“${x}”`).join(", ")}.` : null;
@@ -759,9 +760,9 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (lang === "tr") {
     const counted = counting(t, now.getTime(), ctx);
     if (counted) return sir(counted);
-    const ending = store.kind === "desktop" ? endsMode(text) : null;
-    if (ending !== null) return finish(ending, ctx, sir);
   }
+  const ending = store.kind === "desktop" ? endsMode(text) : null;
+  if (ending !== null) return lang === "tr" ? finish(ending, ctx, sir) : (await endMode(ctx.tools), sir(phrase("Bitti")));
   const units = lang === "tr" ? convert(text) : null;
   if (units) return sir(units);
   const price = lang === "tr" ? (discount(text) ?? share(text)) : null;
@@ -913,7 +914,7 @@ async function finish(named: string, ctx: LocalContext, sir: (s: string) => stri
   const { store } = ctx.tools;
   const { active, routines } = store.state;
   const wanted = named && (active?.names.find((n) => fold(n).startsWith(named)) ?? findRoutine(`${named} modu`, routines)?.name);
-  // "Uçak modunu kapat" gibi Jarvis'in bilmediği bir mod
+  // "Uçak modunu kapat" gibi Velmor'un bilmediği bir mod
   if (named && !wanted) return null;
   if (!active) return sir(`${wanted ? `${wanted} şu an açık değil` : "Şu an açık bir mod yok"}. Bir modu başlattıktan sonra “modu bitir” derseniz her şeyi eski hâline döndürürüm`);
   if (wanted && !active.names.includes(wanted)) {
@@ -1166,7 +1167,7 @@ async function alone(
       return left ? sir(left) : "Neye ne kadar kaldığını soruyorsunuz? Örneğin “Doğum günüme kaç saat kaldı?” diyebilirsiniz.";
     }
   }
-  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|^(sen |jarvis )*(ne ise|neye) yar\w*$|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir(HELP);
+  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|^(sen |jarvis |velmor )*(ne ise|neye) yar\w*$|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir(HELP);
   return null;
 }
 
@@ -1198,7 +1199,7 @@ async function forgetting(what: string[] | "all" | "last", ctx: LocalContext, si
 export const HELP =
   "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, öndeki programda sizin yerinize tıklayıp yazarım. " +
   "Ekranınızdaki ya da kopyaladığınız yazıyı okur, hatırlatma ve sayaç kurar, takviminize bakar, sabah özeti veririm. " +
-  "Havayı ve haberleri okur, hesap yapar, not alır, bilgisayarda yer açar, parlaklığı ve ışıkları ayarlar, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım. Bilgisayarda birlikte spor yapabilir, “boyama aç” ya da “oyun ekranını aç” deyince elle oynananları açabilirim";
+  "Havayı ve haberleri okur, hesap yapar, not alır, bilgisayarda yer açar, parlaklığı ve ışıkları ayarlar, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım. Bilgisayarda birlikte spor yapabilir, “oyun ekranını aç” deyince elle oynananları açabilirim";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
 export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {

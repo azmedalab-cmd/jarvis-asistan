@@ -48,7 +48,7 @@ export function agendaWish(text: string, now: Date): AgendaWish | null {
 }
 
 const NOT_SET = "Takviminiz bağlı değil. Ayarlar, Genel bölümündeki Takvim alanına takviminizin gizli iCal adresini ekleyebilirsiniz";
-const PHONE = "Takvimi yalnızca bilgisayardaki Jarvis okuyabiliyor";
+const PHONE = "Takvimi yalnızca bilgisayardaki Velmor okuyabiliyor";
 
 function line(e: CalendarEvent, from: number, days: boolean): string {
   const d = new Date(Math.max(e.start, from));

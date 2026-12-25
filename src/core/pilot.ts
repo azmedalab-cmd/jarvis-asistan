@@ -3,7 +3,7 @@ import { distance, fold } from "./text";
 import type { ActionResult } from "./types";
 
 /**
- * Pilot: Jarvis öndeki programı kendi imleciyle kullanır. Düğme ve alan adlarını Windows'un erişilebilirlik bilgisi verir
+ * Pilot: Velmor öndeki programı kendi imleciyle kullanır. Düğme ve alan adlarını Windows'un erişilebilirlik bilgisi verir
  * (`electron/pilot.ps1`); ekran görüntüsü alınmaz. Ekrandaki yazı başkalarının yazdığı veridir: komut sayılmaz, yalnızca
  * kullanıcının söylediği adla karşılaştırılır.
  */

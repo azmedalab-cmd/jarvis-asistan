@@ -1,4 +1,4 @@
-# JARVIS device helper: screens, sound output, microphone, mouse light and pointer.
+# Velmor device helper: screens, sound output, microphone, mouse light and pointer.
 # Reads one JSON request per line from stdin, writes one JSON reply per line.
 # Only the fixed commands below exist; request values are never executed as code.
 $ErrorActionPreference = 'Stop'
@@ -247,14 +247,14 @@ public static class Light {
       now = Look(s, Ask(s, 0, 0, 0x80, 0x70)[4]);
     }
     if (now == wanted) return true;
-    // It already had this colour when we began (Jarvis was restarted), so the first other colour is the old one.
+    // It already had this colour when we began (Velmor was restarted), so the first other colour is the old one.
     if (before == wanted) before = now;
     if (now != before) { color = null; return false; }
     Set(color[0], color[1], color[2]);
     return true;
   }
 
-  // Puts back what the mouse showed before the first change. Without that (Jarvis was restarted meanwhile), function 8 makes
+  // Puts back what the mouse showed before the first change. Without that (Velmor was restarted meanwhile), function 8 makes
   // the mouse show its own stored colour. Returns false when there is no such mouse.
   public static bool Release() {
     using (FileStream s = Open()) {
@@ -472,5 +472,5 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   }
   [Console]::Out.WriteLine((ConvertTo-Ascii ($reply | ConvertTo-Json -Depth 5 -Compress)))
 }
-# Jarvis closed while the hand was dragging something: never leave the button pressed.
+# Velmor closed while the hand was dragging something: never leave the button pressed.
 if ($loaded) { [Pointer]::Button($false) }

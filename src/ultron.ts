@@ -1,5 +1,6 @@
 import type { Phase } from "./assistant";
 import type { UltronColor } from "./core/types";
+import { translated } from "./i18n";
 
 /**
  * Ultron görünümü: ayardan seçilen ikinci yüz. İki biçimi vardır, ikisi de burada hesaplanır; hazır görsel yoktur.
@@ -13,7 +14,7 @@ import type { UltronColor } from "./core/types";
 export type Shape = "sphere" | "face";
 type Rgb = readonly [number, number, number];
 
-export const ULTRON_COLORS: Record<UltronColor, { label: string; rgb: Rgb }> = {
+export const ULTRON_COLORS: Record<UltronColor, { label: string; rgb: Rgb }> = translated({
   red: { label: "Kırmızı", rgb: [255, 74, 60] },
   orange: { label: "Turuncu", rgb: [255, 142, 56] },
   gold: { label: "Altın", rgb: [255, 206, 88] },
@@ -21,7 +22,7 @@ export const ULTRON_COLORS: Record<UltronColor, { label: string; rgb: Rgb }> = {
   blue: { label: "Mavi", rgb: [96, 164, 255] },
   purple: { label: "Mor", rgb: [184, 130, 255] },
   silver: { label: "Gümüş", rgb: [212, 226, 238] },
-};
+});
 
 interface Mood {
   light: number;

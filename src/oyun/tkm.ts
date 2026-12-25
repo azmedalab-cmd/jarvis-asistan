@@ -2,10 +2,11 @@ import { leading, mix, pick, Round, type Input, type Random, type Skill } from "
 import { signOf } from "./isaret";
 import { handAt, type Shape } from "./ogret";
 import { write } from "./resim";
+import { t, translated } from "../i18n";
 
 export type Move = "tas" | "kagit" | "makas";
 const MOVES: Move[] = ["tas", "kagit", "makas"];
-const NAME: Record<Move, string> = { tas: "Taş", kagit: "Kağıt", makas: "Makas" };
+const NAME: Record<Move, string> = translated({ tas: "Taş", kagit: "Kağıt", makas: "Makas" });
 const SHAPE: Record<Move, Shape> = { tas: "fist", kagit: "open", makas: "scissors" };
 /** Neyi ne yener */
 export const BEATS: Record<Move, Move> = { tas: "kagit", kagit: "makas", makas: "tas" };
@@ -19,14 +20,14 @@ const SURE_S = 0.16;
 const SHOW_S = 1.7;
 
 /**
- * On ellik karşılaşma. Jarvis seçimini sayım başlarken yapar, elinize bakıp değiştirmez. Zorluk arttıkça yalnızca önceki
+ * On ellik karşılaşma. Velmor seçimini sayım başlarken yapar, elinize bakıp değiştirmez. Zorluk arttıkça yalnızca önceki
  * seçimlerinizden ne yapacağınızı tahmin eder.
  */
 export class TasKagitMakas extends Round {
   played = 0;
   wins = 0;
   losses = 0;
-  /** Oyuncunun ve Jarvis'in son eli; `mine` sayım sürerken gizlidir. */
+  /** Oyuncunun ve Velmor'un son eli; `mine` sayım sürerken gizlidir. */
   yours?: Move | undefined;
   mine: Move = "tas";
   state: "count" | "read" | "show" | "again" = "count";
@@ -110,20 +111,20 @@ export class TasKagitMakas extends Round {
   }
 
   draw(g: CanvasRenderingContext2D, { width }: Input): void {
-    const { state, t } = this;
+    const { state, t: s } = this;
     const [x, y] = [width * 0.76, 0.63];
-    const shake = state === "count" ? Math.abs(Math.sin((t / WORD_S) * Math.PI)) * 0.07 : 0;
+    const shake = state === "count" ? Math.abs(Math.sin((s / WORD_S) * Math.PI)) * 0.07 : 0;
     handAt(g, x, y - shake, 0.3, state === "show" ? SHAPE[this.mine] : "fist", "#a9e6fb");
-    write(g, state === "show" ? `Jarvis: ${NAME[this.mine]}` : "Jarvis", x, 0.79, 0.055, "#a9e6fb");
-    if (state === "count") write(g, ["Taş", "Kağıt", "Makas"][Math.min(2, Math.floor(t / WORD_S))]!, width * 0.4, 0.32, 0.13, "#ffffff", 1.1 - 0.1 * Math.min(1, (t % WORD_S) * 8));
-    else if (state === "read") write(g, "Gösterin!", width * 0.4, 0.32, 0.13, "#ffcf3f");
-    else if (state === "again") write(g, "Elinizi okuyamadım, yineleyelim", width * 0.4, 0.32, 0.06, "#ffffff");
+    write(g, state === "show" ? `Velmor: ${NAME[this.mine]}` : "Velmor", x, 0.79, 0.055, "#a9e6fb");
+    if (state === "count") write(g, NAME[MOVES[Math.min(2, Math.floor(s / WORD_S))]!], width * 0.4, 0.32, 0.13, "#ffffff", 1.1 - 0.1 * Math.min(1, (s % WORD_S) * 8));
+    else if (state === "read") write(g, t("Gösterin!"), width * 0.4, 0.32, 0.13, "#ffcf3f");
+    else if (state === "again") write(g, t("Elinizi okuyamadım, yineleyelim"), width * 0.4, 0.32, 0.06, "#ffffff");
     else if (this.yours) {
       const won = BEATS[this.mine] === this.yours;
-      write(g, this.yours === this.mine ? "Berabere" : won ? "Kazandınız!" : "Jarvis kazandı", width * 0.4, 0.32, 0.11, won ? "#7deda0" : "#ffffff", Math.min(1, 0.7 + t * 2));
-      write(g, `Siz: ${NAME[this.yours]}`, width * 0.4, 0.45, 0.055, "#ffffff");
+      write(g, this.yours === this.mine ? t("Berabere") : won ? t("Kazandınız!") : t("Velmor kazandı"), width * 0.4, 0.32, 0.11, won ? "#7deda0" : "#ffffff", Math.min(1, 0.7 + s * 2));
+      write(g, t`Siz: ${NAME[this.yours]}`, width * 0.4, 0.45, 0.055, "#ffffff");
     }
-    write(g, `Siz ${this.wins} · Jarvis ${this.losses}`, width / 2, 0.92, 0.055, "#ffffff");
+    write(g, t`Siz ${this.wins} · Velmor ${this.losses}`, width / 2, 0.92, 0.055, "#ffffff");
   }
 }
 

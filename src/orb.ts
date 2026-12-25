@@ -1,12 +1,14 @@
 import type { Phase } from "./assistant";
 import type { Bridge } from "../electron/preload";
 import type { ReactorState } from "./reactor";
-import { Ultron, ULTRON_COLORS } from "./ultron";
+import { colorOf } from "./look-settings";
+import { figureOf, skinKey, type Figure } from "./velmor";
+import { translated } from "./i18n";
 
 /**
- * Masaüstünde yüzen küre: her zaman üstte duran küçük Jarvis. Tıklanınca dinler (cevap sırasında susturur), sürüklenir,
- * sağ tıklanınca Jarvis'in penceresi açılır. Penceresi ana pencereyle aynı süreçte açılır, bu yüzden ayrı bir tarayıcı
- * süreci kadar bellek istemez. Her zamanki görünümü `public/kure.html` içindedir; Ultron seçiliyse sayfadaki tuvale çizilir.
+ * Masaüstünde yüzen küre: her zaman üstte duran küçük Velmor. Tıklanınca dinler (cevap sırasında susturur), sürüklenir,
+ * sağ tıklanınca Velmor'un penceresi açılır. Penceresi ana pencereyle aynı süreçte açılır, bu yüzden ayrı bir tarayıcı
+ * süreci kadar bellek istemez. Reaktör görünüşü `public/kure.html` içindedir, öbürleri sayfadaki tuvale çizilir.
  */
 const PLACE_KEY = "jarvis.kure";
 /** Bundan az oynayan basış tıklamadır (nokta). */
@@ -15,14 +17,14 @@ const DRAG = 5;
 const FRAMES = 12;
 const MOVING: Phase[] = ["hearing", "thinking", "speaking"];
 
-const HINT: Record<Phase, string> = {
+const HINT: Record<Phase, string> = translated({
   off: "Mikrofon kapalı. Tıklayınca dinler.",
   lost: "Mikrofona ulaşamıyorum.",
   waiting: "Tıklayınca dinler, sürükleyince yer değiştirir. Sağ tık pencereyi açar.",
   hearing: "Sizi dinliyorum.",
   thinking: "Düşünüyorum. Durdurmak için tıklayın.",
   speaking: "Konuşuyorum. Susturmak için tıklayın.",
-};
+});
 
 type Place = { x: number; y: number };
 function savedPlace(): Place | null {
@@ -39,12 +41,14 @@ export class Orb {
   private phase: Phase = "off";
   private shown = false;
   private beat?: ReturnType<typeof setInterval>;
-  private ultron?: Ultron | undefined;
+  /** Reaktör dışındaki görünüşlerde sayfadaki tuvale çizilir. */
+  private figure?: Figure | undefined;
+  private worn = "";
 
   constructor(
     private bridge: Pick<Bridge, "orbPlace" | "orbDrag" | "orbShow" | "show">,
     private talk: () => unknown,
-    private state: () => Pick<ReactorState, "skin" | "level">,
+    private state: () => Pick<ReactorState, "skin" | "level"> & { camera: boolean },
   ) {}
 
   /** `on`: ayarda açık mı · `rest`: oyun ya da tam ekran uygulama önde, küre çekilsin */
@@ -120,16 +124,18 @@ export class Orb {
     body.dataset.phase = this.phase;
     const button = body.querySelector("button");
     if (button) button.title = HINT[this.phase];
-    const { look, ultronColor } = this.state().skin;
-    body.dataset.look = look === "reactor" ? "" : "ultron";
-    if (look === "reactor") {
-      this.ultron = undefined;
-      for (const name of ["--arc", "--ember"]) body.style.removeProperty(name);
-    } else {
-      for (const name of ["--arc", "--ember"]) body.style.setProperty(name, `rgb(${ULTRON_COLORS[ultronColor].rgb.join(" ")})`);
-      if (this.ultron?.shape !== look || this.ultron.color !== ultronColor) this.ultron = new Ultron(look, ultronColor, true);
+    const { skin, camera } = this.state();
+    body.dataset.camera = camera ? "on" : "";
+    body.dataset.look = skin.look === "reactor" ? "" : skin.look === "velmor" ? "velmor" : "ultron";
+    const color = colorOf(skin);
+    for (const name of ["--arc", "--ember"]) color ? body.style.setProperty(name, color) : body.style.removeProperty(name);
+    if (this.worn !== skinKey(skin)) {
+      this.worn = skinKey(skin);
+      this.figure = figureOf(skin, true);
+    }
+    if (this.figure) {
       // Beklerken hareket yoktur: yeni hâline bir kerede geçer.
-      if (!MOVING.includes(this.phase)) for (let i = 0; i < 25; i++) this.ultron.step(this.phase, 0, false, 0.08);
+      if (!MOVING.includes(this.phase)) for (let i = 0; i < 25; i++) this.figure.step(this.phase, 0, false, 0.08, true);
       this.paint();
     }
     this.move();
@@ -137,17 +143,17 @@ export class Orb {
 
   private paint(): void {
     const canvas = this.page?.document.querySelector("canvas");
-    if (!canvas || !this.ultron) return;
+    if (!canvas || !this.figure) return;
     const size = Math.round(canvas.clientWidth * (this.page!.devicePixelRatio || 1));
     if (canvas.width !== size) canvas.width = canvas.height = size;
     const g = canvas.getContext("2d")!;
     g.clearRect(0, 0, size, size);
-    this.ultron.draw(g, size);
+    this.figure.draw(g, size, size);
   }
 
   private tick(): void {
-    if (this.ultron) {
-      this.ultron.step(this.phase, this.state().level, false, 1 / FRAMES);
+    if (this.figure) {
+      this.figure.step(this.phase, this.state().level, false, 1 / FRAMES);
       this.paint();
     } else this.page?.document.body?.style.setProperty("--t", (performance.now() / 1000).toFixed(2));
   }

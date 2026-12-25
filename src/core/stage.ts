@@ -4,18 +4,11 @@ import { numberAt } from "./numbers";
 import { fold } from "./text";
 
 /**
- * Spor, oyun, boyama ve duruş takibi için söylenenler: "biceps çalışalım", "kaç tekrar yaptım", "boyama aç", "kırmızıyla çizeceğim".
- * Söz yalnızca ayrıştırılır; yapan `stage-run.ts`. İlgisi olmayan söz `null` döner ve Jarvis'e kalır.
+ * Spor, oyun ve duruş takibi için söylenenler: "biceps çalışalım", "kaç tekrar yaptım", "balon patlatma oyna".
+ * Söz yalnızca ayrıştırılır; yapan `stage-run.ts`. İlgisi olmayan söz `null` döner ve Velmor'a kalır.
  */
 export type GameId = "balon" | "meyve" | "kacinma" | "ritim" | "tkm" | "alistirma";
 export const GAME_NAMES: Record<GameId, string> = { balon: "Balon patlatma", meyve: "Meyve kesme", kacinma: "Kaçınma", ritim: "Ritim", tkm: "Taş kağıt makas", alistirma: "El alıştırması" };
-export type PaintWish =
-  | { do: "color"; name: string }
-  | { do: "tool"; tool: "brush" | "bucket" | "eraser" }
-  /** 0 ince, 3 çok kalın; "daha kalın" bir büyüğü */
-  | { do: "size"; size?: number; by?: number }
-  | { do: "page"; page: string }
-  | { do: "pages" | "undo" | "clear" | "save" };
 export type StageWish =
   | { to: "spor"; do: "open" | "today" | "left" | "form" | "pause" | "resume" | "week" | "plan" | "menu" | "close" }
   /** `rest`: söz dinlenmeyi (true) ya da seti (false) bitiriyor; yoksa hangisi sürüyorsa o geçilir */
@@ -25,22 +18,18 @@ export type StageWish =
   | { to: "spor"; do: "count"; id?: ExerciseId; today: boolean }
   | { to: "spor"; do: "set"; id: ExerciseId; sets?: number; amount?: number }
   | { to: "posture"; do: "on" | "off" | "sample" }
-  | { to: "oyun"; do: "open" | "again" | "menu" | "close" | "drop" | "back" }
+  | { to: "oyun"; do: "open" | "again" | "menu" | "close" }
   | { to: "oyun"; do: "play"; id: GameId }
-  | { to: "oyun"; do: "record"; id?: GameId }
-  | { to: "paint"; do: "open" }
-  | { to: "paint"; do: "use"; use: PaintWish };
+  | { to: "oyun"; do: "record"; id?: GameId };
 
 /** O an açık olan ekran; söylenen kısa sözün anlamı buna bağlıdır. */
 export interface StageView {
   spor?: "menu" | "train" | undefined;
-  oyun?: "menu" | "game" | "paint" | undefined;
-  /** "Resminizi kaydedeyim mi?" sorusu ekranda */
-  asking?: boolean | undefined;
+  oyun?: "menu" | "game" | undefined;
 }
 
 /** Sözün taşımadığı anlamlar: "bi", "ya", "hadi", "şimdi" */
-const FILLER = /^(?:bir|bi|ya|hadi|haydi|simdi|artik|lutfen|bana|biraz|bakalim|hemen|tamam|peki|e|ee|ay|abi|sen|beni|benimle|seninle|birlikte|beraber|gene|yine|bu|sefer|kez|jarvis|once|acaba|tane|sana|galiba|ben|biz)$/;
+const FILLER = /^(?:bir|bi|ya|hadi|haydi|simdi|artik|lutfen|bana|biraz|bakalim|hemen|tamam|peki|e|ee|ay|abi|sen|beni|benimle|seninle|birlikte|beraber|gene|yine|bu|sefer|kez|jarvis|velmor|once|acaba|tane|sana|galiba|ben|biz)$/;
 /** Başka bir işe ait sözler: böyle bir söz geçiyorsa bu ekranlar karışmaz. */
 const ELSEWHERE = /\b(?:youtube\w*|google\w*|spotify\w*|video\w*|muzik\w*|sarki\w*|haber(?:ler)?\w*|hava|hatirlat\w*|unutturma|alarm\w*|sayac\w*|kronometre\w*|mac|maci|dakika sonra|saat sonra|yarin|dun|modeli\w*|modelini|3d|hologram\w*|atolye\w*|siparis|internette|indir\w*|steam\w*)\b/;
 /** Bilgi sorusu: "squat dizlere zararlı mı", "protein ne işe yarar" */
@@ -78,16 +67,6 @@ const GAMES: [GameId, RegExp][] = [
 ];
 const PLAYS = has(`${OPEN}|oyna\\w*|oyun\\w*|yap\\w*|patlat\\w*|kes\\w*|kac\\w*|patlatmaca|cevir\\w*|dene\\w*`);
 
-const COLORS: [string, RegExp][] = [
-  ["Açık yeşil", /\b(?:acik|fistik) yesil\w*/], ["Koyu yeşil", /\b(?:koyu )?yesil\w*/], ["Açık mavi", /\b(?:acik mavi\w*|turkuaz\w*|gok mavisi\w*|buz mavisi\w*)/],
-  ["Siyah", /\bsiyah\w*/], ["Kahverengi", /\bkahve ?reng\w*/], ["Ten rengi", /\bten reng\w*/], ["Turuncu", /\bturuncu\w*/], ["Kırmızı", /\bkirmizi\w*/],
-  ["Sarı", /\bsari(?:yla|yi|ya|si|dan)?\b/], ["Mavi", /\b(?:koyu |lacivert )?mavi\w*|\blacivert\w*/], ["Mor", /\bmor(?:u|la|a|dan)?\b/], ["Pembe", /\bpembe\w*/],
-];
-const PAGES: [string, RegExp][] = [
-  ["blank", /\bbos (?:sayfa|kagit)\w*|\bbeyaz (?:sayfa|kagit)\w*/], ["air", /\bhava(?:ya|da) ciz\w*/],
-  ["balik", /\bbali[kg]\w*/], ["kelebek", /\bkelebe\w*/], ["roket", /\broket\w*/], ["ev", /\bev(?:i|e)?\b/], ["kedi", /\bkedi\w*/], ["araba", /\baraba\w*/], ["cicek", /\bcice[kg]\w*/], ["kaplumbaga", /\bkaplumbaga\w*/],
-];
-
 /** Sözdeki "3 set", "12 tekrar", "30 saniye" */
 function amounts(t: string): { sets?: number; amount?: number } {
   const w = t.split(" ");
@@ -112,7 +91,7 @@ export function stageWish(text: string, view: StageView): StageWish | null {
   const is = (re: string) => new RegExp(`^(?:${re})$`).test(t);
   const seen = (re: string) => has(re).test(t);
 
-  const here = view.asking ? answering(is) : view.spor ? training(t, is, seen, view.spor === "train") : view.oyun === "paint" ? painting(t, is, seen) : view.oyun ? playing(is, seen) : null;
+  const here = view.spor ? training(t, is, seen, view.spor === "train") : view.oyun ? playing(is, seen) : null;
   if (here) return here;
   if (ELSEWHERE.test(said) || (ABOUT.test(said) && !/\brekor/.test(said))) return null;
 
@@ -146,12 +125,6 @@ export function stageWish(text: string, view: StageView): StageWish | null {
   if (seen("hangi (?:hareket\\w*|egzersiz\\w*)") && seen("program\\w*|bugun|yapacagiz|yapicaz|yapiyoruz")) return { to: "spor", do: "plan" };
   if (is("(?:hareket edelim|egzersiz yapalim|ter atalim|calisalim mi antrenman)")) return { to: "spor", do: "open" };
 
-  // Boyama ve oyun
-  if (seen("boyama\\w*|boyayalim|tuval\\w*|resim (?:yap|ciz)(?:alim|ayim|acagim|icem|icam|elim|eyim|ecegim|mek isti\\w*|mak isti\\w*)|cizim (?:ekrani|yap)\\w*|elle ciz\\w*|havaya ciz\\w*") && !seen("kitab\\w*|sayfasi yazdir|resmini")) {
-    const page = PAGES.find(([, re]) => re.test(t))?.[0];
-    if (page) return { to: "paint", do: "use", use: { do: "page", page } };
-    return closes.test(t) ? null : { to: "paint", do: "open" };
-  }
   const game = GAMES.find(([, re]) => re.test(t))?.[0];
   if (seen("rekor\\w*|skor\\w*") && (game || seen("oyun\\w*")) && !seen("mac\\w*|lig\\w*")) return { to: "oyun", do: "record", ...(game && { id: game }) };
   if (game && !seen("kac|ne|nasil|al|alalim|aldim|alir|sat\\w*") && (PLAYS.test(t) || t.split(" ").length === 1 && game !== "meyve" && game !== "balon")) return { to: "oyun", do: "play", id: game };
@@ -163,13 +136,6 @@ export function stageWish(text: string, view: StageView): StageWish | null {
 }
 
 type Is = (re: string) => boolean;
-
-function answering(is: Is): StageWish | null {
-  if (is("hayir|kaydetme\\w*|gerek yok|istemez|bosver|hayir kaydetme|sil gitsin|silinsin")) return { to: "oyun", do: "drop" };
-  if (is("(?:evet |olur )?(?:kaydet\\w*|sakla\\w*|evet|olur)(?: (?:resmi|bunu))?|(?:resmi|bunu) kaydet")) return { to: "paint", do: "use", use: { do: "save" } };
-  if (is("vazgec\\w*|(?:boyamaya |resme |geri )?don\\w*|devam(?: edelim| edeyim)?|dur|bekle")) return { to: "oyun", do: "back" };
-  return null;
-}
 
 const COUNT_NOW = "kac(?:inci|ta|tayiz|tayim|dayiz|dayim|a geldik|a geldim|inci tekrar\\w*|inci set\\w*)?(?: (?:oldu|tekrar|tekrardayiz|yaptim|ettim|saydin|su an|an|cektim|setteyiz|setteyim|saniye|saniye oldu))*";
 
@@ -194,31 +160,6 @@ function training(t: string, is: Is, seen: Is, on: boolean): StageWish | null {
   }
   if (is("(?:devam\\w*|surdur\\w*|hazirim|geldim|dondum|basla\\w*)(?: .+)?|kaldigi\\w* yer\\w*(?: .+)?|.*\\bdevam(?: ed\\w*)?")) return does("resume");
   if (is("(?:dur\\w*|bekle\\w*|durdur\\w*|yavas|ara ver\\w*|mola\\w*(?: ver\\w*)?|duraklat\\w*|nefes\\w*|yoruldum|dinlen\\w*|su ic\\w*|(?:kolum|bacagim|dizim|belim|sirtim|omzum|basim)? ?agri\\w*|kapi\\w* cal\\w*)(?: .+)?|.*\\b(?:ara verelim|ara ver|mola verelim|nefes al\\w*|su ic\\w*|dinlen\\w*|bekle|agriyor|agridi|aciyor|acidi)")) return does("pause");
-  return null;
-}
-
-function painting(t: string, is: Is, seen: Is): StageWish | null {
-  const use = (x: PaintWish): StageWish => ({ to: "paint", do: "use", use: x });
-  if (is(`(?:sikildim |yeter |yoruldum )?(?:boyama\\w*|oyun\\w*|ekran\\w*|burayi|resmi)? ?${CLOSE}`)) return { to: "oyun", do: "close" };
-  if (is("oyunlar\\w*(?: .+)?|(?:oyun )?menu\\w*(?: .+)?")) return { to: "oyun", do: "menu" };
-  if (seen("kac|neden|nicin|niye|nedir|sence|kim|nasil|ne")) return null;
-  if (is("(?:.* )?(?:geri al\\w*|geri alalim|yanlis oldu|son\\w* (?:sil|cizgiyi sil)|son(?:uncuyu|unu) sil|olmadi geri al)")) return use({ do: "undo" });
-  if (is("(?:.* )?(?:hepsini|her seyi|tumunu|sayfayi|resmi|kagidi|ekrani) (?:sil|temizle|bosalt)\\w*(?: .+)?|temizle\\w*|bastan basla\\w*|sifirla\\w*")) return use({ do: "clear" });
-  if (is("(?:.* )?(?:kaydet|sakla)(?:sene|er misin|elim|yelim)?(?: (?:bunu|resmi|guzel oldu))?") ) return use({ do: "save" });
-  if (seen("silgi\\w*")) return use({ do: "tool", tool: "eraser" });
-  const color = COLORS.find(([, re]) => re.test(t))?.[0];
-  if (color) return use({ do: "color", name: color });
-  if (seen("firca\\w*|kalem\\w*") && !seen("kalin\\w*|ince\\w*|buyu\\w*|kucu\\w*")) return use({ do: "tool", tool: "brush" });
-  if (seen("kova\\w*|doldur\\w*|boya kovasi\\w*")) return use({ do: "tool", tool: "bucket" });
-  if (seen("kalin\\w*|ince\\w*|buyut\\w*|kucult\\w*") && t.split(" ").length <= 5) {
-    if (seen("cok kalin")) return use({ do: "size", size: 3 });
-    if (seen("daha|kalinlas\\w*|kalinlastir\\w*|incelt\\w*|inceles\\w*|buyut\\w*|kucult\\w*")) return use({ do: "size", by: seen("kalin\\w*|buyut\\w*") ? 1 : -1 });
-    return use({ do: "size", size: seen("kalin\\w*") ? 2 : 0 });
-  }
-  if (is("(?:orta|normal) (?:boy\\w*|kalinlik\\w*|cizgi\\w*|firca\\w*)(?: .+)?")) return use({ do: "size", size: 1 });
-  const page = PAGES.find(([, re]) => re.test(t))?.[0];
-  if (page && (opens.test(t) || seen("boya\\w*|sayfa\\w*|ciz\\w*") || t.split(" ").length === 1)) return use({ do: "page", page });
-  if (is("(?:baska |yeni |farkli )?(?:sayfa\\w*|resim)(?: (?:ac|sec\\w*|degistir\\w*|goster|gec\\w*|istiyorum|boyayalim))?|sayfalar\\w*(?: .+)?")) return use({ do: "pages" });
   return null;
 }
 

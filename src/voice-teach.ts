@@ -2,6 +2,7 @@ import type { Assistant } from "./assistant";
 import type { Store } from "./core/store";
 import { h, icon } from "./dom";
 import { Lesson } from "./voice/who";
+import { t } from "./i18n";
 
 /** Bu kadar süre hiçbir şey okunmazsa öğrenme kendiliğinden biter; mikrofon boşuna açık kalmasın (ms). */
 const QUIET_MS = 60_000;
@@ -26,11 +27,11 @@ export function voiceTeaching(store: Store, assistant: Assistant): { node: HTMLE
   const button = h("button", { type: "button", className: "ghost", onclick: () => (lesson ? stop() : void start()) });
   const forget = h("button", { type: "button", className: "danger", onclick: () => {
     store.setVoice(null);
-    note.textContent = "Sesinizin izi silindi. Herkese cevap veririm.";
+    note.textContent = t("Sesinizin izi silindi. Herkese cevap veririm.");
     show();
-  } }, "Sesimi unut");
+  } }, t("Sesimi unut"));
   const node = h("div", { className: "teach" },
-    h("label", { className: "check" }, box, h("span", {}, "Yalnızca bana cevap ver", h("span", {}, "Televizyona ve başkalarına cevap vermez. Emin olamadığında yine cevap verir. Sesinizin izi bu bilgisayardan çıkmaz, yedeğe yazılmaz."))),
+    h("label", { className: "check" }, box, h("span", {}, t("Yalnızca bana cevap ver"), h("span", {}, t("Televizyona ve başkalarına cevap vermez. Emin olamadığında yine cevap verir. Sesinizin izi bu bilgisayardan çıkmaz, yedeğe yazılmaz.")))),
     stage, note, h("div", { className: "row" }, button, forget));
 
   let lesson: Lesson | undefined;
@@ -43,7 +44,7 @@ export function voiceTeaching(store: Store, assistant: Assistant): { node: HTMLE
   function show(): void {
     const known = store.state.voice !== null;
     box.checked = known && store.state.settings.onlyMe;
-    button.textContent = lesson ? "Vazgeç" : known ? "Sesimi yeniden öğret" : "Sesimi öğret";
+    button.textContent = lesson ? t("Vazgeç") : known ? t("Sesimi yeniden öğret") : t("Sesimi öğret");
     forget.hidden = !known || !!lesson;
     stage.hidden = !lesson;
     if (!lesson) return;
@@ -60,34 +61,34 @@ export function voiceTeaching(store: Store, assistant: Assistant): { node: HTMLE
 
   async function start(): Promise<void> {
     if (busy || lesson) return;
-    if (store.state.settings.sttEngine === "browser") return void (note.textContent = "Bunun için ses tanıma “Cihazda” olmalı.");
+    if (store.state.settings.sttEngine === "browser") return void (note.textContent = t("Bunun için ses tanıma “Cihazda” olmalı."));
     busy = true;
     given = false;
     wasOff = !assistant.isListening;
-    note.textContent = "Hazırlanıyor.";
+    note.textContent = t("Hazırlanıyor.");
     try {
       assistant.speaker.stop();
       await assistant.startListening();
-      await assistant.whisper.loadWho((r) => (note.textContent = r < 1 ? `Bir kez indiriliyor (27 MB): %${Math.floor(r * 100)}` : "Hazırlanıyor."));
+      await assistant.whisper.loadWho((r) => (note.textContent = r < 1 ? t`Bir kez indiriliyor (27 MB): %${Math.floor(r * 100)}` : t("Hazırlanıyor.")));
       // Hazırlanırken pencere kapatıldıysa söylenenler ders sayılmasın.
       if (given) return void (wasOff && assistant.stopListening());
       lesson = new Lesson(store.state.settings.lang);
       assistant.lesson = (text, heard) => {
         const problem = lesson!.add(text, heard);
-        note.textContent = problem || (lesson!.step < 3 ? "Güzel. Şimdi bunu okuyun." : "");
+        note.textContent = problem ? t(problem) : (lesson!.step < 3 ? t("Güzel. Şimdi bunu okuyun.") : "");
         wait();
         if (lesson!.step < 3) return show();
         store.setVoice(lesson!.result);
         stop();
-        note.textContent = "Sesinizi öğrendim. Artık yalnızca size cevap veririm.";
+        note.textContent = t("Sesinizi öğrendim. Artık yalnızca size cevap veririm.");
       };
       assistant.whisper.send({ type: "patient", on: true });
-      note.textContent = "Cümleyi her zamanki sesinizle okuyun.";
+      note.textContent = t("Cümleyi her zamanki sesinizle okuyun.");
       wait();
       beat();
     } catch (e) {
       if (wasOff) assistant.stopListening();
-      note.textContent = `Olmadı: ${e instanceof Error ? e.message : e}`;
+      note.textContent = t`Olmadı: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       busy = false;
       show();
@@ -98,7 +99,7 @@ export function voiceTeaching(store: Store, assistant: Assistant): { node: HTMLE
     clearTimeout(quiet);
     quiet = setTimeout(() => {
       stop();
-      note.textContent = "Bir şey duymadım, bıraktım. İstediğinizde yeniden başlayabilirsiniz.";
+      note.textContent = t("Bir şey duymadım, bıraktım. İstediğinizde yeniden başlayabilirsiniz.");
     }, QUIET_MS);
   }
 
@@ -116,7 +117,7 @@ export function voiceTeaching(store: Store, assistant: Assistant): { node: HTMLE
   }
 
   store.onChange(show);
-  note.textContent = state.voice ? "Sesinizi biliyorum." : "Üç kısa cümle okursunuz. İlk seferinde 27 MB indirilir.";
+  note.textContent = state.voice ? t("Sesinizi biliyorum.") : t("Üç kısa cümle okursunuz. İlk seferinde 27 MB indirilir.");
   show();
   return { node, start, stop };
 }

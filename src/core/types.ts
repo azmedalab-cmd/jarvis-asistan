@@ -1,4 +1,5 @@
 import type { SporState } from "../spor/program";
+import type { ModeColor } from "./mode-color";
 
 export type Lang = "tr" | "de" | "en";
 export type Effort = "low" | "medium" | "high";
@@ -48,6 +49,8 @@ export interface Routine {
   name: string;
   phrases: string[];
   steps: Step[];
+  /** Mod açıkken ışığın rengi (`mode-color.ts`); seçilmediyse yoktur */
+  color?: ModeColor;
 }
 
 export interface MemoryItem {
@@ -83,7 +86,7 @@ export interface Settings {
   speechRate: number;
   volume: number;
   jarvisEffect: boolean;
-  /** Jarvis'in sesi derin ve metalik olsun (`src/voice/effect.ts`) */
+  /** Velmor'un sesi derin ve metalik olsun (`src/voice/effect.ts`) */
   ultronVoice: boolean;
   /** Düğme, pencere, mod ve uyarı sesleri */
   uiSounds: boolean;
@@ -110,12 +113,16 @@ export interface Settings {
   lightMode: boolean;
   /** Oyun kapanınca süresini söylesin mi. */
   gameSummary: boolean;
-  /** Jarvis öndeki programda düğmelere basıp yazabilsin mi (`src/core/pilot.ts`). */
+  /** Velmor öndeki programda düğmelere basıp yazabilsin mi (`src/core/pilot.ts`). */
   pilot: boolean;
   /** Masaüstünde her zaman üstte duran küre (`src/orb.ts`) */
   orb: boolean;
-  /** Ekrandaki yüzü: "reactor" her zamanki, öbürleri Ultron görünümü (`src/ultron.ts`) */
-  look: "reactor" | "sphere" | "face";
+  /** Başka program öndeyken konuşunca ekranın kenarları ışısın mı (`src/edge.ts`); "games": oyunda ve tam ekranda da */
+  edgeLight: "off" | "on" | "games";
+  /** Atölye, Spor ve Oyunlar'ın arkasında kamera görüntüsü dursun mu; kapalıyken el ve vücut çizgiyle gösterilir. */
+  cameraPicture: boolean;
+  /** Ekrandaki yüzü: "velmor" gözü (`src/velmor.ts`), "reactor" Jarvis'in reaktörü, öbürleri Ultron (`src/ultron.ts`) */
+  look: "velmor" | "reactor" | "sphere" | "face";
   /** Ultron görünümünün rengi */
   ultronColor: UltronColor;
 }
@@ -223,7 +230,8 @@ export interface PcState {
 }
 
 export interface AppState {
-  version: 1;
+  /** 1: uygulamanın adı Jarvis iken; 2: Velmor (`store.ts`, `renamed`) */
+  version: 2;
   /** Son kaydın zamanı (ms). */
   savedAt: number;
   /** Mikrofon en son açık mı bırakıldı; açılışta aynı durumdan sürer. */
@@ -237,11 +245,11 @@ export interface AppState {
   place: Place | null;
   /** Yanlış duyulan sözler için öğrenilen düzeltmeler */
   fixes: HeardFix[];
-  /** Çalışan sayaçlar; Jarvis kapanıp açılsa da sürer */
+  /** Çalışan sayaçlar; Velmor kapanıp açılsa da sürer */
   timers: Countdown[];
   /** Kronometrenin başladığı an (ms); çalışmıyorsa 0 */
   stopwatch: number;
-  /** Jarvis'in fareye son verdiği renk; fareden okunamadığı için burada tutulur */
+  /** Velmor'un fareye son verdiği renk; fareden okunamadığı için burada tutulur */
   light: string;
   /** Açık mod ve bitince geri dönülecek durum */
   active: ActiveMode | null;

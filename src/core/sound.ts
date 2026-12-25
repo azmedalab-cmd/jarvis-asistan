@@ -1,4 +1,4 @@
-import { fold } from "./text";
+import { fold, namesOf, phonetic } from "./text";
 
 /** İki sözün kulağa ne kadar yakın geldiği. Harf değil ses karşılaştırılır: "Potifi" ile "Spotify", "Diş kordu" ile "Discord'u" yakındır. */
 
@@ -47,13 +47,14 @@ export function alike(a: string, b: string): number {
 
 /** "Jarvis" ile karışan ama kendi anlamı olan sözler: "Servis ne zaman geliyor" */
 const NOT_NAME = new Set(["servis", "dervis", "cavus"]);
-const NAME_START = 0.75;
+/** "Velmor" gündelik sözlere daha yakındır: "vermiyor" ve "vielmehr" 0,81 benzer. */
+const nameStart = (name: string) => (phonetic(name) === "velmor" ? 0.83 : 0.75);
 
 /** Zaten dinlerken sözün başında yanlış duyulmuş adı atar: "Carbesi yarın hava nasıl" → "yarın hava nasıl". */
 export function withoutMisheardName(text: string, name: string): string {
   const [first = "", ...rest] = text.trim().split(/\s+/);
   const word = fold(first);
-  if (!rest.length || word.length < 5 || word.includes("'") || NOT_NAME.has(word) || alike(first, name) < NAME_START) return text;
+  if (!rest.length || word.length < 5 || word.includes("'") || NOT_NAME.has(word) || namesOf(name).every((n) => alike(first, n) < nameStart(n))) return text;
   return rest.join(" ");
 }
 

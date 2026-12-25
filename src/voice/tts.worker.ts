@@ -164,7 +164,7 @@ async function handle(m: TtsIn): Promise<void> {
     const device = await bestDevice();
     await load(device).catch((e) => {
       if (device === "wasm") throw e;
-      console.warn("Jarvis sesi ekran kartında açılamadı, işlemciye geçiliyor:", e);
+      console.warn("Velmor sesi ekran kartında açılamadı, işlemciye geçiliyor:", e);
       return load("wasm");
     });
     // Isınma: ilk seslendirme birkaç saniye sürer, bunu ilk yanıt beklemesin.

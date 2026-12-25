@@ -3,22 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <title>JARVIS</title>
+    <title>Velmor</title>
     <meta name="description" content="Claude Opus 5.6 destekli kişisel sesli asistan" />
-    <meta name="theme-color" content="#070c13" />
+    <meta name="theme-color" content="#05020b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="JARVIS" />
+    <meta name="apple-mobile-web-app-title" content="Velmor" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icons/icon-256.png" />
+    <link rel="icon" href="./icons/icon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="./icons/icon-180.png" />
     <script type="module" src="/src/main.ts"></script>
   </head>
-  <body>
+  <body data-look="velmor">
     <header class="bar">
-      <h1 id="name">Jarvis</h1>
+      <h1 id="name">Velmor</h1>
       <button id="mode-chip" type="button" hidden></button>
       <div class="bar-actions">
+        <button id="camera" class="ghost" type="button" aria-pressed="false" hidden><span class="icon" style="--icon: var(--i-camera)"></span><span class="label">Kamera kapalı</span></button>
         <button id="new-chat" class="ghost" type="button"><span class="icon" style="--icon: var(--i-new)"></span><span class="label">Yeni sohbet</span></button>
         <button id="open-settings" class="ghost" type="button"><span class="icon" style="--icon: var(--i-settings)"></span><span class="label">Ayarlar</span></button>
       </div>
@@ -27,16 +28,17 @@
     <main>
       <section class="stage" aria-label="Ses">
         <button id="orb" type="button" aria-label="Konuş"><canvas id="reactor" aria-hidden="true"></canvas></button>
+        <div id="said">
+          <p id="heard"></p>
+          <p id="said-text" role="status"></p>
+          <button id="said-more" class="ghost" type="button" hidden>Tamamını göster</button>
+        </div>
         <p id="status" role="status"></p>
+        <p id="camera-note"></p>
         <div class="stage-actions">
           <button id="mic" class="toggle" type="button" aria-pressed="false">Mikrofon kapalı</button>
           <button id="voice" class="toggle" type="button" aria-pressed="true">Sesli cevap açık</button>
-          <button id="camera" class="toggle" type="button" aria-pressed="false" hidden>Kamera kapalı</button>
-          <button id="atolye-open" class="toggle" type="button" hidden>Atölye</button>
-          <button id="oyun-open" class="toggle" type="button" hidden>Oyun</button>
-          <button id="spor-open" class="toggle" type="button" hidden>Spor</button>
         </div>
-        <p id="camera-note"></p>
       </section>
 
       <section id="moment" role="status" hidden></section>
@@ -50,7 +52,16 @@
           <button type="submit" title="Gönder"><span class="icon" style="--icon: var(--i-send)"></span><span class="sr">Gönder</span></button>
         </form>
       </section>
+
+      <nav id="doors" aria-label="Bölümler">
+        <button id="atolye-open" class="toggle" type="button" hidden>Atölye</button>
+        <button id="spor-open" class="toggle" type="button" hidden>Spor</button>
+        <button id="oyun-open" class="toggle" type="button" hidden>Oyun</button>
+        <button id="talk-open" class="toggle" type="button" aria-expanded="false">Sohbet</button>
+      </nav>
     </main>
+
+    <p id="camera-mark" hidden><span class="icon" style="--icon: var(--i-camera)"></span>Kamera açık</p>
 
     <dialog id="settings" aria-labelledby="settings-title">
       <div class="sheet-head">

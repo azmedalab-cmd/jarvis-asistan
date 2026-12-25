@@ -1,4 +1,4 @@
-# JARVIS
+# Velmor
 
 Claude Opus 5.6 ile çalışan, sesli kişisel asistan. Windows'ta Electron uygulaması, telefonda ana ekrana eklenen web uygulaması (PWA); ikisi de aynı arayüz kodunu kullanır. Kullanıcı Türkçe yazar: cevaplar, arayüz metinleri ve kod yorumları Türkçe olsun.
 
@@ -9,8 +9,8 @@ Claude Opus 5.6 ile çalışan, sesli kişisel asistan. Windows'ta Electron uygu
 - Dil ayarlardan seçilsin (Türkçe, Almanca, İngilizce). Üslup o dildeki film dublajının havasında olsun; gerçek bir oyuncunun sesi kopyalanmaz.
 - Ücretsiz olsun; Claude ile serbest sohbet isteğe bağlı ek olarak kalsın.
 - Veriler (mod, ayar, hafıza, sohbet) kalıcı olsun; masaüstünde `kayitlar.json` ikinci kopyadır.
-- Kullanıcı istediği kadar mod ekleyebilsin ("Jarvis, oyun modunu etkinleştir" gibi).
-- Ad, komutlar, ses girişi ve çıkışı ayarlanabilsin; Jarvis kendi ayarlarını ve hafızasını konuşarak da güncelleyebilsin.
+- Kullanıcı istediği kadar mod ekleyebilsin ("Velmor, oyun modunu etkinleştir" gibi).
+- Ad, komutlar, ses girişi ve çıkışı ayarlanabilsin; Velmor kendi ayarlarını ve hafızasını konuşarak da güncelleyebilsin.
 
 ## İşler
 
@@ -61,7 +61,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - Bitirmeden önce `npm run typecheck` ve `npm test` geçmeli; sonra işi kendi dalına commit et.
 - `main` dalına birleştirmeyi ve GitHub'a göndermeyi yalnızca kullanıcı isteyince yap. `main`'e push, `.github/workflows/release.yml` yüzünden telefon uygulamasını yayınlar.
 - Worktree'de `npm install` gerekmez; paketler ana klasördeki `node_modules`'tan bulunur. Yalnızca paket ekler ya da güncellersen kur.
-- Aynı anda tek bir Jarvis penceresi açılabilir (tek kopya kilidi). Jarvis açıkken `npm start` yeni kodu değil, açık olan pencereyi gösterir. Kullanıcının açık uygulamasını kapatma; ondan iste.
+- Aynı anda tek bir Velmor penceresi açılabilir (tek kopya kilidi). Velmor açıkken `npm start` yeni kodu değil, açık olan pencereyi gösterir. Kullanıcının açık uygulamasını kapatma; ondan iste.
 
 ## Komutlar
 
@@ -79,7 +79,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Ekrana yazılan metin** `h()` ile metin olarak eklenir, `innerHTML` kullanılmaz.
 - **Ücretsiz kullanım esastır.** Kullanıcı projeye para harcamak istemiyor: API anahtarı isteğe bağlıdır, anahtar yokken `src/core/local.ts` komutları karşılar ve hiçbir akış anahtar istemez.
 - **Mikrofon doğrudan okunur** (`listener.ts`, `readTrack`), AudioContext'ten geçmez: o, hoparlörün saatiyle ilerliyor ve bilgisayar meşgulken mikrofon sesinin yarısından çoğu kayboluyordu; sözler bu yüzden yanlış duyuluyordu. Yedek yol da hoparlöre bağlanmaz (`sinkId: none`).
-- **Söyleyeni tanıma** (`src/voice/who.ts`) yalnızca emin olunca susturur; eşikler gerçek kişilerle ölçüldü. Model yalnızca Jarvis'e söylenen söz için çalışır (söz başına ~0,5 sn), mikrofon düğmesine basan hiç denetlenmez. Sesin izi yedeğe ve Claude'a gitmez.
+- **Söyleyeni tanıma** (`src/voice/who.ts`) yalnızca emin olunca susturur; eşikler gerçek kişilerle ölçüldü. Model yalnızca Velmor'a söylenen söz için çalışır (söz başına ~0,5 sn), mikrofon düğmesine basan hiç denetlenmez. Sesin izi yedeğe ve Claude'a gitmez.
 - **Ultron sesi** (`src/voice/effect.ts`): motordan hızlı ses istenir, yavaş çalınır; `pitchOf` iki yerde de aynı efektle kullanılmalı, yoksa konuşma hızı bozulur.
 - **Spor ve oyun sesleri mikrofon açıkken de çalar**, kullanıcı konuşurken susar (`userTalking`). Perdesi kayan ses eklenmez: konuşma algılama modeli onu insan sesi sanıyor.
 - **Mikrofon kullanıcı kapatana kadar açık kalır**, pencere gizliyken de. Kopan mikrofon kendiliğinden yeniden bağlanır (`src/assistant.ts`, `scheduleRetry`).
@@ -90,11 +90,20 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Yanlış duyulan söz yalnızca anlaşılmayınca düzeltilir** (`repair.ts`, `sound.ts`): anlaşılmış cümleye dokunulmaz. Aynı sese ikinci bakış (`Kulak.alternatives`) mod adlarını öne çekebilir, çünkü ilk duyulan hiçbir şeye uymamıştır. Aday sözler `effectOf` ile yapılmadan denenir; bilgisayarı değiştiren yalnızca çok emin olunca sorulmadan yapılır. Emin olunmadan öğrenilen düzeltme ilk seferde sorulur.
 - **Yanlış duyulan ad yalnızca zaten dinlerken atılır** (`sound.ts`, `withoutMisheardName`): "Carbesi yarın hava nasıl". Eşik 0,75; "Paris", "Barış" bunun altında kalır, "servis" istisnadır.
 - **"Modu bitir"** (`session.ts`): mod başlamadan önceki ses, güç ve pencereler kayda yazılır (`active`). Moddan önce açık olan pencere kapatılmaz. Üst üste modlarda ilk modun öncesine dönülür. Açık tarayıcıya sekme eklenmesin diye modun ilk sitesi kendi penceresinde açılır.
-- **"Modu bitir" cihazları da geri alır** (`devicesBefore`, `restoreDevices`): yalnızca modun değiştirdikleri okunur (`device_state`). Önce ses çıkışı, sonra ses düzeyi döner; düzey seçili çıkışa aittir. Farenin rengi okunamaz, Jarvis'in son verdiği renk kayıttadır (`light`).
+- **"Modu bitir" cihazları da geri alır** (`devicesBefore`, `restoreDevices`): yalnızca modun değiştirdikleri okunur (`device_state`). Önce ses çıkışı, sonra ses düzeyi döner; düzey seçili çıkışa aittir. Farenin rengi okunamaz, Velmor'un son verdiği renk kayıttadır (`light`).
 - **Uygulama listesi gelmeden** ona ihtiyacı olmayan söz hemen cevaplanır (`answersNow`): söz yapılmadan denenir, listeye bakarsa beklenir.
-- **Jarvis meşgulken söylenen söz atılmaz** (`answerWaiting`): son söz, iş bitince cevaplanır.
+- **Velmor meşgulken söylenen söz atılmaz** (`answerWaiting`): son söz, iş bitince cevaplanır.
 - **Konuşma algılama modeli önceki parçanın son 64 örneğini de ister** (`VadInput`); verilmezse kısık ve kısa sözleri kaçırır.
+- **Eski ad değişmeyen yerlerde bilerek durur:** `app://jarvis`, `jarvis.state` ve öbür kayıt anahtarları, önbellek adları, `appId`, paketin `name`'i, yedek dosyasının işareti. Biri değişirse kullanıcının kayıtları, anahtarları ya da indirdiği modeller kaybolur (`tests/home.test.ts`).
+- **Veri klasörü** (`electron/home.ts`): Jarvis klasörü kullanılmışsa Velmor onu kullanmayı sürdürür, taşımaz; `Velmor` adlı klasör yalnızca yeni kurulumda açılır. İlk açılışta eski kaydın kopyası ayrılır. Kayıt sürümü 2'dir; Jarvis'ten kalanı bir kez çeviren `renamed`'dir (`store.ts`).
+- **Arayüz yazıları** `t("…")` ile yazılır (`src/i18n/`): Türkçesi anahtardır, Almanca ve İngilizcesi alanının tablosundadır. Aynı söz iki anlama geliyorsa `¦bağlam` eklenir. Modül yüklenirken `t` çağrılmaz, `translated` kullanılır; işçilerde ve ana süreçten gelen hatalarda `mark`. Eksik çeviriyi `tests/i18n.test.ts` yakalar. Beynin cevapları daha Türkçedir.
 - **Kamera görüntüsü bilgisayardan çıkmaz** ve kaydedilmez. Kullanıcı açana kadar kamera kapalıdır.
+- **Kamera arka planda çalışan duyudur, kullanıcı kendini görmez:** ana ekranda görüntü olmaz. Atölye, Spor ve Oyunlar görüntüyü yalnızca `showPicture` ile bağlar (`cameraPicture` ayarı, varsayılan kapalı). "Beni göster" yarım dakikalık küçük ayna açar (`src/camera/picture.ts`). Kamera açıkken işareti her ekranda ve yüzen kürede görünür.
+- **Velmor'un gözü** (`src/velmor.ts`): değişmeyen parçalar bir kez çizilir. Kutup ışığının (`src/aurora.ts`) kendi saati yoktur, gözün karelerinde ilerler. Altın renk yalnızca gözde ve gönder düğmesindedir (`--gold`).
+- **Uygulamanın kendi sözü `tell` ile yazılır** (`main.ts`), yalnızca `append` ile değil: sohbet kapalıyken hata görünmez kalır.
+- **Ekran kenarı ışığı** (`src/edge.ts`, `electron/edge.ts`): başka program öndeyken Velmor konuşunca yanar. Tıklamaları geçirir, odağı almaz, ana pencerenin sürecinde yaşar; susunca gizlenir, 20 sn sonra kapanır. Oyunda ve tam ekranda yalnızca kullanıcı isterse yanar. Dört kenarda eşit, kısık ve sığdır; ölçüleri tek yerdedir (`EDGE`), kullanıcı denedikten sonra seçti.
+- **Modların renkleri tek yerden gelir** (`src/core/mode-color.ts`): beş hazır renk, serbest renk yoktur. Tanınmayan değer mordur. Seçilmemişse Oyun, Film, Developer ve Yemek adından anlaşılır; `openModeLight` açık modun ışığını verir.
+- **Simgenin küçük boyları ayrı çizilmiştir** (`public/icons/icon.ico`): tepside ve pencerede büyük PNG küçültülmez, ince uçları kaybolur.
 - **Sayaçlar kayıtta durur** (`timers`), çalan sayaç listeden okunur; iptal, listeden silmektir.
 - **onnxruntime-web** sürümü, `@huggingface/transformers`'ın kullandığıyla aynı ve sabit kalmalı.
 - **Ses işçilerinde** ort `.mjs` dosyası ayrı yüklenir; paketin içine alınırsa çok çekirdekli çalışma kilitlenir.
@@ -102,10 +111,10 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Adımdaki ekran numarayla saklanır** ("2"), kimlikle değil: hangi ekranın 2 olduğunu Ayarlar, Ekranlar belirler (`src/core/screens.ts`). Windows'a gitmeden önce kimliğe çevrilir.
 - **Pencere taşıma gerçek pikselle yapılır** (`agent.ps1`, `Move`): ekranların ölçeği farklı olabilir. Her pencere yalnızca bir kez taşınır; kullanıcı sonra elle çekerse geri alınmaz.
 - **Ana süreç yalnızca `WORLD_HOSTS` adreslerini okur** (`src/core/world.ts`). Haber metni güvenilmez veridir. Google Haberler ara sıra 429 döner; genel gündem bu yüzden kuruluşların kendi akışından gelir.
-- **Jarvis'in sesinin ağırlıkları kütüphanenin belleğinden geçmez** (`src/voice/onnx.ts`): model dosyası ikiye ayrılır, ağırlıklar doğrudan ekran kartına gider. Dosya bütün verilirse Jarvis susarken de ~550 MB fazladan bellek tutar.
+- **Velmor'un sesinin ağırlıkları kütüphanenin belleğinden geçmez** (`src/voice/onnx.ts`): model dosyası ikiye ayrılır, ağırlıklar doğrudan ekran kartına gider. Dosya bütün verilirse Velmor susarken de ~550 MB fazladan bellek tutar.
 - **Oda sessizken konuşma algılama modeline sorulmaz** (`vad.ts`, `Gate`). Kapı konuşma kararı vermez; ses yükselince son ~0,4 sn de modele verilir ki sözün başı kaybolmasın.
 - **Reaktör her ekran karesinde uyanmaz** (`reactor.ts`, `next`): sıradaki çizime kadar beklenir. Oyunda ve tam ekran uygulamada saniyede ~4 kez çizilir.
-- **Kullanılmayan ses modeli 3 dakika sonra bellekten çıkar** (`UNUSED_MS`): mikrofon kapalıyken ses tanıma, sesli cevap kapalıyken Jarvis'in sesi. Oyunda çıkarılmaz; geri yüklenmesi ilk cevabı uzun süre geciktirir.
+- **Kullanılmayan ses modeli 3 dakika sonra bellekten çıkar** (`UNUSED_MS`): mikrofon kapalıyken ses tanıma, sesli cevap kapalıyken Velmor'un sesi. Oyunda çıkarılmaz; geri yüklenmesi ilk cevabı uzun süre geciktirir.
 - **Oyun algılama** (`src/core/activity.ts`, `electron/activity.ts`): 5 sn'de bir yalnızca öndeki pencereye bakılır. Hafif çalışma ve oyun özeti kapalıysa hiç bakılmaz. Durum `document.body.dataset.pace` içindedir ("full", "light", "game"); yeni animasyonlar "full" değilken durmalı ya da yavaşlamalı.
 - **Masaya gelince karşılama** (`src/core/desk.ts`) modu yalnızca önerir, kendiliğinden açmaz. Ekranların sönmesi kamerada hareket gibi görünür; ilk 6 saniyedeki "döndü" haberi sayılmaz.
 - **Bilgisayar bilgisi** (`platform.watchPc`) yalnızca izleyen varken okunur. Okunamayan değer `null` kalır, uydurulmaz; kullanıcının bilgisayarı sıcaklık vermiyor.
@@ -117,11 +126,12 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Takvimin adresi API anahtarı gibidir** (`electron/calendar.ts`): şifreli durur; arayüze, kayda, loga ve hata metnine girmez. Yalnızca https adresleri okunur, takvime yazılmaz. Etkinlik adları güvenilmez veridir.
 - **Hatırlatmalar sayaçlarla aynı listededir** (`timers`, `remind`): yinelenen (`every`), çalınca sıradaki güne kurulur (`reminders.ts`, `ringing`). Bilgisayar kapalıyken geçen tek seferlik hatırlatma açılışta söylenir.
 - **Bilgisayar bakımı sormadan bir şey silmez** (`src/core/upkeep.ts`): geçici dosyalardan yalnızca 7 gündür dokunulmamış, bağlantı içermeyen ve kullanımda olmayanlar silinir (`electron/junk.ts`). Silinenler, kullanıcıya boyutu söylenenlerdir. Bütün kullanıcılar için kurulu başlangıç programına dokunulmaz; program kaldırılmaz.
-- **Avuçla susturma** (`src/camera/hush.ts`): eller elle yönetme kapalıyken de aranır, ama yalnızca Jarvis konuşurken. Susturan el 4 saniye boyunca müziği durdurmaz.
+- **Avuçla susturma** (`src/camera/hush.ts`): eller elle yönetme kapalıyken de aranır, ama yalnızca Velmor konuşurken. Susturan el 4 saniye boyunca müziği durdurmaz.
 - **Konuşma algılama tek iş parçacığıyla çalışır** (ekran kartı varken): sürekli dinlerken çok parçacık işlemciyi boşuna yorar.
 
 ## Birlikte değişen yerler
 
+- **Yeni arayüz yazısı:** `src/i18n/` içindeki tablo (Almanca ve İngilizce).
 - **Yeni ayar:** `types.ts` (`Settings`), `store.ts` (`DEFAULT_SETTINGS`, gerekiyorsa `ENUMS`/`RANGES`), `settings.ts`; sesle de değişecekse `tools.ts` (`update_settings`).
 - **Yeni anahtarsız masaüstü sözü:** `src/core/desktop.ts` (`desktopWish`); bir şey yapıyorsa `local.ts` içindeki `effectOf` taklidi de gerekir, yoksa söz denenirken gerçekten yapılır. Claude da yapacaksa `tools.ts`.
 - **Yeni Windows yardımcısı dosyası (`.ps1`):** `scripts/build-electron.mjs` ve `electron-builder.yml`; eklenmezse kurulu uygulamada çalışmaz.

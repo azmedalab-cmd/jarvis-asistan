@@ -212,7 +212,7 @@ function nearOf(what: string, queries: string[]): { near?: string } {
 
 // ---- Konuşarak ----
 
-/** Ekranda ne var: sözün Atölye'ye mi Jarvis'e mi söylendiği buna bakılarak anlaşılır. */
+/** Ekranda ne var: sözün Atölye'ye mi Velmor'a mi söylendiği buna bakılarak anlaşılır. */
 export interface View {
   open: boolean;
   /** Seçenek kartları duruyor */
@@ -231,11 +231,11 @@ const SOLID = /\b(3d|3 boyutlu|uc boyutlu|hologram\w*|atolye\w*|sunum\w*)\b|\bmo
 const NOT_A_THING =
   /\b(haber\w*|hava\w*|saat\w*|takvim\w*|tarih\w*|sayac\w*|alarm\w*|kronometre\w*|liste\w*|not|notu\w*|notlar\w*|hafiza\w*|mod|modu\w*|modlar\w*|ayar\w*|ekran\w*|masaustu\w*|pencere\w*|video\w*|resim\w*|resmi\w*|foto\w*|film\w*|dizi\w*|sarki\w*|muzik\w*|muzig\w*|site\w*|sayfa\w*|youtube\w*|google\w*|spotify\w*|internet\w*|dosya\w*|klasor\w*|yol|yolu|harita\w*|kamera\w*|uygulama\w*|program\w*|tarif\w*|mesaj\w*|mail\w*|kur|kuru|dolar\w*|euro\w*|fiyat\w*|sonuc\w*|mac|maci|maclar\w*|skor\w*|kendini|kendi|kendin|bunu|sunu|onu|nasil\w*|neler\w*|ne|kim|bana|yapabil\w*|komut\w*|yardim\w*|ornek|sey|seyi|gun|gunu|gundem\w*|yarin\w*|bugun\w*|dun|dunku)\b/;
 /** Tek başına söylenince aranacak bir şey olmayan sözler */
-const CHAT = /\b(evet|hayir|tamam|olur|olmaz|peki|harika|super|guzel\w*|iyi\w*|kotu\w*|tesekkur\w*|sagol|vay|vay be|wow|jarvis|efendim|aynen|bravo|aferin|mukemmel|muhtesem|inanilmaz|devam|bitti|oldu|gorusuruz)\b/;
+const CHAT = /\b(evet|hayir|tamam|olur|olmaz|peki|harika|super|guzel\w*|iyi\w*|kotu\w*|tesekkur\w*|sagol|vay|vay be|wow|jarvis|velmor|efendim|aynen|bravo|aferin|mukemmel|muhtesem|inanilmaz|devam|bitti|oldu|gorusuruz)\b/;
 const PRONOUN = /^(bunu|bunun|bu|onu|onun|sunu|sunun|modeli|modelin|hologrami|hologramin|hepsini|her|seyi|geri|tekrar|yeniden|yine|bir|daha|biraz|guzelce|detayli|ayrintili|kisaca|bana|bize|lutfen|simdi|ekrandaki|ekrandakini|artik|hadi|sunum|modunda|seklinde|olarak|sirayla|tek|hakkinda)$/;
 
 /** Anlama bir şey katmayan sözler */
-const NOISE = /^(lutfen|bana|bize|jarvis|hadi|haydi|tamam|peki|ya|yaa|be|artik|simdi|bakalim|kanka|hocam|iste|sey|de|da|bi)$/;
+const NOISE = /^(lutfen|bana|bize|jarvis|velmor|hadi|haydi|tamam|peki|ya|yaa|be|artik|simdi|bakalim|kanka|hocam|iste|sey|de|da|bi)$/;
 /** Modele yapılan işlerin fiilleri; "dağıt şunu" ve "biraz büyüt şunu" sırası düzeltilir. */
 const DOING = /^(goster|getir|parcala|dagit|ayir|patlat|topla|birlestir|kaldir|sil|sifirla|temizle|anlat|tanit|acikla|buyut|yaklastir|yakinlastir|kucult|ufalt|uzaklastir|cevir|dondur)$/;
 
@@ -259,12 +259,14 @@ const same = (a: string, b: string) => {
 
 /** Sözün Atölye'de yapılacak işleri; Atölye'yle ilgisi yoksa `null`. `sure`: sormadan yapılabilir */
 export function spoken(text: string, view: View): { wishes: Wish[]; sure: boolean } | null {
+  // "Beni göster" kamerayı ister, "ben" adlı bir modeli değil
+  if (/^(?:(?:beni|kendimi|yuzumu) (?:bana )?(?:goster|gizle)|ayna(?:yi)? (?:ac|goster|kapat|gizle))$/.test(fold(text))) return null;
   // Masaüstünde yüzen küre, "küre" modeli değil
   if (/^(?:masaustu\w* )?(?:yuzen |kucuk )?kureyi (?:goster|ac|getir|geri getir)$/.test(fold(text))) return null;
   const whole = spokenOne(text, view);
   if (whole?.sure) return whole;
   // "Motor göster ve parçalarına ayır", "çok küçük kaldı, yaklaştır": anlaşılan parçalar yapılır. Anlaşılmayan parça başka bir
-  // istekse ("müziği kapat, geri topla") hepsi Jarvis'e kalır; yalnızca açıklamaysa atlanır.
+  // istekse ("müziği kapat, geri topla") hepsi Velmor'a kalır; yalnızca açıklamaysa atlanır.
   const list = clauses(text);
   if (list.length < 2) return whole;
   const wishes: Wish[] = [];
@@ -411,5 +413,5 @@ function partCalled(said: string, parts: string[]): string | undefined {
   return parts.find((p) => ends(fold(p).split(" ")));
 }
 
-/** Yazı kutusuna yazılan bu söz aranacak bir şey değil de Jarvis'e bir soru ya da istek mi? */
+/** Yazı kutusuna yazılan bu söz aranacak bir şey değil de Velmor'a bir soru ya da istek mi? */
 export const forJarvis = (text: string): boolean => /\?\s*$/.test(text) || /\b(kim\w{0,3}|ne|neydi|nedir|neymis|neden|nicin|nasil\w*|kac\w{0,3}|hangi\w*|nere\w*|mi|mu|misin|musun)\b/.test(fold(text)) || wishLike(text) || isGreeting(text);

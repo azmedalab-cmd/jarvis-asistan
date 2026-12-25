@@ -1,6 +1,7 @@
 // Uygulamayı internetsiz de açar ve ses modelleri için gereken güvenlik başlıklarını ekler
 // (GitHub Pages bu başlıkları kendisi gönderemez).
-const CACHE = "jarvis-app-v2";
+// Önek eski adla kalır: önceki sürümün önbelleği ancak böyle bulunup silinir.
+const CACHE = "jarvis-app-v3";
 
 // İlk açılışta sayfa bu dosya devreye girmeden yüklenir; internetsiz de açılsın diye parçalarını burada sakla.
 self.addEventListener("install", (e) => {

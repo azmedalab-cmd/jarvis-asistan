@@ -2,6 +2,7 @@ import { alike } from "../core/sound";
 import { fold } from "../core/text";
 import type { Lang } from "../core/types";
 import { SAMPLE_RATE } from "./vad";
+import { mark } from "../i18n/mark";
 
 /**
  * Sesin kime ait olduğu. Ses, `stt.worker.ts` içindeki küçük modelle bir sayı dizisine ("iz") çevrilir; aynı kişinin izleri
@@ -108,16 +109,16 @@ export class Lesson {
 
   /** Sorun varsa kullanıcıya söylenecek söz, yoksa boş */
   add(text: string, heard: Heard | null): string {
-    if (!heard || heard.seconds < ENOUGH) return "Biraz kısa oldu. Cümlenin tamamını okuyun.";
-    if (!readOut(text, this.lines[this.step]!)) return "Başka bir söz duydum. Ekrandaki cümleyi okuyun.";
+    if (!heard || heard.seconds < ENOUGH) return mark("Biraz kısa oldu. Cümlenin tamamını okuyun.");
+    if (!readOut(text, this.lines[this.step]!)) return mark("Başka bir söz duydum. Ekrandaki cümleyi okuyun.");
     if (this.prints.some((p) => likeness(p, heard.print) < SAME)) {
       // Karışan ses ilk cümlede de olabilir; iki kez uymazsa baştan alınır.
       if (++this.odd > 1) {
         this.prints = [];
         this.odd = 0;
-        return "Araya başka bir ses karışıyor. Baştan alalım; televizyon açıksa kısın.";
+        return mark("Araya başka bir ses karışıyor. Baştan alalım; televizyon açıksa kısın.");
       }
-      return "Araya başka bir ses karıştı. Aynı cümleyi bir daha okuyun.";
+      return mark("Araya başka bir ses karıştı. Aynı cümleyi bir daha okuyun.");
     }
     this.odd = 0;
     this.prints.push(heard.print);

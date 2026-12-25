@@ -48,10 +48,7 @@ const MAKE: Record<Sound, () => Sheet> = {
   go: () => new Sheet(0.4).tone(0, 0.36, 1319, 1319, 0.5, 3),
   win: () => new Sheet(1.1).tone(0, 0.3, 587, 587, 0.4).tone(0.13, 0.3, 740, 740, 0.4).tone(0.26, 0.3, 880, 880, 0.4).tone(0.39, 0.7, 1175, 1175, 0.45, 3),
   end: () => new Sheet(0.7).tone(0, 0.3, 880, 880, 0.4).tone(0.16, 0.5, 587, 587, 0.42, 3),
-  brush: () => new Sheet(0.07).hiss(0, 0.06, 0.25, 0.75, 0.01),
   // Kayan ses kullanılmaz: mikrofon onu insan sesi sanıyordu.
-  fill: () => new Sheet(0.4).hiss(0, 0.12, 0.3, 0.5, 0.03).tone(0, 0.16, 587, 587, 0.4).tone(0.06, 0.18, 740, 740, 0.4).tone(0.12, 0.26, 880, 880, 0.4),
-  save: () => new Sheet(0.5).tone(0, 0.2, 740, 740, 0.36).tone(0.1, 0.38, 1109, 1109, 0.38),
   undo: () => new Sheet(0.2).tone(0, 0.17, 620, 330, 0.42, 3),
   tok: () => new Sheet(0.12).tone(0, 0.1, 420, 300, 0.7, 6).hiss(0, 0.02, 0.4, 0.4, 0.001),
   zil: () => new Sheet(0.8).tone(0, 0.75, 1568, 1568, 0.4, 5).tone(0, 0.6, 3140, 3130, 0.14, 7),
@@ -60,7 +57,7 @@ const MAKE: Record<Sound, () => Sheet> = {
 /** Seslerin tepe düzeyi (dBFS). Arayüz sesleri gibi kısıktır; sık duyulan daha da kısıktır, hepsi birbirine göre ayarlıdır. */
 const LEVEL: Record<Sound, number> = {
   pop: -16, gold: -17, bad: -15, slice: -17, whoosh: -24, star: -18, hit: -14, tick: -22, go: -18, win: -14, end: -16,
-  brush: -30, fill: -19, save: -18, undo: -22, tok: -16, zil: -18,
+  undo: -22, tok: -16, zil: -18,
 };
 
 export function wav(pcm: Float32Array, rate = RATE): Blob {
@@ -94,7 +91,7 @@ export interface SoundDeps {
   element(): HTMLAudioElement;
   /** 0-1; arayüz sesleri kapalıysa 0 */
   volume(): number;
-  /** Jarvis ya da kullanıcı konuşuyor: oyunun sesi araya girmesin. */
+  /** Velmor ya da kullanıcı konuşuyor: oyunun sesi araya girmesin. */
   quiet(): boolean;
 }
 
@@ -136,7 +133,7 @@ export class Sounds {
     singer.src = this.song = URL.createObjectURL(wav(pcm));
   }
 
-  /** Şarkıyı sürdürür ya da durdurur. Jarvis konuşurken kısılır ama saati işler. Döndürdüğü: kaçıncı saniyede */
+  /** Şarkıyı sürdürür ya da durdurur. Velmor konuşurken kısılır ama saati işler. Döndürdüğü: kaçıncı saniyede */
   sing(on: boolean): number | undefined {
     if (!this.song || !singer) return undefined;
     singer.volume = this.deps.quiet() ? 0 : Math.min(1, this.deps.volume() * SONG_GAIN);

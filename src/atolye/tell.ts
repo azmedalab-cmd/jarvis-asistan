@@ -5,6 +5,8 @@ import type { Fetcher } from "../core/world";
 import type { Hologram } from "./hologram";
 import { partInfo } from "./parts";
 import { reading } from "./samples";
+import { t, translated, upperFirst } from "../i18n";
+import { mark } from "../i18n/mark";
 
 /** Sunumun bir adımı: öne çıkacak parça (yoksa modelin tamamı) ve söylenecek söz */
 export interface Line {
@@ -28,11 +30,11 @@ export const narrator = (lang: () => Lang, get: Fetcher): Narrate => async (mode
   // Vikipedi art arda istekte bir süre cevap vermez; biraz bekleyip bir kez daha denenir.
   const story = info.asked ? await read().catch(() => new Promise((r) => setTimeout(r, RETRY_MS)).then(read)).catch(() => ((reached = false), null)) : null;
   const shown = lang() === "tr" ? named(model) : [];
-  const lines: Line[] = story ? story.first.map((text) => ({ text })) : [{ text: `${info.asked ? capital(info.asked) : info.title}. ${reached ? "Bunun hakkında güvenilir bir bilgi bulamadım" : "Vikipedi'ye şu an ulaşamadım"}; modelin kendisini göstereyim.` }];
+  const lines: Line[] = story ? story.first.map((text) => ({ text })) : [{ text: t`${info.asked ? upperFirst(info.asked) : info.title}. ${reached ? t("Bunun hakkında güvenilir bir bilgi bulamadım") : t("Vikipedi'ye şu an ulaşamadım")}; modelin kendisini göstereyim.` }];
   if (shown.length) {
-    lines.push({ text: `Model ${parts.length} parçadan oluşuyor. Öne çıkanlara bakalım.` });
+    lines.push({ text: t`Model ${parts.length} parçadan oluşuyor. Öne çıkanlara bakalım.` });
     lines.push(...shown.map(({ part, name, note }) => ({ part, text: note ? `${name}. ${note}` : `${name}.` })));
-  } else if (parts.length > 1) lines.push({ text: `Model ${parts.length} parçadan oluşuyor, ama çizen kişi parçalara tanıdığım adlar vermemiş; o yüzden tek tek anlatmıyorum.` });
+  } else if (parts.length > 1) lines.push({ text: t`Model ${parts.length} parçadan oluşuyor, ama çizen kişi parçalara tanıdığım adlar vermemiş; o yüzden tek tek anlatmıyorum.` });
   if (story) lines.push(...story.rest.map((text) => ({ text })));
   return lines;
 };
@@ -50,23 +52,24 @@ function named({ parts }: Hologram): { part: number; name: string; note: string 
     .map(({ part, known }) => ({ part, ...known! }));
 }
 
-const MOTOR_START = "Bu, dört silindirli bir motor. İşi, yakıtın içindeki enerjiyi dönme hareketine çevirmek.";
-const MOTOR_END = [
+const MOTOR_START = mark("Bu, dört silindirli bir motor. İşi, yakıtın içindeki enerjiyi dönme hareketine çevirmek.");
+const MOTOR_END = translated([
   "Hepsi birlikte dört adımda çalışır: hava ve yakıt emilir, sıkıştırılır, ateşlenir ve yanmış gaz dışarı atılır.",
   "Dört piston sırayla ateşlendiği için güç hiç kesilmez; motor dakikada binlerce kez bu döngüyü tekrarlar.",
-];
+]);
+const PISTON = /\bpiston\b|\bkolben$/i;
 
 function aboutMotor({ parts }: Hologram): Line[] {
-  const pistons = parts.filter((p) => /piston$/i.test(p.name)).length;
+  const pistons = parts.filter((p) => PISTON.test(p.name)).length;
   let told = false;
   return [
-    { text: MOTOR_START },
+    { text: t(MOTOR_START) },
     ...parts.flatMap((p, part): Line[] => {
-      if (!/piston$/i.test(p.name)) return [{ part, text: `${p.name}. ${p.note}` }];
+      if (!PISTON.test(p.name)) return [{ part, text: `${p.name}. ${p.note}` }];
       // Aynı cümle her piston için yinelenmez.
       if (told) return [];
       told = true;
-      return [{ part, text: `${pistons > 1 ? "Pistonlar" : "Piston"}. ${p.note}` }];
+      return [{ part, text: `${pistons > 1 ? t("Pistonlar") : t("Piston")}. ${p.note}` }];
     }),
     ...MOTOR_END.map((text) => ({ text })),
   ];
@@ -76,16 +79,14 @@ function aboutPc({ parts }: Hologram, pc?: PcInfo): Line[] {
   const now = (live?: string) => {
     const r = live && pc ? reading(live, pc) : null;
     if (!r) return "";
-    if (live === "cpu") return ` Şu an yüzde ${pc!.cpu} çalışıyor${r.heat > 0.5 ? "; epey yoğun" : ""}.`;
-    if (live === "memory") return ` Şu an yüzde ${Math.round((100 * pc!.memory.used) / pc!.memory.total)} dolu${r.heat > 0.5 ? "; birkaç programı kapatmak rahatlatır" : ""}.`;
-    if (live === "heat") return ` Şu an ${Math.round(pc!.temperature!)} derece${r.heat > 0.5 ? "; ısınmış" : ""}.`;
+    if (live === "cpu") return t` Şu an yüzde ${pc!.cpu} çalışıyor${r.heat > 0.5 ? t("; epey yoğun") : ""}.`;
+    if (live === "memory") return t` Şu an yüzde ${Math.round((100 * pc!.memory.used) / pc!.memory.total)} dolu${r.heat > 0.5 ? t("; birkaç programı kapatmak rahatlatır") : ""}.`;
+    if (live === "heat") return t` Şu an ${Math.round(pc!.temperature!)} derece${r.heat > 0.5 ? t("; ısınmış") : ""}.`;
     const disk = pc!.disks.find((d) => `disk:${d.name}` === live)!;
-    return ` Yüzde ${Math.round((100 * disk.used) / disk.total)} dolu${r.heat > 0.5 ? "; yer açmak iyi olur" : ""}.`;
+    return t` Yüzde ${Math.round((100 * disk.used) / disk.total)} dolu${r.heat > 0.5 ? t("; yer açmak iyi olur") : ""}.`;
   };
-  return [{ text: "Bu sizin bilgisayarınız. Değerler canlıdır." }, ...parts.map((p, part) => ({ part, text: `${p.name.replace(/^Disk (\w):$/, "$1 diski")}. ${p.note}${now(p.live)}` }))];
+  return [{ text: t("Bu sizin bilgisayarınız. Değerler canlıdır.") }, ...parts.map((p, part) => ({ part, text: `${p.name.replace(/^(?:Disk|Laufwerk) (\w):$/, (_, disk: string) => t`${disk} diski`)}. ${p.note}${now(p.live)}` }))];
 }
-
-const capital = (x: string) => x.charAt(0).toLocaleUpperCase("tr") + x.slice(1);
 
 interface Page {
   title: string;

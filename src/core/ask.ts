@@ -163,7 +163,7 @@ const RULES: Rule[] = [
 ];
 
 /** Kullanıcının kendi eşyası ve günlük nesneler ansiklopedi sorusu değildir. */
-const MINE = /\b(ben|benim|sen|senin|sizin|bizim|bu|su|o|bunlar|bunun|onun|bugun|yarin|dun|simdi|jarvis|hava\w*|saat|film|filmi|oyun|mac|kac|\w+(?:[iu]m|[iu]n[iu]z))\b/;
+const MINE = /\b(ben|benim|sen|senin|sizin|bizim|bu|su|o|bunlar|bunun|onun|bugun|yarin|dun|simdi|jarvis|velmor|hava\w*|saat|film|filmi|oyun|mac|kac|\w+(?:[iu]m|[iu]n[iu]z))\b/;
 const EVERYDAY = /^(kapi|masa|sandalye|kumanda|telefon|anahtar\w*|gozluk\w*|cuzdan\w*|canta\w*|ev|okul|market|tuvalet|kalem|defter|kedi|kopek|ses|muzik|oda|mutfak)$/;
 
 export interface Asked {
@@ -179,7 +179,7 @@ export interface Asked {
 }
 
 const strip = (text: string) => text.trim().replace(/[.!?…]+$/, "").split(/\s+/).filter((x) => fold(x));
-const LEAD = /^(peki|acaba|jarvis|bana|soyle|sence)$/;
+const LEAD = /^(peki|acaba|jarvis|velmor|bana|soyle|sence)$/;
 
 export function factAsked(text: string): Asked | null {
   let tokens = strip(text);

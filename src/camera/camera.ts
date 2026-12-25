@@ -10,6 +10,7 @@ import { BodyTrack, Lips, StageHands, type StageFrame, type StageWants } from ".
 import { postureOf, typical, type Posture } from "./posture";
 import { StudioHands, type StudioFrame } from "./studio";
 import type { Look, Model, Sight } from "./vision.worker";
+import { locale, t, translated } from "../i18n";
 
 /** off: kapalı · opening: hazırlanıyor · missing: takılmasını bekliyor · on: görüyor */
 export type CameraState = "off" | "opening" | "missing" | "on";
@@ -26,22 +27,24 @@ export interface CameraDeps {
   say(text: string): void;
   modes(): { id: string; name: string }[];
   startMode(id: string): void;
-  /** Jarvis, adı söylenmeden dinlemeye başlar. */
+  /** Velmor, adı söylenmeden dinlemeye başlar. */
   listen(): void;
   speaking(): boolean;
   silence(): void;
-  /** Jarvis'in cevap beklediği soru; her soruda farklı bir nesnedir. */
+  /** Velmor'un cevap beklediği soru; her soruda farklı bir nesnedir. */
   question(): object | undefined;
   answer(yes: boolean): void;
   /** Kişi masadan kalktı ya da döndü. */
   away(gone: boolean): void;
+  /** Kullanıcının kendi görüntüsünü köşede küçük gösterir ya da kaldırır. */
+  mirror(on: boolean): void;
 }
 
-const HAND_TEXT: Record<HandState, string> = {
+const HAND_TEXT: Record<HandState, string> = translated({
   none: "", busy: "klavye ya da fare kullanılıyor, elinizi izlemiyorum", ready: "elinizi görüyorum", point: "imleç", pinch: "tıklama", right: "sağ tıklama",
   scroll: "kaydırma", volume: "ses ayarı", zoom: "yakınlaştırma", palm: "açık el", thumb: "başparmak yukarı", ok: "tamam işareti", rock: "rock işareti", call: "telefon işareti",
-};
-const NAME = new Map<string, string>([...HAND_GESTURES, ...FACE_GESTURES].map((g) => [g.id, g.name]));
+});
+const nameOf = (id: Gesture): string => [...HAND_GESTURES, ...FACE_GESTURES].find((g) => g.id === id)?.name ?? "";
 const FACES = new Set<string>(FACE_GESTURES.map((g) => g.id));
 
 const LEAVE_MS = 20_000;
@@ -91,13 +94,13 @@ const SHORT_EXPOSURE = 312.5;
 const EXPOSED = "jarvis.exposure";
 /** El bu kadar süre görünmezse yalnızca ele gereken modeller bellekten çıkar. */
 const UNUSED_MS = 3 * 60_000;
-/** Jarvis'i susturmak için elin fareden ve klavyeden bu kadar önce kalkmış olması yeter. */
+/** Velmor'u susturmak için elin fareden ve klavyeden bu kadar önce kalkmış olması yeter. */
 const HUSH_REST_MS = 400;
 const HUSH_LOOK_MS = 90;
 /** Kapatılan kameranın modelleri kısa süre hazır bekler; hemen yeniden açılınca beklenmez. */
 const KEEP_MS = 3 * 60_000;
 
-const clock = (at: number) => new Date(at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+const clock = (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 const ok = (message: string): ActionResult => ({ ok: true, message });
 const no = (message: string): ActionResult => ({ ok: false, message });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -128,7 +131,7 @@ export class Camera {
   private listeners = new Set<() => void>();
 
   private hush = new Hush();
-  /** Jarvis'in son sustuğu ve "sus" için ellere son bakılan an */
+  /** Velmor'un son sustuğu ve "sus" için ellere son bakılan an */
   private hushedAt = -Infinity;
   private hushAt = -Infinity;
   private hands = new Hands();
@@ -281,7 +284,7 @@ export class Camera {
     this.studio = { hands: new StudioHands(), send, opened, aspect: 4 / 3 };
     this.changed();
     if (before) void this.warm();
-    return this.state === "on" ? ok("Atölye açık.") : this.wanted ? no(this.seeing) : this.open();
+    return this.state === "on" ? ok(t("Atölye açık.")) : this.wanted ? no(this.seeing) : this.open();
   }
 
   /** Atölye kapandı: el yine eskisi gibi çalışır. Kamerayı Atölye açtıysa kamera da kapanır. */
@@ -308,7 +311,7 @@ export class Camera {
     this.stage = stage;
     // Kamera o sırada açılıyorsa yarıda kesilmez.
     while (this.state === "opening") await sleep(50);
-    if (this.stage !== stage) return no("Ekran kapandı.");
+    if (this.stage !== stage) return no(t("Ekran kapandı."));
     // Duruş için işlemcide çalışan vücut modeli, ekranda ekran kartına geçer.
     this.eyes.body.place(false);
     // Eller ve yüz ekran kartını paylaşınca eller 70 ms sürüyordu; yüz işlemciye geçince 48.
@@ -327,7 +330,7 @@ export class Camera {
       return no(e instanceof Error ? e.message : String(e));
     }
     this.changed();
-    return this.stage === stage && this.wanted ? ok("Kamera hazır.") : no("Ekran kapandı.");
+    return this.stage === stage && this.wanted ? ok(t("Kamera hazır.")) : no(t("Ekran kapandı."));
   }
 
   /** Ekran kapandı: vücut modeli bellekten çıkar, el yine eskisi gibi çalışır. Kamerayı ekran açtıysa kamera da kapanır. */
@@ -403,7 +406,7 @@ export class Camera {
 
   /** Düğmenin altında görünen tek satır */
   get text(): string {
-    return this.practice && this.state === "on" ? `Yalnızca deneme, hiçbir şey yapılmıyor. ${this.seeing}` : this.seeing;
+    return this.practice && this.state === "on" ? t`Yalnızca deneme, hiçbir şey yapılmıyor. ${this.seeing}` : this.seeing;
   }
 
   practise(on: boolean): void {
@@ -415,28 +418,28 @@ export class Camera {
     if (this.state === "off") return "";
     if (this.state === "opening") {
       const { ratio } = this.eyes[this.first];
-      return ratio > 0 && ratio < 1 ? `Kamera dosyaları indiriliyor: %${Math.floor(ratio * 100)}` : "Kamera hazırlanıyor.";
+      return ratio > 0 && ratio < 1 ? t`Kamera dosyaları indiriliyor: %${Math.floor(ratio * 100)}` : t("Kamera hazırlanıyor.");
     }
-    if (this.state === "missing") return `${this.absent} Takınca kendiliğimden başlarım.`;
-    if (this.studio) return "Atölye açık: eliniz yalnızca modelleri tutar.";
+    if (this.state === "missing") return t`${this.absent} Takınca kendiliğimden başlarım.`;
+    if (this.studio) return t("Atölye açık: eliniz yalnızca modelleri tutar.");
     if (this.stage) {
       const { hands, body, lips } = this.stage.wants;
-      return `Kamera bu ekran için çalışıyor: ${[hands && "ellerinizi", body && "vücudunuzu", lips && "dudaklarınızı"].filter(Boolean).join(", ")} izliyorum.`;
+      return t`Kamera bu ekran için çalışıyor: ${[hands && t("ellerinizi"), body && t("vücudunuzu"), lips && t("dudaklarınızı")].filter(Boolean).join(", ")} izliyorum.`;
     }
     const now = performance.now();
     if (this.told && now - this.told.at < TOLD_MS) return this.told.text;
     const parts = [
-      this.guard && "nöbetteyim",
+      this.guard && t("nöbetteyim"),
       this.deps.settings().handControl && HAND_TEXT[this.handState],
       this.expression && EXPRESSION[this.expression].short,
       this.face.head && headText(this.face.head),
-      now - this.movedAt < 1500 && !this.expression && "hareket var",
+      now - this.movedAt < 1500 && !this.expression && t("hareket var"),
     ].filter(Boolean);
-    return `Kamera sizi görüyor${parts.length ? `: ${parts.join(", ")}` : ""}.`;
+    return t`Kamera sizi görüyor${parts.length ? `: ${parts.join(", ")}` : ""}.`;
   }
 
   private get absent(): string {
-    return this.deps.settings().cameraDevice ? "Seçtiğiniz kamera bağlı değil; ayarlardan başka bir kamera seçebilirsiniz." : "Bağlı bir kamera bulamadım.";
+    return this.deps.settings().cameraDevice ? t("Seçtiğiniz kamera bağlı değil; ayarlardan başka bir kamera seçebilirsiniz.") : t("Bağlı bir kamera bulamadım.");
   }
 
   /** Yapılan hareketi kısa süre gösterir: kullanıcı neyin anlaşıldığını görsün. */
@@ -448,43 +451,52 @@ export class Camera {
 
   /** Sesli komut, mod adımı ya da Claude */
   async act(value: string): Promise<ActionResult> {
-    if (value === "on") return this.wanted ? ok("Kamera zaten açık.") : this.open();
+    if (value === "on") return this.wanted ? ok(t("Kamera zaten açık.")) : this.open();
     if (value === "off") {
       this.close();
-      return ok("Kamera kapandı.");
+      return ok(t("Kamera kapandı."));
     }
     if (value === "guard_off") {
       const guard = this.guard;
       this.guard = undefined;
       this.changed();
-      return guard ? ok(guard.report(clock)) : no("Şu an nöbet tutmuyorum.");
+      return guard ? ok(guard.report(clock)) : no(t("Şu an nöbet tutmuyorum."));
     }
-    if (value === "hands_off") return ok("El kontrolü kapalı.");
+    if (value === "hide") {
+      this.deps.mirror(false);
+      return ok(t("Görüntünüzü kaldırdım."));
+    }
+    if (value === "hands_off") return ok(t("El kontrolü kapalı."));
     if (value === "moves") return ok(describeGestures(this.deps.settings(), this.deps.modes()));
     if (value === "guard_on" || value === "hands_on") {
       if (!this.wanted) {
         const opened = await this.open();
         if (!opened.ok) return opened;
       }
-      if (value === "hands_on") return ok("El kontrolü açık. İşaret parmağınızla imleci gezdirebilirsiniz; hepsini duymak için “el hareketlerini say” deyin.");
+      if (value === "hands_on") return ok(t("El kontrolü açık. İşaret parmağınızla imleci gezdirebilirsiniz; hepsini duymak için “el hareketlerini say” deyin."));
       this.guard = new Guard(Date.now() + LEAVE_MS);
       this.changed();
-      return ok("Nöbete başlıyorum. Odadan çıkmanız için 20 saniye bekleyip hareketi izleyeceğim");
+      return ok(t("Nöbete başlıyorum. Odadan çıkmanız için 20 saniye bekleyip hareketi izleyeceğim"));
     }
-    if (this.state !== "on") return no("Kamera kapalı. Önce “kamerayı aç” deyin.");
+    // Görüntü, eller daha hazırlanırken de gösterilebilir.
+    if (value === "show" && this.stream) {
+      this.deps.mirror(true);
+      return ok(t("Buyurun, buradasınız. Yarım dakika sonra kendim kaldırırım."));
+    }
+    if (this.state !== "on") return no(t("Kamera kapalı. Önce “kamerayı aç” deyin."));
     if (value === "scan") return this.look();
     if (value === "face") {
       const fresh = await this.freshFace(6000);
-      if (!fresh) return no("Yüzünüzü göremiyorum. Kameraya biraz daha dönük oturun.");
+      if (!fresh) return no(t("Yüzünüzü göremiyorum. Kameraya biraz daha dönük oturun."));
       const head = this.face.head && headText(this.face.head);
       return ok(EXPRESSION[this.expression!].said + (head ? `, ${head}` : ""));
     }
     if (value === "who") {
       const face = await this.freshFace(4000);
-      if (face) return ok("Evet, kameranın önünde birini görüyorum");
-      return ok(performance.now() - this.movedAt < 5000 ? "Yüz göremiyorum, ama odada hareket var" : "Kimseyi göremiyorum");
+      if (face) return ok(t("Evet, kameranın önünde birini görüyorum"));
+      return ok(performance.now() - this.movedAt < 5000 ? t("Yüz göremiyorum, ama odada hareket var") : t("Kimseyi göremiyorum"));
     }
-    return no("Bu kamera komutunu bilmiyorum.");
+    return no(t("Bu kamera komutunu bilmiyorum."));
   }
 
   /** Soruya eski ifadeyle cevap verilmesin: yüze birkaç kez yeniden bakılır. */
@@ -498,9 +510,9 @@ export class Camera {
   }
 
   private look(): Promise<ActionResult> {
-    this.scan?.done(no("Tarama yeniden başladı."));
+    this.scan?.done(no(t("Tarama yeniden başladı.")));
     return new Promise((resolve) => {
-      const timer = setTimeout(() => finish(no("Oda taranamadı. Tekrar deneyin.")), 45_000);
+      const timer = setTimeout(() => finish(no(t("Oda taranamadı. Tekrar deneyin."))), 45_000);
       const finish = (r: ActionResult) => {
         clearTimeout(timer);
         this.scan = undefined;
@@ -521,7 +533,7 @@ export class Camera {
   private get steering(): boolean {
     return this.stage ? !!this.stage.wants.hands : this.studio !== undefined || this.deps.settings().handControl;
   }
-  /** Jarvis konuşurken "sus" için ellere bakılır; elle yönetme kapalı ya da el fareden yeni kalkmış olsa bile. */
+  /** Velmor konuşurken "sus" için ellere bakılır; elle yönetme kapalı ya da el fareden yeni kalkmış olsa bile. */
   private get hushing(): boolean {
     return !this.stage && !this.studio && this.state === "on" && this.deps.speaking();
   }
@@ -536,13 +548,13 @@ export class Camera {
     this.state = "opening";
     this.changed();
     try {
-      if (!(await this.connect(run))) return run === this.run ? no(`${this.absent} Takınca kendiliğimden başlarım.`) : no("Kamera kapandı.");
-      return ok("Kamera açık. Görüntü bu bilgisayardan çıkmaz");
+      if (!(await this.connect(run))) return run === this.run ? no(t`${this.absent} Takınca kendiliğimden başlarım.`) : no(t("Kamera kapandı."));
+      return ok(t("Kamera açık. Görüntü bu bilgisayardan çıkmaz"));
     } catch (e) {
       if (run === this.run) this.close();
       const name = e instanceof DOMException ? e.name : "";
-      if (name === "NotReadableError") return no("Kamerayı başka bir uygulama kullanıyor. Onu kapatıp tekrar deneyin.");
-      if (name === "NotAllowedError") return no("Windows kamera izni vermiyor. Windows Ayarları, Gizlilik, Kamera bölümünden masaüstü uygulamalarına izin verin.");
+      if (name === "NotReadableError") return no(t("Kamerayı başka bir uygulama kullanıyor. Onu kapatıp tekrar deneyin."));
+      if (name === "NotAllowedError") return no(t("Windows kamera izni vermiyor. Windows Ayarları, Gizlilik, Kamera bölümünden masaüstü uygulamalarına izin verin."));
       return no(e instanceof Error ? e.message : String(e));
     }
   }
@@ -551,7 +563,7 @@ export class Camera {
     this.run++;
     this.disconnect();
     this.guard = undefined;
-    this.scan?.done(no("Kamera kapandı."));
+    this.scan?.done(no(t("Kamera kapandı.")));
     this.state = "off";
     clearTimeout(this.rest);
     this.rest = setTimeout(() => Object.values(this.eyes).forEach((eye) => eye.stop()), KEEP_MS);
@@ -972,7 +984,7 @@ export class Camera {
       this.back(at);
     }
     this.tidy(at);
-    if (this.guard?.update(motion, Date.now())) this.deps.say("Odada hareket algıladım.");
+    if (this.guard?.update(motion, Date.now())) this.deps.say(t("Odada hareket algıladım."));
     // Klavye ya da fare kullanan kişi masadadır; yüzü görünmese de.
     if (this.seats.size && (this.seat.here !== true || this.seat.doubtful(at))) {
       if (performance.now() - this.quietAt > 2000) await this.ask({});
@@ -1005,7 +1017,7 @@ export class Camera {
     if (this.stage) return;
     if (this.question(at)) {
       const answer = this.nod.update(face, at);
-      if (answer) this.reply(answer === "yes", answer === "yes" ? "Başınızı salladınız: evet." : "Başınızı iki yana çevirdiniz: hayır.");
+      if (answer) this.reply(answer === "yes", answer === "yes" ? t("Başınızı salladınız: evet.") : t("Başınızı iki yana çevirdiniz: hayır."));
       return;
     }
     if (!this.expression || !FACES.has(this.expression)) this.faceDone = null;
@@ -1022,7 +1034,7 @@ export class Camera {
     if (this.quiet >= REST_MS) await this.command(gesture);
   }
 
-  /** Jarvis'in cevap bekleyen bir sorusu var mı? Soru söylenirken süre işlemez. */
+  /** Velmor'un cevap bekleyen bir sorusu var mı? Soru söylenirken süre işlemez. */
   private question(now: number): boolean {
     const question = this.deps.question();
     if (!question) {
@@ -1050,7 +1062,7 @@ export class Camera {
     if (this.studio) return this.show(hands, s);
     if (this.hushing && !this.practice && this.hush.see(hands, s.aspect, s.at)) {
       this.hushedAt = s.at;
-      this.tell("Açık el: sustum.");
+      this.tell(t("Açık el: sustum."));
       this.deps.silence();
     }
     if (!this.steering) {
@@ -1137,19 +1149,19 @@ export class Camera {
     // Susturan el havada kalınca ayrıca müziği durdurmasın.
     if (gesture === "palm" && performance.now() - this.hushedAt < 4000) return;
     if (gesture === "palm" && this.deps.speaking()) {
-      this.tell("Açık el: sustum.");
+      this.tell(t("Açık el: sustum."));
       if (!this.practice) this.deps.silence();
       return;
     }
     if (gesture === "thumb" && this.question(performance.now())) {
       this.answered = true;
-      return this.reply(true, "Başparmak yukarı: evet.");
+      return this.reply(true, t("Başparmak yukarı: evet."));
     }
     const action = actionOf(this.deps.settings(), gesture);
     if (repeat && !REPEATS.has(action)) return;
     const mode = action.startsWith(MODE) ? this.deps.modes().find((m) => MODE + m.id === action) : undefined;
-    const done = mode ? `${mode.name} başlıyor` : GESTURE_ACTIONS.find(([id]) => id === action)?.[2];
-    this.tell(`${NAME.get(gesture)}${done ? `: ${done}` : ""}.`);
+    const done = mode ? t`${mode.name} başlıyor` : GESTURE_ACTIONS.find(([id]) => id === action)?.[2];
+    this.tell(`${nameOf(gesture)}${done ? `: ${done}` : ""}.`);
     if (this.practice || !done) return;
     if (mode) this.deps.startMode(mode.id);
     else if (action === "listen") this.deps.listen();

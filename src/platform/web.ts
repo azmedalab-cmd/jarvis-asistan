@@ -3,6 +3,7 @@ import { safeUrl } from "../core/actions";
 import { ClaudeError, keyProblem, streamMessage } from "../core/claude";
 import { groqKeyProblem, isGroqKey, streamGroq } from "../core/groq";
 import type { Platform } from "./index";
+import { t } from "../i18n";
 
 const KEY = "jarvis.key";
 
@@ -27,28 +28,28 @@ export function webPlatform(): Platform {
     },
     async stream(params, onText, signal) {
       const apiKey = localStorage.getItem(KEY);
-      if (!apiKey) throw new ClaudeError("auth", "Önce Ayarlar'dan bir sohbet anahtarı girin.");
+      if (!apiKey) throw new ClaudeError("auth", t("Önce Ayarlar'dan bir sohbet anahtarı girin."));
       // Anahtar kullanıcının kendi anahtarıdır ve yalnızca kendi cihazında durur.
       if (isGroqKey(apiKey)) return streamGroq(apiKey, params, onText, signal);
       return streamMessage(new Anthropic({ apiKey, dangerouslyAllowBrowser: true }), params, onText, signal);
     },
     async act(action) {
-      if (action.type !== "open_url") return { ok: false, message: "Bu işlem telefonda yapılamıyor; masaüstü uygulaması gerekir." };
+      if (action.type !== "open_url") return { ok: false, message: t("Bu işlem telefonda yapılamıyor; masaüstü uygulaması gerekir.") };
       const url = safeUrl(action.url);
-      if (!url) return { ok: false, message: "Bu bağlantı türü açılamaz." };
+      if (!url) return { ok: false, message: t("Bu bağlantı türü açılamaz.") };
       const opened = window.open(url, "_blank");
       if (opened) {
         opened.opener = null;
-        return { ok: true, message: `Bağlantı açıldı: ${url}` };
+        return { ok: true, message: t`Bağlantı açıldı: ${url}` };
       }
       pendingLink.dispatchEvent(new CustomEvent("link", { detail: url }));
-      return { ok: true, message: "Bağlantı ekranda düğme olarak gösterildi; kullanıcının dokunması gerekiyor." };
+      return { ok: true, message: t("Bağlantı ekranda düğme olarak gösterildi; kullanıcının dokunması gerekiyor.") };
     },
     appNames: async () => [],
     setup: async () => ({ outputs: [], light: false }),
     async get(url) {
       const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
-      if (!res.ok) throw new Error(`Kaynak cevap vermedi (${res.status}).`);
+      if (!res.ok) throw new Error(t`Kaynak cevap vermedi (${res.status}).`);
       return res.text();
     },
     displays: async () => [],

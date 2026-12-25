@@ -24,7 +24,7 @@ function paper() {
 
 describe("Ultron görünümü", () => {
   it("varsayılan görünüş değişmedi, bilinmeyen değer kabul edilmez", () => {
-    expect(DEFAULT_SETTINGS.look).toBe("reactor");
+    expect(DEFAULT_SETTINGS.look).toBe("velmor");
     const store = new Store("desktop", memory());
     store.patchSettings({ look: "face", ultronColor: "gold" });
     store.patchSettings({ look: "marvel", ultronColor: "url(x)" } as never);

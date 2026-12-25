@@ -1,11 +1,12 @@
 /**
- * Duruş uyarısı: masada uzun süre kambur oturunca Jarvis kibarca uyarır. Bakan `Camera.onPosture`'dür (~10 saniyede bir,
+ * Duruş uyarısı: masada uzun süre kambur oturunca Velmor kibarca uyarır. Bakan `Camera.onPosture`'dür (~10 saniyede bir,
  * oyunda ve tam ekranda susar); burada yalnızca karar verilir. Herkesin dik oturuşu farklı olduğundan ölçü, kullanıcının
  * kendi örneğidir. Bu bir sağlık ölçümü değildir, yalnızca hatırlatır.
  */
 import type { Camera } from "../camera/camera";
 import type { Posture } from "../camera/posture";
 import type { Store } from "../core/store";
+import { lowerFirst, translated, upperFirst } from "../i18n";
 
 /** Kullanıcının dik oturuşu; yalnızca sayılar saklanır. */
 export interface Upright {
@@ -59,7 +60,7 @@ export class PostureWatch {
     this.at = -Infinity;
   }
 
-  /** `quiet`: şu an söze girilmesin (Jarvis konuşuyor, kullanıcı bir şey soruyor); uyarı sonraki bakışa kalır. */
+  /** `quiet`: şu an söze girilmesin (Velmor konuşuyor, kullanıcı bir şey soruyor); uyarı sonraki bakışa kalır. */
   see(p: Posture | null, own: Upright, now: number, quiet = false): boolean {
     const passed = now - this.at;
     // Görünmeyen kişi için ne eklenir ne silinir.
@@ -79,22 +80,22 @@ export class PostureWatch {
   }
 }
 
-const NUDGES = [
+const NUDGES = translated([
   "Bir süredir öne eğik oturuyorsunuz. Sırtınızı dikleştirmek ister misiniz?",
   "Omuzlarınız biraz düştü. Şöyle bir doğrulup rahatlayabilirsiniz.",
   "Epeydir aynı duruştasınız. Biraz dikleşmenin tam zamanı.",
-];
+]);
 /** Aynı söz art arda gelmez. */
 export function nudge(turn: number, honorific: string): string {
   const text = NUDGES[turn % NUDGES.length]!;
-  return honorific ? `${honorific.charAt(0).toLocaleUpperCase("tr")}${honorific.slice(1)}, ${text.charAt(0).toLocaleLowerCase("tr")}${text.slice(1)}` : text;
+  return honorific ? `${upperFirst(honorific)}, ${lowerFirst(text)}` : text;
 }
 
 export interface PostureDeps {
   camera: Pick<Camera, "onPosture">;
   store: Store;
   say(text: string): void;
-  /** Jarvis konuşuyor ya da düşünüyor; araya girilmez. */
+  /** Velmor konuşuyor ya da düşünüyor; araya girilmez. */
   busy(): boolean;
 }
 

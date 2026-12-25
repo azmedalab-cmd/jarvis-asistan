@@ -1,5 +1,5 @@
 appId: com.jarvis.asistan
-productName: JARVIS
+productName: Velmor
 directories:
   output: release
   buildResources: build
@@ -16,10 +16,10 @@ asarUnpack:
 electronLanguages: [tr, de, en-US]
 win:
   target: nsis
-  icon: build/icon.png
+  icon: public/icons/icon.ico
 nsis:
   oneClick: true
   perMachine: false
   createDesktopShortcut: always
-  shortcutName: JARVIS
-  artifactName: JARVIS-Kurulum.${ext}
+  shortcutName: Velmor
+  artifactName: Velmor-Kurulum.${ext}

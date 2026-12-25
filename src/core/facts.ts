@@ -120,7 +120,7 @@ export function learned(text: string, now: Date): Learned | null {
   const tokens = said.split(/\s+/).filter((x) => fold(x));
   const drop = (n: number) => tokens.slice(n);
   let lead = 0;
-  while (/^(benim|artik|bu arada|arada|bu|bak|biliyor|ama|aslinda|sey|yani|jarvis|hayir|yok)$/.test(fold(tokens[lead] ?? ""))) lead++;
+  while (/^(benim|artik|bu arada|arada|bu|bak|biliyor|ama|aslinda|sey|yani|jarvis|velmor|hayir|yok)$/.test(fold(tokens[lead] ?? ""))) lead++;
   const w = tokens.slice(lead).map(fold);
   const t = w.join(" ");
   if ((w.length < 2 && !/l[iu]y[iu]m$/.test(t)) || w.length > 16) return null;
@@ -226,7 +226,7 @@ export function learned(text: string, now: Date): Learned | null {
   if (taste && w.length <= 7) {
     const thing = taste[1]!.split(" ").filter((x) => !/^(ben|cok|hic|en|de|da)$/.test(x));
     const first = thing[0] ?? "";
-    if (!first || kinOf(first) || /^(okul\w*|hayat\w*|dersler\w*|kendi\w*|seni|sizi|onu|bunu|sunu|beni|kendimi|kimseyi|herkesi|onlari|bunlari|birini|bunu|jarvis\w*|seninle)$/.test(first) || /^(yap|et|ol)m/.test(first)) return null;
+    if (!first || kinOf(first) || /^(okul\w*|hayat\w*|dersler\w*|kendi\w*|seni|sizi|onu|bunu|sunu|beni|kendimi|kimseyi|herkesi|onlari|bunlari|birini|bunu|jarvis\w*|velmor\w*|seninle)$/.test(first) || /^(yap|et|ol)m/.test(first)) return null;
     const likes = !/^(sevme|sevmi|nefret|hoslanma|hoslanmi)/.test(taste[2]!);
     const what = tokens.slice(lead).filter((x) => fold(x) !== "ben").join(" ");
     return { text: cap(what), reply: `Aklımda: ${low(toYou(what))}`, taste: { what: tokens.slice(lead).filter((x) => thing.includes(fold(x))).join(" "), likes } };
@@ -275,7 +275,7 @@ const meaningful = (t: string) => t.split(" ").filter((x) => x && !ASKING.test(x
 /** Kişisel sorunun cevabı. Soru kişisel ama bilgi yoksa uydurmaz, söylenmesini ister. */
 export function askFact(text: string, all: string[], now: Date): Answer | null {
   const notes = current(all);
-  const t = fold(text).replace(/^(peki|jarvis|acaba|sence|bana soyle|soyle bakalim) /, "");
+  const t = fold(text).replace(/^(peki|jarvis|velmor|acaba|sence|bana soyle|soyle bakalim) /, "");
   const w = t.split(" ");
   if (w.length > 10) return null;
   const newest = [...notes].reverse();
@@ -284,14 +284,14 @@ export function askFact(text: string, all: string[], now: Date): Answer | null {
   // "En sevdiğim renk" yarım kaldı ya da "... mavi değil" dendi: doğrusu sorulur.
   const half = new RegExp(`^(?:benim )?(en (?:cok )?(?:sevdigim|sevmedigim) (?:${KINDS})|adim|ismim)( .+ degil)?$`).exec(t);
   if (half && (half[2] || !newest.some((n) => keyOf(n) === keyOf(`${half[1]} x`)))) {
-    const what = strip(text).split(/\s+/).filter((x) => !/^(benim|peki|jarvis)$/.test(fold(x))).slice(0, half[1]!.split(" ").length).join(" ");
+    const what = strip(text).split(/\s+/).filter((x) => !/^(benim|peki|jarvis|velmor)$/.test(fold(x))).slice(0, half[1]!.split(" ").length).join(" ");
     return { text: `${half[2] ? "Anladım. Peki" : "Dinliyorum:"} ${low(toYou(what))} nedir`, unknown: true, ask: cap(what) };
   }
   const love = new RegExp(`^(?:benim )?en (?:cok )?(sevdigim|sevmedigim) (${KINDS}|\\S+?)(?:i|u)? (?:ne|nedir|neydi|hangisi|hangisiydi|kim|kimdi|kimdir)(?: biliyor musun)?$`).exec(t);
   if (love) {
     const found = newest.find((n) => keyOf(n) === `en ${love[1]}:${love[2]}`);
     if (found) return tell([found]);
-    const raw = strip(text).split(/\s+/).filter((x) => !/^(benim|peki|jarvis)$/.test(fold(x)));
+    const raw = strip(text).split(/\s+/).filter((x) => !/^(benim|peki|jarvis|velmor)$/.test(fold(x)));
     const what = raw.slice(0, 2 + love[2]!.split(" ").length).join(" ");
     return { text: `${cap(toYou(what))} hangisi, henüz söylemediniz. Söylerseniz aklımda tutarım`, unknown: true, ask: cap(what) };
   }
@@ -380,7 +380,7 @@ export function askFact(text: string, all: string[], now: Date): Answer | null {
     }
     if (mine || (trait && !/dogum|yasi/.test(trait[2]!) && (kinOf(trait[1]!.split(" ").at(-1)!) || /m[iu]n$/.test(trait[1]!)))) {
       const size = (trait ? `${trait[1]} ${trait[2]}` : mine![1]!).split(" ").length;
-      const what = strip(text).split(/\s+/).filter((x) => !/^(benim|peki|jarvis)$/.test(fold(x))).slice(0, size).join(" ");
+      const what = strip(text).split(/\s+/).filter((x) => !/^(benim|peki|jarvis|velmor)$/.test(fold(x))).slice(0, size).join(" ");
       return { text: `${cap(objectOf(toYou(what)))} bilmiyorum. Söylerseniz aklımda tutarım`, unknown: true, ask: cap(what) };
     }
   }
@@ -410,7 +410,7 @@ function zodiac(month: number, day: number): string {
 
 /** "En sevdiğim rengi unut", "alerjimi hafızandan sil" → aranacak kelimeler; "her şeyi unut" → "all"; "bunu unut" → "last" */
 export function forgets(text: string): string[] | "all" | "last" | null {
-  const t = fold(text).replace(/^(lutfen|jarvis|artik) /, "").replace(/ (lutfen|jarvis|artik)$/, "");
+  const t = fold(text).replace(/^(lutfen|jarvis|velmor|artik) /, "").replace(/ (lutfen|jarvis|velmor|artik)$/, "");
   if (/^unut (bunu|onu|sunu)$/.test(t)) return "last";
   const m = /^(.+?) (?:unut|unutabilirsin|unutur musun|hafizandan sil|hafizandan cikar|aklindan cikar|aklindan sil)$/.exec(t);
   if (!m) return /^(hafizani|hafizayi) (sil|temizle|sifirla)$/.test(t) ? "all" : null;

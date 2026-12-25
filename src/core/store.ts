@@ -2,11 +2,14 @@ import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, Lo
 import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
+import { DEVICE_MODES } from "./devices";
+import { cleanColor } from "./mode-color";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
+import { t, tIn } from "../i18n";
 
 /**
- * Her dilin JARVIS üslubu. Filmdeki oyuncuların sesi kopyalanmaz; hitap, tempo ve
+ * Her dilin Velmor üslubu. Filmdeki oyuncuların sesi kopyalanmaz; hitap, tempo ve
  * ses tonu o dildeki dublajın havasını (sakin, kibar, hafif alaycı) verecek şekilde ayarlanır.
  */
 export const LANG_PROFILES: Record<
@@ -48,7 +51,7 @@ export const LANG_PROFILES: Record<
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  assistantName: "Jarvis",
+  assistantName: "Velmor",
   userName: "",
   honorific: LANG_PROFILES.tr.honorific,
   persona: "",
@@ -84,12 +87,27 @@ export const DEFAULT_SETTINGS: Settings = {
   gameSummary: true,
   pilot: true,
   orb: true,
-  look: "reactor",
+  edgeLight: "on",
+  cameraPicture: false,
+  look: "velmor",
   ultronColor: "red",
 };
 
 export function newId(): string {
   return Math.random().toString(36).slice(2, 10);
+}
+
+/** Hazır modların yazıları. Kullanıcının dokunmadığı her yazı, dil değişince o dildekiyle değişir. */
+const STARTERS = [
+  "Müzik modu", "müziği aç", "Müzik hazır, efendim.", "Oyun modu", "oyun zamanı", "Oyun modu etkinleştiriliyor. İyi oyunlar, efendim.",
+  "Çalışma modu", "çalışma zamanı", "Çalışma modu hazır, efendim.", ...DEVICE_MODES,
+];
+function relabel(routines: Routine[], from: Lang, to: Lang): Routine[] {
+  const now = (text: string) => {
+    const key = STARTERS.find((k) => tIn(from, k) === text);
+    return key ? tIn(to, key) : text;
+  };
+  return routines.map((r) => ({ ...r, name: now(r.name), phrases: r.phrases.map(now), steps: r.steps.map((s) => (s.action === "say" ? { ...s, value: now(s.value) } : s)) }));
 }
 
 export function defaultRoutines(kind: "desktop" | "web"): Routine[] {
@@ -135,7 +153,7 @@ export function defaultRoutines(kind: "desktop" | "web"): Routine[] {
 
 export function initialState(kind: "desktop" | "web"): AppState {
   return {
-    version: 1,
+    version: 2,
     savedAt: 0,
     listening: false,
     onboarded: false,
@@ -168,7 +186,8 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   ttsEngine: ["jarvis", "system"],
   voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
   awayAction: ["", "screens", "lock"],
-  look: ["reactor", "sphere", "face"],
+  edgeLight: ["off", "on", "games"],
+  look: ["velmor", "reactor", "sphere", "face"],
   ultronColor: ["red", "orange", "gold", "green", "blue", "purple", "silver"],
 };
 
@@ -209,6 +228,17 @@ export function mergeSettings(current: Settings, patch: Record<string, unknown>)
   return merged;
 }
 
+/**
+ * Jarvis'ten kalan kayıt ya da yedek: yalnızca "Jarvis" olan ad Velmor olur, kullanıcının koyduğu ad kalır; reaktör
+ * görünüşü de Velmor'un gözü olur, Ultron seçilmişse kalır. Bir kez yapılır; kullanıcı sonradan eskisini seçerse ona dokunulmaz.
+ */
+function renamed(old: Partial<Settings> | undefined): Partial<Settings> {
+  return {
+    ...(typeof old?.assistantName === "string" && fold(old.assistantName) === "jarvis" && { assistantName: DEFAULT_SETTINGS.assistantName }),
+    ...(old?.look === "reactor" && { look: DEFAULT_SETTINGS.look }),
+  };
+}
+
 /** Diskten ya da yedek dosyasından gelen veriyi doğrular; bozuk kısımlar varsayılana döner. */
 export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
   const base = initialState(kind);
@@ -216,7 +246,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
   const r = raw as Partial<AppState>;
   const text = (v: unknown): v is string => typeof v === "string";
   return {
-    version: 1,
+    version: 2,
     savedAt: Number(r.savedAt) || 0,
     listening: r.listening === true,
     onboarded: r.onboarded === true,
@@ -224,6 +254,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     settings: mergeSettings(base.settings, {
       honorific: base.settings.honorific,
       ...((r.settings ?? {}) as unknown as Record<string, unknown>),
+      ...(r.version !== 2 && renamed(r.settings)),
     }),
     routines: Array.isArray(r.routines)
       ? r.routines
@@ -235,6 +266,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
             steps: x.steps
               .filter((s) => s && STEP_ACTIONS.includes(s.action) && text(s.value))
               .map((s) => ({ action: s.action, value: s.value, ...(text(s.screen) && { screen: s.screen }), ...(text(s.url) && { url: s.url }) })),
+            ...(cleanColor(x.color) && { color: cleanColor(x.color)! }),
           }))
       : base.routines,
     memory: Array.isArray(r.memory)
@@ -293,7 +325,9 @@ function reviveMode(raw: unknown): ActiveMode | null {
 
 const FIX_LIMIT = 200;
 export const LOG_LIMIT = 500;
+/** Eski adla kalır: değişirse kayıtlar kaybolmuş görünür, eski yedekler açılmaz. */
 export const STATE_KEY = "jarvis.state";
+const BACKUP = "jarvis-asistan";
 
 /** İki kayıttan sonuncusu. Tarayıcı deposu diske gecikmeli yazıldığından ani kapanışta eski kalabilir. */
 export function newerRecord(a: string | null, b: string | null): string | null {
@@ -336,14 +370,18 @@ export class Store {
   }
 
   patchSettings(patch: Record<string, unknown>): void {
+    const { lang } = this.state.settings;
     this.state.settings = mergeSettings(this.state.settings, patch);
+    if (this.state.settings.lang !== lang) this.state.routines = relabel(this.state.routines, lang, this.state.settings.lang);
     this.save();
   }
 
   upsertRoutine(routine: Routine): void {
     const key = fold(routine.name);
     const i = this.state.routines.findIndex((r) => r.id === routine.id || fold(r.name) === key);
-    if (i >= 0) this.state.routines[i] = { ...routine, id: this.state.routines[i]!.id };
+    const old = this.state.routines[i];
+    // Sözle yeniden tarif edilen modun rengi kaybolmaz.
+    if (old) this.state.routines[i] = { ...(old.color && { color: old.color }), ...routine, id: old.id };
     else this.state.routines.push(routine);
     this.save();
   }
@@ -404,7 +442,7 @@ export class Store {
     this.save();
   }
 
-  /** Öğrenilen ses; `null` izi siler ve Jarvis yine herkese cevap verir. */
+  /** Öğrenilen ses; `null` izi siler ve Velmor yine herkese cevap verir. */
   setVoice(voice: number[] | null): void {
     this.state.voice = voice;
     this.patchSettings({ onlyMe: voice !== null });
@@ -454,12 +492,12 @@ export class Store {
   /** API anahtarı bu dosyada hiç bulunmaz; ayrı saklanır. */
   exportJson(): string {
     const { settings, routines, memory, place, fixes, spor } = this.state;
-    return JSON.stringify({ app: "jarvis-asistan", version: 1, settings, routines, memory, place, fixes, spor }, null, 2);
+    return JSON.stringify({ app: BACKUP, version: 2, settings, routines, memory, place, fixes, spor }, null, 2);
   }
 
   importJson(json: string): void {
     const raw = JSON.parse(json) as Record<string, unknown>;
-    if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
+    if (raw.app !== BACKUP) throw new Error(t("Bu dosya bir Velmor yedeği değil."));
     const own = this.state.settings;
     const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, voice: this.state.voice, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Dik oturuş örneği bu bilgisayarın kamerasına aittir; sporu olmayan eski yedek kaydı silmesin.

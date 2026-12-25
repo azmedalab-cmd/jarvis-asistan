@@ -1,13 +1,8 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { savePicture } from "../electron/pictures";
 import type { StageFrame, StageHand } from "../src/camera/stage";
 import { reviveState } from "../src/core/store";
 import { Alistirma } from "../src/oyun/alistirma";
 import { Balon } from "../src/oyun/balon";
-import { curve, flood, steady } from "../src/oyun/boya";
 import { playerOf, Reader } from "../src/oyun/eller";
 import { signOf, type Sign } from "../src/oyun/isaret";
 import { Kacinma } from "../src/oyun/kacinma";
@@ -358,93 +353,7 @@ describe("el okuma", () => {
   });
 });
 
-describe("boyama", () => {
-  const [w, h] = [40, 30];
-  const paper = () => new Uint8ClampedArray(w * h * 4);
-  const painted = (spans: Int16Array, x: number, y: number) => {
-    for (let i = 0; i < spans.length; i += 3) if (spans[i] === y && x >= spans[i + 1]! && x < spans[i + 2]!) return true;
-    return false;
-  };
-  /** 10-20 arası kare çerçeve */
-  const walls = () => {
-    const out = new Uint8Array(w * h);
-    for (let k = 10; k <= 20; k++) for (const [x, y] of [[k, 10], [k, 20], [10, k], [20, k]] as const) out[y * w + x] = 1;
-    return out;
-  };
-  it("kova çizginin içinde kalır, çizginin altına girer", () => {
-    const spans = flood(paper(), walls(), w, h, 15, 15);
-    expect(painted(spans, 15, 15)).toBe(true);
-    expect(painted(spans, 10, 15)).toBe(true);
-    expect(painted(spans, 5, 15)).toBe(false);
-    expect(painted(spans, 25, 25)).toBe(false);
-  });
-  it("dışarısı da delik kalmadan dolar", () => {
-    const spans = flood(paper(), walls(), w, h, 0, 0);
-    expect([[0, 0], [39, 29], [39, 0], [0, 29], [25, 15]].every(([x, y]) => painted(spans, x!, y!))).toBe(true);
-    expect(painted(spans, 15, 15)).toBe(false);
-  });
-  it("boyalı yer komşusundan ayrılır", () => {
-    const data = paper();
-    for (let y = 0; y < h; y++) for (let x = 0; x < 20; x++) data.set([229, 57, 70, 255], (y * w + x) * 4);
-    const spans = flood(data, undefined, w, h, 5, 5);
-    expect(painted(spans, 0, 29)).toBe(true);
-    expect(painted(spans, 30, 5)).toBe(false);
-  });
-  it("karmaşık resimde hiçbir yeri atlamaz, hiçbir yere taşmaz", () => {
-    for (let seed = 1; seed < 60; seed++) {
-      const random = dice(seed * 77);
-      const data = paper();
-      for (let i = 0; i < w * h; i++) if (random() < 0.38) data.set([229, 57, 70, 255], i * 4);
-      const start = Math.floor(random() * h) * w + Math.floor(random() * w);
-      const red = (i: number) => data[i * 4 + 3]! > 0;
-      // Nokta nokta yayılan basit doldurma, sonra kenardan iki piksel büyütme
-      const filled = new Set([start]);
-      for (const i of filled) for (const [j, ok] of [[i - 1, i % w > 0], [i + 1, i % w < w - 1], [i - w, i >= w], [i + w, i + w < w * h]] as const) if (ok && red(j) === red(start)) filled.add(j);
-      const grown = new Set([...filled].flatMap((i) => Array.from({ length: 25 }, (_, k) => [(i % w) + (k % 5) - 2, Math.floor(i / w) + Math.floor(k / 5) - 2] as const).filter(([x, y]) => x >= 0 && y >= 0 && x < w && y < h).map(([x, y]) => y * w + x)));
-      const spans = flood(data, undefined, w, h, start % w, Math.floor(start / w));
-      const got = new Set<number>();
-      for (let i = 0; i < spans.length; i += 3) for (let x = spans[i + 1]!; x < spans[i + 2]!; x++) got.add(spans[i]! * w + x);
-      expect(got.size === grown.size && [...got].every((i) => grown.has(i)), `tohum ${seed}`).toBe(true);
-    }
-  });
-  it("tam çizgiye basınca yanındaki boşluk dolar, kağıdın dışı boştur", () => {
-    expect(flood(paper(), walls(), w, h, 10, 15).length).toBeGreaterThan(0);
-    expect(flood(paper(), undefined, w, h, -4, 5)).toHaveLength(0);
-  });
-  it("parça parça çizilen çizgi, bir kerede çizilenle aynı yoldan geçer", () => {
-    const points = Array.from({ length: 9 }, (_, i) => ({ x: i * 10, y: (i % 3) * 7 }));
-    const draw = (parts: [number, number, boolean][]) => {
-      const calls: string[] = [];
-      let pen = "";
-      const g = {
-        beginPath() {}, stroke() {},
-        moveTo(x: number, y: number) { if (pen && pen !== `${x},${y}`) calls.push("kopuk"); pen = `${x},${y}`; },
-        lineTo(x: number, y: number) { calls.push(`L${x},${y}`); },
-        quadraticCurveTo(a: number, b: number, x: number, y: number) { calls.push(`Q${a},${b},${x},${y}`); pen = `${x},${y}`; },
-      };
-      for (const [from, to, last] of parts) curve(g, points.slice(0, to), from, last);
-      return calls;
-    };
-    expect(draw([[0, 1, false], [1, 4, false], [4, 5, false], [5, 9, true]]).slice(1)).toEqual(draw([[0, 9, true]]));
-  });
-  it("duran parmağın titremesi söner, hızlı parmak geride kalmaz", () => {
-    expect(steady({ x: 0, y: 0 }, { x: 10, y: 0 }, 0, 1 / 60).x).toBeLessThan(2.5);
-    expect(steady({ x: 0, y: 0 }, { x: 10, y: 0 }, 1.5, 1 / 60).x).toBeGreaterThan(6.5);
-  });
-});
-
-describe("resmi ve rekoru saklama", () => {
-  it("yalnızca PNG kaydedilir, var olanın üstüne yazılmaz", async () => {
-    const folder = await mkdtemp(path.join(tmpdir(), "jarvis-resim-"));
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
-    const now = new Date(2026, 11, 25, 9, 5, 3);
-    expect((await savePicture(folder, png, now)).ok).toBe(true);
-    expect((await savePicture(folder, png, now)).ok).toBe(false);
-    expect((await savePicture(folder, new Uint8Array([1, 2, 3]), now)).ok).toBe(false);
-    expect((await savePicture(folder, "../kotu", now)).ok).toBe(false);
-    expect(await readdir(path.join(folder, "JARVIS"))).toEqual(["Boyama 2026-12-25 09.05.03.png"]);
-    await rm(folder, { recursive: true });
-  });
+describe("rekoru saklama", () => {
   it("bozuk rekor kaydı atılır", () => {
     const { games } = reviveState({ games: { balon: { best: 12.4, level: 7, plays: 2 }, meyve: null, "../x": { best: 1 }, ritim: { best: -5, level: "a" } } }, "desktop");
     expect(games).toEqual({ balon: { best: 12, level: 1, plays: 2 }, ritim: { best: 0, level: 0, plays: 0 } });
@@ -453,7 +362,7 @@ describe("resmi ve rekoru saklama", () => {
 });
 
 it("sesler duyulur, kırpılmaz ve geçerli dosyadır", async () => {
-  for (const name of ["pop", "gold", "bad", "slice", "whoosh", "star", "hit", "tick", "go", "win", "end", "brush", "fill", "save", "undo", "tok", "zil"] as const) {
+  for (const name of ["pop", "gold", "bad", "slice", "whoosh", "star", "hit", "tick", "go", "win", "end", "undo", "tok", "zil"] as const) {
     const peak = pcmOf(name).reduce((a, b) => Math.max(a, Math.abs(b)), 0);
     expect(peak, name).toBeGreaterThan(0.03);
     // Arayüz sesleri kadar kısık: en gürü -14 dB

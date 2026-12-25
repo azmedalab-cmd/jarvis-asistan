@@ -2,6 +2,7 @@ import { signOf, type Sign } from "./isaret";
 import { between, clamp, leading, pick, Round, type Hand, type Input, type Random, type Skill, type Vec } from "./kit";
 import { DEMO, go, hand as drawHand, handAt, type Shape } from "./ogret";
 import { write } from "./resim";
+import { t, translated } from "../i18n";
 
 /** Görevin gördüğü: tek el (ya da fare) ve geçen süre */
 interface Turn {
@@ -83,7 +84,7 @@ const disc = (g: CanvasRenderingContext2D, x: number, y: number, r: number, colo
 const click: Maker = (s) => {
   const p = spot(s);
   return {
-    id: "tikla", text: "Tıklayın: üstünde parmaklarınızı değdirin",
+    id: "tikla", text: t("Tıklayın: üstünde parmaklarınızı değdirin"),
     step: ({ hand }) => hand.pressed && near(hand, p, 0.12),
     draw: (g) => ball(g, p, 0.075, "#38bdf8"),
     demo(g, t) {
@@ -99,7 +100,7 @@ const twice: Maker = (s) => {
   let first = -Infinity;
   let clock = 0;
   return {
-    id: "cift", text: "Çift tıklayın: iki kez arka arkaya",
+    id: "cift", text: t("Çift tıklayın: iki kez arka arkaya"),
     step({ hand, now }) {
       clock = now;
       if (!hand.pressed || !near(hand, p, 0.13)) return false;
@@ -121,7 +122,7 @@ const right: Maker = (s) => {
   const p = spot(s);
   let held = 0;
   return {
-    id: "sag", text: "Sağ tıklayın: baş ve orta parmak, işaret dik",
+    id: "sag", text: t("Sağ tıklayın: baş ve orta parmak, işaret dik"),
     step({ hand, dt }) {
       held = signOf(hand) === "sag" && near(hand, p, 0.17) ? held + dt : 0;
       return held > 0.06;
@@ -141,7 +142,7 @@ const carry: Maker = (s) => {
   const home = spot(s, flip ? 0.14 : 0.6, flip ? 0.4 : 0.86);
   let held = false;
   return {
-    id: "tasi", text: "Tutup yuvasına taşıyın, orada bırakın",
+    id: "tasi", text: t("Tutup yuvasına taşıyın, orada bırakın"),
     step({ hand }) {
       if (hand.pressed && near(hand, ballAt, 0.13)) held = true;
       if (held) Object.assign(ballAt, { x: hand.x, y: hand.y });
@@ -176,7 +177,7 @@ const sling: Maker = ({ random, width }) => {
   let past: (Vec & { now: number })[] = [];
   const speed = (p: Vec): Vec => ({ x: (home.x - p.x) * FORCE, y: (home.y - p.y) * FORCE });
   return {
-    id: "sapan", text: "Topu tutup geriye çekin, nişan alıp bırakın",
+    id: "sapan", text: t("Topu tutup geriye çekin, nişan alıp bırakın"),
     step({ hand, now, dt }) {
       if (fly) {
         const before = { ...at };
@@ -231,16 +232,16 @@ const sling: Maker = ({ random, width }) => {
   };
 };
 
-const SIGNS: { sign: Sign; name: string; shape: Shape }[] = [
+const SIGNS: { sign: Sign; name: string; shape: Shape }[] = translated([
   { sign: "acik", name: "Açık el", shape: "open" }, { sign: "yumruk", name: "Yumruk", shape: "fist" }, { sign: "rock", name: "Rock", shape: "rock" },
-  { sign: "telefon", name: "Telefon", shape: "call" }, { sign: "basparmak", name: "Başparmak yukarı", shape: "thumb" }, { sign: "tamam", name: "Tamam", shape: "pinch" },
-];
+  { sign: "telefon", name: "Telefon", shape: "call" }, { sign: "basparmak", name: "Başparmak yukarı", shape: "thumb" }, { sign: "tamam", name: "Tamam¦işaret", shape: "pinch" },
+]);
 const HOLD_S = 0.45;
 const sign: Maker = ({ random, width }) => {
   const want = pick(random, SIGNS);
   let held = 0;
   return {
-    id: "isaret", text: `İşareti yapın: ${want.name}`,
+    id: "isaret", text: t`İşareti yapın: ${want.name}`,
     step({ hand, dt }) {
       held = clamp(held + (signOf(hand) === want.sign ? dt : -dt * 2), 0, HOLD_S);
       return held >= HOLD_S;
@@ -257,12 +258,12 @@ const sign: Maker = ({ random, width }) => {
   };
 };
 
-const WAYS = [{ name: "sağa", x: 1, y: 0 }, { name: "sola", x: -1, y: 0 }, { name: "yukarı", x: 0, y: -1 }, { name: "aşağı", x: 0, y: 1 }];
+const WAYS = translated([{ name: "sağa", x: 1, y: 0 }, { name: "sola¦yön", x: -1, y: 0 }, { name: "yukarı", x: 0, y: -1 }, { name: "aşağı", x: 0, y: 1 }]);
 const swipe: Maker = ({ random, width }) => {
   const way = pick(random, WAYS);
   let path: (Vec & { now: number })[] = [];
   return {
-    id: "savur", text: `Açık elinizi hızlıca ${way.name} savurun`,
+    id: "savur", text: t`Açık elinizi hızlıca ${way.name} savurun`,
     step({ hand, now }) {
       if (hand.lost || hand.open.slice(1).filter(Boolean).length < 3) return (path = []), false;
       const p = hand.touch.at(-1)!;
@@ -293,7 +294,7 @@ const swipe: Maker = ({ random, width }) => {
   };
 };
 
-/** Jarvis'te iki parmak sayfayı kaydırır, üç parmak sesi ayarlar. Burada yalnızca çubuk oynar. */
+/** Velmor'da iki parmak sayfayı kaydırır, üç parmak sesi ayarlar. Burada yalnızca çubuk oynar. */
 const level: Maker = ({ random, width }) => {
   const three = random() < 0.5;
   const goal = pick(random, [0.15, 0.85]);
@@ -301,7 +302,7 @@ const level: Maker = ({ random, width }) => {
   let held = 0;
   let good = 0;
   return {
-    id: "yukselt", text: `${three ? "Üç" : "İki"} parmağınızı açıp elinizi ${goal > 0.5 ? "yükseltin" : "alçaltın"}`,
+    id: "yukselt", text: t`${three ? t("Üç¦parmak") : t("İki¦parmak")} parmağınızı açıp elinizi ${goal > 0.5 ? t("yükseltin") : t("alçaltın")}`,
     step({ hand, dt }) {
       // Parmak bir an yanlış okunursa çubuk durmaz.
       held = signOf(hand) === (three ? "uc" : "iki") ? 0.2 : held - dt;
@@ -333,7 +334,7 @@ const MOUSE: Maker[] = [click, carry, twice, sling];
 const MOST_S = 14;
 const REST_S = 0.45;
 
-/** Jarvis'in el hareketlerini kısa görevlerle çalıştırır: her görevin nasıl yapıldığı köşede canlı çizilir. */
+/** Velmor'un el hareketlerini kısa görevlerle çalıştırır: her görevin nasıl yapıldığı köşede canlı çizilir. */
 export class Alistirma extends Round {
   task?: Task | undefined;
   done = 0;

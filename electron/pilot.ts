@@ -3,6 +3,7 @@ import { PILOT_KEYS, refusal, secret, type Focused, type Order, type PilotWindow
 import type { Part, ScreenText } from "../src/core/onscreen";
 import type { ActionResult } from "../src/core/types";
 import { Agent } from "./windows";
+import { t, translated } from "../src/i18n";
 
 /** Kullanılmayan Pilot bu kadar sonra kapanır (ms). */
 const IDLE_MS = 5 * 60_000;
@@ -10,7 +11,7 @@ const IDLE_MS = 5 * 60_000;
 const READ_IDLE_MS = 60_000;
 /** Pencereden bundan az harf okunabildiyse yazılar resimden tanınır. */
 const FEW_LETTERS = 60;
-/** Jarvis'in imleci hedefe bu sürede kayar; kullanıcı ne yapılacağını görsün ve isterse durdursun. */
+/** Velmor'un imleci hedefe bu sürede kayar; kullanıcı ne yapılacağını görsün ve isterse durdursun. */
 const GLIDE_MS = 380;
 const STEP_MS = 16;
 /** Fare bu kadar oynarsa (nokta) kullanıcı kendisi devralmış sayılır. */
@@ -19,7 +20,7 @@ const SIZE = { width: 72, height: 72 };
 /** İmlecin ucu, penceresinin içinde burada durur (`public/imlec.html`). */
 const TIP = 20;
 
-const TROUBLE: Record<string, string> = {
+const TROUBLE: Record<string, string> = translated({
   slow: "Program zamanında cevap vermedi.",
   gone: "O pencere ya da düğme artık yok. Bir daha söyler misiniz?",
   disabled: "O düğmeye şu an basılamıyor.",
@@ -34,10 +35,10 @@ const TROUBLE: Record<string, string> = {
   end: "Daha fazla kaymıyor.",
   noocr: "Bu pencerenin yazısı okunamıyor; Windows'ta yazı tanıma dili kurulu değil.",
   blocked: "Windows buna izin vermedi. Program yönetici olarak açılmış olabilir.",
-};
+});
 const tell = (e: unknown): string => {
   const code = e instanceof Error ? e.message : String(e);
-  return TROUBLE[code] ?? (/^[\w ]+$/.test(code) ? "Bu pencerede yapamadım." : code);
+  return TROUBLE[code] ?? (/^[\w ]+$/.test(code) ? t("Bu pencerede yapamadım.") : code);
 };
 
 type Bare = PilotWindow & { x: number; y: number; w: number; h: number };
@@ -92,8 +93,8 @@ export class Pilot {
     try {
       const agent = this.helper();
       const seen = await agent.call<(Bare & { parts?: Part[] }) | null>({ cmd: "read", skip: process.pid, ...(hwnd && { hwnd }) });
-      if (!seen) return "Önde açık bir program göremiyorum.";
-      if (secret(seen)) return "Banka, ödeme ve parola pencerelerini okumam.";
+      if (!seen) return t("Önde açık bir program göremiyorum.");
+      if (secret(seen)) return t("Banka, ödeme ve parola pencerelerini okumam.");
       const parts = listed(seen.parts);
       const letters = (list: Part[]) => list.reduce((n, p) => n + p.t.length, 0);
       if (letters(parts) < FEW_LETTERS) {
@@ -132,7 +133,7 @@ export class Pilot {
   async look(hwnd?: string): Promise<Seen | string> {
     try {
       const seen = await this.use().call<(Seen & Bare) | null>({ cmd: "look", skip: process.pid, ...(hwnd && { hwnd }) });
-      if (!seen) return "Önde açık bir program göremiyorum.";
+      if (!seen) return t("Önde açık bir program göremiyorum.");
       const items = listed(seen.items);
       const no = refusal(seen, items, this.games());
       if (no) return no;
@@ -157,12 +158,12 @@ export class Pilot {
     try {
       const agent = this.use();
       if (order.do === "scroll") {
-        if (!["down", "up", "top", "bottom"].includes(order.to)) return no("Bilinmeyen yön.");
+        if (!["down", "up", "top", "bottom"].includes(order.to)) return no(t("Bilinmeyen yön."));
         await agent.call({ cmd: "scroll", hwnd, to: order.to });
         return { ok: true, message: "" };
       }
       if (order.do === "key") {
-        if (!Object.hasOwn(PILOT_KEYS, order.key)) return no("Bilinmeyen tuş.");
+        if (!Object.hasOwn(PILOT_KEYS, order.key)) return no(t("Bilinmeyen tuş."));
         await agent.call({ cmd: "keys", hwnd, keys: PILOT_KEYS[order.key]!.vk });
         return { ok: true, message: "" };
       }
@@ -178,7 +179,7 @@ export class Pilot {
         if (item?.password) return no(TROUBLE.password!);
         await agent.call({ cmd: "type", hwnd, look: order.look, ...(item && { n: item.n }), text: String(order.text).slice(0, 2000), clear: order.clear === true });
       } else {
-        if (!["click", "double", "right"].includes(order.how) || !item) return no("Bilinmeyen tıklama.");
+        if (!["click", "double", "right"].includes(order.how) || !item) return no(t("Bilinmeyen tıklama."));
         this.pointer.press();
         await agent.call({ cmd: "click", hwnd, look: order.look, n: item.n, how: order.how });
       }
@@ -189,7 +190,7 @@ export class Pilot {
   }
 }
 
-/** Jarvis'in kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. */
+/** Velmor'un kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. */
 class Pointer {
   private win?: BrowserWindow;
   private at?: { x: number; y: number };

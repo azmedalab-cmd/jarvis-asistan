@@ -9,6 +9,8 @@ import type { ExerciseId } from "./figure";
 import { allDone, midSet, setDone, type SetDone, type SporNow } from "./hoca";
 import { amountText, blocks, demo, Menu } from "./menu";
 import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
+import { t } from "../i18n";
+import { showPicture } from "../camera/picture";
 
 export interface SporDeps {
   camera: Camera;
@@ -56,7 +58,7 @@ export class Spor {
   private video = h("video", { muted: true, autoplay: true, playsInline: true, "aria-hidden": "true" });
   private canvas = h("canvas", { "aria-hidden": "true" });
   private modelCanvas = h("canvas", { "aria-hidden": "true" });
-  private views = h("div", { className: "sp-views", role: "group", "aria-label": "Modelin görünümü" });
+  private views = h("div", { className: "sp-views", role: "group", "aria-label": t("Modelin görünümü") });
   private model = h("figure", { className: "sp-model" }, this.modelCanvas, this.views);
   private fix = h("p", { className: "sp-fix", hidden: true, role: "status" });
   private note = h("p", { className: "sp-note", role: "status" });
@@ -114,12 +116,12 @@ export class Spor {
 
   constructor(private deps: SporDeps) {
     const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
-    this.root = h("section", { id: "spor", "aria-label": "Spor" },
+    this.root = h("section", { id: "spor", "aria-label": t("Spor") },
       this.video, this.canvas, this.model, this.score, this.fix, this.note, this.said, this.panel,
-      h("div", { className: "sp-bar" }, button("Kapat", "close", () => this.close()), h("span", { className: "sp-tools" }, button("Menü", "modes", () => this.menu()), this.pauseButton, this.skipButton)));
+      h("div", { className: "sp-bar" }, button(t("Kapat"), "close", () => this.close()), h("span", { className: "sp-tools" }, button(t("Menü"), "modes", () => this.menu()), this.pauseButton, this.skipButton)));
     this.pauseButton.addEventListener("click", () => this.pause());
     this.skipButton.addEventListener("click", () => this.skip());
-    for (const [view, label] of [["front", "Önden"], ["side", "Yandan"]] as const) {
+    for (const [view, label] of [["front", t("Önden")], ["side", t("Yandan")]] as const) {
       const b = h("button", { type: "button", onclick: () => ((this.chosen = view), this.wake()) }, label);
       b.dataset.view = view;
       this.views.append(b);
@@ -260,7 +262,7 @@ export class Spor {
     this.panel.replaceChildren();
     this.spoken.clear();
     this.yaw = this.aim();
-    if (!this.warned) this.speak("Ağrı olursa hemen durun.", 0);
+    if (!this.warned) this.speak(t("Ağrı olursa hemen durun."), 0);
     this.warned = true;
     this.moved();
     void this.openCamera();
@@ -289,7 +291,7 @@ export class Spor {
     }
     const { name } = EXERCISES[workout.task.id];
     if (workout.stage === "rest") this.deps.sound("set");
-    if (workout.stage === "rest") this.speak(`${setDone(this.last, workout.task.done ? this.tip : "")} Biraz dinlenin.${workout.task.done ? "" : ` Sırada ${name} var.`}`, 0);
+    if (workout.stage === "rest") this.speak(t`${setDone(this.last, workout.task.done ? this.tip : "")} Biraz dinlenin.${workout.task.done ? "" : t` Sırada ${name} var.`}`, 0);
     this.last = undefined;
     if (workout.stage === "work") {
       this.tip = "";
@@ -303,10 +305,10 @@ export class Spor {
     if (!workout) return;
     const { task, stage, paused } = workout;
     this.root.dataset.stage = paused ? "paused" : stage;
-    this.name.textContent = stage === "rest" ? `Sırada: ${EXERCISES[task.id].name}` : EXERCISES[task.id].name;
+    this.name.textContent = stage === "rest" ? t`Sırada: ${EXERCISES[task.id].name}` : EXERCISES[task.id].name;
     this.sets.replaceChildren(blocks(task.done, task.sets - task.done));
-    this.pauseButton.replaceChildren(icon(paused ? "sp-surdur" : "sp-dur"), paused ? "Sürdür" : "Ara ver");
-    this.skipButton.replaceChildren(icon("check"), stage === "rest" ? "Dinlenmeyi bitir" : "Seti bitir");
+    this.pauseButton.replaceChildren(icon(paused ? "sp-surdur" : "sp-dur"), paused ? t("Sürdür") : t("Ara ver"));
+    this.skipButton.replaceChildren(icon("check"), stage === "rest" ? t("Dinlenmeyi bitir") : t("Seti bitir"));
     this.showNumbers();
     this.wake();
   }
@@ -318,7 +320,7 @@ export class Spor {
     const rest = stage === "rest";
     const second = EXERCISES[task.id].unit === "second";
     put(this.number, String(rest ? Math.max(0, Math.ceil(workout.left / 1000)) : workout.count));
-    put(this.goal, rest ? "saniye dinlenme" : `/ ${amountText(task.id, task.amount)}`);
+    put(this.goal, rest ? t("saniye dinlenme") : `/ ${amountText(task.id, task.amount)}`);
     this.score.dataset.unit = second ? "second" : "rep";
   }
 
@@ -344,7 +346,7 @@ export class Spor {
   private showCamera(): void {
     if (!this.workout) return;
     const { stream, state } = this.deps.camera;
-    if (this.video.srcObject !== (stream ?? null)) this.video.srcObject = stream ?? null;
+    showPicture(this.video, stream);
     this.root.dataset.camera = stream ? "on" : "off";
     // Kamera sonradan takıldıysa kendiliğinden sayılmaya başlanır.
     if (state === "on") this.blind = false;
@@ -397,7 +399,7 @@ export class Spor {
     if (v.faults[0] && this.spoken.has(v.faults[0].text)) this.corrected = v.faults[0].text;
     else if (this.corrected && v.event === "rep" && !v.faults.length) {
       this.corrected = "";
-      return this.speak("Evet, böyle.", 0);
+      return this.speak(t("Evet, böyle."), 0);
     }
     const cue = midSet(workout.task.id, workout.count, workout.task.amount, this.cued);
     if (!cue) return;
@@ -502,16 +504,16 @@ export class Spor {
   }
 
   private noteText({ paused, stage, coach }: Workout, v?: Verdict): string {
-    if (paused) return "Ara verdiniz. Sürdürmek için boşluk tuşuna basın.";
+    if (paused) return t("Ara verdiniz. Sürdürmek için boşluk tuşuna basın.");
     if (stage === "rest") return "";
     const { camera } = this.deps;
-    if (camera.state === "opening" || (this.frame === undefined && camera.state === "on")) return camera.state === "on" ? "Kamera hazırlanıyor." : camera.text;
-    if (this.blind) return `${camera.state === "missing" ? camera.text : "Kamerayı açamadım."} Modelle birlikte yapın, bitince “Seti bitir”e basın.`;
+    if (camera.state === "opening" || (this.frame === undefined && camera.state === "on")) return camera.state === "on" ? t("Kamera hazırlanıyor.") : camera.text;
+    if (this.blind) return t`${camera.state === "missing" ? camera.text : t("Kamerayı açamadım.")} Modelle birlikte yapın, bitince “Seti bitir”e basın.`;
     if (!v) return "";
     // Aynı anda tek söz: düzeltme dururken yer önerisi beklesin.
     if (v.state !== "away" && (v.faults.length || this.fixed.text)) return "";
     if (v.hint) return v.hint;
-    return v.state === "ready" && !v.reps ? "Hazır. Modelle birlikte başlayın." : v.state === "away" ? `${coach.exercise.start}.` : "";
+    return v.state === "ready" && !v.reps ? t("Hazır. Modelle birlikte başlayın.") : v.state === "away" ? `${coach.exercise.start}.` : "";
   }
 
   /** Düzeltme, yanlış yerin yanında durur; bedenin ve modelin üstüne gelmez. */

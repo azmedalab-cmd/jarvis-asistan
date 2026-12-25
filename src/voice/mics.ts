@@ -17,7 +17,7 @@ const rank = (label: string) => RANKS.find(([re]) => re.test(label))?.[1] ?? 0;
 
 /**
  * Dinlenecek mikrofonun kimliği; boşsa Windows'un varsayılanı. Seçili mikrofon takılı değilse kendiliğinden seçilir.
- * Varsayılan mikrofon sanalsa yerine gerçek olan dinlenir: kullanıcı onu Discord ya da oyun için seçmiştir, Jarvis'in işine yaramaz.
+ * Varsayılan mikrofon sanalsa yerine gerçek olan dinlenir: kullanıcı onu Discord ya da oyun için seçmiştir, Velmor'un işine yaramaz.
  */
 export function pickMic(wanted: string, all: readonly Device[]): { id: string; label: string } {
   const list = all.filter((d) => d.kind === "audioinput" && d.deviceId);

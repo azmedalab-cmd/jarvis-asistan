@@ -19,10 +19,16 @@ export const ORB_OPTIONS: BrowserWindowConstructorOptions = {
   fullscreenable: false,
   hasShadow: false,
   alwaysOnTop: true,
-  title: "JARVIS küresi",
+  title: "Velmor",
   minWidth: SIZE.width,
   minHeight: SIZE.height,
 };
+
+/** Kendi sayfası dışında hiçbir yere gidemez, pencere açamaz. */
+export function onlyPage(w: BrowserWindow, page: string): void {
+  w.webContents.on("will-navigate", (e) => e.url !== page && e.preventDefault());
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+}
 
 type Place = { x: number; y: number };
 
@@ -35,9 +41,7 @@ export class OrbWindow {
     this.win?.destroy();
     this.win = w;
     w.setAlwaysOnTop(true, "screen-saver");
-    // Kendi sayfası dışında hiçbir yere gidemez.
-    w.webContents.on("will-navigate", (e) => e.url !== page && e.preventDefault());
-    w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    onlyPage(w, page);
     w.on("closed", () => this.win === w && (this.win = undefined));
   }
 

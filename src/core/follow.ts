@@ -25,7 +25,7 @@ export interface Known {
 }
 
 const OPENER = /^(peki|ya|e|ee|tamam|iyi|hmm|hayir|aslinda)$/;
-const FILLER = /^(yani|acaba|hani|iste|sey|lutfen|jarvis|efendim|tam|simdi)$/;
+const FILLER = /^(yani|acaba|hani|iste|sey|lutfen|jarvis|velmor|efendim|tam|simdi)$/;
 const UNIT = "saniye|dakika|saat|gun|hafta|ay";
 const SPELLED: Record<string, string> = { gun: "gün" };
 

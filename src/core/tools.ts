@@ -4,6 +4,7 @@ import type { ToolUnion } from "./claude";
 import type { Store } from "./store";
 import { newId } from "./store";
 import { cleanRoutine, findRoutine } from "./routines";
+import { MODE_COLORS } from "./mode-color";
 import { endMode, startMode } from "./session";
 import type { CalendarEvent } from "./ical";
 import type { Copied } from "./clip";
@@ -96,7 +97,7 @@ export function validate(value: unknown, schema: Schema, path = "girdi"): void {
 const DEVICE_VALUES =
   "brightness: 0-100, +10 ya da -10. screens: off, on (bütün ekranlar). screen_input: hdmi1, hdmi2, dp1, dp2, usbc. audio_output: çıkışın adı, ör. JBL, kulaklık, monitör, laptop. " +
   "mic: mute, unmute (Windows genelinde). obs: start, stop (ekran kaydı). mouse_light: mavi, turkuaz, kirmizi, yesil, mor, pembe, turuncu, sari, beyaz, kapat, normal (farenin kendi rengi) ya da #rrggbb. " +
-  "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı), moves (tanınan el hareketleri).";
+  "camera: on, off, hands_on, hands_off (el kontrolü), guard_on, guard_off (odada nöbet), scan (odadaki eşyalar), face (yüz ifadesi), who (kamerada kimse var mı), show ve hide (kullanıcının kendi görüntüsünü köşede göster, gizle), moves (tanınan el hareketleri).";
 
 const STEP_SCHEMA: Schema = {
   type: "object",
@@ -127,7 +128,7 @@ async function perform(ctx: ToolContext, action: DeviceAction): Promise<string> 
 /** Söylenen Pilot işini yapar; cevabı kullanıcıya söylenecek cümledir. */
 export async function pilot(wish: PilotWish, ctx: ToolContext): Promise<string> {
   const { honorific, pilot: allowed } = ctx.store.state.settings;
-  if (!ctx.pilot) return "Bunu yalnızca bilgisayardaki Jarvis yapabilir.";
+  if (!ctx.pilot) return "Bunu yalnızca bilgisayardaki Velmor yapabilir.";
   return fly(wish, { hands: ctx.pilot, allowed, confirm: ctx.confirm, sleep: ctx.sleep, sir: (s) => `${[s, honorific].filter(Boolean).join(", ")}.` });
 }
 
@@ -458,10 +459,11 @@ const TOOLS: Tool[] = [
       name: { type: "string", description: "Kısa ad, ör. 'Oyun modu'" },
       phrases: { type: "array", items: { type: "string" }, description: "Komutu başlatan diğer ifadeler" },
       steps: { type: "array", items: STEP_SCHEMA },
+      color: { type: "string", enum: Object.keys(MODE_COLORS), description: "Mod açıkken ışığın rengi: mor, mor-pembe, kehribar, mavi, turkuaz. Kullanıcı renk söylemediyse yazma." },
     },
     required: ["name", "steps"],
     run: async (i, ctx) => {
-      const routine = cleanRoutine(i as { name: string; phrases?: string[]; steps: Step[] }, newId());
+      const routine = cleanRoutine(i as { name: string; phrases?: string[]; steps: Step[]; color?: string }, newId());
       ctx.store.upsertRoutine(routine);
       return `"${routine.name}" komutu ${routine.steps.length} adımla kaydedildi.`;
     },
@@ -530,8 +532,10 @@ const TOOLS: Tool[] = [
       gameSummary: { type: "boolean", description: "Oyun kapanınca ne kadar oynandığını söylesin" },
       pilot: { type: "boolean", description: "Öndeki programı senin kullanmana izin" },
       orb: { type: "boolean", description: "Masaüstünde yüzen küre görünsün mü" },
+      edgeLight: { type: "string", enum: ["off", "on", "games"], description: "Başka program öndeyken konuşunca ekranın kenarları ışısın: off kapalı, on açık (oyunda ve tam ekranda kapalı), games oyunda ve tam ekranda da" },
       uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
-      look: { type: "string", enum: ["reactor", "sphere", "face"], description: "Ekrandaki görünüşün: reactor her zamanki, sphere Ultron küresi, face Ultron'un hologram yüzü" },
+      cameraPicture: { type: "boolean", description: "Atölye, Spor ve Oyunlar'ın arkasında kamera görüntüsü görünsün" },
+      look: { type: "string", enum: ["velmor", "reactor", "sphere", "face"], description: "Ekrandaki görünüşün: velmor kendi gözün (her zamanki), reactor Jarvis'in reaktörü, sphere Ultron küresi, face Ultron'un hologram yüzü" },
       ultronColor: { type: "string", enum: ["red", "orange", "gold", "green", "blue", "purple", "silver"], description: "Ultron görünümünün rengi" },
     } satisfies Partial<Record<keyof Settings, Schema>>,
     required: [],

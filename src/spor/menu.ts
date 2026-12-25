@@ -4,9 +4,11 @@ import { drawFigure } from "./draw";
 import { EXERCISES, EXERCISE_IDS } from "./exercises";
 import type { ExerciseId } from "./figure";
 import { amountLimits, LIMITS, tasksOf, week, type SporState, type Task, type Workout } from "./program";
+import { t, translated } from "../i18n";
 
-export const amountText = (id: ExerciseId, n: number) => `${n} ${EXERCISES[id].unit === "second" ? "saniye" : "tekrar"}`;
-const DAYS = [["Pzt", "Pazartesi", 1], ["Sal", "Salı", 2], ["Çar", "Çarşamba", 3], ["Per", "Perşembe", 4], ["Cum", "Cuma", 5], ["Cmt", "Cumartesi", 6], ["Paz", "Pazar", 0]] as const;
+const setsOf = ({ id, sets, amount }: Task) => t`${sets} set, ${amountText(id, amount)}`;
+export const amountText = (id: ExerciseId, n: number) => EXERCISES[id].unit === "second" ? t`${n} saniye` : t`${n} tekrar`;
+const DAYS = translated([["Pzt", "Pazartesi", 1], ["Sal", "Salı", 2], ["Çar", "Çarşamba", 3], ["Per", "Perşembe", 4], ["Cum", "Cuma", 5], ["Cmt", "Cumartesi", 6], ["Paz", "Pazar", 0]] as const);
 
 /** Modelin tekrarı: yavaş kalkar, üstte bekler, daha yavaş iner. 0-1 arası döner. */
 export function demo(ms: number): number {
@@ -46,7 +48,7 @@ function thumb(id: ExerciseId, px: number, host?: HTMLElement): HTMLCanvasElemen
 
 /** Setler sayılabilir kutulardır: dolu yapılan, boş kalan. */
 export const blocks = (done: number, left: number) =>
-  h("span", { className: "sp-blocks", role: "img", "aria-label": left ? `${done} set yapıldı, ${left} set kaldı` : `${done} set yapıldı` },
+  h("span", { className: "sp-blocks", role: "img", "aria-label": left ? t`${done} set yapıldı, ${left} set kaldı` : t`${done} set yapıldı` },
     ...Array.from({ length: done + left }, (_, i) => h("i", { className: i < done ? "on" : "" })));
 
 function weekChart(spor: SporState, today: Date): HTMLElement {
@@ -54,18 +56,18 @@ function weekChart(spor: SporState, today: Date): HTMLElement {
   const total = (all: { sets: number }[]) => all.reduce((sum, d) => sum + d.sets, 0);
   const [now, before] = [total(days), total(week(spor, today, 1))];
   const most = Math.max(8, ...days.map((d) => d.sets + d.left));
-  return h("section", { className: "sp-card sp-week", "aria-label": "Bu hafta" },
-    h("h3", {}, "Bu hafta"),
+  return h("section", { className: "sp-card sp-week", "aria-label": t("Bu hafta") },
+    h("h3", {}, t("Bu hafta")),
     h("div", { className: "sp-days", style: `--most: ${most}` }, ...days.map((d, i) => {
       const [short, name] = DAYS[i]!;
-      const text = `${name}: ${d.sets} set yapıldı${d.left ? `, ${d.left} set planlandı` : ""}`;
+      const text = t`${name}: ${d.sets} set yapıldı${d.left ? t`, ${d.left} set planlandı` : ""}`;
       return h("div", { className: d.date.getDate() === today.getDate() ? "today" : "", title: text, role: "img", "aria-label": text },
         h("b", {}, d.sets ? String(d.sets) : ""),
         h("span", { className: "sp-stack" }, ...Array.from({ length: d.sets + d.left }, (_, k) => h("i", { className: k < d.sets ? "on" : "" }))),
         h("small", {}, short));
     })),
-    h("p", { className: "sp-key" }, h("i", { className: "on" }), "yapılan set", h("i", {}), "planlanan"),
-    h("p", {}, before ? `Bu hafta ${now} set, geçen hafta ${before} set.` : now ? `Bu hafta ${now} set yaptınız.` : "İlk setinizle burası dolmaya başlar."));
+    h("p", { className: "sp-key" }, h("i", { className: "on" }), t("yapılan set"), h("i", {}), t("planlanan")),
+    h("p", {}, before ? t`Bu hafta ${now} set, geçen hafta ${before} set.` : now ? t`Bu hafta ${now} set yaptınız.` : t("İlk setinizle burası dolmaya başlar.")));
 }
 
 export interface MenuDeps {
@@ -86,25 +88,25 @@ export class Menu {
     const left = tasks.reduce((sum, t) => sum + t.sets, 0) - done;
     this.deps.show([
       h("section", { className: "sp-card sp-today" },
-        h("h2", {}, tasks.length && !left ? "Bugünkü spor bitti" : "Bugün"),
+        h("h2", {}, tasks.length && !left ? t("Bugünkü spor bitti") : t("Bugün")),
         ...(tasks.length
           ? [
               h("ul", {}, ...tasks.map((t) => h("li", { className: t.done >= t.sets ? "done" : "" },
-                thumb(t.id, 64), h("span", {}, h("strong", {}, EXERCISES[t.id].name), h("small", {}, `${t.sets} set, ${amountText(t.id, t.amount)}`)), blocks(t.done, t.sets - t.done)))),
-              h("button", { type: "button", className: "sp-go", onclick: () => this.deps.start(tasks) }, !left ? "Yeniden yap" : done ? "Kaldığınız yerden sürdürün" : "Başla"),
+                thumb(t.id, 64), h("span", {}, h("strong", {}, EXERCISES[t.id].name), h("small", {}, setsOf(t))), blocks(t.done, t.sets - t.done)))),
+              h("button", { type: "button", className: "sp-go", onclick: () => this.deps.start(tasks) }, !left ? t("Yeniden yap") : done ? t("Kaldığınız yerden sürdürün") : t("Başla")),
             ]
-          : [h("p", {}, "Bugün programda hareket yok. Dinlenebilir ya da aşağıdan bir hareket seçebilirsiniz.")]),
-        h("button", { type: "button", className: "ghost", onclick: () => this.plan() }, "Programı düzenle")),
+          : [h("p", {}, t("Bugün programda hareket yok. Dinlenebilir ya da aşağıdan bir hareket seçebilirsiniz."))]),
+        h("button", { type: "button", className: "ghost", onclick: () => this.plan() }, t("Programı düzenle"))),
       weekChart(spor, today),
       h("section", { className: "sp-card sp-pick" },
-        h("h3", {}, "Tek hareket çalışın"),
+        h("h3", {}, t("Tek hareket çalışın")),
         h("div", {}, ...EXERCISE_IDS.map((id) => {
           const { sets, amount } = spor.plan.find((p) => p.id === id)!;
           const b = h("button", { type: "button", className: "ghost", onclick: () => this.deps.start([{ id, sets, amount, done: 0 }]) });
           b.append(thumb(id, 108, b), EXERCISES[id].name);
           return b;
         }))),
-      h("p", { className: "sp-care" }, "Kamera yalnızca hareket sırasında açılır; görüntünüz bilgisayardan çıkmaz ve kaydedilmez. Ağrı hissederseniz hemen durun."),
+      h("p", { className: "sp-care" }, t("Kamera yalnızca hareket sırasında açılır; görüntünüz bilgisayardan çıkmaz ve kaydedilmez. Ağrı hissederseniz hemen durun.")),
     ]);
   }
 
@@ -124,19 +126,19 @@ export class Menu {
         set(value);
       };
       return h("span", { className: "sp-step", role: "group", "aria-label": label },
-        h("button", { type: "button", className: "ghost", "aria-label": `${label}: azalt`, onclick: () => by(-1) }, "−"), out,
-        h("button", { type: "button", className: "ghost", "aria-label": `${label}: artır`, onclick: () => by(1) }, "+"));
+        h("button", { type: "button", className: "ghost", "aria-label": t`${label}: azalt`, onclick: () => by(-1) }, "−"), out,
+        h("button", { type: "button", className: "ghost", "aria-label": t`${label}: artır`, onclick: () => by(1) }, "+"));
     };
     this.deps.show([
       h("section", { className: "sp-card sp-plan" },
-        h("h2", {}, "Programınız"),
-        h("p", {}, "Her hareketin günlerine dokunun; ışıklı günlerde yapılır."),
+        h("h2", {}, t("Programınız")),
+        h("p", {}, t("Her hareketin günlerine dokunun; ışıklı günlerde yapılır.")),
         ...spor.plan.map(({ id, sets, amount, days }) => {
           const { name, unit } = EXERCISES[id];
           const edit = (fn: (p: SporState["plan"][number]) => void) => change((s) => fn(s.plan.find((p) => p.id === id)!));
           return h("div", { className: "sp-row" },
             thumb(id, 60), h("strong", {}, name),
-            h("span", { className: "sp-week-days", role: "group", "aria-label": `${name} günleri` }, ...DAYS.map(([short, long, day]) => {
+            h("span", { className: "sp-week-days", role: "group", "aria-label": t`${name} günleri` }, ...DAYS.map(([short, long, day]) => {
               const b = h("button", { type: "button", "aria-pressed": String(days.includes(day)), title: long, onclick: () => {
                 const on = b.getAttribute("aria-pressed") !== "true";
                 b.setAttribute("aria-pressed", String(on));
@@ -144,12 +146,12 @@ export class Menu {
               } }, short);
               return b;
             })),
-            stepper(`${name} set`, sets, LIMITS.sets, 1, (n) => `${n} set`, (n) => edit((p) => (p.sets = n))),
-            stepper(`${name} ${unit === "second" ? "saniye" : "tekrar"}`, amount, amountLimits(id), unit === "second" ? 5 : 1, (n) => amountText(id, n), (n) => edit((p) => (p.amount = n))));
+            stepper(t`${name} set¦ayar`, sets, LIMITS.sets, 1, (n) => t`${n} set`, (n) => edit((p) => (p.sets = n))),
+            stepper(unit === "second" ? t`${name} saniye¦ayar` : t`${name} tekrar¦ayar`, amount, amountLimits(id), unit === "second" ? 5 : 1, (n) => amountText(id, n), (n) => edit((p) => (p.amount = n))));
         }),
-        h("div", { className: "sp-row last" }, h("strong", {}, "Setler arasında dinlenme"),
-          stepper("Dinlenme", spor.rest, LIMITS.rest, 5, (n) => `${n} saniye`, (n) => change((s) => (s.rest = n)))),
-        h("button", { type: "button", className: "sp-go", onclick: () => this.home() }, "Tamam")),
+        h("div", { className: "sp-row last" }, h("strong", {}, t("Setler arasında dinlenme")),
+          stepper(t("Dinlenme"), spor.rest, LIMITS.rest, 5, (n) => t`${n} saniye`, (n) => change((s) => (s.rest = n)))),
+        h("button", { type: "button", className: "sp-go", onclick: () => this.home() }, t("Tamam"))),
     ]);
   }
 
@@ -157,12 +159,12 @@ export class Menu {
     const { sets, reps, clean, judged } = total;
     this.deps.show([
       h("section", { className: "sp-card sp-end" },
-        h("h2", {}, sets ? "Elinize sağlık" : "Seans bitti"),
+        h("h2", {}, sets ? t("Elinize sağlık") : t("Seans bitti")),
         blocks(sets, 0),
-        h("p", { className: "sp-big" }, sets ? `${sets} set tamam` : "Sayılan bir set olmadı."),
-        judged && h("p", {}, clean >= reps ? "Hepsi hatasızdı." : clean ? `Sayılanların ${clean} tanesi hatasızdı.` : "Bir dahaki sefere daha yavaş ve temiz yapmayı deneyin."),
-        tip && h("p", { className: "sp-tip" }, "En çok şuna dikkat edin: ", h("strong", {}, tip)),
-        h("button", { type: "button", className: "sp-go", onclick: () => this.home() }, "Menüye dön")),
+        h("p", { className: "sp-big" }, sets ? t`${sets} set tamam` : t("Sayılan bir set olmadı.")),
+        judged && h("p", {}, clean >= reps ? t("Hepsi hatasızdı.") : clean ? t`Sayılanların ${clean} tanesi hatasızdı.` : t("Bir dahaki sefere daha yavaş ve temiz yapmayı deneyin.")),
+        tip && h("p", { className: "sp-tip" }, t("En çok şuna dikkat edin: "), h("strong", {}, tip)),
+        h("button", { type: "button", className: "sp-go", onclick: () => this.home() }, t("Menüye dön"))),
       weekChart(this.deps.spor(), new Date()),
     ]);
   }

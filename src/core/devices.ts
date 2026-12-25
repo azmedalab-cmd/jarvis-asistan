@@ -2,6 +2,7 @@ import type { DeviceStep, Routine, ScreenInfo, Step, StepAction } from "./types"
 import { parseVolume } from "./actions";
 import { takeScreen } from "./screens";
 import { fold } from "./text";
+import { t, translated } from "../i18n";
 
 /** Masadaki cihazlar: ekranlar, ses çıkışı, mikrofon, OBS, fare ışığı ve kamera. */
 
@@ -12,7 +13,7 @@ export interface SoundOutput {
   connected: boolean;
 }
 
-/** Bilgisayara bağlı, Jarvis'in yönetebildiği cihazlar */
+/** Bilgisayara bağlı, Velmor'un yönetebildiği cihazlar */
 export interface Setup {
   outputs: SoundOutput[];
   /** Işığı değişebilen fare var mı */
@@ -21,7 +22,7 @@ export interface Setup {
 
 // ---- Değerler ----
 
-export const COLORS: [string, string, [number, number, number], RegExp][] = [
+export const COLORS: [string, string, [number, number, number], RegExp][] = translated([
   ["mavi", "Mavi", [0, 80, 255], /^(mavi\w*|blau|blue)$/],
   ["turkuaz", "Turkuaz", [0, 220, 255], /^(turkuaz\w*|camgobegi|turkis|cyan)$/],
   ["kirmizi", "Kırmızı", [255, 0, 0], /^(kirmizi\w*|rot|red)$/],
@@ -32,7 +33,7 @@ export const COLORS: [string, string, [number, number, number], RegExp][] = [
   ["sari", "Sarı", [255, 190, 0], /^(sari\w{0,3}|gelb|yellow)$/],
   ["beyaz", "Beyaz", [255, 255, 255], /^(beyaz\w*|weiss|white)$/],
   ["kapat", "Kapalı", [0, 0, 0], /^(kapa\w*|sondur\w*|aus|off)$/],
-];
+]);
 
 export function parseColor(value: string): { name: string; rgb: [number, number, number] } | null {
   const hex = /^#?([0-9a-f]{6})$/i.exec(value.trim());
@@ -92,7 +93,7 @@ export function findOutput(said: string, outputs: SoundOutput[]): SoundOutput | 
 
 // ---- Mod düzenleyicideki adları ----
 
-export const DEVICE_LABEL: Record<DeviceStep | "lock", string> = {
+export const DEVICE_LABEL: Record<DeviceStep | "lock", string> = translated({
   brightness: "Ekran parlaklığı",
   screens: "Ekranları kapat / aç",
   screen_input: "Monitör girişi",
@@ -102,17 +103,17 @@ export const DEVICE_LABEL: Record<DeviceStep | "lock", string> = {
   mouse_light: "Fare ışığı",
   camera: "Kamera",
   lock: "Bilgisayarı kilitle",
-};
+});
 
-export const DEVICE_CHOICES: Partial<Record<StepAction, [string, string][]>> = {
-  screens: [["off", "Kapat (fareyi oynatınca açılır)"], ["on", "Aç"]],
+export const DEVICE_CHOICES: Partial<Record<StepAction, [string, string][]>> = translated({
+  screens: [["off", "Kapat (fareyi oynatınca açılır)"], ["on", "Aç¦cihaz"]],
   screen_input: INPUTS.map(([id, label]) => [id, label]),
-  mic: [["mute", "Kapat"], ["unmute", "Aç"]],
+  mic: [["mute", "Kapat¦cihaz"], ["unmute", "Aç¦cihaz"]],
   obs: [["start", "Kaydı başlat"], ["stop", "Kaydı durdur"]],
   mouse_light: [...COLORS.map(([id, label]): [string, string] => [id, label]), ["normal", "Farenin kendi rengi"]],
-  camera: [["on", "Aç"], ["off", "Kapat"], ["hands_on", "El kontrolünü aç"], ["hands_off", "El kontrolünü kapat"], ["guard_on", "Nöbet tut"], ["guard_off", "Nöbeti bitir"]],
+  camera: [["on", "Aç¦cihaz"], ["off", "Kapat¦cihaz"], ["hands_on", "El kontrolünü aç"], ["hands_off", "El kontrolünü kapat"], ["guard_on", "Nöbet tut"], ["guard_off", "Nöbeti bitir"]],
   lock: [["now", "Şimdi kilitle"]],
-};
+});
 
 // ---- Söylenen cümle ----
 
@@ -216,6 +217,8 @@ const CAMERA: [RegExp, string][] = [
   [/^(?:nobet tut|nobete basla|nobeti baslat|(?:odaya|odama) (?:goz kulak ol|bak|dikkat et)|(?:odayi|odami) (?:izle|koru|gozetle))$/, "guard_on"],
   [/^(?:nobeti (?:bitir|birak|durdur|kapat)|(?:odayi|odami) izlemeyi birak)$/, "guard_off"],
   [/^(?:(?:odayi|odami|mobilyalari|esyalari|mobilyalarimi|esyalarimi|etrafi)(?: \S+)? (?:tara|incele)|(?:odada|odamda|etrafta|kamerada)(?: hangi)? (?:ne|neler|esyalar|mobilyalar)(?: \S+)? (?:var|goruyorsun|gorunuyor)|(?:ne|neler) goruyorsun)$/, "scan"],
+  [/^(?:beni|kendimi|yuzumu) (?:bana )?goster$|^kendimi gormek istiyorum$|^ayna(?:yi)? (?:ac|goster)$|^(?:zeig mich|show me myself|open the mirror)$/, "show"],
+  [/^(?:beni|kendimi|yuzumu) (?:gizle|gosterme)$|^ayna(?:yi)? (?:kapat|gizle)$|^(?:close the mirror|spiegel aus)$/, "hide"],
   [/^(?:nasil gorunuyorum|yuzum nasil(?: gorunuyor)?|(?:mimigim|yuz ifadem|suratim) nasil|(?:yuzume|mimigime|suratima) bak|gulumsuyor muyum)$/, "face"],
   [/^(?:(?:hangi|ne|tum|butun) )?(?:el )(?:hareket|isaret)(?:leri|lerini|lerin|ler)? (?:neler|nelerdir|ne|var|say|anlat|goster|listele)$|^(?:hangi|ne tur|tum) el (?:hareket|isaret)(?:leri|lerini|ler|i)? (?:var|taniyorsun|biliyorsun|anliyorsun|yapabilirim)$/, "moves"],
   [/^(?:beni gor(?:uyor|ebiliyor) musun|(?:(?:odada|kamerada) )?kimse var mi|(?:odada|kamerada) (?:kim var|(?:biri|birisi|hareket) var mi))$/, "who"],
@@ -228,8 +231,8 @@ function camera(t: string): Step | null {
 
 // ---- Hazır modlar ----
 
-export const WAKE_MODE = "Sistemleri uyandır";
-export const LEAVE_MODE = "Ben çıkıyorum";
+/** İki modun yazıları; `store.ts` dil değişince bunları da çevirir. */
+export const DEVICE_MODES = ["Sistemleri uyandır", "sistemler uyansın", "geri geldim", "Tüm sistemler çevrimiçi, efendim.", "Ben çıkıyorum", "ben gidiyorum", "ben kaçtım", "Görüşmek üzere, efendim."];
 
 /** Bir kez eklenen iki mod; kullanıcı düzenleyebilir ya da silebilir. Adımlar bilgisayardaki cihazlara göredir. */
 export function setupModes(setup: Setup, id: () => string): Routine[] {
@@ -239,22 +242,22 @@ export function setupModes(setup: Setup, id: () => string): Routine[] {
   return [
     {
       id: id(),
-      name: WAKE_MODE,
-      phrases: ["sistemler uyansın", "geri geldim"],
+      name: t("Sistemleri uyandır"),
+      phrases: [t("sistemler uyansın"), t("geri geldim")],
       steps: [
         { action: "screens", value: "on" },
         { action: "brightness", value: "100" },
         ...light("mavi"),
         ...(speaker ? [{ action: "audio_output", value: outputTitle(speaker.name) } as Step] : []),
-        { action: "say", value: "Tüm sistemler çevrimiçi, efendim." },
+        { action: "say", value: t("Tüm sistemler çevrimiçi, efendim.") },
       ],
     },
     {
       id: id(),
-      name: LEAVE_MODE,
-      phrases: ["ben gidiyorum", "ben kaçtım"],
+      name: t("Ben çıkıyorum"),
+      phrases: [t("ben gidiyorum"), t("ben kaçtım")],
       steps: [
-        { action: "say", value: "Görüşmek üzere, efendim." },
+        { action: "say", value: t("Görüşmek üzere, efendim.") },
         { action: "media", value: "stop" },
         ...light("kapat"),
         { action: "wait", value: "3" },

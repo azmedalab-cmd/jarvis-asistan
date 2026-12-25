@@ -22,6 +22,7 @@ import type { Platform } from "./platform";
 import { BrowserListener, MicError, WhisperEngine, WhisperListener, localModel, type Again, type Listener, type Who } from "./voice/listener";
 import { Speaker, readyPhrase } from "./voice/speaker";
 import { isStranger, type Heard } from "./voice/who";
+import { t } from "./i18n";
 
 /** off: mikrofon kapalı · lost: mikrofona ulaşılamıyor, yeniden deneniyor · waiting: adını bekliyor · hearing: komut bekliyor */
 export type Phase = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaking";
@@ -51,7 +52,7 @@ export interface Studio {
   /** Süren anlatımı bırakır. `stop`: kullanıcı "dur" dedi; spor da ara verir. */
   hush(stop?: boolean): void;
 }
-/** `stage`: spor, oyun, boyama ve duruş sözleri (`core/stage.ts`) */
+/** `stage`: spor, oyun ve duruş sözleri (`core/stage.ts`) */
 export type StudioWish = Wish | { do: "stage"; stage: StageWish };
 
 const RETRY_MS = 5000;
@@ -85,7 +86,7 @@ export class Assistant {
   private talkState = newTalk();
   micLevel = 0;
   private talkingUntil = 0;
-  /** Kullanıcı şu an Jarvis'e bir şey söylüyor; oyun ve spor sesleri susar. */
+  /** Kullanıcı şu an Velmor'a bir şey söylüyor; oyun ve spor sesleri susar. */
   get userTalking(): boolean {
     return Date.now() < this.talkingUntil && this.phase() === "hearing";
   }
@@ -109,7 +110,7 @@ export class Assistant {
       store,
       act: async (a) => {
         if (a.type === "camera") {
-          if (!this.camera) return { ok: false, message: "Kamera yalnızca bilgisayardaki uygulamada çalışır." };
+          if (!this.camera) return { ok: false, message: t("Kamera yalnızca bilgisayardaki uygulamada çalışır.") };
           if (a.value === "hands_on" || a.value === "hands_off") store.patchSettings({ handControl: a.value === "hands_on" });
           return this.camera.act(a.value);
         }
@@ -265,7 +266,7 @@ export class Assistant {
         this.closeMic();
         if (again) this.scheduleRetry();
         else this.update();
-        this.ui.error(again ? `${m} Yeniden deniyorum.` : m);
+        this.ui.error(again ? t`${m} Yeniden deniyorum.` : m);
       },
     };
     let listener: Listener;
@@ -324,7 +325,7 @@ export class Assistant {
     this.trustedUntil = this.hearingUntil;
   }
 
-  /** `asked`: süreyi Jarvis ya da kullanıcı açtı; değilse yalnızca konuşma sürdüğü için uzuyordur. */
+  /** `asked`: süreyi Velmor ya da kullanıcı açtı; değilse yalnızca konuşma sürdüğü için uzuyordur. */
   private openHearing(ms: number, asked = true): void {
     this.hearingUntil = Date.now() + ms;
     if (asked) this.askedUntil = this.hearingUntil;
@@ -376,7 +377,7 @@ export class Assistant {
     this.update();
     if (performance.now() - this.toldStranger > STRANGER_MS) {
       this.toldStranger = performance.now();
-      this.ui.info("Başka bir ses duydum, cevap vermedim. Siz söylediyseniz mikrofona dokunup yeniden söyleyin.");
+      this.ui.info(t("Başka bir ses duydum, cevap vermedim. Siz söylediyseniz mikrofona dokunup yeniden söyleyin."));
     }
     return true;
   }
@@ -389,7 +390,7 @@ export class Assistant {
     const command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
       if (STOP_WORDS.has(fold(command ?? text))) this.interrupt(true);
-      // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Jarvis'e söylenen.
+      // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Velmor'a söylenen.
       else if ((command !== null || !s.wakeWord) && !(await this.stranger(who))) {
         this.waiting = { raw: command ?? text, again, at: Date.now() };
         // Ses incelenirken iş bitmiş olabilir.
@@ -450,7 +451,7 @@ export class Assistant {
   /** `others`: konuşulan söz anlaşılmazsa aynı sesin diğer yazılışları */
   async submit(raw: string, others?: () => Promise<Hearing[]>): Promise<void> {
     const s = this.store.state.settings;
-    // Yazarken de "Jarvis, ..." denebilir.
+    // Yazarken de "Velmor, ..." denebilir.
     const text = withoutName(raw, s.assistantName);
     if (!text) return;
     if (this.busy || this.speaker.active) this.interrupt();
@@ -489,14 +490,14 @@ export class Assistant {
         talk: this.talkState,
         studio: this.studioLink(),
         others,
-        onFix: (heard, say) => this.ui.info(`“${heard}” sözünü “${say}” olarak anladım.`),
+        onFix: (heard, say) => this.ui.info(t`“${heard}” sözünü “${say}” olarak anladım.`),
         start: (routine) => this.start(routine),
       });
       if (abort.signal.aborted) return;
       if (local === null && connected) {
         const limit = await this.think(text, abort.signal, provider === "groq");
         if (!limit) return;
-        // Ücretsiz sınır doldu ya da bağlantı yok: anahtarsız Jarvis cevaplar.
+        // Ücretsiz sınır doldu ya da bağlantı yok: anahtarsız Velmor cevaplar.
         this.ui.info(limit);
         const context = { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: true, talk: this.talkState, studio: this.studioLink(), start: (r: Routine) => this.start(r) };
         const own = await runLocal(text, context);
@@ -533,7 +534,7 @@ export class Assistant {
       const wish = seen.wishes[0]!;
       if (wish.do !== "show") return false;
       this.store.log("user", text);
-      this.propose(`“${wish.what}” için Atölye'de 3D model arayayım mı?`, `${wish.what} 3D modelini göster`);
+      this.propose(t`“${wish.what}” için Atölye'de 3D model arayayım mı?`, `${wish.what} 3D modelini göster`);
       return true;
     }
     this.talkState.offer = undefined;
@@ -547,7 +548,7 @@ export class Assistant {
 
   /** Arama sürerken yeni söz söylenebilsin diye beklenmez. */
   private runStudio(wishes: StudioWish[]): void {
-    void this.studio!.run(wishes).catch((e) => this.ui.error(`Ekran açılamadı: ${e instanceof Error ? e.message : e}`));
+    void this.studio!.run(wishes).catch((e) => this.ui.error(t`Ekran açılamadı: ${e instanceof Error ? e.message : e}`));
   }
 
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
@@ -555,7 +556,7 @@ export class Assistant {
     const { lang, honorific } = this.store.state.settings;
     // Bilgi soruları internetten cevaplanır; bağlantı yokken "internette arayayım mı" demek anlamsızdır.
     if (lang === "tr" && globalThis.navigator?.onLine === false && isQuestion(text)) {
-      return `${["Şu an internet bağlantısı yok, bunu bu yüzden öğrenemiyorum", honorific].filter(Boolean).join(", ")}.`;
+      return `${[t("Şu an internet bağlantısı yok, bunu bu yüzden öğrenemiyorum"), honorific].filter(Boolean).join(", ")}.`;
     }
     if (lang === "tr") return unclear(text, { tools: this.tools, apps: this.apps, alone: true, talk: this.talkState });
     const sorry = { de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];
@@ -597,7 +598,7 @@ export class Assistant {
     }
   }
 
-  /** Sayaçlar kayıtta durur: Jarvis kapanıp açılsa da sürer, listeden silinen çalmaz. */
+  /** Sayaçlar kayıtta durur: Velmor kapanıp açılsa da sürer, listeden silinen çalmaz. */
   private watchTimers(): void {
     clearTimeout(this.nextTimer);
     const { timers } = this.store.state;

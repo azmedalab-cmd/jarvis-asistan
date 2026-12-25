@@ -1,34 +1,34 @@
-# JARVIS
+# Velmor
 
 Konuşarak kullandığınız kişisel asistan. Windows bilgisayara normal uygulama gibi kurulur, telefonda ana ekrana eklenir. Türkçe, Almanca ve İngilizce anlar ve konuşur. Mikrofon kullanamadığınızda yazabilirsiniz.
 
-**Ücretsizdir.** Modlar, uygulama açma, ses ve müzik, hatırlatıcılar, notlar, hesap ve Jarvis sesi için hesap ya da kart gerekmez. İsterseniz her konuda serbest sohbet için [kendi anahtarınızı](#serbest-sohbet-isteğe-bağlı) girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude Opus 5.6.
+**Ücretsizdir.** Modlar, uygulama açma, ses ve müzik, hatırlatıcılar, notlar, hesap ve Velmor sesi için hesap ya da kart gerekmez. İsterseniz her konuda serbest sohbet için [kendi anahtarınızı](#serbest-sohbet-isteğe-bağlı) girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude Opus 5.6.
 
 ## Bilgisayara kurma (Windows 10 ve 11)
 
-1. [JARVIS-Kurulum.exe](https://github.com/azmedalab-cmd/jarvis-asistan/releases/latest/download/JARVIS-Kurulum.exe) dosyasını indirin.
+1. [Velmor-Kurulum.exe](https://github.com/azmedalab-cmd/jarvis-asistan/releases/latest/download/Velmor-Kurulum.exe) dosyasını indirin.
 2. Dosyaya çift tıklayın. Windows "Bilgisayarınızı korudu" derse **Ek bilgi**, sonra **Yine de çalıştır** deyin. Uygulama ücretli bir imza sertifikası taşımadığı için bu uyarı çıkar.
-3. Masaüstündeki **JARVIS** simgesine tıklayın.
-4. **Jarvis sesini indir** düğmesine basın (bir kez, yaklaşık 400 MB).
+3. Masaüstündeki **Velmor** simgesine tıklayın.
+4. **Velmor sesini indir** düğmesine basın (bir kez, yaklaşık 400 MB).
 5. **Mikrofonu aç** düğmesine basın (ses tanıma da bir kez iner, Türkçe için 45 MB).
-6. "Jarvis, saat kaç?" deyin.
+6. "Velmor, saat kaç?" deyin.
 
-Mikrofonu bir kez açmanız yeter. Siz **Mikrofon açık** düğmesine basıp kapatana kadar Jarvis dinlemede kalır: pencereyi kapatsanız da saatin yanındaki simgede "Jarvis" demenizi bekler. Bilgisayar açılınca kendiliğinden başlaması için **Ayarlar, Genel, Windows ile başlat** kutusunu işaretleyin. `Ctrl+Alt+J` ad söylemeden dinletir. Tamamen kapatmak için simgeye sağ tıklayıp **Tamamen kapat** deyin.
+Mikrofonu bir kez açmanız yeter. Siz **Mikrofon açık** düğmesine basıp kapatana kadar Velmor dinlemede kalır: pencereyi kapatsanız da saatin yanındaki simgede "Velmor" demenizi bekler. Bilgisayar açılınca kendiliğinden başlaması için **Ayarlar, Genel, Windows ile başlat** kutusunu işaretleyin. `Ctrl+Alt+J` ad söylemeden dinletir. Tamamen kapatmak için simgeye sağ tıklayıp **Tamamen kapat** deyin.
 
 ## Telefona kurma
 
 1. Telefonda [azmedalab-cmd.github.io/jarvis-asistan](https://azmedalab-cmd.github.io/jarvis-asistan/) adresini açın.
 2. Android: Chrome menüsünden **Uygulamayı yükle**. iPhone: Safari'de **Paylaş**, sonra **Ana Ekrana Ekle**.
 
-Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez. Jarvis telefonda site ve bağlantı açar, hatırlatır, not alır ve cevap verir. Telefon, ekran kapanınca ya da başka uygulamaya geçince web uygulamasının mikrofonunu durdurur; arka planda dinleme yalnızca bilgisayarda çalışır.
+Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez. Velmor telefonda site ve bağlantı açar, hatırlatır, not alır ve cevap verir. Telefon, ekran kapanınca ya da başka uygulamaya geçince web uygulamasının mikrofonunu durdurur; arka planda dinleme yalnızca bilgisayarda çalışır.
 
 ## Neler söyleyebilirsiniz
 
 | İstek | Örnek |
 |---|---|
-| Mod çalıştırma | "Jarvis, oyun modunu etkinleştir" |
+| Mod çalıştırma | "Velmor, oyun modunu etkinleştir" |
 | Modu bitirme | "Modu bitir", "Oyun modunu kapat" |
-| Mod oluşturma | "Jarvis, ders modu oluştur, VS Code'u aç, sesi 20 yap" |
+| Mod oluşturma | "Velmor, ders modu oluştur, VS Code'u aç, sesi 20 yap" |
 | Uygulama ve site | "Spotify'ı aç", "Chrome'u kapat", "YouTube'da lofi ara" |
 | Ekran seçme | "2. ekranımda Discord'u aç", "Chrome'u sol ekrana taşı" |
 | Tarayıcıda site | "Chrome'da YouTube'u aç", "trendyol.com'u aç" |
@@ -47,7 +47,7 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Görünüm ve küre | "Ultron görünümünü aç", "Ultron'un yüzünü göster", "Ultron rengi mavi olsun", "Normal görünümüne dön", "Küreyi gizle", "Küreyi göster" |
 | Bilgisayar bakımı | "Bilgisayarım neden yavaş?", "En çok yer kaplayanlar neler?", "Geçici dosyaları temizle", "Başlangıçta neler açılıyor?" |
 | Duruş | "Duruşumu takip et", "Duruş takibini kapat" |
-| Boyama ve oyun | "Boyama aç", "Kırmızıyla çiz", "Silgi", "Geri al", "Kaydet", "Balon patlatma oyna", "Rekorum kaç?", "Bir daha" |
+| Oyun | "Balon patlatma oyna", "Rekorum kaç?", "Bir daha" |
 | Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |
 | Not ve hafıza | "Şunu hatırla, annemin doğum günü 5 Mart", "Annemin doğum günü ne zaman?" |
 | Bilgi | "Saat kaç?", "Pil ne kadar?", "12 çarpı 7", "Atatürk kimdir?", "Dolar kaç lira?" |
@@ -58,15 +58,15 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 
 "Modu bitir" deyince modun açtığı uygulamalar kapanır, kapattıkları yeniden açılır, ses, güç modu, ekran parlaklığı, ses çıkışı, mikrofon ve fare ışığı eski hâline döner. Moddan önce zaten açık olan uygulamalara dokunulmaz.
 
-Jarvis bir sözü yanlış duyarsa sese en yakın komutu ya da modu bulur; emin değilse "Şunu mu demek istediniz?" diye sorar. "Evet" dediğinizde ya da "Hayır, … dedim" diye düzelttiğinizde bunu aklında tutar. Öğrendikleri Ayarlar, Hakkımda bölümünde görünür ve silinebilir.
+Velmor bir sözü yanlış duyarsa sese en yakın komutu ya da modu bulur; emin değilse "Şunu mu demek istediniz?" diye sorar. "Evet" dediğinizde ya da "Hayır, … dedim" diye düzelttiğinizde bunu aklında tutar. Öğrendikleri Ayarlar, Hakkımda bölümünde görünür ve silinebilir.
 
 Kamera yalnızca bilgisayarda ve siz açınca çalışır. Görüntü bilgisayarınızda işlenir, kaydedilmez ve hiçbir yere gönderilmez; ilk açılışta tanıma dosyaları bir kez iner (19 MB). Elinizle imleci gezdirebilir, tıklayabilir ve müziği yönetebilirsiniz; hareketlerin listesi **Ayarlar, Kamera** bölümündedir. Fare ışığı ışıklı Logitech farelerde, ekran kaydı OBS Studio kuruluysa çalışır.
 
 **Atölye** (yalnızca bilgisayarda) 3D modelleri kamera görüntünüzün üstünde hologram gibi gösterir. Modeli elinizle tutup çevirir, iki elle büyütür, iki elinizi açarak parçalarına ayırırsınız; kamera yoksa fareyle de çalışır. Yazdığınız ya da söylediğiniz şey internette aranır, birden çok sonuç varsa en çok üç seçenek sorulur. "Bilgisayarımı göster" işlemci, bellek ve disk durumunu canlı gösterir.
 
-Bir oyun ya da tam ekran uygulama açılınca Jarvis kamera ve animasyonları yavaşlatır, oyun kapanınca ne kadar oynadığınızı söyler. İkisi de **Ayarlar, Genel** bölümünden kapatılabilir. Kamera açıkken masaya döndüğünüzde sizi karşılamasını **Ayarlar, Kamera** bölümünden açabilirsiniz.
+Bir oyun ya da tam ekran uygulama açılınca Velmor kamera ve animasyonları yavaşlatır, oyun kapanınca ne kadar oynadığınızı söyler. İkisi de **Ayarlar, Genel** bölümünden kapatılabilir. Kamera açıkken masaya döndüğünüzde sizi karşılamasını **Ayarlar, Kamera** bölümünden açabilirsiniz.
 
-Jarvis konuşurken kendi sesini duymamak için dinlemez; sözünü bitirmesini bekleyin ya da `Ctrl+Alt+J` ile susturup konuşun.
+Velmor konuşurken kendi sesini duymamak için dinlemez; sözünü bitirmesini bekleyin ya da `Ctrl+Alt+J` ile susturup konuşun.
 
 İstediğiniz kadar mod ekleyebilirsiniz. Ayarlar, Modlar bölümünden de eklenip düzenlenir. Adım olarak Chrome gibi bir tarayıcı seçerseniz altında açılacak siteyi, birden çok ekranınız varsa hangi ekranda açılacağını da seçebilirsiniz.
 
@@ -75,7 +75,7 @@ Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da an
 ## Ayarlarda neler var
 
 - **Genel:** ad, dil, hitap ve isteğe bağlı konum. Konum yalnızca hava, gün doğumu, gün batımı ve yerel haberler içindir.
-- **Ses:** mikrofon, hoparlör, Jarvis'in sesi ve hızı.
+- **Ses:** mikrofon, hoparlör, Velmor'un sesi ve hızı.
 - **Modlar:** kendi komutlarınız.
 - **Ekranlar:** hangi ekranın kaç numara olduğu ve adı. **Hangisi hangisi, göster** düğmesi her ekranda numarasını gösterir.
 - **Kamera:** kamera seçimi, el kontrolü ve el hareketleri.
@@ -91,12 +91,12 @@ Bilgisayarda konuşmanız cihazdan çıkmadan yazıya çevrilir. Telefonda ise t
 
 ## Serbest sohbet (isteğe bağlı)
 
-Jarvis anahtarsız çalışır. Her konuda sohbet isterseniz **Ayarlar, Genel** bölümüne iki anahtardan birini yapıştırın; hangisi olduğunu kendisi anlar. Anahtar yalnızca o cihazda durur, bilgisayarda şifreli saklanır. Silerseniz Jarvis yeniden kendi bildikleriyle çalışır.
+Velmor anahtarsız çalışır. Her konuda sohbet isterseniz **Ayarlar, Genel** bölümüne iki anahtardan birini yapıştırın; hangisi olduğunu kendisi anlar. Anahtar yalnızca o cihazda durur, bilgisayarda şifreli saklanır. Silerseniz Velmor yeniden kendi bildikleriyle çalışır.
 
 ### Groq: ücretsiz kotalı
 
 - [console.groq.com](https://console.groq.com/keys) adresinden alınır, kart istemez. Hesap için 18 yaş gerekir; Groq bu hizmeti geliştiriciler için sunar.
-- Dakikalık ve günlük sınırı vardır. Sınır dolunca ücret kesilmez, Jarvis o sırada kendi bildikleriyle cevap verir. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz.
+- Dakikalık ve günlük sınırı vardır. Sınır dolunca ücret kesilmez, Velmor o sırada kendi bildikleriyle cevap verir. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz.
 - Sorularınız, Hakkımda kutusu, konumunuz, modlarınız ve hafızadaki notlar Groq'a (ABD) gider. Groq bunları model eğitiminde kullanmadığını yazıyor. Ekrandaki yazı, pano, takvim ve kurulu uygulamalar gönderilmez.
 - İnternette arama yapmaz.
 
@@ -119,7 +119,7 @@ npm install
 npm start          # masaüstü uygulaması
 npm run dev        # tarayıcıda telefon sürümü
 npm test
-npm run dist       # release/JARVIS-Kurulum.exe
+npm run dist       # release/Velmor-Kurulum.exe
 ```
 
 ## Kullanılan açık kaynaklar

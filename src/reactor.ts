@@ -1,6 +1,5 @@
 import type { Phase } from "./assistant";
-import type { Settings } from "./core/types";
-import { Ultron } from "./ultron";
+import { figureOf, skinKey, type Figure, type Skin } from "./velmor";
 
 type Rgb = [number, number, number];
 
@@ -57,13 +56,13 @@ export interface ReactorState {
   /** Oyun ya da tam ekran uygulama açık */
   light?: boolean;
   /** Ayardan seçilen görünüş */
-  skin: Pick<Settings, "look" | "ultronColor">;
-  /** Bir mod ya da Pilot çalışıyor; Ultron'un halkaları döner. */
+  skin: Skin;
+  /** Bir mod ya da Pilot çalışıyor; Ultron'un halkaları, Velmor'un irisi döner. */
   working: boolean;
 }
 
-/** Gizliyken hiç kare istemez, `wake` yeniden başlatır. `alert`: kısa süre kırmızı yanar. */
-export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState): { wake(): void; alert(): void } {
+/** Gizliyken hiç kare istemez, `wake` yeniden başlatır. `alert`: kısa süre kırmızı yanar. `drift`: her çizimde, geçen saniyeyle çağrılır */
+export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState, drift: (seconds: number) => void = () => {}): { wake(): void; alert(): void } {
   const g = canvas.getContext("2d")!;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const now: Look = { ...LOOK.off, color: [...LOOK.off.color] };
@@ -74,13 +73,16 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
   let last = performance.now();
   let running = true;
   let size = 0;
+  let box = { width: 0, height: 0 };
   /** Boyut değişince tuval silinir; hareketsizken de yeniden çizilmeli */
   let stale = true;
-  /** Yalnızca Ultron görünümü seçiliyken vardır. */
-  let ultron: Ultron | undefined;
+  /** Reaktör görünüşünde yoktur; o burada çizilir. */
+  let figure: Figure | undefined;
+  let worn = "";
 
   new ResizeObserver(([entry]) => {
-    size = entry!.contentRect.width;
+    box = entry!.contentRect;
+    size = Math.min(box.width, box.height);
     stale = true;
   }).observe(canvas);
 
@@ -104,13 +106,11 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
 
   function draw(): void {
     const dpr = Math.min(2, devicePixelRatio || 1);
-    const pixels = Math.round(size * dpr);
-    if (canvas.width !== pixels) canvas.width = canvas.height = pixels;
-    if (ultron) {
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, size, size);
-      return ultron.draw(g, size);
-    }
+    const [wide, high] = [Math.round(box.width * dpr), Math.round(box.height * dpr)];
+    if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, box.width, box.height);
+    if (figure) return figure.draw(g, box.width, box.height);
     const mix = Math.min(1, alarm * 1.6);
     const rgb = now.color.map((v, i) => Math.round(v + (ALARM[i]! - v) * mix)).join(",");
     const paint = (a: number) => `rgba(${rgb},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
@@ -119,9 +119,7 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
     const coil = Math.max(now.coil, mix * 0.7);
     const core = Math.max(now.core - 0.22 * breath, mix * 0.7);
 
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, size, size);
-    g.translate(size / 2, size / 2);
+    g.translate(box.width / 2, box.height / 2);
 
     const ring = (r: number, from: number, to: number, width: number, alpha: number) => {
       g.strokeStyle = paint(alpha);
@@ -263,14 +261,16 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
     // Karenin saati, `rest` içinde okunan saatten bir an geride olabilir; eksi süre çizimi bozup durduruyordu.
     const dt = Math.min(0.1, Math.max(0, time - last) / 1000);
     last = time;
-    const { look, ultronColor } = state.skin;
-    if (look === "reactor") ultron = undefined;
-    else if (ultron?.shape !== look || ultron.color !== ultronColor) ultron = new Ultron(look, ultronColor);
-    const rested = ultron?.step(state.phase, state.level, state.working, dt, calm.matches) ?? true;
+    if (worn !== skinKey(state.skin)) {
+      worn = skinKey(state.skin);
+      figure = figureOf(state.skin);
+    }
+    const rested = figure?.step(state.phase, state.level, state.working, dt, calm.matches) ?? true;
     const arrived = settle(LOOK[state.phase], still ? 0 : state.level, dt) && rested;
     alarm = Math.max(0, alarm - dt / ALARM_SECONDS);
     if (!calm.matches) {
       clock += dt;
+      if (!still) drift(clock);
       angle = (angle + dt * now.spin) % TURN;
       // Dururken halka simgedeki duruşuna döner.
       if (still) angle += (Math.round(angle / (TURN / 3)) * (TURN / 3) - angle) * Math.min(1, dt * 7);
@@ -290,7 +290,7 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
 
   /** Mikrofon kapalıyken resim değişmez: hiç çizilmez, yalnızca durum yoklanır. */
   function rest(): void {
-    const key = ({ phase, working, skin }: ReactorState) => `${phase} ${working} ${skin.look} ${skin.ultronColor}`;
+    const key = ({ phase, working, skin }: ReactorState) => `${phase} ${working} ${skinKey(skin)}`;
     const before = key(read());
     const look = () => {
       const state = read();
@@ -313,7 +313,7 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
     },
     alert() {
       alarm = 1;
-      ultron?.alert();
+      figure?.alert();
     },
   };
 }

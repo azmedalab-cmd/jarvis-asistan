@@ -47,9 +47,9 @@ export const COMMANDS = [
 export const WORKSHOP = [
   "atölyeyi aç", "atölyeyi kapat", "atölyeden çık", "bana bir motor göster", "örnek motor", "parçalarına ayır", "geri topla", "hepsini sıfırla", "hologramları kaldır",
   "bilgisayarımı göster", "bunu anlat", "sunumu başlat", "sunumu durdur", "bu parça ne",
-  // Spor, oyun, boyama ve duruş (`stage.ts`)
+  // Spor, oyun ve duruş (`stage.ts`)
   "biceps çalışalım", "omuz açma yapalım", "squat yapalım", "lunge yapalım", "şınav çekelim", "plank yapalım", "bugünkü sporu başlat", "spor ekranını aç", "sporu kapat", "kaç tekrar yaptım", "kaç set kaldı",
-  "doğru mu yapıyorum", "duruşumu takip et", "duruş takibini kapat", "boyama aç", "oyun ekranını aç", "balon patlatma oyna", "meyve kesme oyna", "geri al",
+  "doğru mu yapıyorum", "duruşumu takip et", "duruş takibini kapat", "oyun ekranını aç", "balon patlatma oyna", "meyve kesme oyna", "geri al",
 ];
 
 /** Zıt işler: "müziği kapat" hiçbir zaman "müziği başlat" olarak düzeltilmez. */
@@ -243,7 +243,7 @@ function respell(text: string, state: World["state"], apps: string[]): { text: s
 
 /** "Hayır, Spotify dedim", "Developer modu demek istedim" → söylenmek istenen */
 export function correction(text: string): string | null {
-  const m = /^(?:(?:hayır|hayir|yok|yanlış|yanlis|olmadı|öyle değil)[\s,.!]+)*(.+?)[\s,"”]+(?:dedim|demek istedim|demek istiyorum|demek istemiştim|diyecektim|demiştim)(?: (?:sana|jarvis|ben))?[.!]*$/iu.exec(text.trim());
+  const m = /^(?:(?:hayır|hayir|yok|yanlış|yanlis|olmadı|öyle değil)[\s,.!]+)*(.+?)[\s,"”]+(?:dedim|demek istedim|demek istiyorum|demek istemiştim|diyecektim|demiştim)(?: (?:sana|jarvis|velmor|ben))?[.!]*$/iu.exec(text.trim());
   const meant = m?.[1]?.replace(/^[“"]|[”"]$/g, "").replace(/^ben /i, "").trim();
   return !meant || /(^|\s)(ne|neler|öyle|böyle)$/i.test(meant) ? null : meant;
 }

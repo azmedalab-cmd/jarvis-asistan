@@ -62,7 +62,7 @@ export class ActivityWatch {
       const front = await this.agent.call<Front | null>({ cmd: "front" });
       if (run !== this.run) return;
       const before = this.activity.pace;
-      // Jarvis'in kendi penceresi hiçbir şeyi değiştirmez.
+      // Velmor'un kendi penceresi hiçbir şeyi değiştirmez.
       const played = this.activity.look(front && front.pid !== process.pid ? front : null, this.games, alive, Date.now());
       if (played) this.news({ pace: this.activity.pace, played, recorded: await this.recordedSince(played.since) });
       else if (this.activity.pace !== before) this.news({ pace: this.activity.pace });

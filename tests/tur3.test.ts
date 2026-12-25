@@ -6,8 +6,8 @@ import { newTalk } from "../src/core/talk";
 import type { ToolContext } from "../src/core/tools";
 import list from "./anlama/tur3.json";
 
-/** Kodu görmeyen birinin yazdığı 227 söz: her biri doğru işe gitmeli, tuzaklar ekranlara gitmemeli. */
-const VIEW: Record<string, StageView> = { ana: {}, spor: { spor: "train" }, boyama: { oyun: "paint" }, oyun: { oyun: "game" } };
+/** Kodu görmeyen birinin yazdığı 206 söz: her biri doğru işe gitmeli, tuzaklar ekranlara gitmemeli. */
+const VIEW: Record<string, StageView> = { ana: {}, spor: { spor: "train" }, oyun: { oyun: "game" } };
 const DESKTOP = /^(pilot|ekran|hatirlat|ozet|takvim|bakim|pano|kure)/;
 
 function stageLabel(w: StageWish | null): string {
@@ -18,12 +18,7 @@ function stageLabel(w: StageWish | null): string {
     const names: Record<string, string> = { open: "ac", today: "bugun", count: "sayi", left: "kalan", pause: "dur", resume: "devam", skip: "gec", week: "hafta", plan: "program", close: "kapat" };
     return `spor-${names[w.do] ?? w.do}`;
   }
-  if (w.to === "oyun") return w.do === "play" ? `oyun:${w.id}` : `oyun-${{ open: "ac", again: "tekrar", record: "rekor", close: "kapat", menu: "menu", drop: "birak", back: "don" }[w.do]}`;
-  if (w.do === "open") return "boyama";
-  const { use } = w;
-  if (use.do === "color") return `boya-renk:${use.name.toLocaleLowerCase("tr").replace("koyu ", "")}`;
-  if (use.do === "tool") return `boya-${{ eraser: "silgi", brush: "firca", bucket: "kova" }[use.tool]}`;
-  return `boya-${{ undo: "geri", clear: "temizle", save: "kaydet", size: "kalinlik", page: "sayfa", pages: "sayfalar" }[use.do]}`;
+  return w.do === "play" ? `oyun:${w.id}` : `oyun-${{ open: "ac", again: "tekrar", record: "rekor", close: "kapat", menu: "menu" }[w.do]}`;
 }
 
 const NOW = new Date(2026, 11, 25, 15);
@@ -53,7 +48,7 @@ async function desktopLabel(text: string, wanted: string): Promise<string> {
 }
 
 describe("3. turun sözleri", () => {
-  it("spor, oyun, boyama, duruş ve tuzaklar", () => {
+  it("spor, oyun, duruş ve tuzaklar", () => {
     const wrong = list.flatMap(({ durum, soz, beklenen }) => {
       const got = stageLabel(stageWish(soz, VIEW[durum]!));
       return got === (DESKTOP.test(beklenen) ? "jarvis" : beklenen) ? [] : [`${soz} → ${got}, beklenen ${beklenen}`];

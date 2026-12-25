@@ -5,6 +5,7 @@ import { createGunzip } from "node:zlib";
 import { build, HEAD, jsonLength, plan, type Plan } from "../src/atolye/glb";
 import type { Credit, Found, Search } from "../src/atolye/types";
 import { fold } from "../src/core/text";
+import { t } from "../src/i18n";
 
 /**
  * Atölye'nin 3D modelleri. Arama Sketchfab'ın herkese açık aramasında yapılır; dosyalar aynı modellerin açık lisanslı
@@ -71,7 +72,7 @@ export class Models {
 
   /** `asked`: sonraki aramada doğrudan bu gelsin diye saklanan söz */
   async load(id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> {
-    if (!/^[0-9a-f]{32}$/.test(id)) throw new Error("Bu model açılamaz.");
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new Error(t("Bu model açılamaz."));
     const key = fold(String(asked)).slice(0, 80);
     const file = path.join(this.folder, `${id}.glb`);
     const known = (await this.saved()).find((s) => s.id === id);
@@ -83,7 +84,7 @@ export class Models {
       return { bytes, credit: creditOf(known) };
     }
     const found = this.hits.get(id);
-    if (!found) throw new Error("Bu modeli önce aramak gerekiyor.");
+    if (!found) throw new Error(t("Bu modeli önce aramak gerekiyor."));
     const { url, plan: p } = this.plans.get(id) ?? (await this.open(id, folderOf(await this.objaverse(), id)));
     const chunks = await this.pieces(url, p);
     const bytes = build(p, (v) => {
@@ -106,17 +107,17 @@ export class Models {
     let url = address;
     for (let hop = 0; hop < 5; hop++) {
       const u = new URL(url);
-      if (u.protocol !== "https:" || !HOSTS.test(u.hostname)) throw new Error("Bu adres okunamaz.");
+      if (u.protocol !== "https:" || !HOSTS.test(u.hostname)) throw new Error(t("Bu adres okunamaz."));
       const res = await this.fetcher(url, { headers: { ...AGENT, ...headers }, redirect: "manual", credentials: "omit", signal: AbortSignal.timeout(ms) });
       const to = res.status >= 300 && res.status < 400 && res.headers.get("location");
       if (!to) {
-        if (!res.ok) throw new Error(`Kaynak cevap vermedi (${res.status}).`);
+        if (!res.ok) throw new Error(t`Kaynak cevap vermedi (${res.status}).`);
         return { res, url };
       }
       await res.body?.cancel();
       url = new URL(to, url).href;
     }
-    throw new Error("Kaynak cevap vermedi.");
+    throw new Error(t("Kaynak cevap vermedi."));
   }
 
   /** Bağlantı ara sıra bir an kopuyor; aynı istek biraz sonra yeniden denenince geliyor. */
@@ -133,20 +134,20 @@ export class Models {
   private async bytes(url: string, from: number, length: number): Promise<{ bytes: Uint8Array; total: number; url: string }> {
     const { res, url: at } = await this.request(url, { range: `bytes=${from}-${from + length - 1}` }, 60_000);
     const total = Number(res.headers.get("content-range")?.split("/")[1]);
-    if (res.status !== 206 || !(total > 0)) throw new Error("Kaynak cevap vermedi.");
+    if (res.status !== 206 || !(total > 0)) throw new Error(t("Kaynak cevap vermedi."));
     const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.byteLength !== Math.min(length, total - from)) throw new Error("Model yarım geldi.");
+    if (bytes.byteLength !== Math.min(length, total - from)) throw new Error(t("Model yarım geldi."));
     return { bytes, total, url: at };
   }
 
   /** Modelin başlığını okur: açılabiliyor mu, kaç parça, hangi baytlar gerekli? */
   private async open(id: string, folder: number | null): Promise<{ url: string; plan: Plan }> {
-    if (folder === null) throw new Error("Bu model indirilemiyor.");
+    if (folder === null) throw new Error(t("Bu model indirilemiyor."));
     const head = await this.bytes(`${OBJAVERSE}/glbs/000-${String(folder).padStart(3, "0")}/${id}.glb`, 0, FIRST);
     const length = jsonLength(head.bytes);
     const json = head.bytes.byteLength >= HEAD + length ? head.bytes.subarray(HEAD, HEAD + length) : (await this.bytes(head.url, HEAD, length)).bytes;
     const p = plan(json, head.total);
-    if (p.bytes > MAX_BYTES) throw new Error("Bu model çok büyük.");
+    if (p.bytes > MAX_BYTES) throw new Error(t("Bu model çok büyük."));
     const opened = { url: head.url, plan: p };
     this.plans.set(id, opened);
     return opened;
@@ -159,7 +160,7 @@ export class Models {
       if (last && v.from - last.to < GAP) last.to = Math.max(last.to, v.from + v.length);
       else spans.push({ from: v.from, to: v.from + v.length });
     }
-    if (spans.reduce((n, s) => n + s.to - s.from, 0) > MAX_BYTES * 1.5) throw new Error("Bu model çok büyük.");
+    if (spans.reduce((n, s) => n + s.to - s.from, 0) > MAX_BYTES * 1.5) throw new Error(t("Bu model çok büyük."));
     const out: { from: number; bytes: Uint8Array }[] = [];
     const next = async (): Promise<void> => {
       for (let s = spans.shift(); s; s = spans.shift()) {
@@ -226,7 +227,7 @@ export class Models {
       }
       rest = text.slice(Math.max(end, text.length - 100));
     }
-    if (keys.length < 1000) throw new Error("Model listesi okunamadı.");
+    if (keys.length < 1000) throw new Error(t("Model listesi okunamadı."));
     const index = Float64Array.from(keys).sort();
     await write(file, new Uint8Array(index.buffer));
     return index;

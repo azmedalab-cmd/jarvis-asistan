@@ -5,6 +5,7 @@ import { fadeOut } from "./voice/speaker";
 import { LADDER, TONES, type Tone } from "./voice/tones";
 import type { ToneOut } from "./voice/tones.worker";
 import workerUrl from "./voice/tones.worker?worker&url";
+import { t } from "./i18n";
 
 /** Bundan kısa süren düşünme duyurulmaz; ücretsiz komutlar anında cevaplanır. */
 const THINK_MS = 450;
@@ -57,7 +58,7 @@ const SPOR: Record<Parameters<SporSound>[0], Tone> = { ready: "sporReady", rep: 
 /**
  * Düğme ve arayüz sesleri. Bu dosya Ses ajanınındır (bkz. AJANLAR.md); `main.ts` açılışta bir kez çağırır.
  * Sesler ekrandaki değişimi izler, tıpkı `motion.ts` gibi: animasyon ne zaman başlarsa ses de o zaman başlar.
- * Jarvis konuşurken ve kullanıcıyı dinlerken arayüz sessizdir.
+ * Velmor konuşurken ve kullanıcıyı dinlerken arayüz sessizdir.
  */
 export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
   const { speaker } = assistant;
@@ -135,7 +136,7 @@ export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
     });
 
   function watchScreen(): void {
-    attribute(document.querySelector(".stage-actions")!, "aria-pressed", (el) => play(el.getAttribute("aria-pressed") === "true" ? "on" : "off"), true);
+    for (const box of document.querySelectorAll(".stage-actions, .bar-actions")) attribute(box, "aria-pressed", (el) => play(el.getAttribute("aria-pressed") === "true" ? "on" : "off"), true);
 
     let thinking: ReturnType<typeof setTimeout> | undefined;
     let spokeAt = -Infinity;
@@ -197,7 +198,7 @@ export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
         after(at - performance.now(), () => play(state === "ok" ? "step" : "stepBad", { rate }));
       }
       const title = moment.querySelector(".state");
-      if (records.some((r) => r.type === "childList" && r.target === title) && moment.dataset.state === "start" && title?.textContent !== "Başlıyor") {
+      if (records.some((r) => r.type === "childList" && r.target === title) && moment.dataset.state === "start" && title?.textContent !== t("Başlıyor")) {
         after(nextStep - performance.now(), () => play("modeReady"));
       }
     });
