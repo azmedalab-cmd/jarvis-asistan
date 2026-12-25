@@ -22,7 +22,7 @@ import { applySkin, colorOf } from "./look-settings";
 import { Aurora } from "./aurora";
 import { mirror } from "./camera/picture";
 import { edgeAllowed, EdgeLight } from "./edge";
-import { MODE_COLORS, openModeLight } from "./core/mode-color";
+import { MODE_COLORS, openModeLight, rgbOf } from "./core/mode-color";
 import { setupMotion } from "./motion";
 import { Orb } from "./orb";
 import { platform } from "./platform";
@@ -95,7 +95,7 @@ const floating = window.jarvis && new Orb(window.jarvis, async () => {
 /** Açık modun rengi; mod yoksa seçilen görünüşünki (Velmor'da mor) */
 const edgeColor = (): string => {
   const mode = openModeLight(store.state) ?? (s().look === "velmor" ? MODE_COLORS.purple : null);
-  return mode ? `rgb(${mode.light.join(" ")})` : colorOf(s()) || "#6fd8f7";
+  return mode ? rgbOf(mode) : colorOf(s()) || "#6fd8f7";
 };
 /** Başka program öndeyken Velmor konuşunca ekranın kenarları ışır. */
 const edge = window.jarvis && new EdgeLight(window.jarvis, () => ({

@@ -256,7 +256,8 @@ export class VelmorEye implements Figure {
     g.translate(BOX.x - BOX.width / 2, BOX.y - BOX.height / 2);
 
     g.globalAlpha = clamp(now.glow * 0.7 + level * 0.5);
-    put(parts.glow, 0, 0, 900 + 120 * level, 620 + 90 * level);
+    // Tuvalden taşmaz, yoksa kenarda düz bir çizgiyle kesilir.
+    put(parts.glow, BOX.width / 2 - BOX.x, BOX.height / 2 - BOX.y, BOX.width + 20, BOX.height + 10);
     g.globalAlpha = 1;
 
     if (lid < 0.99) {

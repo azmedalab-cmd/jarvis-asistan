@@ -1,4 +1,5 @@
 import type { Assistant, Phase } from "./assistant";
+import { openModeLight, rgbOf } from "./core/mode-color";
 import type { Store } from "./core/store";
 import type { Lang, Routine } from "./core/types";
 import { $, h, icon } from "./dom";
@@ -150,6 +151,8 @@ export function setupLook(store: Store, assistant: Assistant): Look {
   let shown = lang();
   function drawChip(): void {
     const now = store.state.active?.names.join(", ") ?? "";
+    const light = openModeLight(store.state);
+    if (light) chip.style.setProperty("--c", rgbOf(light));
     if (now === names && shown === lang()) return;
     shown = lang();
     if (!now && names) {
