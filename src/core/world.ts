@@ -205,7 +205,7 @@ export async function headlines(topic: string, lang: Lang, get: Fetcher, limit =
 
 const FILL = {
   weather:
-    /^(hava|havalar|nasil|durumu|durum|ne|bugun|bugunku|yarin|yarinki|obur|gun|kac|derece|olacak|olur|oluyor|mi|mu|yagmur|yagmurlu|kar|karli|yagacak|yagiyor|yagar|disarida|disari|su|an|simdi|var|soyle|soguk|sicak|semsiye|almali|miyim|lazim|gerekir|gerek|icin|wie|ist|wird|das|wetter|es|heute|morgen|ubermorgen|in|regnet|regnen|schneit|der|die|regen|grad|viel|viele|sind|what's|what|is|the|weather|like|today|tomorrow|will|it|rain|raining|how|for|be|temperature|day|after)$/,
+    /^(hava|havalar|nasil|durumu|durum|ne|bugun|bugunku|yarin|yarinki|obur|gun|kac|derece|olacak|olur|oluyor|mi|mu|yagmur|yagmurlu|kar|karli|yagacak|yagiyor|yagar|disarida|disarda|disari|su|an|simdi|var|soyle|soguk|sicak|semsiye|almali|miyim|lazim|gerekir|gerek|icin|wie|ist|wird|das|wetter|es|heute|morgen|ubermorgen|in|regnet|regnen|schneit|der|die|regen|grad|viel|viele|sind|what's|what|is|the|weather|like|today|tomorrow|will|it|rain|raining|how|for|be|temperature|day|after)$/,
   sun: /^(gunes|gunesin|gun|dogumu|dogusu|batimi|batisi|dogumunu|batimini|ne|zaman|saat|kacta|kac|dogar|doguyor|dogacak|batar|batiyor|batacak|bugun|yarin|obur|ve|mi|soyle|wann|geht|die|sonne|auf|unter|ist|sonnenaufgang|sonnenuntergang|heute|morgen|in|when|is|the|sunrise|sunset|does|sun|rise|set|what|time|today|tomorrow)$/,
   news: /^(haber|haberi|haberler|haberleri|haberlerini|haberlerde|son|dakika|gunun|bugunun|bugun|bugunku|oku|soyle|ver|goster|ac|ne|neler|var|oldu|oluyor|hakkinda|hakkindaki|ile|ilgili|uzerine|dair|anlat|getir|bana|guncel|genel|onemli|ara|mansetler|mansetleri|dunyada|nachrichten|die|der|aktuelle|aktuellen|neuesten|uber|zu|schlagzeilen|von|heute|gibt|es|was|news|the|about|on|latest|today's|headlines|what's|any|read|me|tell|show)$/,
 };
@@ -228,7 +228,8 @@ const NEWS = /\bhaber(i|ler\w*)?$|\bhaber(i|ler\w*)? (oku|soyle|ver|goster|ac|ne
 export function askedAbout(text: string): Question | null {
   const t = fold(text);
   const count = t.split(" ").length;
-  if (count > 10 || /\bhaber ver$/.test(t)) return null;
+  // "Ne haber?" haberleri değil, hâl hatır sorar.
+  if (count > 10 || /\bhaber ver$|^(selam |merhaba |hey )?ne haber( ya| kanka| dostum)?$/.test(t)) return null;
   const day = /\bobur gun\b|\bubermorgen\b|\bday after tomorrow\b/.test(t) ? 2 : /\byarin\w*\b|\bmorgen\b|\btomorrow\b/.test(t) ? 1 : 0;
   if (SUN.test(t)) {
     const rise = /dogum|dogus|dogar|doguyor|dogacak|aufgang|\bauf\b|rise/.test(t);

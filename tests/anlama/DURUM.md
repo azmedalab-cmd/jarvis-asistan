@@ -60,3 +60,18 @@ Bilinen sınır: Jarvis konuşurken mikrofon kapalıdır; anlatım sesle değil,
 Gerçek konuşmaya en yakın sayı 106'da 87'dir. 227 sözün hepsi `tur3.json` içindedir, `tests/tur3.test.ts` denetler. Düzeltmelerden sonra yeni bir tarafsız liste denenmedi.
 
 Uygulamada denendi (güvenli kopya, yazarak, kamera kapalı): spor, oyun, boyama, duruş sözleri; Groq anahtarını girme, cevap, sınır dolması ve silme (sahte sunucuyla). Denenmedi: gerçek mikrofon, Jarvis'in sesi, kamera açıkken tekrar sayma ve hoca sözleri, gerçek Groq anahtarı; Pilot ve ekran okuma sahte cevapla denendi.
+
+## 4. tur: yanlış yazılanı anlama (25 Aralık 2026)
+
+480 sözü kodu görmeyen yazdı; 161'i geliştirirken kullanıldı, 319'u düzeltici bitene kadar açılmadı. Sonuç, aynı sözün düzgün yazılmışınınkiyle karşılaştırılır. "Ölçülemedi": düzgün yazılmışını da Velmor bilmiyor; oranlara katılmaz.
+
+| Ölçüm | Önce | İlk karşılaşma (yalnızca açılmamış liste) | Düzeltmeden sonra |
+|---|---|---|---|
+| Türkçe, doğru | 124/270 (%46) | 125/181 (%69) | 253/271 (%93) |
+| Türkçe, yanlış anlama | 20 (%7) | 16 (%9) | 9 (%3); 5'i aynı işi başka sözle söyler |
+| Karışık dil, doğru | 14/40 | 15/26 | 33/40 |
+| Almanca, doğru | 3/14 | 7/10 | 11/15 |
+| İngilizce, doğru | 1/18 | 9/12 | 14/18 |
+| Tuzak: iş yapılan ya da boşuna sorulan (80) | 5 | 1 | 0 |
+
+Gerçek kullanıma en yakın sayı "ilk karşılaşma" sütunudur; düzeltmelerden sonra yeni bir tarafsız liste denenmedi. Sözler `yazim.json` içindedir, `tests/yazim.test.ts` her koşuda üçte birini, `YAZIM=tam` ile hepsini dener.

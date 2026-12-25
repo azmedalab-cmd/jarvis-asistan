@@ -418,7 +418,7 @@ export function aboutEvent(what: string, note: string, c: ChatContext): string {
 
 // ---- Dinleme ve yerinde soru ----
 
-const GOOD = /\b(guzel|tatli|harika|super|eglen\w*|kazan\w*|sevin\w*|mutlu\w*|guldu\w*|basar\w*|mukemmel|muhtesem|iyi gecti|cok iyi)\b/;
+const GOOD = /\b(guzel|tatli|harika|super|eglen(?!dir)\w*|kazan\w*|sevin\w*|mutlu\w*|guldu\w*|basar\w*|mukemmel|muhtesem|iyi gecti|cok iyi)\b/;
 const BAD = /\b(kotu|berbat|kaybet\w*|kaybol\w*|kizdi\w*|bagir\w*|dovdu\w*|tasin\w*|kir(il)?d\w*|bozul\w*|uzuc\w*|uzul\w*|yor\w*|zor(du|landi\w*)?|agla\w*|kavga|ceza|gec kaldim|unuttum|olmadi|calindi)\b/;
 /** Kullanıcının kendinden söz ettiği fiiller: "gittik", "yapıyorum", "alacağım" */
 const MINE = /\w{2,}(d[iu]m|d[iu]k|t[iu]m|t[iu]k|yorum|yoruz|cagim|cagiz|cegim|cegiz|mistim|miyorum|muyorum)$|\b\w+[dt][ae]y[iu]m$/;
@@ -461,6 +461,9 @@ const EMPTY = /^(sey|ya|yani|hani|bana|bir|bi|su|bu|onu|bunu|sunu|seyi|seyler|is
 const HOME = /\b(isi[kg]\w*|lamba\w*|avize\w*|kapi\w*|perde\w*|pencere\w*|cam\w*|televizyon\w*|klima\w*|kalorifer\w*|buzdolabi\w*|musluk\w*|musluğ\w*|supurge\w*|firin\w*|ocag\w*|camasir\w*|bulasik\w*|yazici\w*|garaj\w*)\b/;
 
 /** "Discord'u kapatma", "sesi kısma": yapılmaması istenen iş. Benzetilip yapılmasın diye önce buna bakılır. */
+/** Evdeki eşyayla ilgili istek: yapılamaz ama ne istendiği bellidir. */
+export const homeWish = (text: string): boolean => HOME.test(fold(text)) && /\b(ac|kapat|yak|sondur|kis)\w*$/.test(fold(text));
+
 export const forbids = (text: string): boolean =>
   /\S (?:ac|kapat|kis|yukselt|artir|arttir|azalt|dusur|baslat|durdur|cal|sil|kilitle|gec|degistir|yap|uyut|calistir|gonder|dokun|susturma|indir|oynat|unut)m[ae](?:yin|yiniz|sana|sen|yelim)?(?: (?:lutfen|sakin|artik|ama|jarvis|velmor))?$/.test(fold(text)) && !/\bunutma\b/.test(fold(text)) && !isAsking(text);
 const isAsking = (text: string) => /\?\s*$/.test(text);

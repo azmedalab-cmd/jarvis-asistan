@@ -24,7 +24,7 @@ function askedTopic(text: string): string | null {
   const drop = (from: number, to = w.length) => tokens.slice(from, to).join(" ").replace(/['’]\p{L}+$/u, "");
   const start = /^(peki|bana|biraz|acaba|lutfen|jarvis|velmor)$/.test(w[0]!) ? 1 : 0;
   const tail: [RegExp, number][] = [
-    [/ (hakkinda|ile ilgili) (kisaca |daha fazla )?(bilgi|bir seyler?) (ver|verir|verebilir|anlat|soyle)( misin)?$/, 0],
+    [/ (hakkinda|ile ilgili) (kisaca |daha fazla )?(bilgi|(?:(?:bi|bir) ?)?sey(?:ler)?) (ver|verir|verebilir|anlat|soyle)( misin)?$/, 0],
     [/ (hakkinda|ile ilgili) ne (biliyorsun|soyleyebilirsin)$/, 0],
     [/ ne ?dir$| kim ?dir$| ne demek(tir)?$| kimdi$| neydi$| kim$/, 0],
     [/ (anlat|anlatir misin|anlatabilir misin|acikla|aciklar misin|tanit)$/, 1],
@@ -72,7 +72,7 @@ export function sentencesOf(extract: string): string[] {
     t = t.replace(/\s*[([][^()[\]]*[)\]]/g, "");
   }
   t = t.replace(/\s+([,.;])/g, "$1").replace(/\s+/g, " ").trim();
-  return t.match(/.+?(?:(?<!\b(?:d|ö|M|Dr|St|bkz|yy|\p{Lu}|\d{1,4}))[.!?](?=\s|$)|$)/gsu) ?? [t];
+  return t.match(/.+?(?:(?<!\b(?:d|ö|M|Dr|St|bkz|yy|[IVX]{2,}|\p{Lu}|\d{1,4}))[.!?](?=\s|$)|$)/gsu) ?? [t];
 }
 
 /** `more`: ilk cevapta söylenenden sonrası */
@@ -205,6 +205,9 @@ export function exchangeOf(text: string): Exchange | null {
   const found = w.flatMap((x) => MONEY.filter(([re]) => re.test(x.split("'")[0]!)).map(([, code, name]) => [code, name] as [string, string]));
   const from = found[0];
   if (!from || w.length > 8) return null;
+  // "100 dolra kaç lira": tutarın yanındaki söz anlaşılmadıysa lirayı çevirmek yanlış cevap olur.
+  const unit = /(?:^| )\d+(?:[_ ]\d+)?'?(?:l[iu]k)? ([a-z]+)/.exec(t)?.[1];
+  if (unit && !MONEY.some(([re]) => re.test(unit)) && !/^(kac|ne|bin|milyon|milyar|yuz|adet|tane|in)$/.test(unit)) return null;
   const n = /(?:^| )(\d+(?: \d+)?)(?= |$)/.exec(t)?.[1]?.replace(" ", ".");
   const to = found.find(([c]) => c !== from[0]) ?? (from[0] === "TRY" ? (["EUR", "euro"] as [string, string]) : (["TRY", "lira"] as [string, string]));
   return { amount: Number(n ?? 1), from, to };

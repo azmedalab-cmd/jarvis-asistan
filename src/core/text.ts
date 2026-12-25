@@ -77,9 +77,12 @@ const ASKING_SUFFIX = /^(.{2,}(?:[aeiu]r|yor|c[ae]k|d[iu]|t[iu])|var|yok|\w*var)
 
 /** Mesajlaşırken kullanılan kısaltmalar */
 const SHORTHAND: Record<string, string> = {
+  trh: "tarih", suan: "şu an", yarn: "yarın", gnyd: "günaydın", hyr: "hayır", evt: "evet", tmmdr: "tamam", krds: "kardeş", snr: "sonra", dha: "daha", cok: "çok",
   mrb: "merhaba", mrhb: "merhaba", slm: "selam", nbr: "naber", nslsn: "nasılsın", nslsin: "nasılsın", hva: "hava", nasl: "nasıl", nsl: "nasıl", tmm: "tamam", tsk: "teşekkürler", tskler: "teşekkürler", bi: "bir", yrn: "yarın", yrin: "yarın",
-  bgn: "bugün", grsrz: "görüşürüz", gorusrz: "görüşürüz", lutfn: "lütfen", bilmyrm: "bilmiyorum", naptin: "ne yaptın", cnm: "canım", kib: "kendine iyi bak", bn: "ben", bide: "bir de",
+  bgn: "bugün", grsrz: "görüşürüz", gorusrz: "görüşürüz", ful: "full", fulle: "full", dk: "dakika", dklik: "dakikalık", sn: "saniye", snlik: "saniyelik", nekadar: "ne kadar", nezaman: "ne zaman", neyapiyorsun: "ne yapıyorsun", birsey: "bir şey", hicbir: "hiçbir", tesekur: "teşekkür", tesekurler: "teşekkürler", tskr: "teşekkürler", eyw: "teşekkürler", eyv: "teşekkürler", nslsnz: "nasılsınız", gnydn: "günaydın", iyigeceler: "iyi geceler", iyiaksamlar: "iyi akşamlar", aksm: "akşam", sbh: "sabah", bgun: "bugün", ltfn: "lütfen", plz: "lütfen", pls: "lütfen", hrkse: "herkese", kac: "kaç", lutfn: "lütfen", bilmyrm: "bilmiyorum", naptin: "ne yaptın", cnm: "canım", kib: "kendine iyi bak", bn: "ben", bide: "bir de",
 };
+
+export const shorthand = (w: string): string | undefined => (Object.hasOwn(SHORTHAND, w) ? SHORTHAND[w] : undefined);
 
 /**
  * Hızlı ve hatalı yazılmış komutu düzeltir: "hava nasl olcak", "haberlri oku".
@@ -93,6 +96,9 @@ export function mend(text: string): string {
       const w = fold(token);
       const short = Object.hasOwn(SHORTHAND, w) ? SHORTHAND[w] : undefined;
       if (short) return short.split(" ");
+      // "yarimsaat", "birdakika"
+      const span = /^(yarim|bir|iki|uc|dort|bes|on|yirmi|otuz)(saat|dakika|saniye|gun|hafta)(l[iu]k)?$/.exec(w);
+      if (span) return [span[1]!, span[2]! + (span[3] ?? "")];
       const split = ASKING_SUFFIX.exec(w);
       return split && !KNOWN.has(w) ? [split[1]!, split[2]!] : [token];
     })
@@ -283,6 +289,7 @@ const AFTER_VERB = /^(misin|misiniz|musun|musunuz|mi|istiyorum|isterim|istesem|r
 /** Söze anlam katmayan hitap ve dolgular */
 const FILLER = /^(ya+|yaw|be|oh+|of+|uf+|ay|aa+|ee+|hmm*|kanka|kankam|kanki|kral|kralim|hocam|abi|reis|moruk|dostum|valla|vallahi|bakalim|acaba|iste|hele|yav|lan|canim benim)$/;
 const PAST_ASK: Record<string, string> = {
+  arat: "ara", kessene: "kes",
   kimdi: "kimdir", neydi: "ne", hangisiydi: "hangisi", neresiydi: "neresi", nerde: "nerede", nerdeydi: "nerede", neredeydi: "nerede", kacti: "kaç", zamandi: "zaman", yildaydi: "yılda", nasildi: "nasıl",
   dimi: "değil mi", bisey: "bir şey", bisi: "bir şey", birsey: "bir şey", napiyim: "ne yapayım", napsam: "ne yapsam", napcam: "ne yapacağım", niye: "neden", simdik: "şimdi",
 };

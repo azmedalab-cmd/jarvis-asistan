@@ -71,6 +71,8 @@ export function guess(text: string): { say: string; sure: boolean; score: number
   const count = fold(text).split(" ").length;
   // "Neden", "niye" bilgi sorusudur; öneriye benzetilmesin.
   if (!length || count > 12 || /\b(neden|niye|nicin|nedir|kimdir)\b/.test(fold(text))) return null;
+  // "Ders çalıştım bugün": olmuş bir şeyi anlatır, istek değildir.
+  if (/[dt][iu]m\b/.test(fold(text)) && !/\b(sikil|aci?k|yorul|ne|mi|kac|bi|bir)\w*/.test(fold(text))) return null;
   let best: { intent: Intent; score: number } | undefined;
   for (const e of EXAMPLES) {
     // Tek kelime ("başka", "müzik") uzun bir cümleyi çağrıştırmaya yetmez.
