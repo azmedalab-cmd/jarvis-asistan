@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { AutoModel, Tensor, env, pipeline } from "@huggingface/transformers";
+import { AutoModel, Tensor, WeSpeakerFeatureExtractor, env, pipeline } from "@huggingface/transformers";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import * as ort from "onnxruntime-web/webgpu";
@@ -10,6 +10,7 @@ import { KULAK, Kulak, type Encoded } from "./kulak";
 import type { Hearing } from "../core/repair";
 import { pauseAfter } from "./pause";
 import { SAMPLE_RATE, SILENCE, Gate, Segmenter, VadInput } from "./vad";
+import { LEARN, LOOK, onlyVoice, unit, type Heard } from "./who";
 
 /** kulak: yalnızca Türkçe; diğerleri çok dilli */
 export type SttModel = "kulak" | "whisper-base" | "whisper-small";
@@ -23,6 +24,11 @@ export type SttIn =
   | { type: "transcribe"; audio: Float32Array; id: number }
   /** Son cümle anlaşılmadı: aynı sese, beklenen sözleri öne çekerek bir daha bak. `of`: cümlenin numarası */
   | { type: "again"; of: number; expected: string[] }
+  /** O cümleyi kim söyledi? Modeli ilk soruda bu cihazdan yükler, yoksa indirir. */
+  | { type: "who"; of: number; learn: boolean }
+  | { type: "who-load" }
+  /** Ses öğretilirken: kısa duraklamada cümle bitmiş sayılmasın. */
+  | { type: "patient"; on: boolean }
   | { type: "reset" };
 export type SttOut =
   | { type: "progress"; loaded: number; total: number }
@@ -31,6 +37,8 @@ export type SttOut =
   | { type: "busy" }
   | { type: "text"; text: string; ms: number; of: number; id?: number }
   | { type: "again"; of: number; list: Hearing[] }
+  | { type: "who"; of: number; heard: Heard | null }
+  | { type: "who-load"; loaded: number; total: number; done?: boolean; failed?: string }
   | { type: "error"; message: string; fatal: boolean };
 
 const post = (m: SttOut) => self.postMessage(m);
@@ -43,6 +51,8 @@ let hints = "";
 /** Son cümlenin sesi ve numarası; ikinci bakış yalnızca bu cümle için yapılabilir. */
 let last: Encoded | null = null;
 let sentence = 0;
+let lastAudio: Float32Array | undefined;
+let patient = false;
 let state: Tensor | undefined;
 const rate = new Tensor("int64", BigInt64Array.from([BigInt(SAMPLE_RATE)]), []);
 const vadInput = new VadInput();
@@ -162,7 +172,31 @@ async function decode(p: AutomaticSpeechRecognitionPipeline, audio: Float32Array
   return tokenizer.decode(tokens, { skip_special_tokens: true }).trim();
 }
 
+/** Sesten kişiyi ayıran model (WeSpeaker ResNet34-LM, CC-BY-4.0). İşlemcide, yalnızca sorulunca çalışır; küçültülmüş hâli 10 kat yavaştır. */
+const WHO = {
+  url: "https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM/resolve/6a61a1833ff2583aabeba044f5c8221f00b67ceb/onnx/model.onnx",
+  bytes: 26_535_549,
+};
+let who: Promise<ort.InferenceSession> | undefined;
+const voiceFeatures = new WeSpeakerFeatureExtractor({ feature_size: 80, num_mel_bins: 80, sampling_rate: SAMPLE_RATE, min_num_frames: 9, fbank_centering_span: null } as any);
+
+function openWho(onBytes?: (n: number) => void): Promise<ort.InferenceSession> {
+  who ??= cached("jarvis-kim-v1", WHO.url, onBytes).then((bytes) => ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" }));
+  who.catch(() => (who = undefined));
+  return who;
+}
+
+async function identify(audio: Float32Array, learn: boolean): Promise<Heard | null> {
+  const speech = onlyVoice(audio, learn ? LEARN : LOOK);
+  if (speech.length < SAMPLE_RATE / 4) return null;
+  const session = await openWho();
+  const { input_features } = (await (voiceFeatures as any)(speech)) as { input_features: Tensor };
+  const out = await session.run({ [session.inputNames[0]!]: new ort.Tensor("float32", input_features.data as Float32Array, input_features.dims) });
+  return { print: unit(out[session.outputNames[0]!]!.data as Float32Array), seconds: speech.length / SAMPLE_RATE };
+}
+
 async function transcribe(audio: Float32Array): Promise<string> {
+  lastAudio = audio;
   if (kulak) {
     last = await kulak.encode(audio);
     return last ? kulak.greedy(last) : "";
@@ -201,6 +235,19 @@ async function handle(m: SttIn): Promise<void> {
       const list = kulak && last && m.of === sentence ? await kulak.alternatives(last, m.expected, { bonus: 1 }) : [];
       return post({ type: "again", of: m.of, list: list.map(({ text, sound }) => ({ text, sound })) });
     }
+    case "patient":
+      patient = m.on;
+      return;
+    case "who":
+      return post({ type: "who", of: m.of, heard: lastAudio && m.of === sentence ? await identify(lastAudio, m.learn) : null });
+    case "who-load": {
+      let loaded = 0;
+      await openWho((n) => post({ type: "who-load", loaded: (loaded += n), total: WHO.bytes })).then(
+        () => post({ type: "who-load", loaded, total: WHO.bytes, done: true }),
+        (e) => post({ type: "who-load", loaded, total: WHO.bytes, failed: e instanceof Error ? e.message : String(e) }),
+      );
+      return;
+    }
     case "audio": {
       if (!vad || (!asr && !kulak)) return;
       for (const chunk of gate.next(m.chunk, segmenter.active)) await listen(chunk);
@@ -219,7 +266,7 @@ async function listen(chunk: Float32Array): Promise<void> {
   const t = performance.now();
   if (!audio) {
     // Türkçe model saniyenin çok altında çözer: konuşma durunca bak, cümle bitmişse hemen cevapla, bitmemişse sözünü kesme.
-    const soFar = kulak && segmenter.atPause();
+    const soFar = kulak && !patient && segmenter.atPause();
     if (!soFar) return;
     const text = await transcribe(soFar);
     const pause = pauseAfter(text);

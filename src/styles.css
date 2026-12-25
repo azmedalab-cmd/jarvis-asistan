@@ -329,6 +329,21 @@ dialog::backdrop { background: rgb(2 5 9 / 0.72); }
 .check input:checked { background: radial-gradient(circle at 30px 12px, var(--arc-ink) 7.5px, transparent 8.5px) var(--arc); }
 .check input:focus-visible { outline-offset: 2px; }
 
+/* Sesi öğretme: her cümlenin halkası sesle büyür (--level), okununca dolar */
+.teach { display: grid; gap: 16px; }
+.teach .hint { margin: 0; }
+.teach-stage { display: grid; gap: 18px; justify-items: center; padding: 26px 20px; border-radius: var(--r-surface); background: var(--raised); text-align: center; }
+.teach-stage[hidden] { display: none; }
+.teach-stage .line { min-height: 2.7em; margin: 0; max-width: 30ch; font: 500 21px/1.35 var(--display); text-wrap: balance; }
+.rings { display: flex; gap: 26px; }
+.rings span { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--edge); border-radius: 50%; }
+.rings span::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--arc); transform: scale(0); }
+.rings .icon { position: relative; color: var(--arc-ink); opacity: 0; }
+.rings [data-state="now"] { border-color: var(--arc); }
+.rings [data-state="now"]::before { transform: scale(calc(0.15 + 0.85 * var(--level, 0))); }
+.rings [data-state="done"]::before { transform: scale(1); transition: transform 260ms ease-out; }
+.rings [data-state="done"] .icon { opacity: 1; }
+
 .item { display: flex; gap: 14px; justify-content: space-between; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .item > :first-child { min-width: 0; }
 .item h3 { font: 500 17px/1.3 var(--display); }

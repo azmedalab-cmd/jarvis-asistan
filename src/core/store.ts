@@ -1,5 +1,6 @@
 import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, LogEntry, Place, Routine, SavedScreen, Settings } from "./types";
 import { cleanGestures } from "../camera/gestures";
+import { cleanVoice } from "../voice/who";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
@@ -56,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   effort: "low",
   webSearch: true,
   wakeWord: true,
+  onlyMe: false,
   followUpSeconds: 8,
   speakReplies: true,
   sttEngine: "whisper-base",
@@ -65,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speechRate: 1,
   volume: 0.9,
   jarvisEffect: true,
+  ultronVoice: false,
   uiSounds: true,
   uiVolume: 0.6,
   inputDevice: "",
@@ -149,6 +152,7 @@ export function initialState(kind: "desktop" | "web"): AppState {
     active: null,
     lastMode: "",
     screens: [],
+    voice: null,
     games: {},
     spor: defaultSpor(),
     log: [],
@@ -249,6 +253,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     screens: Array.isArray(r.screens)
       ? r.screens.filter((x) => x && text(x.id)).map((x) => ({ id: x.id, label: text(x.label) ? x.label : "", name: text(x.name) ? x.name.slice(0, 40) : "" }))
       : [],
+    voice: cleanVoice(r.voice),
     games: reviveGames(r.games),
     spor: cleanSpor(r.spor),
     log: Array.isArray(r.log) ? r.log.filter((e) => e && text(e.text) && text(e.who)).slice(-LOG_LIMIT) : [],
@@ -395,6 +400,12 @@ export class Store {
     this.save();
   }
 
+  /** Öğrenilen ses; `null` izi siler ve Jarvis yine herkese cevap verir. */
+  setVoice(voice: number[] | null): void {
+    this.state.voice = voice;
+    this.patchSettings({ onlyMe: voice !== null });
+  }
+
   setScreens(screens: SavedScreen[]): void {
     this.state.screens = screens.map(({ id, label, name }) => ({ id, label, name }));
     this.save();
@@ -446,7 +457,7 @@ export class Store {
     const raw = JSON.parse(json) as Record<string, unknown>;
     if (raw.app !== "jarvis-asistan") throw new Error("Bu dosya bir JARVIS yedeği değil.");
     const own = this.state.settings;
-    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
+    const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, voice: this.state.voice, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Dik oturuş örneği bu bilgisayarın kamerasına aittir; sporu olmayan eski yedek kaydı silmesin.
     next.spor = raw.spor ? { ...next.spor, upright: this.state.spor.upright } : this.state.spor;
     // Mikrofon, hoparlör ve ses motorları cihaza özeldir; başka cihazın ayarını alma.
@@ -464,6 +475,7 @@ export class Store {
       sttEngine: own.sttEngine,
       ttsEngine: own.ttsEngine,
       wakeWord: own.wakeWord,
+      onlyMe: own.onlyMe,
     };
     this.state = next;
     this.save();

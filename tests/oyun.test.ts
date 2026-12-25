@@ -409,7 +409,8 @@ it("sesler duyulur, kırpılmaz ve geçerli dosyadır", async () => {
   for (const name of ["pop", "gold", "bad", "slice", "whoosh", "star", "hit", "tick", "go", "win", "end", "brush", "fill", "save", "undo", "tok", "zil"] as const) {
     const peak = pcmOf(name).reduce((a, b) => Math.max(a, Math.abs(b)), 0);
     expect(peak, name).toBeGreaterThan(0.03);
-    expect(peak, name).toBeLessThan(1.35);
+    // Arayüz sesleri kadar kısık: en gürü -14 dB
+    expect(peak, name).toBeLessThan(0.21);
   }
   const bytes = new Uint8Array(await wav(new Float32Array(10)).arrayBuffer());
   expect(String.fromCharCode(...bytes.slice(0, 4), ...bytes.slice(8, 16))).toBe("RIFFWAVEfmt ");

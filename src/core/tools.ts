@@ -19,6 +19,8 @@ export interface ToolContext {
   /** Geri alınması zor işlemler için ekranda onay ister. */
   confirm(question: string): Promise<boolean>;
   say(text: string): void;
+  /** Kullanıcının sesini öğrenmeyi ekranda başlatır. */
+  teachVoice?(): void;
   sleep(ms: number): Promise<void>;
   /** Mod başlarken bir kez, sonra biten her adım için çağrılır; ekran modu gösterir. */
   showMode?(routine: Routine, step?: number, ok?: boolean): void;
@@ -521,6 +523,7 @@ const TOOLS: Tool[] = [
       wakeWord: { type: "boolean", description: "Adı söylenince uyanma açık mı" },
       speakReplies: { type: "boolean", description: "Cevaplar sesli okunsun mu" },
       jarvisEffect: { type: "boolean", description: "Ses efekti" },
+      ultronVoice: { type: "boolean", description: "Ultron sesi: kendi sesin derin ve metalik olur" },
       greet: { type: "boolean", description: "Masaya dönünce karşılasın ve son modu önersin (kamera açıkken)" },
       awayMinutes: { type: "number", description: "Masadan kalkınca ekranların kapanması için beklenecek dakika (1-60)" },
       lightMode: { type: "boolean", description: "Oyun ya da tam ekran uygulama açıkken hafif çalışsın" },

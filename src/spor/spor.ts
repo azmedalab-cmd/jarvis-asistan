@@ -1,6 +1,7 @@
 import type { Camera } from "../camera/camera";
 import type { StageFrame } from "../camera/stage";
 import { h, icon } from "../dom";
+import type { SporSound } from "../ui-sounds";
 import type { Verdict } from "./coach";
 import { drawBody, drawFigure, type Area } from "./draw";
 import { EXERCISES, type View } from "./exercises";
@@ -17,6 +18,8 @@ export interface SporDeps {
   /** Yalnızca sesle söyler; sohbete yazılmaz. */
   say(text: string): void;
   speaking(): boolean;
+  /** Kısık haber sesi (`ui-sounds.ts`) */
+  sound: SporSound;
   /** Ekran kapandı; bellek boşaldı. */
   closed(): void;
 }
@@ -33,6 +36,8 @@ const ANY_MS = 4000;
 const HINT_AFTER_MS = 2500;
 /** Düzeltme yazısı en az bu kadar durur ki okunabilsin; yanlış bu sırada düzelirse yeşile döner. */
 const READ_MS = 2200;
+/** Yerinde bu kadar durunca "hazır" sesi gelir (sayma da o sıra başlar). */
+const STEADY_MS = 700;
 /** Uzun arada kamera ve vücut modeli boşuna çalışmasın; sürdürünce yeniden açılır. */
 const PAUSE_OFF_MS = 60_000;
 
@@ -84,6 +89,10 @@ export class Spor {
   private off: (() => void)[] = [];
   private lock?: Promise<WakeLockSentinel | undefined> | undefined;
 
+  /** Son duyurulan saniye; aynısı iki kez çalmaz. */
+  private told = -1;
+  /** Ne zamandır yerinde; duyurulduysa sonsuz */
+  private steady?: number | undefined;
   private warned = false;
   private spoken = new Map<string, number>();
   private spokeAt = -Infinity;
@@ -225,8 +234,11 @@ export class Spor {
     this.verdict = this.chosen = this.pending = undefined;
     this.fixed.text = "";
     this.phase = 0;
+    this.told = -1;
+    this.steady = undefined;
     this.demoFrom = performance.now();
     if (workout.stage === "done") {
+      this.deps.sound("done");
       this.stopCamera();
       this.sleep();
       this.workout = undefined;
@@ -235,6 +247,7 @@ export class Spor {
       return this.menuPages.end(workout);
     }
     const { name } = EXERCISES[workout.task.id];
+    if (workout.stage === "rest") this.deps.sound("set");
     if (workout.stage === "rest") this.speak(`Güzel. Biraz dinlenin.${workout.task.done ? "" : ` Sırada ${name} var.`}`, 0);
     else this.speak(`${name}. ${EXERCISES[workout.task.id].start}.`, 0);
     this.showStage();
@@ -301,11 +314,32 @@ export class Spor {
     const { stage } = workout;
     this.verdict = workout.see(frame.body, frame.at, frame.aspect);
     if (this.verdict) this.coach(this.verdict, workout);
+    if (this.verdict && workout.stage === stage) this.signal(this.verdict, workout);
     if (workout.stage !== stage) this.moved();
     this.wake();
   }
 
   // ---- Söz ----
+
+  /** Ekrana bakmadan yapılabilsin: yerini alınca, her tekrarda ve plankın son saniyelerinde kısa bir ses. */
+  private signal(v: Verdict, { task, count }: Workout): void {
+    const now = performance.now();
+    this.steady = v.state === "away" ? undefined : (this.steady ?? now);
+    // Bir kez duyurulur; yerinden ayrılıp dönerse yeniden.
+    if (now - (this.steady ?? now) > STEADY_MS) {
+      this.steady = Infinity;
+      this.deps.sound("ready");
+    }
+    if (v.event) this.deps.sound(v.event, v.reps / task.amount);
+    if (EXERCISES[task.id].unit === "second") this.tick(task.amount - count);
+  }
+
+  /** Son üç saniye */
+  private tick(left: number): void {
+    if (left === this.told || left < 1 || left > 3) return;
+    this.told = left;
+    this.deps.sound("tick");
+  }
 
   /** Antrenörün gördüğünü kısa ve seyrek söyler. */
   private coach(v: Verdict, workout: Workout): void {
@@ -356,6 +390,7 @@ export class Spor {
     this.workout.tick(now);
     if (this.workout.stage !== stage) this.moved();
     if (!this.workout) return;
+    if (this.workout.stage === "rest" && !this.workout.paused) this.tick(Math.ceil(this.workout.left / 1000));
     this.showNumbers();
     this.drawModel(now, dt);
     this.drawUser(now);

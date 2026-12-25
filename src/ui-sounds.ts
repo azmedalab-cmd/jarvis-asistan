@@ -44,10 +44,15 @@ export interface UiSounds {
   /** Sayaç çaldı; arayüz sesleri kapalıyken de duyulur. */
   alarm(): void;
   atolye: AtolyeSound;
+  spor: SporSound;
 }
 
 /** Atölye'de olan şey. `fine`: modelin tamamı değil, tek parçası; sesi daha incedir. */
 export type AtolyeSound = (what: "in" | "grab" | "drop" | "clear", fine?: boolean) => void;
+
+/** Sporda olan şey. `at`: setin neresinde (0-1); tekrar sesi set boyunca yükselir. */
+export type SporSound = (what: "ready" | "rep" | "half" | "tick" | "set" | "done", at?: number) => void;
+const SPOR: Record<Parameters<SporSound>[0], Tone> = { ready: "sporReady", rep: "sporRep", half: "sporHalf", tick: "sporTick", set: "sporSet", done: "sporDone" };
 
 /**
  * Düğme ve arayüz sesleri. Bu dosya Ses ajanınındır (bkz. AJANLAR.md); `main.ts` açılışta bir kez çağırır.
@@ -84,10 +89,10 @@ export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
     void el.play().catch(() => {});
   }
 
-  function play(tone: Tone, { gain = 1, rate = 1, from = 0, listening = false } = {}): void {
+  function play(tone: Tone, { gain = 1, rate = 1, from = 0, listening = false, busy = phase() === "hearing" } = {}): void {
     const { uiSounds, uiVolume } = store.state.settings;
     if (!uiSounds || !uiVolume || hidden || speaker.audible) return;
-    if (phase() === "hearing" && !listening) return;
+    if (busy && !listening) return;
     start(tone, uiVolume * gain, rate, from);
   }
 
@@ -233,8 +238,12 @@ export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
     }
   };
 
+  // Cevaptan sonraki dinleme süresinde de çalar, yoksa her düzeltmeden sonra sayılan tekrarlar duyulmazdı; söz sürerken susar.
+  const spor: SporSound = (what, at = 0) => play(SPOR[what], { busy: assistant.userTalking, rate: what === "rep" ? LADDER[Math.round(Math.max(0, Math.min(1, at)) * 5)]! : 1 });
+
   return {
     atolye,
+    spor,
     alarm: () => start("alarm", Math.max(0.5, store.state.settings.volume)),
   };
 }

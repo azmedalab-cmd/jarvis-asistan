@@ -16,6 +16,23 @@ function frameLevels(pcm: Float32Array, size: number): Float32Array {
   return out;
 }
 
+/** Konuşulan yerlerin ortalama düzeyi; aradaki sessizlikler sayılmaz. */
+function voicedMean(levels: Float32Array): number {
+  const loudest = levels.reduce((a, b) => Math.max(a, b), 0);
+  const voiced = levels.filter((x) => x > loudest * 0.15);
+  return voiced.length ? Math.sqrt(voiced.reduce((a, b) => a + b * b, 0) / voiced.length) : 0;
+}
+
+export const loudness = (pcm: Float32Array, rate: number): number => voicedMean(frameLevels(pcm, Math.round(rate * FRAME)));
+
+/** Bütün kanalları aynı oranda yükseltir ya da kısar; tepeler sınırı aşmaz. */
+export function scale(channels: Float32Array[], gain: number): void {
+  let peak = 1e-6;
+  for (const pcm of channels) for (const x of pcm) peak = Math.max(peak, Math.abs(x));
+  const g = Math.min(gain, PEAK / peak);
+  for (const pcm of channels) for (let i = 0; i < pcm.length; i++) pcm[i]! *= g;
+}
+
 /**
  * Üretilen cümleyi çalınmaya hazırlar: baştaki ve sondaki boşluğu atar, bütün cümleleri aynı düzeye getirir,
  * uçlarını yumuşatır. Boşluk cümleden cümleye değiştiği için aralar uzuyor, uçlar da çıtlıyordu.
@@ -30,8 +47,7 @@ export function polish(pcm: Float32Array, rate: number): Float32Array {
   const from = Math.max(0, levels.findIndex(heard) - 2) * size;
   const to = Math.min(pcm.length, (levels.findLastIndex(heard) + 7) * size);
 
-  const voiced = levels.filter((x) => x > loudest * 0.15);
-  const mean = Math.sqrt(voiced.reduce((a, b) => a + b * b, 0) / voiced.length);
+  const mean = voicedMean(levels);
   const out = pcm.slice(from, to);
   const peak = out.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
   const gain = Math.min(PEAK / peak, Math.max(0.4, Math.min(4, LOUDNESS / mean)));

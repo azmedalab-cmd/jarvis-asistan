@@ -5,6 +5,7 @@ import { initialState, reviveState, Store } from "../src/core/store";
 import { followPosture, nudge, PostureWatch, slouched, uprightOf } from "../src/spor/durus";
 import { jointsOf, POSES } from "../src/spor/figure";
 import { cleanSpor, dayKey, defaultSpor, tasksOf, week, withSet, Workout, type Task } from "../src/spor/program";
+import { Spor } from "../src/spor/spor";
 import { ASPECT, seen } from "./person";
 
 const FRIDAY = new Date(2026, 11, 25, 18);
@@ -202,5 +203,38 @@ describe("duruş uyarısı", () => {
   it("kibarca ve hitapla söyler, aynı sözü yinelemez", () => {
     expect(nudge(0, "efendim")).toBe("Efendim, bir süredir öne eğik oturuyorsunuz. Sırtınızı dikleştirmek ister misiniz?");
     expect(nudge(1, "")).toMatch(/^Omuzlarınız/);
+  });
+});
+
+describe("spor sesleri", () => {
+  /** Ekran kurulmadan yalnızca sesin ne zaman çalacağı */
+  function listen(id: "curl" | "plank", amount: number) {
+    const heard: string[] = [];
+    const screen = Object.assign(Object.create(Spor.prototype), { told: -1, deps: { sound: (what: string, at?: number) => heard.push(at === undefined ? what : `${what} ${at}`) } });
+    let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    return { heard, done: () => clock.mockRestore(), see: (ms: number, v: object, count = 0) => ((now += ms), screen.signal({ state: "ready", reps: 0, ...v }, { task: { id, amount }, count })) };
+  }
+  it("yerini alınca bir kez, ayrılıp dönünce yeniden haber verir; kıpırdanma saymaz", () => {
+    const x = listen("curl", 10);
+    x.see(0, {}), x.see(300, { state: "away" }), x.see(100, {}), x.see(400, {});
+    expect(x.heard).toEqual([]);
+    x.see(400, {}), x.see(2000, { state: "work" });
+    expect(x.heard).toEqual(["ready"]);
+    x.see(100, { state: "away" }), x.see(100, {}), x.see(800, {});
+    expect(x.heard).toEqual(["ready", "ready"]);
+    x.done();
+  });
+  it("tekrar set boyunca yükselir, yarım tekrar ayrı duyulur", () => {
+    const x = listen("curl", 10);
+    x.see(0, { state: "work", event: "rep", reps: 1 }), x.see(100, { state: "work", event: "half", reps: 1 }), x.see(100, { state: "work", event: "rep", reps: 2 });
+    expect(x.heard).toEqual(["rep 0.1", "half 0.1", "rep 0.2"]);
+    x.done();
+  });
+  it("plankın son üç saniyesini birer kez sayar", () => {
+    const x = listen("plank", 30);
+    for (const count of [5, 26, 27, 27, 28, 29, 29]) x.see(10, { state: "work" }, count);
+    expect(x.heard).toEqual(["tick", "tick", "tick"]);
+    x.done();
   });
 });

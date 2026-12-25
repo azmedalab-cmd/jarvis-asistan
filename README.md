@@ -44,7 +44,8 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Bilgi | "Saat kaç?", "Pil ne kadar?", "12 çarpı 7", "Atatürk kimdir?", "Dolar kaç lira?" |
 | Önceki soruyu sürdürme | "Doğum günüm ne zaman?" sonra "Kaç saat kaldı?"; "Atatürk kimdir?" sonra "Ne zaman doğdu?"; "Bugün hava nasıl?" sonra "Peki yarın?" |
 | Öneri ve sohbet | "Bugün ne izlesem?", "Mod yapmak için fikir ver", "Canım sıkılıyor", "Bana bir masal anlat" |
-| Kendini güncelleme | "Artık adın Friday olsun", "Bana patron de", "Almanca konuş" |
+| Kendini güncelleme | "Artık adın Friday olsun", "Bana patron de", "Almanca konuş", "Ultron sesini aç", "Normal sesine dön" |
+| Yalnızca size cevap verme | "Sesimi öğren", "Herkese cevap ver", "Yalnızca bana cevap ver", "Sesimi unut" |
 
 "Modu bitir" deyince modun açtığı uygulamalar kapanır, kapattıkları yeniden açılır, ses, güç modu, ekran parlaklığı, ses çıkışı, mikrofon ve fare ışığı eski hâline döner. Moddan önce zaten açık olan uygulamalara dokunulmaz.
 
@@ -106,6 +107,7 @@ npm run dist       # release/JARVIS-Kurulum.exe
 - Ses: [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (kod MIT, model OpenRAIL-M). Hazır bir sestir; hiçbir oyuncunun ya da dublaj sanatçısının sesi kopyalanmamıştır.
 - Türkçe ses tanıma: [ufakzeka-kulak](https://huggingface.co/ufakai/ufakzeka-kulak) (Apache 2.0). Yalnızca Türkçe için eğitilmiştir ve işlemcide çalışır.
 - Almanca ve İngilizce ses tanıma: [Whisper](https://github.com/openai/whisper) (MIT) ve [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) ile.
+- Söyleyeni tanıma: [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (CC BY 4.0), [ONNX hâli](https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM). Yalnızca siz sesinizi öğretirseniz iner (27 MB); sesinizin izi bilgisayarınızda kalır.
 - El ve yüz izleme: [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
 - 3D çizim: [three.js](https://threejs.org) (MIT). 3D modeller: [Sketchfab](https://sketchfab.com) araması ve [Objaverse](https://objaverse.allenai.org); her modelin yapımcısı ve lisansı ekranda yazar.
 - Hava durumu ve yer arama: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Bilgi: [Vikipedi](https://tr.wikipedia.org) (CC BY-SA 4.0). Döviz: [Frankfurter](https://frankfurter.dev).

@@ -49,11 +49,18 @@ const MAKE: Record<Sound, () => Sheet> = {
   win: () => new Sheet(1.1).tone(0, 0.3, 587, 587, 0.4).tone(0.13, 0.3, 740, 740, 0.4).tone(0.26, 0.3, 880, 880, 0.4).tone(0.39, 0.7, 1175, 1175, 0.45, 3),
   end: () => new Sheet(0.7).tone(0, 0.3, 880, 880, 0.4).tone(0.16, 0.5, 587, 587, 0.42, 3),
   brush: () => new Sheet(0.07).hiss(0, 0.06, 0.25, 0.75, 0.01),
-  fill: () => new Sheet(0.34).tone(0, 0.2, 260, 620, 0.5, 2).tone(0.12, 0.2, 330, 840, 0.36, 2.4),
+  // Kayan ses kullanılmaz: mikrofon onu insan sesi sanıyordu.
+  fill: () => new Sheet(0.4).hiss(0, 0.12, 0.3, 0.5, 0.03).tone(0, 0.16, 587, 587, 0.4).tone(0.06, 0.18, 740, 740, 0.4).tone(0.12, 0.26, 880, 880, 0.4),
   save: () => new Sheet(0.5).tone(0, 0.2, 740, 740, 0.36).tone(0.1, 0.38, 1109, 1109, 0.38),
   undo: () => new Sheet(0.2).tone(0, 0.17, 620, 330, 0.42, 3),
   tok: () => new Sheet(0.12).tone(0, 0.1, 420, 300, 0.7, 6).hiss(0, 0.02, 0.4, 0.4, 0.001),
   zil: () => new Sheet(0.8).tone(0, 0.75, 1568, 1568, 0.4, 5).tone(0, 0.6, 3140, 3130, 0.14, 7),
+};
+
+/** Seslerin tepe düzeyi (dBFS). Arayüz sesleri gibi kısıktır; sık duyulan daha da kısıktır, hepsi birbirine göre ayarlıdır. */
+const LEVEL: Record<Sound, number> = {
+  pop: -16, gold: -17, bad: -15, slice: -17, whoosh: -24, star: -18, hit: -14, tick: -22, go: -18, win: -14, end: -16,
+  brush: -30, fill: -19, save: -18, undo: -22, tok: -16, zil: -18,
 };
 
 export function wav(pcm: Float32Array, rate = RATE): Blob {
@@ -76,14 +83,18 @@ export function wav(pcm: Float32Array, rate = RATE): Blob {
 }
 
 /** Denemede sesin gerçekten duyulur ve kırpılmamış olduğuna bakılır. */
-export const pcmOf = (sound: Sound): Float32Array => MAKE[sound]().pcm;
+export function pcmOf(sound: Sound): Float32Array {
+  const { pcm } = MAKE[sound]();
+  const gain = 10 ** (LEVEL[sound] / 20) / pcm.reduce((a, b) => Math.max(a, Math.abs(b)), 1e-6);
+  return pcm.map((x) => x * gain);
+}
 
 export interface SoundDeps {
   /** Seçili hoparlöre bağlı ses öğesi (`speaker.output`) */
   element(): HTMLAudioElement;
   /** 0-1; arayüz sesleri kapalıysa 0 */
   volume(): number;
-  /** Jarvis konuşuyor ya da dinliyor: mikrofon oyunun sesini söz sanmasın. */
+  /** Jarvis ya da kullanıcı konuşuyor: oyunun sesi araya girmesin. */
   quiet(): boolean;
 }
 
@@ -95,7 +106,7 @@ const players = new Map<Sound, { list: HTMLAudioElement[]; next: number }>();
 /** Şarkının öğesi de bir kez yaratılır; şarkı bitince içi boşaltılır. */
 let singer: HTMLAudioElement | undefined;
 /** Şarkı vuruş seslerini bastırmasın. */
-const SONG_GAIN = 0.55;
+const SONG_GAIN = 0.22;
 
 export class Sounds {
   private song?: string | undefined;
@@ -148,7 +159,7 @@ export class Sounds {
     if (!volume || this.deps.quiet()) return;
     const p = this.get(name);
     const el = p.list[p.next++ % COPIES]!;
-    el.volume = Math.min(1, volume * 0.8);
+    el.volume = Math.min(1, volume);
     el.playbackRate = 1 + (random() - 0.5) * 2 * vary;
     el.currentTime = 0;
     void el.play().catch(() => {});
