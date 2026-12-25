@@ -1,5 +1,5 @@
 <!doctype html><html lang="tr"><meta charset="utf-8"><title>Velmor ana ekran taslağı</title>
-<!-- Katmanlar ve kolları tasarim.md içinde anlatılır. Denemek için: ?kapak=0.5&bak=20,6&bebek=1.2 -->
+<!-- Katmanlar ve kolları tasarim.md içinde anlatılır. Denemek için: ?kapak=0.5&bak=20,6&bebek=1.2 ya da ?mod=oyun, film, developer, yemek -->
 <style>
 :root{--zemin:#05020B;--mor:#8B5CF6;--acik:#B9A4F5;--altin:#F2C566;--yazi:#F1ECFF;--soluk:#BDB0E2}
 *{box-sizing:border-box}
@@ -18,12 +18,18 @@ form i{margin-left:auto;width:44px;height:44px;border-radius:50%;background:var(
 nav{position:absolute;left:0;right:0;bottom:30px;display:flex;justify-content:center;gap:54px}
 nav a{display:flex;align-items:center;gap:11px;font-size:17px;color:#E8E0FC}
 nav svg{color:var(--acik);width:24px;height:24px}
+/* ---- Mod açıkken karşılama yazısının yeri ---- */
+#mod-acik{top:556px}
+#mod-acik p{font-size:42px;line-height:1.15}
+#mod-acik span{display:block;margin-top:6px;color:#DDD3F7;font-size:19px}
+#mod-acik div{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:14px;color:#CFC4F0}
+#mod-acik button{height:44px;padding:0 22px;border:0;border-radius:22px;background:#DCD1FF;color:#1B0D3A;font:600 16px/1 "Segoe UI Variable Text","Segoe UI",sans-serif}
 /* ---- Katmanlar, arkadan öne ---- */
 .katman{position:absolute;inset:0;pointer-events:none}
 #zemin{background:var(--zemin)}
 /* Perdeler ekrandan geniştir: sağa sola kayınca kenarı görünmez. */
 .perde{position:absolute;left:-120px;top:0;width:1680px;height:900px}
-.parilti{position:absolute;width:var(--boy);height:var(--boy);margin:calc(var(--boy)/-2);border-radius:50%;background:#C9B4FF;box-shadow:0 0 calc(var(--boy)*3) #8B5CF6;opacity:var(--isik)}
+.parilti{position:absolute;width:var(--boy);height:var(--boy);margin:calc(var(--boy)/-2);border-radius:50%;background:color-mix(in srgb,var(--mod-isik,#8B5CF6) 45%,#fff);box-shadow:0 0 calc(var(--boy)*3) var(--mod-isik,#8B5CF6);opacity:var(--isik)}
 /* Gözün kutusu 800 x 460; gözbebeğinin ortası (360, 230). */
 #goz{position:absolute;left:360px;top:82px;width:800px;height:460px;--bak-x:0px;--bak-y:0px;--bebek:1}
 #goz>*,#goz-ic>*,#goz-bakis>*{position:absolute}
@@ -67,6 +73,18 @@ let tohum=11;const rnd=()=>(tohum=(tohum*1664525+1013904223)>>>0)/2**32;
 const TAU=Math.PI*2,mix=(a,b,t)=>a+(b-a)*t,el=(id)=>document.getElementById(id);
 const tuval=(id,w,h)=>{const c=el(id);c.width=w;c.height=h;return c.getContext("2d")};
 
+// ---- Modlar: yalnızca ışığın rengi, gözün hâli ve yazı değişir; cümleler ve süreler örnektir ----
+/** guc: açık renkler (kehribar, turkuaz) aynı koyulukta görünsün diye kısılır. */
+const MODLAR={
+ oyun:{ad:"Oyun modu",soz:"Discord ve Steam hazır. Kazanmak size kalmış, efendim.",sure:"25 dakikadır açık",renk:[226,44,236],guc:.95,kapak:0,bebek:1.25},
+ film:{ad:"Film modu",soz:"Ekranı kıstım. Sonunu biliyorum ama söylemem.",sure:"1 saat 10 dakikadır açık",renk:[255,138,38],guc:.6,kapak:.42,bebek:1.1},
+ developer:{ad:"Developer modu",soz:"Editör açık, bildirimler kapalı. Noktalı virgüllere ben bakarım.",sure:"3 saattir açık, bir mola iyi gelir",renk:[38,112,255],guc:.95,kapak:.12,bebek:.7},
+ yemek:{ad:"Yemek modu",soz:"Afiyet olsun efendim. Klavyeyi kırıntıdan uzak tutun.",sure:"8 dakikadır açık",renk:[24,196,222],guc:.8,kapak:.24,bebek:1}};
+const mod=MODLAR[new URLSearchParams(location.search).get("mod")],ISIK=mod?.renk??[128,48,255];
+if(mod){document.body.style.setProperty("--mod-isik",`rgb(${ISIK})`);
+ const yeni=(ad,yazi)=>Object.assign(document.createElement(ad),{textContent:yazi}),satir=document.createElement("div"),kutu=document.createElement("div");
+ satir.append(yeni("time",mod.sure),yeni("button","Modu bitir"));kutu.id="mod-acik";kutu.className="soz";kutu.append(yeni("p",mod.ad),yeni("span",mod.soz),satir);el("soz").replaceWith(kutu)}
+
 // ---- Kutup ışığı: üç perde, küçük tuvale bir kez çizilir; hareket ettirmek için yeniden çizmek gerekmez ----
 /** Kullanıcı iki koyuluğun ortasını seçti; guc ışığın gücü, us büyüdükçe yalnızca tepeler kalır. */
 const KOYULUK={guc:1.3,us:3.2};
@@ -78,16 +96,16 @@ function perde(id,{taban,dalga,sik,faz,boy,guc}){
   const f=k.createLinearGradient(0,y-h,0,y+9);[[0,0],[.45,.55],[.84,1],[.95,.7],[1,0]].forEach(([s,o])=>f.addColorStop(s,`rgba(255,255,255,${Math.min(1,o*isin*kenar*guc)})`));k.fillStyle=f;k.fillRect(x,y-h,1,h+9)}
  const g=tuval(id,W,H),im=k.getImageData(0,0,W,H),d=im.data;
  // Üs yalnızca ışığın tepelerini bırakır; renk hep aynı mordur, değişen saydamlıktır.
- for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i+=4){const son=1-clamp((y-175)/80);d[i]=128;d[i+1]=48;d[i+2]=255;d[i+3]=255*Math.pow(d[i+3]/255,KOYULUK.us)*KOYULUK.guc*1.05*son+rnd()-.5}
+ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i+=4){const son=1-clamp((y-175)/80);[d[i],d[i+1],d[i+2]]=ISIK;d[i+3]=255*Math.pow(d[i+3]/255,KOYULUK.us)*KOYULUK.guc*1.05*(mod?.guc??1)*son+rnd()-.5}
  g.putImageData(im,0,0)}
 function clamp(x){return Math.min(1,Math.max(0,x))}
 perde("perde-orta",{taban:178,dalga:20,sik:5.2,faz:.4,boy:175,guc:1.05});
 perde("perde-on",{taban:216,dalga:15,sik:6.4,faz:2.6,boy:135,guc:.86});
 perde("perde-arka",{taban:118,dalga:17,sik:4.1,faz:4.4,boy:120,guc:.8});
 
-// ---- Parıltılar: her biri ayrı öğe; --isik parlaklığı, --boy büyüklüğüdür ----
+// ---- Parıltılar: gözün ve yazının üstüne düşmez; her biri ayrı öğe; --isik parlaklığı, --boy büyüklüğüdür ----
 for(let i=0;i<34;i++){const x=rnd()*1440,y=30+rnd()*560;if(Math.abs(x-720)<400&&y>70&&y<540)continue;
- const p=document.createElement("i");p.className="parilti";p.style.cssText=`left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--boy:${(1.3+rnd()*1.7).toFixed(1)}px;--isik:${(.12+rnd()*.38).toFixed(2)}`;el("pariltilar").append(p)}
+ const p=document.createElement("i");p.className="parilti";p.style.cssText=`left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--boy:${(1.3+rnd()*1.7).toFixed(1)}px;--isik:${(.12+rnd()*.38).toFixed(2)}`;if(Math.abs(x-720)>340||y<540)el("pariltilar").append(p)}
 // ---- Kumlama: koyu geçişlerde basamak görünmesin ----
 {const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d"),im=g.createImageData(256,256);for(let i=0;i<im.data.length;i+=4){im.data.set([170,120,255,Math.random()*4.500],i)}g.putImageData(im,0,0);el("kum").style.background=`url(${c.toDataURL()})`}
 
@@ -123,7 +141,7 @@ window.velmor={
  bak(x,y){const s=el("goz").style;s.setProperty("--bak-x",Math.max(-70,Math.min(70,x))+"px");s.setProperty("--bak-y",Math.max(-26,Math.min(26,y))+"px")},
  /** Gözbebeğinin büyüklüğü: 0,7 aydınlık, 1 olağan, 1,3 ilgili */
  bebek(k){el("goz").style.setProperty("--bebek",Math.max(.7,Math.min(1.3,k)))}};
-velmor.kapak(0);
+velmor.kapak(mod?.kapak??0);velmor.bebek(mod?.bebek??1);
 const q=new URLSearchParams(location.search);
 if(q.has("kapak"))velmor.kapak(+q.get("kapak"));if(q.has("bak"))velmor.bak(...q.get("bak").split(",").map(Number));if(q.has("bebek"))velmor.bebek(+q.get("bebek"));
 </script></html>
