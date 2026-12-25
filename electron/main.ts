@@ -11,6 +11,7 @@ import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
 import { ActivityWatch, PcReader } from "./activity";
 import { Calendars } from "./calendar";
+import { PcUpkeep } from "./upkeep";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
@@ -52,6 +53,7 @@ const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.sen
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 const orb = new OrbWindow();
+const upkeep = new PcUpkeep(() => windows.agent);
 const calendars = new Calendars(() => path.join(app.getPath("userData"), "takvim.key"));
 let models: Models | undefined;
 
@@ -362,6 +364,15 @@ function registerIpc(): void {
   handle("pilot:focused", (hwnd: string) => pilot.focused(hwnd));
   handle("pilot:run", (hwnd: string, order: Order) => pilot.run(hwnd, order));
   handle("screen:read", (hwnd?: string) => pilot.read(hwnd));
+  handle("upkeep:programs", () => upkeep.programs());
+  handle("upkeep:memory", () => upkeep.memory());
+  handle("upkeep:startup", () => upkeep.startup());
+  handle("upkeep:set-startup", (id: string, on: boolean) => upkeep.setStartup(id, on));
+  handle("upkeep:temp", () => upkeep.temp());
+  handle("upkeep:clean-temp", () => upkeep.cleanTemp());
+  handle("upkeep:bin", () => upkeep.bin());
+  handle("upkeep:empty-bin", () => upkeep.emptyBin());
+  handle("upkeep:open", (page: "apps" | "startup") => upkeep.open(page));
   handle("calendar:names", () => calendars.names());
   handle("calendar:add", (address: string) => calendars.add(address));
   handle("calendar:remove", (index: number) => calendars.remove(index));

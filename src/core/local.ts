@@ -618,6 +618,9 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     say: touched,
     sleep: async () => {},
     get: async () => Promise.reject(new Error("deneme")),
+    ...(ctx.tools.upkeep && {
+      upkeep: { programs: async () => (touched(), []), memory: async () => (touched(), []), startup: async () => (touched(), []), setStartup: async () => (touched(), false), temp: async () => (touched(), { size: 0, count: 0 }), cleanTemp: async () => (touched(), { size: 0, count: 0 }), bin: async () => (touched(), { size: 0, count: 0 }), emptyBin: async () => (touched(), false), open: async () => touched() },
+    }),
     ...(ctx.tools.events && { events: async () => (touched(), []) }),
     ...(ctx.tools.readScreen && { readScreen: async () => (touched(), "") }),
     ...(ctx.tools.pilot && {

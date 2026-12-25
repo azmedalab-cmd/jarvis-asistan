@@ -1,9 +1,10 @@
 import { screenWish, tellScreen } from "./onscreen";
 import { fold } from "./text";
 import type { ToolContext } from "./tools";
+import { tellUpkeep, upkeepWish } from "./upkeep";
 
 /**
- * Anahtarsız masaüstü sözleri: yüzen küre, ekrandaki yazı. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
+ * Anahtarsız masaüstü sözleri: yüzen küre, ekrandaki yazı, bilgisayar bakımı. Yalnızca Türkçe ve yalnızca bilgisayarda. Söz bu dosyanın işi değilse `null`.
  * `sir`: cümlenin sonuna hitap ekler.
  */
 export async function desktopWish(text: string, ctx: ToolContext, sir: (s: string) => string): Promise<string | null> {
@@ -23,5 +24,8 @@ export async function desktopWish(text: string, ctx: ToolContext, sir: (s: strin
     const seen = await ctx.readScreen();
     return typeof seen === "string" ? seen : tellScreen(screen, seen, sir);
   }
+
+  const upkeep = upkeepWish(text);
+  if (upkeep) return tellUpkeep(upkeep, ctx, sir);
   return null;
 }

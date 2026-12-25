@@ -114,6 +114,7 @@ export class Assistant {
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
       events: platform.events,
+      upkeep: platform.upkeep,
       pilot: platform.pilot,
       readScreen: platform.readScreen,
     };

@@ -6,6 +6,7 @@ import { newId } from "./store";
 import { cleanRoutine, findRoutine } from "./routines";
 import { endMode, startMode } from "./session";
 import type { CalendarEvent } from "./ical";
+import { tellUpkeep, type Upkeep } from "./upkeep";
 import { paragraphs, type ScreenText } from "./onscreen";
 import { nextOn, reminderText } from "./reminders";
 import { fly, inBrowser, mayEnter, mayPress, PILOT_KEYS, playFirst, SETTINGS_OFF, type Order, type PilotHands, type PilotWish, type Seen } from "./pilot";
@@ -24,6 +25,8 @@ export interface ToolContext {
   get: Fetcher;
   /** Öndeki programı kullanma; yalnızca masaüstünde */
   pilot?: PilotHands;
+  /** Bilgisayar bakımı. Yalnızca masaüstünde. */
+  upkeep?: Upkeep;
   /** Takvimdeki etkinlikler; okunamadıysa nedeni. Yalnızca masaüstünde. */
   events?: (from: number, to: number) => Promise<CalendarEvent[] | string>;
   /** Öndeki pencerenin yazısı; okunamadıysa nedeni */
@@ -326,6 +329,19 @@ const TOOLS: Tool[] = [
         hatirlatmalar: ctx.store.state.timers.filter((x) => x.remind && x.at >= from && x.at < to).map((x) => reminderText(x, Date.now())),
       });
     },
+  },
+  {
+    name: "pc_upkeep",
+    description:
+      "Bilgisayar bakımı. programs: en çok yer kaplayanlar, memory: en çok bellek kullananlar, startup: başlangıçta açılanlar, temp: geçici dosyaların boyutu, bin: geri dönüşüm kutusu. " +
+      "cleanTemp, emptyBin, startupOff ve startupOn bir şeyi değiştirir; kullanıcı istemeden çağırma, ekranda ayrıca sorulur. Program kaldıramazsın; openApps Windows'un kaldırma sayfasını açar.",
+    desktop: true,
+    properties: {
+      action: { type: "string", enum: ["programs", "memory", "startup", "temp", "bin", "cleanTemp", "emptyBin", "startupOff", "startupOn", "openApps", "openStartup"] },
+      name: { type: "string", description: "Yalnızca startupOff ve startupOn: programın adı; diğerlerinde boş" },
+    },
+    required: ["action", "name"],
+    run: (i, ctx) => tellUpkeep(i.action === "startupOff" || i.action === "startupOn" ? { ask: i.action, name: i.name } : { ask: i.action }, ctx, (s) => `${s}.`),
   },
   {
     name: "read_screen",
