@@ -92,3 +92,7 @@ describe("önce sorar", () => {
     expect(x.asked).toEqual([]);
   });
 });
+
+describe("README'deki bakım örnekleri", () => {
+  it.each([["Bilgisayarım neden yavaş?", "memory"], ["En çok yer kaplayanlar neler?", "programs"], ["Geçici dosyaları temizle", "cleanTemp"], ["Başlangıçta neler açılıyor?", "startup"], ["en çok bellek kullananlar", "memory"]])("%s", (said, ask) => expect(upkeepWish(said)).toEqual({ ask }));
+});
