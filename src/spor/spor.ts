@@ -3,14 +3,15 @@ import type { StageFrame } from "../camera/stage";
 import { h, icon } from "../dom";
 import type { SporSound } from "../ui-sounds";
 import type { Verdict } from "./coach";
-import { drawBody, drawFigure, type Area } from "./draw";
-import { EXERCISES, type View } from "./exercises";
+import { drawBody, drawFigure, WRONG, type Area } from "./draw";
+import { EXERCISES, type Segment, type View } from "./exercises";
 import type { ExerciseId } from "./figure";
 import { allDone, midSet, setDone, type SetDone, type SporNow } from "./hoca";
 import { amountText, blocks, demo, Menu } from "./menu";
 import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
-import { t } from "../i18n";
+import { lowerFirst, t } from "../i18n";
 import { showPicture } from "../camera/picture";
+import { barButton, Says, workBar } from "../work";
 
 export interface SporDeps {
   camera: Camera;
@@ -60,10 +61,17 @@ export class Spor {
   private modelCanvas = h("canvas", { "aria-hidden": "true" });
   private views = h("div", { className: "sp-views", role: "group", "aria-label": t("Modelin görünümü") });
   private model = h("figure", { className: "sp-model" }, this.modelCanvas, this.views);
-  private fix = h("p", { className: "sp-fix", hidden: true, role: "status" });
-  private note = h("p", { className: "sp-note", role: "status" });
-  private said = h("p", { className: "sp-said", role: "status", hidden: true });
-  private saidTimer?: ReturnType<typeof setTimeout>;
+  private fixPlace = h("b", {});
+  private fixText = h("span", {});
+  private fix = h("p", { className: "sp-fix", hidden: true, role: "status" }, this.fixPlace, this.fixText);
+  /** Yanlış yer gösterilirken kullanıcının kendisi, küçük; öbür zaman görüntü bağlı değildir. */
+  private you = h("video", { muted: true, autoplay: true, playsInline: true, "aria-hidden": "true" });
+  private youBox = h("figure", { className: "sp-you", hidden: true }, this.you, h("figcaption", {}, t("Siz")));
+  /** Dinlenirken biten setin özeti */
+  private rested = h("div", { className: "sp-rest" });
+  /** Sol altta Velmor ve sözü */
+  private says = new Says();
+  private bar = workBar(barButton(t("Kapat"), "close", () => this.close()));
   /** Biten son set ve o sette son görülen hata */
   private last?: SetDone | undefined;
   private tip = "";
@@ -74,7 +82,7 @@ export class Spor {
   private score = h("div", { className: "sp-score" }, this.name, h("p", {}, this.number, this.goal), this.sets);
   private panel = h("div", { className: "sp-panel" });
   private pauseButton = h("button", { type: "button", className: "ghost" });
-  private skipButton = h("button", { type: "button", className: "ghost" });
+  private skipButton = h("button", { type: "button" });
   private g = this.canvas.getContext("2d")!;
   private mg = this.modelCanvas.getContext("2d")!;
 
@@ -115,10 +123,10 @@ export class Spor {
   private pending?: { text: string; at: number } | undefined;
 
   constructor(private deps: SporDeps) {
-    const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
     this.root = h("section", { id: "spor", "aria-label": t("Spor") },
-      this.video, this.canvas, this.model, this.score, this.fix, this.note, this.said, this.panel,
-      h("div", { className: "sp-bar" }, button(t("Kapat"), "close", () => this.close()), h("span", { className: "sp-tools" }, button(t("Menü"), "modes", () => this.menu()), this.pauseButton, this.skipButton)));
+      h("div", { className: "sp-seen" }, this.video, this.canvas), this.model, this.score, this.rested, this.youBox, this.fix, this.panel, this.bar.root,
+      h("div", { className: "sp-foot" }, this.says.root,
+        h("div", { className: "sp-tools" }, h("button", { type: "button", className: "ghost", onclick: () => this.menu() }, icon("modes"), t("Menü")), this.pauseButton, this.skipButton)));
     this.pauseButton.addEventListener("click", () => this.pause());
     this.skipButton.addEventListener("click", () => this.skip());
     for (const [view, label] of [["front", t("Önden")], ["side", t("Yandan")]] as const) {
@@ -130,6 +138,10 @@ export class Spor {
     document.body.dataset.spor = "open";
     this.menuPages = new Menu({
       spor: deps.spor, save: deps.save, start: (tasks) => this.start(tasks),
+      say: (text) => {
+        this.says.idle(text);
+        this.says.tip(t("Kamera yalnızca hareket sırasında açılır; görüntünüz bilgisayardan çıkmaz ve kaydedilmez. Ağrı hissederseniz hemen durun."));
+      },
       show: (nodes) => {
         this.panel.replaceChildren(...nodes);
         this.panel.scrollTop = 0;
@@ -149,7 +161,7 @@ export class Spor {
       e.stopImmediatePropagation();
     }, { capture: true });
     const size = new ResizeObserver(() => this.resize());
-    size.observe(this.root);
+    size.observe(this.canvas);
     // Kutu dinlenirken büyür, menüde ise hiç yer kaplamaz.
     size.observe(this.modelCanvas);
     this.off.push(() => size.disconnect(), deps.camera.onChange(() => this.showCamera()));
@@ -160,7 +172,8 @@ export class Spor {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    clearTimeout(this.saidTimer);
+    this.says.stop();
+    this.bar.off();
     this.sleep();
     this.off.forEach((fn) => fn());
     this.stopCamera();
@@ -198,6 +211,7 @@ export class Spor {
     this.sleep();
     this.stopCamera();
     this.root.dataset.view = "menu";
+    this.says.tell("", 0);
     this.menuPages.home();
   }
 
@@ -242,10 +256,7 @@ export class Spor {
 
   /** Duyulan söz ve cevap; sohbet bu ekranın arkasında kalır. */
   tell(text: string, ms = 5000): void {
-    clearTimeout(this.saidTimer);
-    put(this.said, text);
-    this.said.hidden = !text;
-    if (text) this.saidTimer = setTimeout(() => this.tell(""), ms);
+    this.says.tell(text, ms);
   }
 
   // ---- Seans ----
@@ -260,6 +271,8 @@ export class Spor {
     });
     this.root.dataset.view = "train";
     this.panel.replaceChildren();
+    this.says.tell("", 0);
+    this.says.tip("");
     this.spoken.clear();
     this.yaw = this.aim();
     if (!this.warned) this.speak(t("Ağrı olursa hemen durun."), 0);
@@ -286,12 +299,17 @@ export class Spor {
       this.sleep();
       this.workout = undefined;
       this.root.dataset.view = "menu";
-      this.speak(allDone(workout.total, workout.tasks.map((t) => t.id), this.deps.spor(), new Date()), 0);
-      return this.menuPages.end(workout);
+      const text = allDone(workout.total, workout.tasks.map((t) => t.id), this.deps.spor(), new Date());
+      this.speak(text, 0);
+      return this.menuPages.end(workout, text);
     }
     const { name } = EXERCISES[workout.task.id];
-    if (workout.stage === "rest") this.deps.sound("set");
-    if (workout.stage === "rest") this.speak(t`${setDone(this.last, workout.task.done ? this.tip : "")} Biraz dinlenin.${workout.task.done ? "" : t` Sırada ${name} var.`}`, 0);
+    if (workout.stage === "rest") {
+      this.deps.sound("set");
+      const next = workout.task.done && this.tip ? t` Sonrakinde: ${lowerFirst(this.tip)}.` : "";
+      this.rested.replaceChildren(h("h2", {}, setDone(this.last, "")), h("p", {}, `${t("Biraz dinlenin, su için.")}${next}`));
+    }
+    if (workout.stage === "rest") this.speak(t`${setDone(this.last, workout.task.done ? this.tip : "")} Biraz dinlenin.${workout.task.done ? "" : t` Sırada ${name} var.`}`, 0, false);
     this.last = undefined;
     if (workout.stage === "work") {
       this.tip = "";
@@ -407,21 +425,23 @@ export class Spor {
     this.speak(cue, 0);
   }
 
-  private speak(text: string, gap = ANY_MS): void {
+  /** Sesle söyler ve yazar. Yanlışın kendisi zaten yanlış yerin yanında yazar. */
+  private speak(text: string, gap = ANY_MS, write = true): void {
     const now = performance.now();
     if (now - this.spokeAt < gap || now - (this.spoken.get(text) ?? -Infinity) < SAME_MS || (gap && this.deps.speaking())) return;
     this.spokeAt = now;
     this.spoken.set(text, now);
     this.deps.say(text);
+    if (write && text !== this.fixed.text && text !== this.verdict?.faults[0]?.text) this.tell(text, 3000 + text.length * 50);
   }
 
   // ---- Çizim ----
 
   private resize(): void {
-    const { clientWidth, clientHeight } = this.root;
+    const { clientWidth, clientHeight } = this.canvas;
     // Çizgiler kalındır; büyük ekranda her pikseli çizmek ekran kartını boşuna yorar.
-    this.canvas.width = clientWidth;
-    this.canvas.height = clientHeight;
+    this.canvas.width = Math.max(1, clientWidth);
+    this.canvas.height = Math.max(1, clientHeight);
     const px = Math.round(this.modelCanvas.clientWidth * Math.min(1.5, devicePixelRatio)) || 1;
     this.modelCanvas.width = this.modelCanvas.height = px;
     this.wake();
@@ -493,40 +513,76 @@ export class Spor {
     if (fault && fault.text !== this.fixed.text) this.fixed = { text: fault.text, at: now };
     const reading = !!v && v.state !== "away" && now - this.fixed.at < READ_MS;
     if (!fault && !reading) this.fixed.text = "";
-    put(this.fix, this.fixed.text);
+    put(this.fixText, this.fixed.text);
+    if (fault) put(this.fixPlace, placeOf(fault.limbs[0]));
+    else if (reading) put(this.fixPlace, t("Düzeldi"));
     this.fix.hidden = !this.fixed.text;
+    this.showYou(!!this.fixed.text);
     this.fix.classList.toggle("ok", !fault);
     if (fault) this.placeFix(spot);
     const note = this.noteText(workout!, v);
     if (note !== this.noted.text) this.noted = { text: note, at: now };
-    if (now - this.noted.at >= NOTE_MS) put(this.note, note);
+    if (now - this.noted.at >= NOTE_MS) this.says.idle(note);
     this.root.dataset.fault = fault ? "yes" : "";
   }
 
-  private noteText({ paused, stage, coach }: Workout, v?: Verdict): string {
+  private noteText({ paused, stage, coach, tasks }: Workout, v?: Verdict): string {
     if (paused) return t("Ara verdiniz. Sürdürmek için boşluk tuşuna basın.");
-    if (stage === "rest") return "";
+    if (stage === "rest") return t`${tasks.reduce((sum, x) => sum + x.sets - x.done, 0)} set kaldı, sonrası dinlenme.`;
     const { camera } = this.deps;
     if (camera.state === "opening" || (this.frame === undefined && camera.state === "on")) return camera.state === "on" ? t("Kamera hazırlanıyor.") : camera.text;
     if (this.blind) return t`${camera.state === "missing" ? camera.text : t("Kamerayı açamadım.")} Modelle birlikte yapın, bitince “Seti bitir”e basın.`;
     if (!v) return "";
     // Aynı anda tek söz: düzeltme dururken yer önerisi beklesin.
-    if (v.state !== "away" && (v.faults.length || this.fixed.text)) return "";
+    if (v.state !== "away" && (v.faults.length || this.fixed.text)) return t("Devam edin, sayıyorum.");
     if (v.hint) return v.hint;
-    return v.state === "ready" && !v.reps ? t("Hazır. Modelle birlikte başlayın.") : v.state === "away" ? `${coach.exercise.start}.` : "";
+    return v.state === "ready" && !v.reps ? t("Hazır. Modelle birlikte başlayın.") : v.state === "away" ? `${coach.exercise.start}.` : t("Devam edin, sayıyorum.");
+  }
+
+  /** Kullanıcı yanlışını kendi üstünde de görsün. Büyük görüntü ayardan açıksa gerekmez. */
+  private showYou(on: boolean): void {
+    const stream = on && this.video.hidden ? (this.deps.camera.stream ?? null) : null;
+    if (this.you.srcObject === stream) return;
+    this.you.srcObject = stream;
+    this.youBox.hidden = !stream;
   }
 
   /** Düzeltme, yanlış yerin yanında durur; bedenin ve modelin üstüne gelmez. */
   private placeFix(spot: readonly [number, number] | null): void {
-    const { clientWidth: w, clientHeight: height } = this.root;
+    const { clientWidth: w, clientHeight: height } = this.canvas;
+    const { offsetLeft: left, offsetTop: top } = this.canvas.parentElement!;
     const { offsetWidth: fw, offsetHeight: fh } = this.fix;
-    const box = { right: this.model.offsetLeft + this.model.offsetWidth, bottom: this.model.offsetTop + this.model.offsetHeight };
-    let [x, y] = spot ? [spot[0] < w / 2 ? spot[0] - fw - 70 : spot[0] + 70, spot[1] - fh / 2] : [(w - fw) / 2, height * 0.68];
-    x = Math.max(14, Math.min(w - fw - 14, x));
-    y = Math.max(70, Math.min(height - fh - 90, y));
-    if (x < box.right + 10 && y < box.bottom + 10) y = box.bottom + 12;
-    this.fix.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+    const before = !!spot && spot[0] < w / 2;
+    let [x, y] = spot ? [before ? spot[0] - fw - 80 : spot[0] + 80, spot[1] - fh - 10] : [(w - fw) / 2, height * 0.7];
+    // Yanda yer yoksa başın üstüne çıkar.
+    if (x < 20 || x > w - fw - 14) y -= 80;
+    x = Math.max(20, Math.min(w - fw - 14, x));
+    y = Math.max(8, Math.min(height - fh - 8, y));
+    this.fix.classList.toggle("before", before);
+    this.fix.style.transform = `translate(${(x + left).toFixed(0)}px, ${(y + top).toFixed(0)}px)`;
+    if (!spot) return;
+    // Yazıyı yanlış yere bağlayan kesik çizgi
+    const { g } = this;
+    const from = [before ? x + fw + 8 : x - 8, y + fh / 2] as const;
+    g.save();
+    g.strokeStyle = WRONG;
+    g.lineWidth = 2;
+    g.setLineDash([4, 7]);
+    g.beginPath();
+    g.moveTo(...from);
+    g.quadraticCurveTo(spot[0], from[1], ...spot);
+    g.stroke();
+    g.restore();
   }
+}
+
+/** Yanlış yerin adı */
+function placeOf(limb?: Segment): string {
+  const parts = limb?.join(" ") ?? "";
+  if (/Elbow|Wrist/.test(parts)) return t("Kol");
+  if (/Knee|Ankle|Heel|Toe/.test(parts)) return t("Bacak");
+  if (/Ear|nose/.test(parts)) return t("Baş");
+  return parts ? t("Sırt") : "";
 }
 
 /** Değişmeyen yazı yeniden yazılmaz: ekran okuyucu boşuna konuşmasın, sayfa yeniden dizilmesin. */

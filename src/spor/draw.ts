@@ -21,6 +21,8 @@ type Tone = readonly [string, string, string];
 const SKIN: Tone = ["#f1c4a4", "#e2aa87", "#c48a68"];
 const SHIRT: Tone = ["#5fb7d6", "#3f9cc0", "#2b7896"];
 const SHORTS: Tone = ["#40566d", "#2f4358", "#213143"];
+/** Velmor görünüşünde model de mor giyinir. */
+const VIOLET: { shirt: Tone; shorts: Tone } = { shirt: ["#9a7ce0", "#7a56c6", "#5a3c9e"], shorts: ["#4d4268", "#3a3152", "#272039"] };
 const SHOE: Tone = ["#ffffff", "#dfe8ee", "#9fb0bd"];
 const HAIR: Tone = ["#3f3028", "#35281f", "#2b2018"];
 const CHAIR: Tone = ["#5d7185", "#42566a", "#2c3b4a"];
@@ -123,6 +125,7 @@ function draw(g: G, j: Joints, size: number, scale: number, center: V, look: Loo
   g.fillStyle = "rgb(2 8 14 / 0.4)";
   g.fill();
 
+  const { shirt, shorts } = document.body.dataset.look === "velmor" ? VIOLET : { shirt: SHIRT, shorts: SHORTS };
   const parts: { z: number; draw(): void }[] = [];
   const paint = (tone: Tone, from: P, to: P) => {
     const fill = g.createLinearGradient(from[0], from[1], to[0], to[1]);
@@ -156,8 +159,8 @@ function draw(g: G, j: Joints, size: number, scale: number, center: V, look: Loo
 
   const along = (k: number) => add(j.pelvis, j.up, k);
   const middle = flat(along(0.25)).z;
-  solid([...ring(along(0.08), 0.15, 0.1), ...ring(along(0.2), 0.135, 0.09), ...ring(along(0.38), 0.172, 0.108), ...ring(along(0.47), 0.196, 0.08), ...ring(along(0.52), 0.165, 0.062), ...ring(along(0.55), 0.07, 0.05)], SHIRT, middle);
-  solid([...ring(along(-0.09), 0.145, 0.098), ...ring(along(-0.02), 0.166, 0.106), ...ring(along(0.1), 0.15, 0.1)], SHORTS, middle - 0.01);
+  solid([...ring(along(0.08), 0.15, 0.1), ...ring(along(0.2), 0.135, 0.09), ...ring(along(0.38), 0.172, 0.108), ...ring(along(0.47), 0.196, 0.08), ...ring(along(0.52), 0.165, 0.062), ...ring(along(0.55), 0.07, 0.05)], shirt, middle);
+  solid([...ring(along(-0.09), 0.145, 0.098), ...ring(along(-0.02), 0.166, 0.106), ...ring(along(0.1), 0.15, 0.1)], shorts, middle - 0.01);
   limb(along(0.52), add(j.head, j.up, -0.07), 0.05, 0.046, SKIN, -0.02);
 
   // Baş: yandan bakınca öne doğru uzar; burun baktığı yönü gösterir.
@@ -195,11 +198,11 @@ function draw(g: G, j: Joints, size: number, scale: number, center: V, look: Loo
   for (const i of [0, 1] as const) {
     const sleeve = mix(j.shoulders[i], j.elbows[i], 0.45);
     limb(j.shoulders[i], j.elbows[i], 0.05, 0.036, SKIN, 0, 0.006);
-    limb(j.shoulders[i], sleeve, 0.061, 0.056, SHIRT, worn(j.shoulders[i], j.elbows[i], 0.225));
+    limb(j.shoulders[i], sleeve, 0.061, 0.056, shirt, worn(j.shoulders[i], j.elbows[i], 0.225));
     limb(j.elbows[i], j.wrists[i], 0.037, 0.025, SKIN, 0.006, 0.007);
     limb(j.wrists[i], mix(j.wrists[i], j.hands[i], 0.85), 0.027, 0.033, SKIN, 0.008);
     limb(j.hips[i], j.knees[i], 0.078, 0.049, SKIN);
-    limb(j.hips[i], mix(j.hips[i], j.knees[i], 0.6), 0.088, 0.077, SHORTS, worn(j.hips[i], j.knees[i], 0.3));
+    limb(j.hips[i], mix(j.hips[i], j.knees[i], 0.6), 0.088, 0.077, shorts, worn(j.hips[i], j.knees[i], 0.3));
     limb(j.knees[i], j.ankles[i], 0.048, 0.03, SKIN, 0.004, 0.011);
     // Beyaz çorap ve ayakkabı
     limb(mix(j.knees[i], j.ankles[i], 0.84), j.ankles[i], 0.036, 0.034, SHOE, worn(j.knees[i], j.ankles[i], 0.92));
