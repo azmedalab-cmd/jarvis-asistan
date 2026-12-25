@@ -99,3 +99,15 @@ Tarayıcıda denemek için: `ana-ekran.html?kapak=0.5&bak=45,8&bebek=1.2`, modla
 - Taslağın hareketli hâlinin hızı henüz ölçülmedi.
 - Taslak 1440x900 içindir; küçük pencere ve telefon düzeni ekran tasarımında yapılacak.
 - Simgeler `ikon/` içindedir ve `public/icons` ile `build/icon.png` yerine aynı adlarla kopyalanır. Tepside `icon-16.png` (ölçekli ekranda 20, 24, 32) kullanılmalı; `electron/main.ts` şimdi 256'lığı 16'ya küçültüyor, orada ince uçlar kaybolur.
+
+## Öbür ekranlar
+
+Taslaklar: `ayarlar.html`, `sohbet.html`, `atolye.html`, `spor.html`, `oyunlar.html`, `kucuk.html` (telefon ve küçük pencere). Ortak biçim `ortak.css`, resimler `ekranlar/`, hangi işlevin nerede olduğu `islevler.md`. Adlar, saatler, rekorlar ve konuşmalar örnektir.
+
+- **Velmor hep oradadır:** Ayarlar ve Sohbet'te yanda, Atölye, Spor ve Oyunlar'da sol altta küçük durur ve konuşur. Oyun sürerken gizlenir.
+- **Altın** her ekranda tek düğmededir. İkinci önemli düğme lavanta dolu (`#DCD1FF`, yazısı `#1B0D3A`), öbürleri çerçeveli ya da yalındır. "Sil" kırmızı değildir; soruyu onay penceresi sorar.
+- **Yazı:** başlıklar ve Velmor'un kısa sözleri Sitka Display, uzun cevaplar ve ayarlar Segoe UI. Rakamlar düz hizalıdır (`lining-nums`). En küçük yazı 14,5 piksel, telefonda 14.
+- **Dokunma yeri** en az 44 piksel. Köşe: düğme tam yuvarlak, kutu 14, kart 18-24.
+- **Arka plan** Ayarlar'da %42, Atölye'de %50, Spor'da %55, Oyunlar'da %60, Sohbet'te %75 görünür.
+- **El ve beden** kamera görüntüsü yerine ışıklı çizgidir: el lavanta, bedende doğru yer yeşil, yanlış yer kalın kırmızı ve yazılıdır. Küçük görüntü yalnızca sporda yanlış yer gösterilirken çıkar.
+- **820 pikselden dar pencere** telefon gibi alt alta dizilir; 600 pikselden basık pencerede göz solda, söz sağdadır.

@@ -25,3 +25,13 @@ const tus = (yazi, simge, sinif = "") => `<span class="tus ${sinif}">${simge ? s
 const sorgu = new URLSearchParams(location.search);
 const ust = (...sag) => `<header class="ust"><span class="ad"><img src="isaret-1.svg" alt="">Velmor</span>${sag.join("")}</header>`;
 const kamera = tus("Kamera açık", "goz", "acik");
+/** Elin ışıklı çizgisi: kameradaki el, görüntü yerine böyle görünür. `kapali`: baş ve işaret parmağı birleşik */
+const isikEl = (x, y, boy, { ters = false, kapali = false, don = 0 } = {}) => {
+  const p = kapali
+    ? ["M0 0L-26 -20 -34 -44 -24 -66 -12 -82", "M0 0L-20 -58 -30 -82 -24 -92 -12 -86", "M0 0L-3 -62 0 -92 4 -118", "M0 0L14 -58 22 -86 29 -108", "M0 0L28 -48 41 -70 51 -88"]
+    : ["M0 0L-28 -18 -46 -38 -60 -56", "M0 0L-20 -58 -27 -90 -32 -116", "M0 0L-3 -62 -4 -98 -5 -128", "M0 0L14 -58 21 -91 27 -118", "M0 0L28 -48 41 -73 52 -94"];
+  const uc = p.map((d) => d.split(" ").slice(-2).join(" ").replace(/^.*L/, "").split(" "));
+  return `<g transform="translate(${x} ${y}) rotate(${don}) scale(${(ters ? -1 : 1) * boy} ${boy})" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#8B5CF6" stroke-width="11" opacity=".35">${p.map((d) => `<path d="${d}"/>`).join("")}<path d="M-20 -58L-3 -62 14 -58 28 -48"/></g><g stroke="#DCD1FF" stroke-width="3.4">${p.map((d) => `<path d="${d}"/>`).join("")}<path d="M-20 -58L-3 -62 14 -58 28 -48"/></g><g fill="#fff">${uc.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="4.600"/>`).join("")}</g></g>`;
+};
+const cubuk = (...sag) => ust(kamera, ...sag, tus("Kapat", "kapat", "yalin"));
+const soyler = (soz, alt = "") => `<div class="soyler"><span class="velmor-goz"></span><div><p>${soz}</p>${alt ? `<small>${alt}</small>` : ""}</div></div>`;

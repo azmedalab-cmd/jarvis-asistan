@@ -1,0 +1,23 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>Velmor atölye taslağı</title><link rel="stylesheet" href="ortak.css">
+<!-- ?durum=inceleme (varsayılan), secim -->
+<style>
+body{width:1440px;height:900px;overflow:hidden;--arka:.5}
+.ust{position:relative;z-index:3}
+.model{position:absolute;left:290px;top:72px;width:900px}.isik{position:absolute;left:350px;top:600px;width:740px;height:170px;border-radius:50%;background:radial-gradient(closest-side,rgb(128 48 255/.3),transparent)}
+svg.eller{position:absolute;inset:0;width:1440px;height:900px}
+.etiket{position:absolute;padding:7px 14px;border-radius:14px;background:rgb(24 10 54/.86);border:1px solid var(--kenar);font-weight:600}
+.alt{position:absolute;left:32px;right:32px;bottom:26px;display:grid;grid-template-columns:1fr 520px;gap:18px 40px;align-items:end}
+.oneri{display:flex;gap:9px;margin-bottom:13px}.oneri .tus{min-height:38px;padding:0 15px;font-weight:400;font-size:15px}
+.kaynak{grid-column:1/-1;color:var(--soluk);font-size:14.5px;margin-top:-6px}
+.kartlar{position:absolute;left:0;right:0;top:190px;display:flex;justify-content:center;gap:26px}.kartlar li{width:310px;padding:14px 14px 20px;border-radius:22px;background:var(--kutu);border:1px solid var(--ince)}.kartlar li.on{border:2px solid var(--simge);background:rgb(58 35 120/.72)}.kartlar div{height:220px;border-radius:14px;background:#0B0518 url(parca/motor.png) center/112% no-repeat;margin-bottom:15px}.kartlar b{display:block;font:400 22px/1.25 var(--soz)}.kartlar span{color:var(--ikinci);font-size:15px}
+.basi{position:absolute;left:0;right:0;top:112px;text-align:center}
+</style><body><script src="ortak.js"></script><script>
+const secim = sorgu.get("durum") === "secim";
+const kart = (a, b, bg, on) => `<li class="${on ? "on" : ""}"><div style="${bg}"></div><b>${a}</b><span>${b}</span></li>`;
+document.body.innerHTML = cubuk(tus("Dosyadan aç", "dosya", "yalin"), tus("Sıfırla", "sifirla", "yalin")) + (secim
+  ? `<h1 class="basi">Hangisini getireyim?</h1><ul class="kartlar">${kart("Sıralı dört silindir", "17 parça, örnek model", "", 0)}${kart("V8 motor", "42 parça, J. Smith", "background-size:190%;background-position:62% 30%", 1)}${kart("Motor bloğu", "Tek parça, A. Rossi", "background-size:260%;background-position:45% 52%", 0)}</ul><svg class="eller">${isikEl(760, 610, 1, { don: -6 })}</svg>`
+  : `<div class="isik"></div><img class="model" src="parca/motor.png" alt=""><svg class="eller"><path d="M829 545L970 545" stroke="#F1ECFF" stroke-width="1.500"/><circle cx="827" cy="545" r="4" fill="#F1ECFF"/>${isikEl(330, 610, 1.150, { ters: true, kapali: true, don: -8 })}${isikEl(1130, 520, 1.150, { kapali: true, don: 8 })}</svg><span class="etiket" style="left:970px;top:525px">Krank mili</span>`)
+  + `<div class="alt">${secim ? soyler("Üç model buldum. İkincisi parçalarına en iyi ayrılan.", "“İkincisi” deyin, dokunun ya da elinizle seçin.") : soyler("Krank mili. Pistonların iniş çıkışını dönmeye çevirir; tekerlekler bu sayede döner.", "Bir parçayı sormak için elinizi ya da fareyi üstüne getirin.")}
+<div>${secim ? "" : `<div class="oneri">${["Parçala", "Topla", "Anlat", "Bilgisayarımı göster"].map((x) => tus(x)).join("")}</div>`}<form class="yazi"><span>Ne görmek istersiniz?</span><i class="g">${s("gonder")}</i></form></div>
+<p class="kaynak">${secim ? "Modeller Sketchfab'dan gelir; çizenin adı kartta ve ekranda yazar." : "Örnek motor, Velmor'un kendi modeli. İndirilen modellerde burada çizenin adı ve lisansı yazar."}</p></div>`;
+</script></body></html>
