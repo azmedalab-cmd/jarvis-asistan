@@ -1,77 +1,83 @@
+import { EYE, rgbOf, type Stops } from "./eye";
 import { clamp, mix } from "./look";
+import { between, edges, heightAt, ROWS, thread, type Paint, type Thread } from "./thread";
 
-/** Görsel'in kapak biçimleri (ana-ekran.html): açık ve kapalı hâlleri; ortası gözbebeğidir. İlk yarısı üst, ikinci yarısı alt kenar. */
-const SHAPES = {
-  ball: [[-326, 40, -198, -122, -64, -145, 40, -135, 156, -117, 244, -66, 356, -75, 290, 52, 140, 144, 0, 146, -128, 148, -236, 116, -326, 40],
-    [-326, 40, -230, 112, -100, 143, 40, 140, 164, 134, 290, 46, 356, -75, 290, 52, 140, 144, 0, 146, -128, 148, -236, 116, -326, 40]],
-  crease: [[-250, -62, -140, -186, 20, -204, 140, -168, 230, -140, 310, -116, 420, -134, 306, -104, 226, -130, 136, -160, 20, -196, -136, -178, -250, -62],
-    [-250, -34, -140, -126, 20, -136, 140, -108, 230, -88, 310, -84, 420, -122, 306, -72, 226, -78, 136, -100, 20, -128, -136, -118, -250, -34]],
-  upper: [[-336, 46, -206, -128, -64, -152, 40, -142, 156, -126, 246, -72, 372, -78, 250, -50, 156, -108, 40, -128, -64, -138, -196, -116, -336, 46],
-    [-336, 46, -236, 122, -104, 148, 40, 144, 166, 138, 296, 46, 372, -78, 300, 62, 168, 152, 40, 158, -104, 162, -242, 136, -336, 46]],
-  lower: [[-262, 98, -180, 152, -90, 164, 6, 160, 150, 152, 284, 66, 352, -52, 300, 78, 152, 168, 6, 170, -92, 172, -186, 160, -262, 98]],
-} as const;
+/** Yüzün anlatımı: kapakların bütün kolları. Hepsi sıfırken Görsel'in çizdiği açık gözdür. */
+export interface Face {
+  /** 0 açık, 1 kapalı, eksi biraz daha açık */
+  lid: number;
+  /** Üst kapağın eğimi: artı mahcup ve yumuşak (dış ucu düşer), eksi kararlı */
+  tilt: number;
+  /** Alt kapağın yanakla birlikte kalkması: gülen göz */
+  smile: number;
+  /** Kıvrımın kalkması: şaşkınlık, merak */
+  brow: number;
+}
 
-const STEPS = 26;
-/** Bir şeritteki köşe sayısı */
-export const STRIP = (STEPS * 2 + 1) * 2;
+/** Üç kapak çizgisi, çizildikleri sırayla. Üst kapak en üsttedir. */
+export const LINES = ["crease", "lower", "upper"] as const;
+export type Line = (typeof LINES)[number];
+export type Lids = Record<Line, Thread>;
+export const lids = (): Lids => ({ crease: thread(), lower: thread(), upper: thread() });
+
 export const BALL_FLOATS = 4;
-export const LINE_FLOATS = 10;
-/** Çizginin çevresindeki ışımanın genişliği */
-const HALO = 26;
+/** Göz açıklığının şeridindeki köşe sayısı */
+export const BALL_STRIP = ROWS * 2;
 
-type Rgb = readonly [number, number, number];
-const hex = (s: string): Rgb => [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16) / 255) as unknown as Rgb;
-const blend = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
-const [LEFT, MIDDLE, RIGHT] = [hex("6A3FD8"), hex("D9CDFF"), hex("8B5CF6")];
-const LINES: { name: "crease" | "upper" | "lower"; color(x: number): Rgb; alpha: number }[] = [
-  { name: "crease", color: () => hex("9E74FF"), alpha: 0.95 },
-  { name: "lower", color: () => hex("C4B2FA"), alpha: 0.9 },
-  { name: "upper", color: (x) => (x < -15 ? blend(LEFT, MIDDLE, clamp((x + 330) / 315)) : blend(MIDDLE, RIGHT, clamp((x + 15) / 385))), alpha: 1 },
-];
+const [LEFT, RIGHT] = [EYE.shapes.upper[0][0], EYE.shapes.upper[0][12]];
+const across = (x: number) => clamp((x - LEFT) / (RIGHT - LEFT));
+/** Gülünce alt kapağın o yerde ne kadar kalktığı; köşeler yerinde kalır. */
+const lift = (x: number) => 56 * Math.sin(Math.PI * across(x)) ** 1.15;
+const lean = (x: number) => Math.sin(Math.PI * across(x)) * (across(x) - 0.38) * 66;
 
-/** Kapağın `t` kadar kapalı hâlinde iki kenarın karşılıklı noktaları: üst x, y, alt x, y */
-function edges(name: keyof typeof SHAPES, t: number): number[][] {
-  const [open, shut = open] = SHAPES[name] as readonly (readonly number[])[];
-  const p = open!.map((v, i) => mix(v, shut![i]!, t));
-  const at = (start: number, k: number) => {
-    const q = 1 - k;
-    const [a, b, c, d] = [q * q * q, 3 * q * q * k, 3 * q * k * k, k * k * k];
-    return [0, 1].map((o) => a * p[start + o]! + b * p[start + 2 + o]! + c * p[start + 4 + o]! + d * p[start + 6 + o]!);
-  };
-  const rows: number[][] = [];
-  for (let i = 0; i <= STEPS * 2; i++) {
-    const [segment, k] = i <= STEPS ? [0, i / STEPS] : [1, i / STEPS - 1];
-    rows.push([...at(segment * 6, k), ...at((3 - segment) * 6, 1 - k)]);
+const row = new Float32Array(ROWS * 4);
+
+/** Yüzün üç çizgisi */
+export function pose({ lid, tilt, smile, brow }: Face, out: Lids): void {
+  for (const name of LINES) {
+    edges(EYE.shapes[name], lid, row);
+    for (let i = 0; i < ROWS * 2; i++) {
+      const x = row[i * 2]!;
+      const down =
+        name === "lower" ? -smile * lift(x)
+        : name === "upper" ? tilt * lean(x) * (1 - clamp(lid)) - smile * lift(x) * clamp(lid)
+        : tilt * (across(x) - 0.4) * 46 - brow * 20 * (1 - 0.4 * Math.abs(across(x) - 0.45));
+      row[i * 2 + 1]! += down;
+    }
+    between(row, EYE.outline, out[name]);
   }
-  return rows;
 }
 
-/** Kapakların arasında görünen yer. Köşe: x, y, üstten alta 0-1, o yerdeki açıklık */
-export function ball(t: number, out: Float32Array): void {
-  edges("ball", t).forEach(([ax, ay, bx, by], i) => {
-    const gap = Math.hypot(bx! - ax!, by! - ay!);
-    out.set([ax!, ay!, 0, gap, bx!, by!, 1, gap], i * 2 * BALL_FLOATS);
-  });
+/**
+ * Kapakların arasında görünen yer. Köşe: x, y, üstten alta 0-1, o yerdeki açıklık. `born`: işaret göze dönerken iki
+ * kapağın o anki yeri; göz V ile halkanın arasındaki boşluğu doldurur.
+ */
+export function ball({ lid, tilt, smile }: Face, out: Float32Array, born?: { upper: Thread; lower: Thread; rest: Thread }): void {
+  edges(EYE.shapes.ball, lid, row);
+  for (let i = 0; i < ROWS; i++) {
+    const [ax, bx] = [row[i * 4]!, row[i * 4 + 2]!];
+    let by = row[i * 4 + 3]! - smile * lift(bx);
+    if (born) by = Math.max(by, by + (heightAt(born.lower, bx) ?? 0) - (heightAt(born.rest, bx) ?? heightAt(born.lower, bx) ?? 0));
+    let ay = Math.min(by, row[i * 4 + 1]! + tilt * lean(ax) * (1 - clamp(lid)) - smile * lift(ax) * clamp(lid));
+    if (born) ay = Math.min(by, Math.max(ay, heightAt(born.upper, ax) ?? by));
+    const gap = Math.hypot(bx - ax, by - ay);
+    out.set([ax, ay, 0, gap, bx, by, 1, gap], i * 2 * BALL_FLOATS);
+  }
 }
 
-/** Üç kapak çizgisi arka arkaya. Köşe: x, y, çizginin ortasına uzaklık, yarı kalınlık, uç payı, boyunca -1..1, renk (4) */
-export function lines(t: number, out: Float32Array): void {
-  LINES.forEach(({ name, color, alpha }, line) => {
-    const rows = edges(name, t);
-    const middle = rows.map(([ax, ay, bx, by]) => [(ax! + bx!) / 2, (ay! + by!) / 2] as const);
-    rows.forEach(([ax, ay, bx, by], i) => {
-      const [before, after] = [middle[Math.max(0, i - 1)]!, middle[Math.min(rows.length - 1, i + 1)]!];
-      const [dx, dy] = [after[0] - before[0], after[1] - before[1]];
-      const long = Math.hypot(dx, dy) || 1;
-      const [nx, ny] = [-dy / long, dx / long];
-      const half = Math.abs((bx! - ax!) * nx + (by! - ay!) * ny) / 2;
-      const along = i / STEPS - 1;
-      const [r, g, b] = color(middle[i]![0]);
-      for (const side of [-1, 1]) {
-        const s = side * (half + HALO);
-        out.set([middle[i]![0] + nx * s, middle[i]![1] + ny * s, s, half, clamp((1 - Math.abs(along)) * 5), along, r, g, b, alpha], (line * STRIP + i * 2 + (side + 1) / 2) * LINE_FLOATS);
-      }
-    });
-  });
+/** Renk durakları arasında `t` (0-1) yerindeki renk */
+export function shade(stops: Stops): (t: number, out: Float32Array | number[]) => void {
+  const list = stops.map(([at, hex]) => [at, rgbOf(hex)] as const);
+  return (t, out) => {
+    let i = 0;
+    while (i < list.length - 2 && list[i + 1]![0] < t) i++;
+    const [a, b] = [list[i]!, list[Math.min(i + 1, list.length - 1)]!];
+    const k = clamp((t - a[0]) / (b[0] - a[0] || 1));
+    for (let c = 0; c < 3; c++) out[c] = mix(a[1][c]!, b[1][c]!, k);
+  };
 }
-export const LINE_COUNT = LINES.length;
+const [from, to] = EYE.lines.x;
+export const PAINT: Record<Line, Paint> = Object.fromEntries(LINES.map((name) => {
+  const at = shade(EYE.lines[name]);
+  return [name, (x: number, _y: number, out: Float32Array) => (at((x - from) / (to - from), out), (out[3] = 1))];
+})) as unknown as Record<Line, Paint>;

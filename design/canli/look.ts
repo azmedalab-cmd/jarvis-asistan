@@ -1,3 +1,5 @@
+import type { Face } from "./lids";
+
 /** Uygulamadaki `Phase` adlarıyla aynıdır; hata eklenmiştir. */
 export type Mood = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaking" | "error";
 
@@ -5,9 +7,11 @@ export type Mood = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaki
  * Bir hâlin görünüşü. Bütün değerler sayıdır: hâl değişince her biri yenisine süzülür, o yüzden hiçbir geçiş ayrıca
  * yazılmaz ve yarıda kesilen geçiş de yumuşak kalır.
  */
-export interface Look {
-  /** Kapağın duruşu: 0 açık, 1 kapalı, eksi biraz daha açık */
-  lid: number;
+export interface Look extends Face {
+  /** Başın eğilmesi (radyan), öne gelmesi (ölçeğe eklenir) ve kalkması (birim) */
+  roll: number;
+  near: number;
+  rise: number;
   /** Gözbebeği: 1 olağan */
   pupil: number;
   /** Kırpma sıklığı ve kendiliğinden bakış kaymalarının büyüklüğü */
@@ -16,6 +20,8 @@ export interface Look {
   /** Bakışın kendiliğinden döndüğü yer */
   gazeX: number;
   gazeY: number;
+  /** Mahcubiyet: yere bakar, ara sıra kaçamak bakar, yanağı kızarır. */
+  shy: number;
   /** İrisin dönüşü (radyan/sn) ve çevresinde dolanan ışık */
   spin: number;
   comet: number;
@@ -31,22 +37,25 @@ export interface Look {
   /** Kutup ışığının hızı ve gücü */
   flow: number;
   sky: number;
-  red: number;
   /** Modun göz hâline ne kadar uyar: film modunda uykulu göz, seslenince açılır. */
   bond: number;
 }
 
-const waiting: Look = { lid: 0, pupil: 1, blink: 1, roam: 1, gazeX: 0, gazeY: 0, spin: 0, comet: 0, glow: 0, line: 1, gather: 0, orbit: 0, push: 0, voice: 0, flow: 1, sky: 1, red: 0, bond: 1 };
+const waiting: Look = {
+  lid: 0, tilt: 0, smile: 0, brow: 0, roll: 0, near: 0, rise: 0, pupil: 1, blink: 1, roam: 1, gazeX: 0, gazeY: 0, shy: 0,
+  spin: 0, comet: 0, glow: 0, line: 1, gather: 0, orbit: 0, push: 0, voice: 0, flow: 1, sky: 1, bond: 1,
+};
 const off: Look = { ...waiting, lid: 0.12, pupil: 0.92, blink: 0.8, roam: 0.6, line: 0.85, flow: 0.7, sky: 0.85 };
 
 export const LOOKS: Record<Mood, Look> = {
   off,
   lost: off,
   waiting,
-  hearing: { ...waiting, lid: -0.05, pupil: 1.2, blink: 0.4, roam: 0.22, glow: 0.45, line: 1.12, gather: 1, flow: 0.8, sky: 0.9, bond: 0.35 },
-  thinking: { ...waiting, lid: 0.12, pupil: 0.84, blink: 0.9, roam: 0.6, gazeX: 24, gazeY: -13, spin: 1, comet: 1, glow: 0.2, orbit: 1, flow: 2.6, sky: 1.05, bond: 0.7 },
-  speaking: { ...waiting, lid: 0.02, pupil: 1.03, blink: 1.1, roam: 0.45, glow: 0.3, push: 1, voice: 1, flow: 1.5, bond: 0.7 },
-  error: { ...waiting, lid: 0.3, pupil: 0.76, blink: 0.5, roam: 0.15, gazeY: 7, line: 0.95, flow: 0.4, sky: 0.6, red: 1, bond: 0.4 },
+  hearing: { ...waiting, lid: -0.05, pupil: 1.13, blink: 0.4, roam: 0.22, glow: 0.45, line: 1.12, gather: 1, flow: 0.8, sky: 0.9, bond: 0.35 },
+  thinking: { ...waiting, lid: 0.12, pupil: 0.86, blink: 0.9, roam: 0.6, gazeX: 24, gazeY: -13, spin: 1, comet: 1, glow: 0.2, orbit: 1, flow: 2.6, sky: 1.05, bond: 0.7 },
+  speaking: { ...waiting, lid: 0.02, pupil: 1.02, blink: 1.1, roam: 0.45, glow: 0.3, push: 1, voice: 1, flow: 1.5, bond: 0.7 },
+  // Kızgın değil mahcup: gözünü kaçırır, dış ucu düşük kapağın altından arada bir bakar.
+  error: { ...waiting, lid: 0.2, tilt: 0.95, smile: 0.16, brow: 0.35, roll: 0.05, near: -0.025, rise: -6, pupil: 1.08, blink: 1.5, roam: 0.1, gazeX: -30, gazeY: 17, shy: 1, line: 0.92, flow: 0.45, sky: 0.7, bond: 0.4 },
 };
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));

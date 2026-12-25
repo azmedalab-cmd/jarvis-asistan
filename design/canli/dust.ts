@@ -19,6 +19,8 @@ export interface Air {
   rush: number;
   /** Göz ekrandaysa 1 */
   eye: number;
+  /** Gözden yayılan dalgalar: yarıçap, genişlik, itme */
+  waves: readonly { r: number; wide: number; push: number }[];
 }
 
 /**
@@ -52,7 +54,7 @@ export class Dust {
   }
 
   step(air: Air, count: number): void {
-    const { dt, time, look, level, left, right, top, bottom, rush, eye } = air;
+    const { dt, time, look, level, left, right, top, bottom, rush, eye, waves } = air;
     const { x, y, vx, vy, z, life, phase, data } = this;
     const k = reach(dt, 0.4);
     const gather = look.gather * eye;
@@ -83,6 +85,14 @@ export class Dust {
       }
       vx[i]! += (wantX - vx[i]!) * k;
       vy[i]! += (wantY - vy[i]!) * k;
+      for (const wave of waves) {
+        const d = (r - wave.r) / wave.wide;
+        if (!wave.push || d * d > 6) continue;
+        // Dalga geçerken bir kez iter; sonra akış tozu yavaşça geri alır.
+        const kick = wave.push * (0.4 + near) * Math.exp(-d * d) * Math.min(1, dt * 9);
+        vx[i]! += ux * kick;
+        vy[i]! += uy * kick;
+      }
       const flowX = vx[i]! + px * rush * (0.5 + near);
       const flowY = vy[i]! + py * rush * (0.5 + near);
       x[i] = px + flowX * dt;

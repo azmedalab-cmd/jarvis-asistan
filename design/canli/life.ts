@@ -25,15 +25,23 @@ export class Life {
   private depth = 1;
   /** 1 olağan kırpma; büyüdükçe ağırlaşır. */
   private slow = 1;
-  private shock = 0;
+  /** Sıradaki kırpma ağırdır. */
+  private gentle = false;
+  /** Ürkmenin saniyesi; yoksa eksi */
+  private startled = -1;
+  /** Mahcupken kaçamak bakıyor */
+  private peeking = false;
   private clock = 0;
+  /** Uzun süre kimse seslenmeyince büyür: bakışı daha seyrek gezinir. */
+  rest = 0;
 
   constructor(private random: () => number) {}
 
-  /** Kırpıyor, sıçrıyor ya da birini izliyor; bu anlar 60 kare ister. */
+  /** Kırpıyor, uzağa sıçrıyor ya da hareket eden birini izliyor; bu anlar 60 kare ister. */
   get moving(): boolean {
-    const chase = this.target ? Math.hypot(this.target.x + this.small.x - this.x, this.target.y + this.small.y - this.y) > 1.5 : false;
-    return this.blinkAt >= 0 || this.jump.at < this.jump.time || chase;
+    const { jump, target } = this;
+    const chase = target ? Math.hypot(target.x - this.x, target.y - this.y) > 9 : false;
+    return this.blinkAt >= 0 || this.startled >= 0 || chase || (jump.at < jump.time && Math.hypot(jump.toX - jump.fromX, jump.toY - jump.fromY) > 30);
   }
 
   /** Bakılacak yer, -1 ile 1 arası; `null` olunca kendi hâline döner. */
@@ -57,11 +65,23 @@ export class Life {
     this.depth = 1;
     this.slow = slow;
   }
-  /** Hata anında irkilir: yarım kırpar, başını iki yana sallar gibi bakar. */
+  /** Bir şey ters gidince ürker: gözü bir an açılır, sıkıca kırpar, sonra bakışını kaçırır. */
   flinch(): void {
-    this.shock = 1;
+    this.startled = 0;
+    this.peeking = true;
+    this.hold = 0.42;
+  }
+  /** Uyanınca: kullanıcıya bakar, az sonra ağırca bir kez kırpar. */
+  greet(): void {
+    this.hush(0.42);
+    this.gentle = true;
+    this.jump.at = this.jump.time;
+    this.hold = 1.6;
+  }
+  /** Bir sonraki kırpma en erken `seconds` sonra */
+  hush(seconds: number): void {
     this.blinkAt = -1;
-    this.blink(0.6);
+    this.nextBlink = seconds;
   }
 
   /** Hareketsiz hâli: kapak ve gözbebeği hâle uyar, gerisi durur. */
@@ -81,7 +101,16 @@ export class Life {
     // Gözbebeği ışıkta çabuk küçülür, karanlıkta ağır büyür.
     this.pupil += (want - this.pupil) * reach(dt, want < this.pupil ? 0.13 : 0.3);
     const rest = look.lid + (this.y / GAZE.y) * 0.07 - level * 0.035 * look.voice;
-    this.lid = 1 - (1 - rest) * (1 - this.shut(dt, look));
+    this.lid = 1 - (1 - rest) * (1 - this.shut(dt, look)) - this.startle(dt);
+  }
+
+  private startle(dt: number): number {
+    if (this.startled < 0) return 0;
+    const before = this.startled;
+    this.startled += dt;
+    if (before < 0.16 && this.startled >= 0.16) this.blink(1);
+    if (this.startled > 0.3) this.startled = -1;
+    return this.startled < 0 ? 0 : 0.13 * Math.sin(Math.PI * clamp(this.startled / 0.3));
   }
 
   private shut(dt: number, look: Look): number {
@@ -89,6 +118,8 @@ export class Life {
       this.nextBlink -= dt * look.blink;
       if (this.nextBlink > 0) return 0;
       this.blink();
+      if (this.gentle) this.slow = 1.6;
+      this.gentle = false;
     }
     this.blinkAt += dt / this.slow;
     if (this.blinkAt >= BLINK.open) {
@@ -123,16 +154,17 @@ export class Life {
       }
     } else {
       this.hold -= dt;
-      if (this.hold <= 0) {
+      if (this.hold <= 0 && look.shy > 0.5) {
+        this.peeking = !this.peeking;
+        this.hold = this.peeking ? 0.45 + random() * 0.4 : 1.1 + random() * 1.3;
+        this.leap(this.peeking ? 4 : look.gazeX + (random() - 0.5) * 10, this.peeking ? 0 : look.gazeY + (random() - 0.5) * 5);
+      } else if (this.hold <= 0) {
         const far = random() < 0.38 ? 1 : 0.28;
         const angle = random() * Math.PI * 2;
-        this.hold = 0.7 + random() * random() * 3.6;
+        this.hold = (0.7 + random() * random() * 3.6) * (1 + this.rest);
         this.leap(look.gazeX + Math.cos(angle) * 50 * far * look.roam, look.gazeY + Math.sin(angle) * 15 * far * look.roam);
       }
     }
-    if (!this.shock) return;
-    this.shock = Math.max(0, this.shock - dt / 0.6);
-    this.x += Math.sin(this.shock * 21) * 5.5 * this.shock * (dt * 60);
   }
 
   private leap(x: number, y: number): void {

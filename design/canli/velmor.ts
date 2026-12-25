@@ -1,14 +1,18 @@
-import { Dust, DUST_FLOATS, type Air } from "./dust";
-import { program, type Program, type Uniforms } from "./gl";
+import { Dust } from "./dust";
+import type { Values } from "./gl";
 import { Life } from "./life";
-import { ball, BALL_FLOATS, LINE_COUNT, LINE_FLOATS, lines, STRIP } from "./lids";
+import { ball, LINES, lids, PAINT, pose, type Face, type Line } from "./lids";
 import { clamp, ease, LOOKS, mix, reach, smooth, type Look, type Mood } from "./look";
-import { glint, iris, noise, sclera } from "./paint";
-import * as glsl from "./shaders";
+import { HOOP_GAP, HOOP_THREAD, MARK, MARK_PAINT, VEE_THREAD } from "./mark";
+import { QUALITY, Scene } from "./scene";
+import { ECHO } from "./shaders";
+import { AWAKE, moments, SCORES, sparkAt, stage, type Moment, type ScoreName, type Stage } from "./sign";
+import { bend, ROWS, strip, thread, type Paint } from "./thread";
 import { PLAIN, Tint, unit as rgb, type Theme } from "./tint";
 
 export type { Mood } from "./look";
-export type { Theme } from "./tint";
+export type { Moment } from "./sign";
+export { PLAIN, type Theme } from "./tint";
 export type Pace = "full" | "light" | "game";
 
 export interface VelmorOptions {
@@ -19,41 +23,38 @@ export interface VelmorOptions {
   random?: () => number;
 }
 
-/** Ekran kartı yetişemeyince sırayla küçülür: tuvalin ölçeği, kutup ışığı resminin eni, toz sayısı */
-const QUALITY = [
-  { scale: 1, sky: 480, dust: 170 },
-  { scale: 0.8, sky: 400, dust: 120 },
-  { scale: 0.65, sky: 320, dust: 80 },
-  { scale: 0.5, sky: 240, dust: 50 },
-];
 /**
- * Kareler arası en az süre (ms): saniyede 60, sakinken 30, hafif çalışmada 12. Ekran daha hızlıysa da bundan sık çizilmez.
- * Sakin: bir süredir bekleme hâlinde ve göz kıpırdamıyor. Ağır akan ışıkta fark görünmez, yük yarıya iner.
+ * Kareler arası süre (ms). Ses, düşünme, kırpma ve geçişler saniyede 60 kare ister; beklerken ağır akan ışıkta 30, bir
+ * süre sonra 20 kare yeter ve göze aynı görünür. Yük, çizilen kareyle aynı oranda iner.
  */
-const GAP = { full: 1000 / 60 - 4, quiet: 1000 / 30 - 4, light: 1000 / 12 };
+const GAP = { full: 1000 / 60, calm: 1000 / 30, quiet: 1000 / 20, light: 1000 / 12 };
 const QUIET_AFTER = 12;
-const OPENING = 2.7;
 const DIVE = { in: 1.05, out: 0.95 };
 /** Gözbebeğinin dalarkenki büyüklüğü */
-const WIDE = 1.35;
+const WIDE = 1.12;
 /**
  * Moda giriş (sn): göz ağırca kırpar; kapanırken renk gözden yayılmaya başlar, kapalıyken gözün hâli değişir, göz
  * açıldığında ışıklar yeni renge dönmüştür.
  */
 const SHIFT = { slow: 2.1, light: [0.08, 0.6], eye: [0.12, 0.26], all: 0.78 } as const;
+/** Kıvılcımın izi bu şerittedir; ilk üçü kapaklardır. */
+const TRAIL = 3;
+/** Tıklayınca açılış bu kadar hızlanır; hiçbir şey kesilmez. */
+const HURRY = 7;
 
 /**
  * Velmor'un canlı sahnesi: kutup ışıkları, ışık tozları ve göz, tek bir WebGL tuvalinde. Yazı ve düğmeler HTML olarak
  * üstünde durur; sahne onlara dokunmaz.
  *
  *     const velmor = createVelmor(canvas);      // WebGL2 yoksa null
- *     velmor.open();                            // açılış
+ *     velmor.open();                            // açılış imzası; velmor.open("short") kısası, velmor.skip() geçer
  *     velmor.mood = "hearing";                  // hâl; geçiş kendiliğinden yumuşaktır
  *     velmor.theme = { light: [r, g, b], power: 0.6, lid: 0.4, pupil: 1.1 };   // açık mod; null: modsuz
  *     velmor.level = 0.6;                       // ses gücü 0-1 (Velmor'un ya da kullanıcının sesi)
  *     velmor.look(0.3, -0.1);                   // bakılacak yer, -1..1; `lookAt` tuvaldeki piksel; `lookAway` bırakır
  *     await velmor.enter();                     // gözün içinden geçer, bitince öbür ekran gösterilir
  *     await velmor.leave();                     // geri döner
+ *     await velmor.close();                     // kapanış: göz işarete, işaret kıvılcıma döner
  *     velmor.pace = "light";                    // document.body.dataset.pace
  *     velmor.stop(); velmor.start(); velmor.dispose();
  *
@@ -68,6 +69,8 @@ export function createVelmor(canvas: HTMLCanvasElement, options: VelmorOptions =
 export class Velmor {
   /** 0-1; her karede okunur. */
   level = 0;
+  /** Açılışın anları; yazılar ve sesler buna bağlanabilir. */
+  onmoment?: ((moment: Moment) => void) | undefined;
 
   private to: Mood = "waiting";
   private now: Look = { ...LOOKS.waiting };
@@ -75,29 +78,27 @@ export class Velmor {
   private pose: Look = { ...LOOKS.waiting };
   private tint = new Tint(PLAIN, SHIFT.all);
   private life: Life;
-  private dust!: Dust;
+  private dust: Dust;
+  private scene: Scene;
   private random: () => number;
   private reduced = matchMedia("(prefers-reduced-motion: reduce)");
   private forced?: boolean | undefined;
   private rhythm: Pace = "full";
 
-  private w = 1;
-  private h = 1;
-  /** Bir tasarım birimi kaç CSS pikseli; gözün ortası (CSS pikseli) */
-  private unit = 1;
-  private eye = { x: 0, y: 0 };
   private quality = 0;
   /** Yavaş kaldığı kaliteler: ne zaman ve kaç saniye sonra yeniden denenir */
   private tired = new Map<number, { until: number; wait: number }>();
   private pace_ = { sum: 0, frames: 0 };
 
   private raf = 0;
+  private nap: ReturnType<typeof setTimeout> | undefined;
   private on = false;
   private last = 0;
+  private hot = false;
   private clock = 0;
   private skyClock = 40;
   private voice = 0;
-  private echo = new Float32Array(glsl.ECHO);
+  private echo = new Float32Array(ECHO);
   private echoAt = 0;
   private inner = 0;
   private outer = 0;
@@ -106,49 +107,49 @@ export class Velmor {
   private pulse = 0;
   private flares = [0, 1].map(() => ({ x: 0.2, wide: 0.1, at: 99, rise: 1, fall: 3, power: 0, move: 0 }));
   private nextFlare = 2.5;
-  /** Açılışın saniyesi; bitince `OPENING` */
-  private opening = OPENING;
+  /** Gözden dışarı yayılan dalgalar: kutup ışığını parlatır, tozları iter. */
+  private waves = [0, 1].map(() => ({ at: 99, speed: 1, wide: 1, power: 0, push: 0, fade: 1 }));
+  /** Süren açılış (`way` 1) ya da kapanış (-1) */
+  private sign?: { score: ScoreName; at: number; way: 1 | -1; speed: number; hurry: boolean; done: () => void } | undefined;
   private dive = { at: 0, way: 0 as -1 | 0 | 1, done: undefined as (() => void) | undefined };
   private deep = 1;
-  private lidDrawn = NaN;
-  /** Gölgelendiriciler derlendi. Sürücü bunu arka planda yapar; ilk seferde bir saniyeyi bulur, arayüz bu arada donmaz. */
-  private ready = false;
-  /** Kurulumun parçaları: resimler her karede bir tane çizilir. */
-  private chores: (() => void)[] = [];
-  private kicked?: WebGLSync | null;
   /** Bekleme hâlinde geçen süre (sn) */
   private idle = 0;
 
-  private programs!: Record<"sky" | "back" | "ball" | "line" | "dust", Program>;
-  private textures: WebGLTexture[] = [];
-  private skyBuffer!: WebGLFramebuffer;
-  private skySize = { w: 0, h: 0 };
-  private meshes!: Record<"none" | "ball" | "line" | "dust", { vao: WebGLVertexArrayObject; buffer?: WebGLBuffer }>;
-  private ballData = new Float32Array(STRIP * BALL_FLOATS);
-  private lineData = new Float32Array(LINE_COUNT * STRIP * LINE_FLOATS);
+  private lids = lids();
+  private drawn = { upper: thread(), lower: thread(), crease: thread() } satisfies Record<Line, unknown>;
+  private trail = thread();
+  private long: Record<Line, number> = { crease: 300, lower: 300, upper: 380 };
+  /** Çizilmiş kapakların yüzü; değişmedikçe yeniden hesaplanmaz. */
+  private face: Face = { lid: NaN, tilt: 0, smile: 0, brow: 0 };
   private off: (() => void)[] = [];
   /** Ölçüm için: son çizimlerin aralıkları (ms) */
   readonly gaps: number[] = [];
 
-  constructor(private canvas: HTMLCanvasElement, private gl: WebGL2RenderingContext, private options: VelmorOptions) {
+  constructor(canvas: HTMLCanvasElement, private gl: WebGL2RenderingContext, private options: VelmorOptions) {
     this.random = options.random ?? Math.random;
     this.forced = options.calm;
     this.life = new Life(this.random);
-    this.build();
-    this.measure();
-    this.dust = new Dust(QUALITY[0]!.dust, this.random, this.bounds());
+    this.scene = new Scene(canvas, gl);
+    this.rebuild();
+    this.dust = new Dust(QUALITY[0].dust, this.random, this.bounds());
     const listen = (target: EventTarget, type: string, fn: (e: Event) => void) => {
       target.addEventListener(type, fn);
       this.off.push(() => target.removeEventListener(type, fn));
     };
     listen(canvas, "webglcontextlost", (e) => (e.preventDefault(), this.halt()));
-    listen(canvas, "webglcontextrestored", () => (this.build(), this.measure(), this.wake()));
+    listen(canvas, "webglcontextrestored", () => (this.rebuild(), this.wake()));
     listen(document, "visibilitychange", () => (document.hidden ? this.halt() : this.wake()));
     listen(this.reduced, "change", () => this.wake());
-    const size = new ResizeObserver(() => (this.measure(), this.wake()));
+    const size = new ResizeObserver(() => (this.scene.measure(this.quality), this.wake()));
     size.observe(canvas);
     this.off.push(() => size.disconnect());
     if (options.auto !== false) this.start();
+  }
+  private rebuild(): void {
+    this.scene.build();
+    this.scene.measure(this.quality);
+    this.face.lid = NaN;
   }
 
   // ---- Dışarıdan verilenler ----
@@ -165,11 +166,11 @@ export class Velmor {
   /** Açık modun ışığı ve göz hâli; `null` modsuz. Moda girerken ve çıkarken göz bir kez kırpar. */
   set theme(theme: Theme | null) {
     // İlk kareden önce: uygulama açık bir modla başlıyorsa açılış doğrudan o renkle yapılır.
-    if (!this.ready) this.tint.jump(theme ?? PLAIN);
+    if (!this.scene.ready || (this.sign && this.sign.at < 1)) this.tint.jump(theme ?? PLAIN);
     else if (this.tint.set(theme ?? PLAIN)) this.shift();
   }
   private shift(): void {
-    if (!this.calm) this.life.shift(SHIFT.slow);
+    if (!this.calm && !this.sign) this.life.shift(SHIFT.slow);
     this.idle = 0;
     this.wake();
   }
@@ -192,29 +193,55 @@ export class Velmor {
   /** Bakılacak yer: -1 sol/üst, 1 sağ/alt. Kamera kullanıcının yerini buraya verir. */
   look(x: number, y: number): void {
     this.life.look(x, y);
-    if (this.calm) this.wake();
+    this.wake();
   }
   /** Tuvaldeki bir noktaya bakar (CSS pikseli). */
   lookAt(px: number, py: number): void {
+    const { eye, w, h } = this.scene;
     const soft = (d: number, far: number) => d / Math.hypot(d, far);
-    this.look(soft(px - this.eye.x, this.w * 0.3), soft(py - this.eye.y, this.h * 0.4));
+    this.look(soft(px - eye.x, w * 0.3), soft(py - eye.y, h * 0.4));
   }
   lookAway(): void {
     this.life.release();
-    if (this.calm) this.wake();
-  }
-  blink(): void {
-    if (!this.calm) this.life.blink();
-  }
-
-  /** Açılış: ışıktan bir çizgi, açılan göz, ortadan yayılan kutup ışığı. Kullanıcıyı bekletmez; yazılar hemen gösterilebilir. */
-  open(): void {
-    if (!this.calm) {
-      this.idle = this.opening = 0;
-      this.lidDrawn = NaN;
-    }
     this.wake();
   }
+  blink(): void {
+    if (this.calm) return;
+    this.life.blink();
+    this.wake();
+  }
+
+  /**
+   * Açılış imzası: kıvılcım, altın halka, işaret, uyanan göz. "full" 3,7 sn, "short" 1,3 sn. Göz uyanınca biter; az
+   * harekette hemen. Kullanıcıyı bekletmez: `skip` hızlandırır, komutlar bu sırada da çalışabilir.
+   */
+  open(score: ScoreName = "full"): Promise<void> {
+    return this.play(score, 1);
+  }
+  /** Kapanış, açılışın tersi. Bitince ekran karanlıktır; `open` yeniden uyandırır. */
+  close(): Promise<void> {
+    return this.play("short", -1);
+  }
+  /** Açılışı kesmeden hızlandırır. */
+  skip(): void {
+    if (this.sign?.way === 1) this.sign.hurry = true;
+  }
+  private play(score: ScoreName, way: 1 | -1): Promise<void> {
+    this.sign?.done();
+    this.sign = undefined;
+    this.idle = 0;
+    this.face.lid = NaN;
+    if (this.calm) {
+      this.wake();
+      return Promise.resolve();
+    }
+    return new Promise((done) => {
+      this.sign = { score, at: way > 0 ? 0 : SCORES[score].end, way, speed: 1, hurry: false, done };
+      this.life.hush(way > 0 ? 9 : 99);
+      this.wake();
+    });
+  }
+
   /** Gözbebeğinin içinden geçer. Öbür ekranın gösterileceği anda biter. */
   enter(): Promise<void> {
     return this.go(1);
@@ -234,7 +261,7 @@ export class Velmor {
       this.dive = { at: this.dive.at, way, done };
       this.wake();
       // Çizim durmuşken (gizli pencere, oyun) bekletmez.
-      if (this.options.auto !== false && !this.raf) this.arrive();
+      if (this.options.auto !== false && !this.running) this.arrive();
     });
   }
   private arrive(): void {
@@ -254,54 +281,78 @@ export class Velmor {
   dispose(): void {
     this.stop();
     this.dive.done?.();
+    this.sign?.done();
     this.off.forEach((fn) => fn());
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
   /** Denemede bakılır. */
   get debug() {
-    return { quality: this.quality, quiet: this.quiet, running: !!this.raf, scale: QUALITY[this.quality]!.scale, lid: this.life.lid, x: this.life.x, y: this.life.y, pupil: this.life.pupil };
+    const { lid, x, y, pupil } = this.life;
+    return { quality: this.quality, tempo: this.tempo, running: this.running, sign: this.sign?.at, lid, x, y, pupil };
   }
 
   // ---- Döngü ----
 
+  private get running(): boolean {
+    return !!this.raf || this.nap !== undefined;
+  }
+  private get stopped(): boolean {
+    return !this.on || document.hidden || this.rhythm === "game" || this.gl.isContextLost();
+  }
+  /** Çizim durduysa ya da seyrekse hemen bir kare ister. */
   private wake(): void {
-    if (this.raf || !this.on || document.hidden || this.rhythm === "game" || this.gl.isContextLost()) return;
-    this.last = 0;
+    if (this.raf || this.stopped) return;
+    if (this.nap === undefined) this.last = 0;
+    clearTimeout(this.nap);
+    this.nap = undefined;
+    this.hot = true;
     this.raf = requestAnimationFrame(this.tick);
   }
   private halt(): void {
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.nap);
+    this.nap = undefined;
     this.raf = 0;
     if (this.dive.way) this.arrive();
+    if (this.sign) this.settle();
   }
   private tick = (time: number): void => {
-    this.raf = requestAnimationFrame(this.tick);
-    if (!this.ready && !this.prepare()) return;
-    const gap = this.last ? time - this.last : 0;
-    const pace = this.rhythm === "light" ? "light" : this.quiet ? "quiet" : "full";
-    if (gap && gap < GAP[pace]) return;
-    this.last = time;
-    const rested = this.step(clamp(gap / 1000 || 1 / 60, 0, 0.1));
-    if (gap && pace === "full") this.judge(gap);
-    // Hareketsizken geçiş bitince bir daha çizilmez.
-    if (rested && this.calm) this.halt();
-  };
-
-  /** Kurulumu bir adım ilerletir; bittiyse `true`. Ekran kartına soru, o işini bitirene kadar sorulmaz: sormak bekletir. */
-  private prepare(): boolean {
-    const { gl, chores } = this;
-    if (chores.length) {
-      chores.shift()!();
-      return false;
+    this.raf = 0;
+    if (!this.scene.ready && !this.scene.prepare()) {
+      this.raf = requestAnimationFrame(this.tick);
+      return;
     }
-    this.kicked ??= gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    if (this.kicked && gl.getSyncParameter(this.kicked, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
-    return Object.values(this.programs).every((p) => p.done());
+    const gap = this.last ? time - this.last : 0;
+    // Hızlı ekranda da saniyede 60'tan çok çizilmez.
+    if (gap && gap < GAP.full - 4) {
+      this.raf = requestAnimationFrame(this.tick);
+      return;
+    }
+    this.last = time;
+    this.hot = false;
+    const rested = this.step(clamp(gap / 1000 || 1 / 60, 0, 0.1));
+    const { tempo } = this;
+    if (gap && tempo === "full") this.judge(gap);
+    // Adım sırasında biri yeni kare istemiş ya da çizimi durdurmuş olabilir. Hareketsizken geçiş bitince, kapanışta ekran
+    // kararınca bir daha çizilmez.
+    if (this.raf || this.stopped || (rested && (this.calm || this.asleep))) return;
+    if (tempo === "full") this.raf = requestAnimationFrame(this.tick);
+    else
+      this.nap = setTimeout(() => {
+        this.nap = undefined;
+        this.raf = requestAnimationFrame(this.tick);
+      }, GAP[tempo] - 12);
+  };
+  /** Kapanış bitti; ekran karanlık */
+  private get asleep(): boolean {
+    return this.sign?.way === -1 && this.sign.at <= 0;
   }
-
-  private get quiet(): boolean {
-    return this.idle > QUIET_AFTER && !this.dive.way && !this.tint.busy && !this.life.moving;
+  private get tempo(): keyof typeof GAP {
+    if (this.rhythm === "light") return "light";
+    const { to, life, tint, dive, sign, waves } = this;
+    const still = to === "waiting" || to === "off" || to === "lost";
+    if (!still || this.hot || life.moving || tint.busy || dive.way || (sign && !this.asleep) || waves.some((w) => w.at < 1.6)) return "full";
+    return this.idle > QUIET_AFTER ? "quiet" : this.idle > 0 ? "calm" : "full";
   }
 
   /** Yarım saniyenin ortalamasına bakar: yetişemiyorsa çizimi küçültür, rahatsa geri büyütür. */
@@ -320,16 +371,12 @@ export class Velmor {
       this.tired.set(this.quality, { until: this.clock + wait, wait });
     }
     this.quality = next;
-    this.measure();
+    this.scene.measure(next);
   }
 
   /** `dt` saniye ilerler ve çizer; görünüş yerine oturduysa `true`. */
   step(dt: number): boolean {
-    if (!this.ready) {
-      for (const chore of this.chores.splice(0)) chore();
-      for (const p of Object.values(this.programs)) p.finish();
-      this.ready = true;
-    }
+    if (!this.scene.ready) this.scene.finish();
     const { calm, now, life } = this;
     const rested = ease(now, LOOKS[this.to], reach(dt, calm ? 0.12 : 0.24));
     const level = clamp(this.level);
@@ -338,22 +385,24 @@ export class Velmor {
     if (this.tint.step(dt)) this.shift();
     const eye = smooth(this.tint.part(...SHIFT.eye));
     const { from, to } = this.tint;
-    const pose = Object.assign(this.pose, now);
-    pose.lid += mix(from.lid, to.lid, eye) * now.bond;
-    pose.pupil *= 1 + (mix(from.pupil, to.pupil, eye) - 1) * now.bond;
-    if (calm) life.still(pose);
+    const look = Object.assign(this.pose, now);
+    look.lid += mix(from.lid, to.lid, eye) * now.bond;
+    look.pupil *= 1 + (mix(from.pupil, to.pupil, eye) - 1) * now.bond;
+    if (calm) life.still(look);
     else {
       this.clock += dt;
       this.skyClock += dt * now.flow;
-      life.step(dt, pose, this.voice);
+      life.rest = clamp((this.idle - QUIET_AFTER) / 20) * 1.5;
+      life.step(dt, look, this.voice);
       this.turn(dt);
       this.sing(dt);
       this.flash(dt);
+      for (const wave of this.waves) wave.at += dt;
       this.travel(dt);
-      this.opening = Math.min(OPENING, this.opening + dt);
+      this.unfold(dt);
     }
     this.draw(calm ? 0 : dt);
-    return rested && !this.tint.busy && Math.abs(level - this.voice) < 0.01;
+    return (rested || this.asleep) && !this.tint.busy && Math.abs(level - this.voice) < 0.01;
   }
 
   /** Düşünürken irisin iki halkası ayrı yöne döner; bitince birbirine yeniden kenetlenir. */
@@ -397,6 +446,11 @@ export class Velmor {
     Object.assign(f, { x: side, wide: 0.07 + random() * 0.09, at: 0, rise: 0.9 + random() * 0.8, fall: 1.6 + random() * 1.4, power: 1.1 + random() * 1.2, move: (random() - 0.5) * 0.05 });
   }
 
+  /** Gözden dışarı bir dalga: `speed` birim/sn, `power` kutup ışığının parlaması, `push` tozların itilmesi */
+  private wave(speed: number, wide: number, power: number, push: number, fade = 0.7): void {
+    Object.assign(this.waves.reduce((a, b) => (b.at > a.at ? b : a)), { at: 0, speed, wide, power, push, fade });
+  }
+
   private travel(dt: number): void {
     const { dive } = this;
     if (!dive.way) return;
@@ -404,237 +458,202 @@ export class Velmor {
     if (dive.at === (dive.way > 0 ? 1 : 0)) this.arrive();
   }
 
-  // ---- Yerleşim ----
-
-  private measure(): void {
-    const { canvas, gl } = this;
-    this.w = Math.max(1, canvas.clientWidth);
-    this.h = Math.max(1, canvas.clientHeight);
-    // Tasarım 1440x900; dar ekranda göz enine sığar.
-    this.unit = Math.min(this.w / 900, this.h / 900);
-    this.eye = { x: this.w / 2, y: this.h * (312 / 900) };
-    const { scale, sky } = QUALITY[this.quality]!;
-    const dense = Math.min(devicePixelRatio || 1, 1.5) * scale;
-    canvas.width = Math.round(this.w * dense);
-    canvas.height = Math.round(this.h * dense);
-    const size = { w: Math.round(sky * Math.min(1, this.w / this.h)), h: Math.round(sky * Math.min(1, this.h / this.w)) };
-    if (size.w !== this.skySize.w || size.h !== this.skySize.h) {
-      this.skySize = size;
-      gl.bindTexture(gl.TEXTURE_2D, this.textures[0]!);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size.w, size.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  private unfold(dt: number): void {
+    const { sign } = this;
+    if (!sign || this.asleep) return;
+    const score = SCORES[sign.score];
+    const before = sign.at;
+    sign.speed += ((sign.hurry ? HURRY : 1) - sign.speed) * reach(dt, 0.06);
+    sign.at = clamp(sign.at + sign.way * dt * sign.speed, 0, score.end);
+    if (sign.way < 0) {
+      if (sign.at <= 0) sign.done();
+      return;
     }
+    for (const [at, moment] of moments(score)) {
+      if (at < before || at >= sign.at) continue;
+      if (moment === "beat") this.wave(1050, 190, 2.2, 700);
+      // Uyanınca önce kullanıcıya bakar, sonra ağırca bir kez kırpar.
+      if (moment === "awake") this.life.greet();
+      this.onmoment?.(moment);
+    }
+    if (sign.at >= score.end) this.settle();
   }
-  private bounds(): Pick<Air, "left" | "right" | "top" | "bottom"> {
-    const { unit, eye } = this;
-    return { left: -eye.x / unit, right: (this.w - eye.x) / unit, top: -eye.y / unit, bottom: (this.h - eye.y) / unit };
+  private settle(): void {
+    const { sign } = this;
+    if (!sign) return;
+    if (sign.way > 0) this.sign = undefined;
+    else sign.at = 0;
+    this.face.lid = NaN;
+    sign.done();
   }
 
   // ---- Çizim ----
 
+  private bounds() {
+    const { unit, eye, w, h } = this.scene;
+    return { left: -eye.x / unit, right: (w - eye.x) / unit, top: -eye.y / unit, bottom: (h - eye.y) / unit };
+  }
+
   private draw(dt: number): void {
-    const { gl, now, life, unit, canvas, clock, voice } = this;
-    const dense = canvas.width / this.w;
-    const t = this.opening;
-    // Açılış: çizgi uzar, göz iki kez davranıp açılır, ışık ortadan yayılır.
-    const drawn = smooth(t / 0.6);
-    const shut = t < 0.55 ? 1 : t < 0.85 ? mix(1, 0.62, smooth((t - 0.55) / 0.3)) : t < 1 ? mix(0.62, 0.8, smooth((t - 0.85) / 0.15)) : mix(0.8, 0, smooth((t - 1) / 0.5));
-    const reveal = smooth((t - 0.95) / 1.7);
-    const flash = t >= OPENING ? 0 : 0.7 * Math.exp(-(((t - 0.32) / 0.28) ** 2)) + 0.55 * Math.exp(-(((t - 1.3) / 0.25) ** 2));
+    const { scene, now, clock, voice, tint, calm } = this;
+    const { unit, dense, eye, w, h } = scene;
+    const { sign } = this;
+    const s: Stage = sign ? stage(SCORES[sign.score], sign.at) : AWAKE;
 
     // Dalış: gözbebeği bütün ekranı örtene kadar üstel büyür. Girerken hızlanır, dönerken yavaşlayarak yerine oturur.
     const { way, at } = this.dive;
     const go = at ** 2.4;
-    const cover = Math.hypot(Math.max(this.eye.x, this.w - this.eye.x), Math.max(this.h / 2, 1)) / (54 * WIDE * unit);
+    const cover = Math.hypot(Math.max(eye.x, w - eye.x), Math.max(h / 2, 1)) / (76 * WIDE * unit);
     const zoom = Math.exp(Math.log(cover * 1.12) * go) * (1 - 0.035 * Math.sin(Math.PI * clamp(at * 4)) * (way > 0 ? 1 : 0));
     const deep = 1 / (1 + 0.45 * go);
     const rush = dt ? clamp((this.deep / deep - 1) / dt, -3, 3) * 2.4 : 0;
     this.deep = deep;
     const visible = at < 1;
+    const near = 1 - smooth(at * 1.8);
 
-    const float = this.calm ? 0 : Math.sin(clock * 0.8) * 2.2;
-    const center: [number, number] = [this.eye.x * dense, mix(this.eye.y + float * unit, this.h / 2, smooth(go)) * dense];
-    const scale = unit * dense * zoom * (1 + (this.calm ? 0 : 0.006 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice * now.voice);
-    const look = 1 - smooth(at * 2.5);
-    const eyeUv: [number, number] = [this.eye.x / this.w, this.eye.y / this.h];
-
-    if (dt) this.dust.step({ dt, time: clock, look: now, level: voice, ...this.bounds(), rush, eye: visible ? 1 - smooth(at * 1.6) : 0 }, QUALITY[this.quality]!.dust);
-
-    gl.disable(gl.BLEND);
-    gl.bindVertexArray(this.meshes.none.vao);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.skyBuffer);
-    gl.viewport(0, 0, this.skySize.w, this.skySize.h);
-    let u = this.programs.sky.use();
-    gl.uniform1f(u("uTime"), this.skyClock);
-    gl.uniform1f(u("uGain"), now.sky * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)));
-    gl.uniform1f(u("uReveal"), reveal * 1.6);
-    gl.uniform1f(u("uPulse"), now.gather * (0.25 + 0.5 * voice));
-    gl.uniform1f(u("uPulseAt"), this.pulse * 0.5);
-    gl.uniform4fv(u("uFlare"), this.flares.flatMap((f) => [f.x, f.wide, f.power * (f.at < f.rise ? smooth(f.at / f.rise) : Math.exp(-(f.at - f.rise) / f.fall)), 0]));
-    gl.uniform2f(u("uEye"), ...eyeUv);
-    gl.uniform2f(u("uSize"), this.w / unit, this.h / unit);
-    this.echoes(u);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    const frame = (u: Uniforms, size: number) => {
-      gl.uniform2f(u("uRes"), canvas.width, canvas.height);
-      gl.uniform2f(u("uCenter"), ...center);
-      gl.uniform1f(u("uScale"), size);
+    const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2;
+    const home = mix(eye.y + (float + now.rise) * unit, h / 2 - MARK.middle * MARK.scale * unit, s.mark);
+    const swell = (1 + now.near) * (1 + (calm ? 0 : 0.006 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice * now.voice);
+    const place: Values = {
+      uRes: [w * dense, h * dense],
+      uCenter: [eye.x * dense, mix(home, h / 2, smooth(go)) * dense],
+      uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
+      uScale: unit * dense * zoom * mix(swell, MARK.scale, s.mark),
     };
-    u = this.programs.back.use();
-    frame(u, scale);
-    gl.uniform2f(u("uEye"), ...eyeUv);
-    gl.uniform1f(u("uDeep"), deep);
-    const { tint } = this;
+    const eyeUv = [eye.x / w, eye.y / h];
+    const echo: Values = { uEcho: this.echo, uEchoAt: this.echoAt };
+    const waves = this.waves.map((v) => ({ r: v.at * v.speed, wide: v.wide, power: v.at > 6 ? 0 : v.power * Math.exp(-v.at / v.fade), push: v.at > 6 ? 0 : v.push * Math.exp(-v.at / v.fade) }));
+
+    const count = QUALITY[this.quality]!.dust;
+    if (dt) this.dust.step({ dt, time: clock, look: now, level: voice, ...this.bounds(), rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0 }, count);
+
+    scene.sky({
+      uTime: this.skyClock,
+      uGain: now.sky * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
+      uReveal: s.reveal * 1.6,
+      uPulse: now.gather * (0.25 + 0.5 * voice),
+      uPulseAt: this.pulse * 0.5,
+      uFlare: this.flares.flatMap((f) => [f.x, f.wide, f.power * (f.at < f.rise ? smooth(f.at / f.rise) : Math.exp(-(f.at - f.rise) / f.fall)), 0]),
+      uRipple: waves.flatMap((v) => [v.r, v.wide, v.power, 0]),
+      uEye: eyeUv,
+      uSize: [w / unit, h / unit],
+      ...echo,
+    });
+
     const turn = smooth(tint.part(...SHIFT.light));
     // Az harekette renk yayılmaz, olduğu yerde değişir.
     const [from, next] = [rgb(tint.from.light), rgb(tint.to.light)];
     const flat = from.map((x, i) => mix(x, next[i]!, turn));
     const power = mix(tint.from.power, tint.to.power, turn);
-    gl.uniform3fv(u("uLight"), this.calm ? flat : from);
-    gl.uniform3fv(u("uNext"), this.calm ? flat : next);
-    gl.uniform2f(u("uPower"), this.calm ? power : tint.from.power, this.calm ? power : tint.to.power);
-    gl.uniform1f(u("uTurn"), turn);
-    gl.uniform1f(u("uShade"), visible ? reveal * (1 - smooth(at * 1.8)) : 0);
-    gl.uniform1f(u("uRed"), now.red);
-    gl.uniform1f(u("uHalo"), visible ? (0.02 * now.glow + 0.075 * voice * now.voice + 0.05 * now.red + 0.12 * flash) * (1 - smooth(at * 1.8)) : 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    gl.enable(gl.BLEND);
-    if (visible) {
-      const lid = Math.max(life.lid * look, t < OPENING ? shut : 0);
-      if (Math.abs(lid - this.lidDrawn) > 0.0005 || Number.isNaN(this.lidDrawn)) this.shape((this.lidDrawn = lid));
-      const open = clamp((1 - lid) * 10) * drawn;
-      if (open > 0) {
-        u = this.programs.ball.use();
-        frame(u, scale);
-        gl.uniform2f(u("uGaze"), life.x * look, life.y * look);
-        gl.uniform1f(u("uPupil"), mix(life.pupil * (1 + 0.28 * (1 - smooth((t - 1.2) / 0.9))), WIDE, smooth(at * 1.7)));
-        gl.uniform1f(u("uInner"), this.inner);
-        gl.uniform1f(u("uOuter"), this.outer);
-        gl.uniform1f(u("uComet"), now.comet);
-        gl.uniform1f(u("uCometAt"), this.comet);
-        gl.uniform1f(u("uGlow"), now.glow);
-        gl.uniform1f(u("uLevel"), voice);
-        gl.uniform1f(u("uVoice"), now.voice);
-        gl.uniform1f(u("uTime"), clock);
-        gl.uniform1f(u("uRed"), now.red);
-        gl.uniform1f(u("uSpark"), this.dust.spark);
-        gl.uniform1f(u("uWindow"), smooth((at - 0.12) / 0.5));
-        gl.uniform1f(u("uOpen"), open);
-        gl.bindVertexArray(this.meshes.ball.vao);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, STRIP);
-      }
-      u = this.programs.line.use();
-      frame(u, scale);
-      gl.uniform1f(u("uLine"), now.line);
-      gl.uniform1f(u("uRed"), now.red);
-      gl.uniform1f(u("uFlash"), flash);
-      gl.uniform1f(u("uPulse"), now.gather * (0.5 + voice));
-      gl.uniform1f(u("uPulseAt"), this.pulse);
-      this.echoes(u);
-      gl.bindVertexArray(this.meshes.line.vao);
-      // Kıvrım ve alt çizgi, göz açılırken belirir.
-      gl.uniform1f(u("uDraw"), smooth((t - 0.6) / 0.7));
-      for (let i = 0; i < LINE_COUNT - 1; i++) gl.drawArrays(gl.TRIANGLE_STRIP, i * STRIP, STRIP);
-      gl.uniform1f(u("uDraw"), drawn);
-      gl.drawArrays(gl.TRIANGLE_STRIP, (LINE_COUNT - 1) * STRIP, STRIP);
-    }
-
-    u = this.programs.dust.use();
-    // Tozlar gözle birlikte büyümez; yanından akıp geçer.
-    frame(u, unit * dense);
-    const [old, fresh] = [rgb(tint.from.dust ?? tint.from.light), rgb(tint.to.dust ?? tint.to.light)];
-    gl.uniform3fv(u("uLight"), old.map((x, i) => mix(x, fresh[i]!, turn)));
-    gl.uniform1f(u("uStreak"), 0.02 + 0.05 * Math.min(1, Math.abs(rush)));
-    const { vao, buffer } = this.meshes.dust;
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer!);
-    const count = QUALITY[this.quality]!.dust;
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.dust.data, 0, count * DUST_FLOATS);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-    gl.bindVertexArray(null);
-  }
-
-  private echoes(u: Uniforms): void {
-    this.gl.uniform1fv(u("uEcho[0]"), this.echo);
-    this.gl.uniform1f(u("uEchoAt"), this.echoAt);
-  }
-
-  /** Kapağın yeni biçimi; yalnızca kapak kıpırdayınca hesaplanır. */
-  private shape(lid: number): void {
-    const { gl, meshes } = this;
-    ball(lid, this.ballData);
-    lines(lid, this.lineData);
-    for (const [mesh, data] of [[meshes.ball, this.ballData], [meshes.line, this.lineData]] as const) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer!);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
-    }
-  }
-
-  // ---- Kurulum ----
-
-  private build(): void {
-    const { gl } = this;
-    this.ready = false;
-    this.kicked = null;
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const paint = [() => null, noise, sclera, iris, glint];
-    this.textures = paint.map(() => gl.createTexture()!);
-    this.chores = paint.map((make, i) => () => {
-      const image = make();
-      gl.bindTexture(gl.TEXTURE_2D, this.textures[i]!);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, image instanceof HTMLCanvasElement);
-      if (image instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      else if (image) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      const wrap = image instanceof Uint8Array ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, i > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-      if (i > 1) gl.generateMipmap(gl.TEXTURE_2D);
+    scene.back(place, {
+      uEye: eyeUv,
+      uDeep: deep,
+      uLight: calm ? flat : from,
+      uNext: calm ? flat : next,
+      uPower: calm ? [power, power] : [tint.from.power, tint.to.power],
+      uTurn: turn,
+      uShade: visible ? s.shine * near : 0,
+      uBlush: visible ? now.shy * near : 0,
+      uHalo: visible ? (0.02 * now.glow + 0.075 * voice * now.voice + 0.16 * s.flash) * near : 0,
     });
-    // Kutup ışığının resmi boştur; boyu hemen verilir.
-    this.chores.shift()!();
-    this.skySize = { w: 0, h: 0 };
-    this.skyBuffer = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.skyBuffer);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textures[0]!, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    const make = (vertex: string, fragment: string, samplers: Record<string, number>) => program(gl, vertex, fragment, samplers, () => this.textures);
-    this.programs = {
-      sky: make(glsl.FULL, glsl.SKY, { uNoise: 1 }),
-      back: make(glsl.FULL, glsl.BACK, { uSky: 0, uNoise: 1 }),
-      ball: make(glsl.BALL_VERTEX, glsl.BALL, { uWhite: 2, uIris: 3, uGlint: 4 }),
-      line: make(glsl.LINE_VERTEX, glsl.LINE, {}),
-      dust: make(glsl.DUST_VERTEX, glsl.DUST, {}),
-    };
-    this.meshes = {
-      none: { vao: gl.createVertexArray()! },
-      ball: this.mesh(this.ballData.byteLength, [4]),
-      line: this.mesh(this.lineData.byteLength, [4, 2, 4]),
-      dust: this.mesh(QUALITY[0]!.dust * DUST_FLOATS * 4, [4, 3], 1),
-    };
-    this.lidDrawn = NaN;
+    if (visible) this.drawEye(s, place, echo, at);
+
+    const [old, fresh] = [rgb(tint.from.dust ?? tint.from.light), rgb(tint.to.dust ?? tint.to.light)];
+    // Tozlar gözle birlikte büyümez; yanından akıp geçer.
+    scene.dust(this.dust.data, count, { ...place, uScale: unit * dense }, { uLight: old.map((x, i) => mix(x, fresh[i]!, turn)), uStreak: 0.02 + 0.05 * Math.min(1, Math.abs(rush)), uReveal: s.reveal * 1.6 });
   }
 
-  private mesh(bytes: number, sizes: number[], every = 0) {
-    const { gl } = this;
-    const vao = gl.createVertexArray()!;
-    const buffer = gl.createBuffer()!;
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW);
-    const stride = sizes.reduce((a, b) => a + b) * 4;
-    sizes.reduce((offset, size, i) => {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, offset);
-      gl.vertexAttribDivisor(i, every);
-      return offset + size * 4;
-    }, 0);
-    gl.bindVertexArray(null);
-    return { vao, buffer };
+  /** Göz ya da göze dönen işaret. `at`: gözün içine dalmanın payı */
+  private drawEye(s: Stage, place: Values, echo: Values, at: number): void {
+    const { scene, now, life, voice, sign } = this;
+    const look = 1 - smooth(at * 2.5);
+    const lid = life.lid * look;
+    this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
+
+    const { ring } = s;
+    if (ring.show > 0.003 && ring.out > 0)
+      scene.ring(place, { uAt: [ring.x, ring.y], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
+
+    const open = s.turn > 0 ? clamp((1 - lid) * 10) : 0;
+    if (open > 0)
+      scene.eyeball(place, {
+        uGaze: [life.x * look * s.shine, life.y * look * s.shine],
+        uPupil: mix(life.pupil * s.pupil, WIDE, smooth(at * 1.7)),
+        uGrow: s.grow,
+        uInner: this.inner,
+        uOuter: this.outer,
+        uComet: now.comet,
+        uCometAt: this.comet,
+        uGlow: now.glow,
+        uLevel: voice,
+        uVoice: now.voice,
+        uTime: this.clock,
+        uBlush: now.shy,
+        uSpark: this.dust.spark,
+        uShine: s.shine,
+        uFill: s.fill,
+        uWindow: smooth((at - 0.12) / 0.5),
+        uOpen: open,
+      });
+
+    const line: Values = {
+      uLine: now.line,
+      uBlush: now.shy,
+      uFlash: s.flash,
+      uPulse: now.gather * (0.5 + voice),
+      uPulseAt: this.pulse,
+      uGlintAt: s.glint,
+      uFront: sign ? 1 : 0,
+      ...echo,
+    };
+    LINES.forEach((name, slot) => {
+      const hoop = name === "lower";
+      if (hoop ? s.hoop <= 0 : s.wings <= 0 || (name === "crease" && s.turn <= 0)) return;
+      scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
+    });
+    if (s.trail > 0) scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75 * (1 - smooth((s.trail - 0.9) / 0.1) * 0.9)] });
+  }
+
+  /** Kapakların yeni biçimi; yalnızca bir şey kıpırdayınca hesaplanır. */
+  private shape(s: Stage, face: Face): void {
+    const { scene, lids: rest, drawn, sign } = this;
+    const same = (Object.keys(face) as (keyof Face)[]).every((k) => Math.abs(face[k] - this.face[k]) < 0.0005);
+    if (same && !sign) return;
+    this.face = face;
+    pose(face, rest);
+    const shown = sign ? drawn : rest;
+    if (sign) {
+      bend(VEE_THREAD, rest.upper, s.share, drawn.upper, s.fold, s.wings);
+      // Kıvrım V'den ayrılır: kökü aynıdır, ucu kanadın üst tüyü gibi geriden gelir.
+      bend(VEE_THREAD, rest.crease, (far) => s.share(far * 1.35), drawn.crease, s.fold, s.wings);
+      bend(HOOP_THREAD, rest.lower, (far) => s.share(far * 0.6), drawn.lower);
+      if (s.trail > 0) this.trace(s.trail);
+    }
+    ball(face, scene.ball, sign && { upper: drawn.upper, lower: drawn.lower, rest: rest.lower });
+    LINES.forEach((name, slot) => {
+      const mine = PAINT[name];
+      const paint: Paint = sign ? (x, y, out) => {
+        MARK_PAINT(x, y, out);
+        const [r, g, b] = out;
+        mine(x, y, out);
+        const k = clamp(s.turn);
+        out[0] = mix(r!, out[0]!, k);
+        out[1] = mix(g!, out[1]!, k);
+        out[2] = mix(b!, out[2]!, k);
+      } : mine;
+      this.long[name] = strip(shown[name], paint, scene.threads, slot);
+    });
+    scene.shape("ball", "thread");
+  }
+  /** Kıvılcımın arkasında bıraktığı iz */
+  private trace(at: number): void {
+    const { trail } = this;
+    for (let i = 0; i < ROWS; i++) {
+      const k = i / (ROWS - 1);
+      [trail.x[i], trail.y[i]] = sparkAt(Math.max(0, at - 0.34 * (1 - k)));
+      trail.w[i] = 2.6 * k ** 1.5;
+    }
+    strip(trail, (_x, _y, out) => void out.set([1, 0.8, 0.45, 1]), this.scene.threads, TRAIL);
   }
 }

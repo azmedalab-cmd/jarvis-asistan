@@ -1,18 +1,22 @@
 # Velmor'un canlı sahnesi
 
-`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri ve modları değiştirir, "Köşe ışığı" başka program öndeymiş gibi gösterir, göz fareyi izler, alttaki kapılar gözün içinden geçirir, H tuşu düğmeleri gizler. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Bütün hâllerin kısa videosu `../velmor-canli.mp4` (büyük olduğu için git'e girmez), resimleri `../canli.png`; modlarınki `../velmor-modlar.mp4` ve `../canli-modlar.png`.
+`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
+
+Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ekranların kapıları aynı ipliklerin başka biçimleridir (`thread.ts`); hiçbiri kaybolup yenisi gelmez, biri öbürüne bükülür.
 
 ## Uygulamaya taşırken
 
-`velmor.ts`, `look.ts`, `life.ts`, `lids.ts`, `paint.ts`, `dust.ts`, `tint.ts`, `gl.ts`, `shaders.ts` (köşe ışığı için bir de `corners.ts`) olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. `sayfa.ts`, `sayfa.html` ve `yap.mjs` yalnızca denemedir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur.
+`sayfa.ts`, `sayfa.html` ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
 
 | Kol | Ne |
 |---|---|
 | `mood` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` (`assistant.ts` içindeki `Phase` ile aynı adlar) ve `error`. Geçiş kendiliğinden yumuşaktır |
-| `theme` | Açık modun ışığı ve göz hâli: `{ light: [r, g, b], power, lid, pupil }`, `tasarim.md` "Mod açıkken" tablosundaki Işık, guc, kapak, bebek; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
+| `theme` | Açık modun ışığı ve göz hâli: `{ light: [r, g, b], power, lid, pupil }`, `tasarim.md` "Mod açıkken" tablosundan; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
 | `level` | 0-1 ses gücü; dinlerken kullanıcının, konuşurken Velmor'un sesi |
 | `look(x, y)`, `lookAt(px, py)`, `lookAway()` | Bakılacak yer (-1..1 ya da tuvaldeki piksel). Kamera kullanıcının yerini `look` ile verir; kişi gidince `lookAway` |
-| `open()` | Açılış, 2,7 sn. Kimseyi bekletmez: yazılar ve düğmeler hemen gösterilebilir |
+| `open()`, `open("short")`, `close()` | Açılış imzası 3,7 sn, kısası 1,3 sn, kapanış 1,3 sn. Az harekette hemen biter |
+| `skip()` | Açılışı kesmeden hızlandırır; tıklama ve tuş buna bağlanır |
+| `onmoment` | Açılışın anları (`spark`, `core`, `hoop`, `wings`, `beat`, `awake`). Yazılar `beat` ile gelir; sesler de bunlara bağlanabilir |
 | `enter()`, `leave()` | Gözün içinden geçiş (1,05 ve 0,95 sn). `enter` bitince öbür ekran gösterilir; arkada ışıklar ve tozlar sürer |
 | `pace` | `document.body.dataset.pace`: `light` saniyede ~12 kare, `game` son karede durur |
 | `calm` | Az hareket. Verilmezse Windows'un ayarına uyar; yalnızca renk ve kapak geçişleri kalır |
@@ -20,51 +24,32 @@
 
 **Moda giriş** 0,78 sn sürer: göz bir kez ağırca kırpar, renk gözden dışarı yayılır, göz açılınca ışıklar yeni renktedir. Modun yazısı 0,42. saniyede gelmeli. Geçiş sürerken istenen başka mod ardından gelir. Uygulama açık bir modla başlıyorsa `theme`, `open()`'dan önce verilir; o zaman kırpma olmaz. Seslenilince uykulu göz (Film) açılır (`look.ts`, `bond`).
 
-## Köşe ışığı
+## Göz ya da logo değişirse
 
-Başka program öndeyken Velmor konuşunca ekranın köşelerinden çıkar (`corners.ts`). Ana sahneden bağımsızdır; kendi saydam, tıklamayı geçiren, tam ekran penceresinde tek bir `<canvas>` ister. Pencereyi uygulama açar.
+Gözün bütün biçim, ölçü ve renkleri `eye.ts` içindedir, logonunkiler `mark.ts` içinde; hareketler bu sayılara göre kurulur. Yeni taslaktan sayıları oraya geçirmek yeter.
+
+**Hata hâli** mahcuptur, kızgın değil: önce ürker, gözünü kaçırıp aşağı bakar, arada bir kaçamak bakar; kapağın dış ucu düşer, yanağı hafifçe kızarır (`look.ts`, `error`).
+
+## Kenar ışığı
+
+Başka program öndeyken Velmor konuşunca dört kenar eşit ve ince yanar (`edge.ts`). Ana sahneden bağımsızdır, WebGL kullanmaz; ekranı kaplayan, tıklamayı geçiren saydam pencerede bir kutu ister (`#kenar`, başka pencerenin sayfasında da olabilir). Ölçüler uygulamadaki `src/edge.ts` ile aynıdır (`EDGE`).
 
 | Kol | Ne |
 |---|---|
-| `theme` | Ana sahneyle aynı nesne; yalnızca `light` kullanılır. Yanarken değişirse yeni renk köşeden ortaya yayılır |
-| `show()`, `hide()` | Konuşma başlarken ve bitince. `hide()` ışık sönünce biter (~0,9 sn); pencere ondan sonra gizlenmeli |
-| `level` | 0-1, Velmor'un ses gücü |
-| `pace` | `document.body.dataset.pace`: `full` değilken saniyede 30 kare |
+| `lit` | Konuşma sürerken `true`. Yanarken ışık alt ortadan iki yana yayılıp üstte kapanır |
+| `level`, `color` | Velmor'un ses gücü ve modun rengi (tozun rengi varsa o) |
+| `calm` | Az hareket: ışık sesle oynamaz, sabit ve kısık yanar |
+| `step(dt)` | Saniyede `EDGE.frames` kez çağrılır (oyunda `EDGE.slow`); bütünüyle sönünce `true` döner, pencere o zaman gizlenir. Işık değişmediyse çizmez |
 
-Az harekette ışık sesle oynamaz, sakin yanar. Söndükten sonra hiçbir şey çizilmez. Birden çok ekranda her ekrana ayrı pencere gerekir.
-
-WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
+Ses alt ortadan çıkıp iki yandan dolaşır; payı küçüktür (`echo.share`), ışık her an dört kenarda eşit görünür.
 
 ## Bozulmaması gerekenler
 
 - **Koyuluk:** kutup ışığının ortalaması kesinleşen taslakla aynıdır (`shaders.ts`, `POWER`). Işık bir yerde kısa süre parlayabilir, ortalama yükselmez.
-- **Altın yalnızca gözdedir.** Tozlar ancak irise varırken altına döner. Kırmızı yalnızca hatada.
+- **Altın yalnızca gözde ve logonun halkasındadır.** Yeni çizilen iplik bir an altındır, hemen mora soğur. Kırmızı yoktur; mahcupken pembe.
+- **Logo durduğu anda `isaret-1.svg` ile aynıdır** ve ışıması yoktur; hareket başlayınca canlanır.
 - **Resimler işlemcide çizilir** (`paint.ts`, `willReadFrequently`): ekran kartında çizilince tarayıcı ~270 MB fazladan bellek ayırıp bırakmıyordu.
 - **Gölgelendiriciler beklenmeden derlenir** (`prepare`): durumları hemen sorulursa ilk açılışta arayüz bir saniyeden uzun donuyordu.
-- **Sakinken 30 kare** (`QUIET_AFTER`): 12 saniye bekleme hâlinde kalınca; göz kıpırdadığı anda yine 60.
+- **Yük, çizilen kare kadardır** (`GAP`): ses, düşünme, kırpma ve geçişler 60 kare; beklerken 30, 12 saniye sonra 20. Kareler arasında hiçbir şey uyanmaz. Sahneyi kendi `requestAnimationFrame` döngünüzle çevirmeyin, kazanç gider.
 - Yetişemeyince tuval ve toz sayısı küçülür (`QUALITY`), yoğunluk geçince geri büyür.
 - Pencere gizliyken hiçbir şey çalışmaz.
-
-## Ölçüm (25 Aralık 2026)
-
-Ryzen 5 3500U, Vega 8, 1920x1080, Electron, tam ekran. Ölçüm sırasında bilgisayarda başka işler de sürüyordu.
-
-| | Kare/sn | Geciken kare | Ekran kartı, kare başına | İşlemci, bir çekirdeğin yüzdesi |
-|---|---|---|---|---|
-| Durgun sayfa | - | - | - | 9 |
-| Bekleme | 60 | 0 | 1,2 ms | 47-56 |
-| Bekleme, sakin | ~34 | 0 | 1,6 ms | 32 |
-| Dinleme | 60 | 0 | 1,6 ms | 46 |
-| Düşünme | 60 | 0 | 1,7 ms | 46 |
-| Konuşma | 60 | 0 | 1,2 ms | 49-54 |
-| Giriş ve çıkış | 60 | 0 | 1,3 ms | 60 |
-| Açılış | 60 | 0 | 1,2 ms | 66 |
-| Oyun modu, bekleme | 60 | 0 | 1,4 ms | 44 |
-| Her saniye başka mod | 60 | 0 | 1,4 ms | 58 |
-| Oyun modunda konuşma | 60 | 2 | 1,4 ms | 63 |
-| Köşe ışığı, ayrı saydam pencere | 60 | 0 | 0,5 ms | 35-40 |
-| Köşe ışığı, oyun öndeyken | 30 | 0 | 0,5 ms | 20 |
-| Hafif çalışma | ~12 | - | 1,2 ms | 16 |
-| Pencere gizli | 0 | - | - | - |
-
-Yüzde, uygulamanın bütün süreçlerinin toplamıdır; işlemcinin sekiz iş parçacığı vardır, yani 48 bütün işlemcinin %6'sı eder. Bellek: ekran kartı süreci boş sayfada 34-43 MB, sahneyle 177 MB. Köşe ışığının ayrı denenen penceresinde ekran kartı süreci 93-96 MB, sayfa 72-74 MB; uygulamada ekran kartı süreci ortaktır, orada ölçülmedi.

@@ -34,16 +34,16 @@ nav svg{width:1.5rem;height:1.5rem}
 #mod button{height:2.75rem;padding:0 1.4rem;border-radius:1.4rem;background:#DCD1FF;color:#1B0D3A;font-weight:600}
 body.modda #mod{visibility:visible;opacity:1}
 body.modda #soz{visibility:hidden}
-/* Köşe ışığı: başka program öndeymiş gibi. Uygulamada yalnızca #kose vardır, kendi saydam penceresinde. */
+/* Kenar ışığı: başka program öndeymiş gibi. Uygulamada yalnızca #kenar vardır, kendi saydam penceresinde. */
 #masa{position:fixed;inset:0;visibility:hidden;opacity:0;background:linear-gradient(160deg,#27313d,#151a21)}
 #masa section{position:absolute;border-radius:.6rem;overflow:hidden;box-shadow:0 1.2rem 3rem rgb(0 0 0/.4)}
 #masa section::before{content:"";display:block;height:2.2rem;background:rgb(128 128 128/.22)}
 #masa section i{display:block;height:.62rem;margin:1.05rem 1.6rem 0;border-radius:.3rem;background:currentColor;opacity:.2;width:var(--en,70%)}
 #masa section:first-child{left:6%;top:9%;width:54%;height:76%;background:#f4f5f7;color:#20252c}
 #masa section:last-of-type{right:6%;top:19%;width:37%;height:64%;background:#1d2229;color:#e6eaf0}
-#kose{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#kenar{position:fixed;inset:0;pointer-events:none}
 body.masada #masa{visibility:visible;opacity:1}
-body:not(.masada) #kose{visibility:hidden}
+body:not(.masada) #kenar{display:none}
 /* Deneme düğmeleri; H tuşu gizler */
 #deneme{position:fixed;left:50%;top:1.1rem;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:44rem;gap:.25rem;padding:.25rem;border-radius:1.2rem;background:rgb(24 10 54/.7);font-size:.88rem;color:var(--ikincil)}
 #deneme button{padding:.3rem .8rem;border-radius:1rem}
@@ -56,6 +56,10 @@ body.film #hal{display:block}
 #oda h1{margin:0;font:400 4rem/1.1 "Sitka Display",Georgia,serif}
 #oda p{margin:0;color:var(--ikincil);font-size:1.2rem}
 #oda button{margin-top:1.2rem;padding:.6rem 1.4rem;border-radius:1.6rem;border:1px solid rgb(185 164 245/.36);background:rgb(24 10 54/.78)}
+/* İşaret görünürken yazı yoktur. */
+body.karanlik #yazilar>*{visibility:hidden;animation:none!important}
+body.karanlik #soz span{animation:none!important}
+body.kapanis #yazilar{opacity:0}
 body[data-yer="oda"] #oda{visibility:visible;opacity:1}
 body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;opacity:0}
 @media (prefers-reduced-motion:no-preference){
@@ -72,11 +76,13 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
   body.modda #mod>*{animation:gel .6s var(--gel) backwards .42s}
   body.modda #mod>:nth-child(2){animation-delay:.49s}
   body.modda #mod>:nth-child(3){animation-delay:.56s}
-  body.acilis #soz{--bekle:1150ms}
-  body.acilis :is(header,form,nav button,#soz small){animation:gel .7s var(--gel) backwards 1.35s}
-  body.acilis nav button:nth-child(2){animation-delay:1.42s}
-  body.acilis nav button:nth-child(3){animation-delay:1.49s}
-  body.acilis nav button:nth-child(4){animation-delay:1.56s}
+  /* Yazılar kanat çırpışının dalgasıyla gelir: önce söz, sonra ona yakınlık sırasıyla ötekiler. */
+  body.acilis #soz{--bekle:260ms}
+  body.acilis :is(header,form,nav button,#soz small){animation:gel .8s var(--gel) backwards .5s}
+  body.acilis header{animation-delay:.42s}
+  body.acilis nav button:nth-child(2){animation-delay:.57s}
+  body.acilis nav button:nth-child(3){animation-delay:.64s}
+  body.acilis nav button:nth-child(4){animation-delay:.71s}
 }
 </style>
 <body data-yer="ana">
@@ -95,7 +101,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
 </div>
 <div id="oda"><h1></h1><p>Bu ekran tasarımda yer tutucudur.</p><button type="button">Ana ekrana dön</button></div>
 <div id="masa"><section></section><section></section></div>
-<canvas id="kose" aria-hidden="true"></canvas>
+<div id="kenar" aria-hidden="true"></div>
 <div id="deneme"></div>
 <div id="hal"></div>
 <script>/*KOD*/</script>

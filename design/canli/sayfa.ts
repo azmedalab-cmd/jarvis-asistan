@@ -1,14 +1,16 @@
 /** Deneme sayfası: sahnenin kollarını düğmelere, fareye ve taklit sese bağlar. Uygulamaya taşınmaz. */
-import { createCorners } from "./corners";
+import { EdgeLight } from "./edge";
 import type { Mood } from "./look";
 import { seeded } from "./paint";
-import { createVelmor, type Theme } from "./velmor";
+import type { ScoreName } from "./sign";
+import { createVelmor, PLAIN, type Theme } from "./velmor";
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 const query = new URLSearchParams(location.search);
 const film = query.has("film");
-document.body.classList.toggle("film", film);
-document.body.classList.toggle("sade", film || query.has("sade"));
+const body = document.body.classList;
+body.toggle("film", film);
+body.toggle("sade", film || query.has("sade"));
 
 const SAY: Partial<Record<Mood, [string, string, string]>> = {
   waiting: ["Bekleme", "İyi akşamlar efendim. Antrenmana yirmi dakika var, kaçış yolu görünmüyor.", "“Velmor” deyin ya da yazın"],
@@ -18,11 +20,11 @@ const SAY: Partial<Record<Mood, [string, string, string]>> = {
   error: ["Hata", "Takvime ulaşamadım. İnternetinizi kontrol eder misiniz?", "Bağlantı gelince yeniden denerim"],
 };
 
-/** Görsel'in onaylanan modları (ana-ekran.html, MODLAR). Uygulamada bunlar mod kaydından gelir. */
+/** Görsel'in onaylanan modları (tasarim.md, "Mod açıkken"). Uygulamada bunlar mod kaydından gelir. */
 const MODES: Record<string, Theme & { title: string; line: string; since: string }> = {
-  Oyun: { title: "Oyun modu", line: "Discord ve Steam hazır. Kazanmak size kalmış, efendim.", since: "25 dakikadır açık", light: [226, 44, 236], power: 0.95, lid: 0, pupil: 1.25 },
-  Film: { title: "Film modu", line: "Ekranı kıstım. Sonunu biliyorum ama söylemem.", since: "1 saat 10 dakikadır açık", light: [255, 138, 38], power: 0.6, lid: 0.42, pupil: 1.1 },
-  Developer: { title: "Developer modu", line: "Editör açık, bildirimler kapalı. Noktalı virgüllere ben bakarım.", since: "3 saattir açık, bir mola iyi gelir", light: [38, 112, 255], power: 0.95, lid: 0.12, pupil: 0.7 },
+  Oyun: { title: "Oyun modu", line: "Discord ve Steam hazır. Kazanmak size kalmış, efendim.", since: "25 dakikadır açık", light: [226, 44, 236], power: 0.95, lid: 0, pupil: 1.14 },
+  Film: { title: "Film modu", line: "Ekranı kıstım. Sonunu biliyorum ama söylemem.", since: "1 saat 10 dakikadır açık", light: [255, 138, 38], power: 0.6, lid: 0.42, pupil: 1 },
+  Developer: { title: "Developer modu", line: "Editör açık, bildirimler kapalı. Noktalı virgüllere ben bakarım.", since: "3 saattir açık, bir mola iyi gelir", light: [38, 112, 255], power: 0.95, lid: 0.1, pupil: 0.74 },
   Yemek: { title: "Yemek modu", line: "Afiyet olsun efendim. Klavyeyi kırıntıdan uzak tutun.", since: "8 dakikadır açık", light: [24, 196, 222], power: 0.8, lid: 0.24, pupil: 1 },
 };
 
@@ -30,14 +32,19 @@ const began = performance.now();
 const made = createVelmor($<HTMLCanvasElement>("#sahne"), { auto: !film, ...(film && { random: seeded(Number(query.get("film")) || 5), calm: false }) });
 if (!made) throw new Error("Bu bilgisayarda WebGL2 yok.");
 const velmor = made;
-const corners = createCorners($<HTMLCanvasElement>("#kose"), film ? { auto: false, calm: false } : {})!;
+const edge = new EdgeLight($("#kenar"));
+
+const pressed = (kind: "mode" | "mood", value: string) => {
+  for (const b of document.querySelectorAll<HTMLElement>(`#deneme button[data-${kind}]`)) b.setAttribute("aria-pressed", String(b.dataset[kind] === value));
+};
 
 function mode(name: string | null): void {
   const m = name ? MODES[name]! : null;
-  velmor.theme = corners.theme = m;
-  document.body.classList.remove("acilis", "modda");
+  velmor.theme = m;
+  edge.color = (m ?? PLAIN).dust ?? m!.light;
+  body.remove("acilis", "modda");
   $("#mod").replaceChildren();
-  for (const b of document.querySelectorAll<HTMLElement>("#deneme button[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === (name ?? "")));
+  pressed("mode", name ?? "");
   if (!m) return say(velmor.mood);
   const make = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
   const row = document.createElement("div");
@@ -45,18 +52,26 @@ function mode(name: string | null): void {
   end.onclick = () => mode(null);
   row.append(make("time", m.since), end);
   $("#mod").append(make("p", m.title), make("span", m.line), row);
-  document.body.classList.add("modda");
+  body.add("modda");
 }
-/** Başka program öndeymiş gibi: ana ekran görünmez, Velmor konuşunca köşeler ışıldar. */
-async function desk(on: boolean): Promise<void> {
-  if (on) {
-    document.body.classList.add("masada");
-    velmor.mood = "speaking";
-    return corners.show();
-  }
-  velmor.mood = "waiting";
-  await corners.hide();
-  document.body.classList.remove("masada");
+/** Başka program öndeymiş gibi: ana ekran görünmez, Velmor konuşunca kenarlar ışır. */
+let glowing: ReturnType<typeof setInterval> | undefined;
+function desk(on: boolean): void {
+  edge.lit = on;
+  if (on) body.add("masada");
+  velmor.mood = on ? "speaking" : "waiting";
+  hear();
+  if (film || glowing || !on) return;
+  let last = performance.now();
+  glowing = setInterval(() => {
+    const now = performance.now();
+    if (edge.step((now - last) / 1000)) {
+      clearInterval(glowing);
+      glowing = undefined;
+      body.remove("masada");
+    }
+    last = now;
+  }, 1000 / 15);
 }
 for (const window_ of document.querySelectorAll("#masa section")) for (let i = 0; i < 15; i++) {
   const line = document.createElement("i");
@@ -78,19 +93,34 @@ function say(mood: Mood): void {
 }
 function set(mood: Mood): void {
   velmor.mood = mood;
-  document.body.classList.remove("acilis");
+  body.remove("acilis");
   say(mood);
-  for (const b of document.querySelectorAll<HTMLElement>("#deneme button[data-mood]")) b.setAttribute("aria-pressed", String(b.dataset.mood === mood));
+  hear();
+  pressed("mood", mood);
 }
-function open(): void {
+
+/** Açılış imzası. Yazılar kanat çırpışıyla gelir; tıklayınca açılış hızlanır. */
+async function open(score: ScoreName = "full"): Promise<void> {
   velmor.mood = "waiting";
-  document.body.classList.add("acilis");
-  say("waiting");
-  velmor.open();
+  hear();
+  body.remove("kapanis", "acilis");
+  if (!velmor.calm) body.add("karanlik");
+  velmor.onmoment = (moment) => {
+    if (moment !== "beat") return;
+    body.remove("karanlik");
+    body.add("acilis");
+    say("waiting");
+  };
+  await velmor.open(score);
+}
+async function close(): Promise<void> {
+  body.remove("acilis");
+  body.add("kapanis");
+  await velmor.close();
 }
 async function enter(name: string): Promise<void> {
   $("#oda h1").textContent = name;
-  document.body.classList.remove("acilis");
+  body.remove("acilis");
   document.body.dataset.yer = "yol";
   await velmor.enter();
   document.body.dataset.yer = "oda";
@@ -109,65 +139,93 @@ function voice(t: number): number {
   const syllable = Math.abs(Math.sin(t * 13.2 + Math.sin(t * 3.1) * 2)) ** 0.7;
   return phrase * syllable * (0.62 + 0.38 * Math.sin(t * 5.3 + 1));
 }
-const talking = () => (velmor.mood === "speaking" ? voice(clock) : velmor.mood === "hearing" ? voice(clock * 0.9 + 3) * 0.7 : 0);
-let clock = 0;
+const talking = (t: number) => (velmor.mood === "speaking" ? voice(t) : velmor.mood === "hearing" ? voice(t * 0.9 + 3) * 0.7 : 0);
+/** Uygulamada bu değer mikrofondan ve hoparlörden gelir. */
+let ear: ReturnType<typeof setInterval> | undefined;
+function hear(): void {
+  if (film) return;
+  const on = velmor.mood === "speaking" || velmor.mood === "hearing";
+  if (on) ear ??= setInterval(() => (velmor.level = edge.level = talking(performance.now() / 1000)), 33);
+  else {
+    clearInterval(ear);
+    ear = undefined;
+    velmor.level = edge.level = 0;
+  }
+}
 
 for (const button of document.querySelectorAll<HTMLElement>("nav button")) button.onclick = () => void enter(button.textContent!.trim());
 $("#oda button").onclick = () => void leave();
-for (const mood of Object.keys(SAY) as Mood[]) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = SAY[mood]![0];
-  b.dataset.mood = mood;
-  b.onclick = () => set(mood);
+const button = (text: string, act: () => void, data: Record<string, string> = {}) => {
+  const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick: act });
+  Object.assign(b.dataset, data);
   $("#deneme").append(b);
-}
-{
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = "Açılış";
-  b.onclick = open;
-  $("#deneme").append(b);
-}
-for (const [name, text, act] of [["", "Mod yok", () => mode(null)], ...Object.keys(MODES).map((m) => [m, m, () => mode(m)] as const), [null, "Köşe ışığı", () => void desk(!document.body.classList.contains("masada"))]] as const) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = text;
-  if (name !== null) b.dataset.mode = name;
-  b.onclick = act;
-  $("#deneme").append(b);
-}
+};
+for (const mood of Object.keys(SAY) as Mood[]) button(SAY[mood]![0], () => set(mood), { mood });
+button("Açılış", () => void open());
+button("Kısa açılış", () => void open("short"));
+button("Kapanış", () => void close());
+button("Mod yok", () => mode(null), { mode: "" });
+for (const name of Object.keys(MODES)) button(name, () => mode(name), { mode: name });
+button("Kenar ışığı", () => desk(!edge.lit));
 
 if (film) {
-  // Kareler dışarıdan ilerletilir; CSS hareketleri de aynı saatle yürür.
+  let clock = 0;
   const title = (text: string) => ($("#hal").textContent = text);
-  const modes: [number, () => void][] = [
-    [0, () => set("waiting")],
-    [1.5, () => (mode("Oyun"), title("Oyun modu açılıyor"))],
-    [4, () => (velmor.mood = "speaking", title("Oyun modunda konuşma"))],
-    [6.4, () => (velmor.mood = "waiting")],
-    [6.8, () => (mode("Film"), title("Film modu açılıyor"))],
-    [9.6, () => (mode("Developer"), title("Developer modu açılıyor"))],
-    [12, () => (mode("Yemek"), title("Yemek modu açılıyor"))],
-    [14.2, () => (mode("Oyun"), title("Oyun modu"))],
-    [15.4, () => (void desk(true), title("Başka program öndeyken: Oyun modunda konuşma"))],
-    [18.8, () => (mode("Film"), title("Aynı yerde Film moduna geçiş"))],
-    [21.6, () => (void desk(false), title("Konuşma bitti, ışık söner"))],
-    [22.6, () => (mode(null), title("Mod bitti"))],
-  ];
-  const states: [number, () => void][] = [    [0, open],
-    [6.6, () => set("hearing")],
-    [10, () => set("thinking")],
-    [13, () => set("speaking")],
-    [17.3, () => set("error")],
-    [19.3, () => set("waiting")],
-    [20.3, () => void enter("Atölye")],
-    [22.2, () => void leave()],
-    [22.85, () => (document.body.dataset.yer = "ana")],
-  ];
-  const about = query.get("konu") === "mod";
-  const plan = about ? modes : states;
-  const gaze: [number, number, number][] = about ? [] : [[3.7, 0.75, 0.1], [4.7, -0.8, 0.3], [5.7, 0, 0]];
+  type Plan = [number, () => void][];
+  /** Filmlerin konuları; kareler dışarıdan ilerletilir, CSS hareketleri de aynı saatle yürür. */
+  const FILMS: Record<string, { length: number; plan: Plan; gaze?: [number, number, number][] }> = {
+    hal: {
+      length: 25.5,
+      plan: [
+        [0, () => void open()],
+        [7.6, () => set("hearing")],
+        [11, () => set("thinking")],
+        [14, () => set("speaking")],
+        [18.3, () => set("error")],
+        [21.3, () => set("waiting")],
+        [22, () => void enter("Atölye")],
+        [23.9, () => void leave()],
+        [24.55, () => (document.body.dataset.yer = "ana")],
+      ],
+      gaze: [[4.9, 0.75, 0.1], [5.8, -0.8, 0.3], [6.7, 0, 0]],
+    },
+    kenar: {
+      length: 17,
+      plan: [
+        [0, () => set("waiting")],
+        [0.8, () => set("error")],
+        [5, () => set("waiting")],
+        [5.6, () => (mode("Oyun"), title("Oyun modu"))],
+        [7.6, () => (desk(true), title("Başka program öndeyken konuşma, Oyun modunun renginde"))],
+        [12, () => (mode("Film"), title("Aynı yerde Film moduna geçiş"))],
+        [15.4, () => (desk(false), title("Konuşma bitti, ışık söner"))],
+      ],
+    },
+    mod: {
+      length: 25,
+      plan: [
+        [0, () => set("waiting")],
+        [1.5, () => (mode("Oyun"), title("Oyun modu açılıyor"))],
+        [4, () => (velmor.mood = "speaking", title("Oyun modunda konuşma"))],
+        [6.4, () => (velmor.mood = "waiting")],
+        [6.8, () => (mode("Film"), title("Film modu açılıyor"))],
+        [9.6, () => (mode("Developer"), title("Developer modu açılıyor"))],
+        [12, () => (mode("Yemek"), title("Yemek modu açılıyor"))],
+        [14.2, () => (mode("Oyun"), title("Oyun modu"))],
+        [22.6, () => (mode(null), title("Mod bitti"))],
+      ],
+    },
+    imza: {
+      length: 14,
+      plan: [
+        [0.3, () => (void open(), title("Açılış"))],
+        [7, () => (void close(), title("Kapanış"))],
+        [9.2, () => (void open("short"), title("Sonraki açılışlar"))],
+      ],
+    },
+  };
+  const { plan, gaze = [], length } = FILMS[query.get("konu") ?? "hal"]!;
+  if (query.get("konu") === "imza") body.add("karanlik");
   const born = new Map<Animation, number>();
   const step = async (dt: number) => {
     while (plan[0] && plan[0][0] <= clock) plan.shift()![1]();
@@ -176,10 +234,9 @@ if (film) {
       if (x) velmor.look(x, y);
       else velmor.lookAway();
     }
-    velmor.level = talking();
+    velmor.level = edge.level = talking(clock);
     velmor.step(dt);
-    corners.level = velmor.level;
-    corners.step(dt);
+    if (body.contains("masada") && edge.step(dt)) body.remove("masada");
     clock += dt;
     await Promise.resolve();
     for (const a of document.getAnimations()) {
@@ -190,23 +247,17 @@ if (film) {
       if ((a.currentTime as number) >= end) a.finish();
     }
   };
-  Object.assign(window, { film: { step, length: about ? 25 : 24.5, velmor, clock: () => clock } });
+  Object.assign(window, { film: { step, length, velmor, edge, clock: () => clock } });
 } else {
   set("waiting");
-  if (!query.has("dur")) open();
-  let last = performance.now();
-  const listen = (now: number) => {
-    clock += (now - last) / 1000;
-    last = now;
-    velmor.level = corners.level = talking();
-    requestAnimationFrame(listen);
-  };
-  requestAnimationFrame(listen);
+  if (!query.has("dur")) void open(query.has("kisa") ? "short" : "full");
+  addEventListener("pointerdown", () => velmor.skip(), true);
   addEventListener("pointermove", (e) => velmor.lookAt(e.clientX, e.clientY));
   document.documentElement.addEventListener("pointerleave", () => velmor.lookAway());
   addEventListener("keydown", (e) => {
-    if (e.key === "h" || e.key === "H") document.body.classList.toggle("sade");
+    velmor.skip();
+    if (e.key === "h" || e.key === "H") body.toggle("sade");
     if (e.key === "Escape" && document.body.dataset.yer === "oda") void leave();
   });
-  Object.assign(window, { velmor, corners, deneme: { mode, desk, ready: performance.now() - began, set, open, enter, leave } });
+  Object.assign(window, { velmor, edge, deneme: { mode, desk, ready: performance.now() - began, set, open, close, enter, leave } });
 }

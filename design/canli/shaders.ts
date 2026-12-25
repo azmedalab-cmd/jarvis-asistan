@@ -1,4 +1,4 @@
-import { IRIS } from "./paint";
+import { EYE, glslOf } from "./eye";
 
 /** Sesin son anları: gözden dışarı bu sırayla yayılır. */
 export const ECHO = 40;
@@ -26,7 +26,7 @@ void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.
  * güç 1,3, üs 3,2. Karekökü saklanır: koyu yerde 8 bit yetsin.
  */
 export const SKY = `${HEAD}in vec2 v; out vec4 o;
-uniform float uTime, uGain, uReveal, uPulse, uPulseAt; uniform vec4 uFlare[2]; uniform vec2 uEye, uSize;
+uniform float uTime, uGain, uReveal, uPulse, uPulseAt; uniform vec4 uFlare[2], uRipple[2]; uniform vec2 uEye, uSize;
 ${ECHO_GLSL}
 ${NOISE_GLSL}
 const float POWER = 0.30;
@@ -51,6 +51,8 @@ void main() {
   float gain = uGain * smoothstep(0.0, 0.35, uReveal * 1.35 - d / 1100.0);
   for (int i = 0; i < 2; i++) { float x = (v.x - uFlare[i].x) / uFlare[i].y; gain *= 1.0 + uFlare[i].z * exp(-x * x); }
   gain *= 1.0 + 1.7 * echo(d);
+  // Gezen dalga: yarıçap, genişlik, güç
+  for (int i = 0; i < 2; i++) { float x = (d - uRipple[i].x) / uRipple[i].y; gain *= 1.0 + uRipple[i].z * exp(-x * x); }
   // Dinlerken ışık dalgaları dıştan göze doğru akar.
   gain *= 1.0 + uPulse * (0.5 + 0.5 * sin(d * 0.011 + uPulseAt));
   o = vec4(sqrt(min(1.0, a * gain)), 0.0, 0.0, 1.0);
@@ -58,7 +60,7 @@ void main() {
 
 /** Zemin, büyütülen kutup ışığı, gözün arkasındaki koyuluk, ışıma ve renk basamaklarını gizleyen kumlama */
 export const BACK = `${HEAD}out vec4 o;
-uniform sampler2D uSky, uNoise; uniform vec2 uRes, uEye, uCenter; uniform float uDeep, uScale, uShade, uRed, uHalo, uTurn; uniform vec3 uLight, uNext; uniform vec2 uPower;
+uniform sampler2D uSky, uNoise; uniform vec2 uRes, uEye, uCenter; uniform float uDeep, uScale, uShade, uBlush, uHalo, uTurn; uniform vec3 uLight, uNext; uniform vec2 uPower;
 void main() {
   vec2 f = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 uv = uEye + (f / uRes - uEye) * uDeep;
@@ -66,45 +68,57 @@ void main() {
   // Yeni modun rengi gözden dışarı yayılır.
   float turn = smoothstep(0.0, 0.35, uTurn * 1.6 - length((f - uCenter) / uRes.y));
   vec3 light = mix(uLight, uNext, turn); a *= mix(uPower.x, uPower.y, turn);
-  vec3 c = mix(vec3(0.0196, 0.0078, 0.0431), mix(light, vec3(0.85, 0.12, 0.42), uRed * 0.45), a);
+  vec3 c = mix(vec3(0.0196, 0.0078, 0.0431), light, a);
   vec2 q = (f - uCenter) / uScale;
   float far = length((q - vec2(19.0, 0.0)) / vec2(478.0, 294.0));
   c = mix(c, vec3(0.0235, 0.0078, 0.051), uShade * (far < 0.6 ? mix(0.8, 0.45, far / 0.6) : mix(0.45, 0.0, min(1.0, (far - 0.6) / 0.4))));
   float g = length(q / vec2(1.25, 0.8)) / 330.0;
-  c += mix(light * 0.85, vec3(0.85, 0.1, 0.22), uRed) * uHalo * exp(-g * g * 1.6);
+  c += light * 0.85 * uHalo * exp(-g * g * 1.6);
+  // Mahcupken yanağı kızarır: gözün altında yumuşak pembe
+  vec2 cheek = (q - vec2(30.0, 158.0 - q.x * q.x * 0.0007)) / vec2(215.0, 44.0);
+  c += ${glslOf(EYE.blush)} * uBlush * 0.22 * exp(-dot(cheek, cheek));
   c += vec3(0.0118, 0.0083, 0.0176) * texelFetch(uNoise, ivec2(gl_FragCoord.xy) & 255, 0).a;
   o = vec4(c, 1.0);
 }`;
 
-const PLACE = `uniform vec2 uRes, uCenter; uniform float uScale;
-vec4 place(vec2 p) { vec2 q = (uCenter + p * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
+/** Gözün yerel ölçüsünden ekrana: dönüklük (baş eğme), ölçek ve yer */
+const PLACE = `uniform vec2 uRes, uCenter, uRoll; uniform float uScale;
+vec4 place(vec2 p) { vec2 q = (uCenter + vec2(p.x * uRoll.x - p.y * uRoll.y, p.x * uRoll.y + p.y * uRoll.x) * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
+/** Göz: `eye.ts` içindeki ölçüler. Gözbebeğinin kenarı yumuşaktır; ortası `HOLE`, payı `SOFT`. */
+const { iris: IRIS, pupil: PUPIL, shade: SHADE } = EYE;
+const HOLE = PUPIL.r - PUPIL.soft / 2;
+const EYE_GLSL = `
+const float R = ${IRIS.r.toFixed(1)}, HOLE = ${HOLE.toFixed(1)}, SOFT = ${(PUPIL.soft / 2).toFixed(2)}, TAU = 6.2831853;
+const vec3 GOLD = vec3(0.949, 0.773, 0.400), HOT = vec3(1.0, 0.95, 0.84), BLUSH = ${glslOf(EYE.blush)};
+uniform sampler2D uIris;
+vec3 fibre(float r, float a) { return texture(uIris, vec2(cos(a), sin(a)) * r / 300.0 + 0.5).rgb; }`;
 
 export const BALL_VERTEX = `${HEAD}layout(location=0) in vec4 a; out vec2 p; out float s, h; ${PLACE}
 void main() { p = a.xy; s = a.z; h = a.w; gl_Position = place(a.xy); }`;
 
 /**
  * Göz akı, iris, gözbebeği ve yansıma. Gözbebeği büyürken lifler de sıkışır. Düşünürken irisin iç ve dış halkası ayrı yöne
- * döner. Gözün içine girerken gözbebeği saydamlaşır, arkasından öbür ekranın ışıkları görünür.
+ * döner. Gözün içine girerken gözbebeği saydamlaşır, arkasından öbür ekranın ışıkları görünür. `uGrow`: işaretin küçük
+ * altın halkası irise büyürken
  */
 export const BALL = `${HEAD}in vec2 p; in float s, h; out vec4 o;
-uniform sampler2D uWhite, uIris, uGlint;
-uniform vec2 uGaze; uniform float uPupil, uInner, uOuter, uComet, uCometAt, uGlow, uLevel, uVoice, uTime, uRed, uWindow, uOpen, uScale, uSpark;
-const float R = ${IRIS}.0, TAU = 6.2831853;
-vec3 fibre(float r, float a) { return texture(uIris, vec2(cos(a), sin(a)) * r / 300.0 + 0.5).rgb; }
+uniform sampler2D uWhite, uGlint;
+uniform vec2 uGaze; uniform float uPupil, uGrow, uInner, uOuter, uComet, uCometAt, uGlow, uLevel, uVoice, uTime, uBlush, uWindow, uOpen, uScale, uSpark, uShine, uFill;
+${EYE_GLSL}
 void main() {
-  vec2 q = (p - uGaze) / (1.0 - 0.5 * uGaze * uGaze / vec2(90000.0, 40000.0));
-  float r = length(q), a = atan(q.y, q.x), soft = 1.0 / uScale;
+  vec2 q = (p - uGaze) / (1.0 - 0.5 * uGaze * uGaze / vec2(90000.0, 40000.0)) / uGrow;
+  float r = length(q), a = atan(q.y, q.x), px = uScale * uGrow;
   vec3 c = texture(uWhite, (p - uGaze * 0.55 + vec2(360.0, 230.0)) / vec2(800.0, 460.0)).rgb;
+  c = mix(c, c * vec3(1.22, 0.72, 0.92), uBlush * 0.5 * smoothstep(0.35, 1.0, s));
   c += vec3(0.95, 0.62, 0.2) * exp(-max(r - R, 0.0) / 46.0) * (0.10 * uGlow + 0.30 * uLevel * uVoice);
-  c = mix(c, vec3(0.082, 0.039, 0.18), 1.0 - smoothstep(-0.7, 0.7, (r - R - 9.0) * uScale));
+  c = mix(c, ${glslOf(IRIS.rim.color)}, 1.0 - smoothstep(-0.7, 0.7, (r - R - ${IRIS.rim.wide.toFixed(1)}) * px));
 
-  float hole = 58.0 * uPupil;
-  float wave = sin(r * 0.17 - uTime * 11.0) * uLevel * uVoice * 5.0;
-  float rr = mix(58.0, R, clamp((r + wave - hole) / (R - hole), 0.0, 1.0));
-  vec3 ring = mix(fibre(rr, a + uInner), fibre(rr, a - uOuter), smoothstep(84.0, 98.0, rr));
-  ring *= 1.0 + 0.22 * uGlow + 0.55 * uLevel * uVoice * (1.0 - (rr - 58.0) / 90.0) + 0.35 * uSpark * smoothstep(80.0, 128.0, rr);
-  ring = mix(ring, ring * vec3(1.05, 0.62, 0.62), uRed);
-  c = mix(ring, c, smoothstep(-0.7, 0.7, (r - R) * uScale));
+  float hole = HOLE * uPupil;
+  float wave = sin(r * 0.17 - uTime * 11.0) * uLevel * uVoice * 4.0;
+  float rr = mix(HOLE, R, clamp((r + wave - hole) / (R - hole), 0.0, 1.0));
+  vec3 ring = mix(fibre(rr, a + uInner), fibre(rr, a - uOuter), smoothstep(96.0, 108.0, rr));
+  ring *= 1.0 + 0.16 * uGlow + 0.45 * uLevel * uVoice * (1.0 - (rr - HOLE) / 74.0) + 0.3 * uSpark * smoothstep(92.0, 128.0, rr);
+  c = mix(ring, c, smoothstep(-0.7, 0.7, (r - R) * px));
 
   // Düşünme: irisin kenarında dolanan, kuyruklu ışık
   float turn = fract((a - uCometAt) / TAU);
@@ -113,54 +127,83 @@ void main() {
   float tip = pow(turn, 26.0) * (1.0 - smoothstep(0.985, 1.0, turn));
   c += uComet * (vec3(1.0, 0.72, 0.26) * exp(-edge * edge) * (head * 1.2 + tip) + vec3(1.0, 0.60, 0.18) * exp(-abs(r - R - 3.0) / 15.0) * (head * 0.35 + tip * 0.9));
 
-  float inside = 1.0 - smoothstep(hole - 3.0, hole + 4.0, r);
-  vec3 dark = vec3(0.043, 0.02, 0.094);
+  float inside = 1.0 - smoothstep(hole - SOFT, hole + SOFT, r);
+  vec3 dark = ${glslOf(PUPIL.color)};
   // Konuşma: gözbebeğinin içinde sesle dalgalanan ince halka
-  float loop = r - hole * (0.60 + 0.10 * uLevel) - uLevel * 6.5 * (sin(a * 5.0 + uTime * 6.0) * 0.6 + sin(a * 8.0 - uTime * 8.5) * 0.4);
-  dark += vec3(0.95, 0.77, 0.40) * uVoice * (0.22 + 0.78 * uLevel) * (exp(-loop * loop * 0.45) + 0.20 * exp(-abs(loop) / 7.0));
+  float loop = r - hole * (0.60 + 0.10 * uLevel) - uLevel * 7.5 * (sin(a * 5.0 + uTime * 6.0) * 0.6 + sin(a * 8.0 - uTime * 8.5) * 0.4);
+  dark += vec3(0.95, 0.77, 0.40) * uVoice * (0.22 + 0.78 * uLevel) * (exp(-loop * loop * 0.40) + 0.20 * exp(-abs(loop) / 8.0));
   c = mix(c, dark, inside);
 
   float cover = 1.0 - inside * uWindow;
-  vec4 shine = texture(uGlint, (p - uGaze * 0.35) / 300.0 + 0.5) * (1.0 - uWindow);
+  // Önce kapağın gölgesi, üstüne yansıma: ışık gölgede de parlar.
+  c = mix(c, ${glslOf(SHADE.color)}, ${SHADE.alpha.toFixed(2)} * (1.0 - clamp(s * h / min(${SHADE.high.toFixed(1)}, h * 0.45 + 1.0), 0.0, 1.0)) * (1.0 - uWindow));
+  vec4 shine = texture(uGlint, (p - uGaze * 0.35) / mix(0.6, 1.0, uGrow) / 300.0 + 0.5) * (1.0 - uWindow) * uShine;
   c = c * (1.0 - shine.a) + shine.rgb;
-  c *= 1.0 - 0.82 * (1.0 - clamp((s * h + 3.0) / 118.0, 0.0, 1.0)) * (1.0 - uWindow);
-  c = mix(c, c * vec3(1.0, 0.5, 0.62), uRed * 0.55);
   float fine = length(vec2(dFdx(s), dFdy(s)));
-  float alpha = clamp(min(s, 1.0 - s) / max(fine, 1e-5) + 0.5, 0.0, 1.0) * uOpen * cover;
+  float alpha = clamp(min(s, 1.0 - s) / max(fine, 1e-5) + 0.5, 0.0, 1.0) * uOpen * cover * smoothstep(0.0, 1.0, (uFill - length(p)) / 90.0 + 1.0);
   o = vec4(c * alpha, alpha);
 }`;
 
-export const LINE_VERTEX = `${HEAD}layout(location=0) in vec4 a; layout(location=1) in vec2 b; layout(location=2) in vec4 c;
-out float s, w, cap, along, x; out vec4 color; ${PLACE}
-void main() { s = a.z; w = a.w; cap = b.x; along = b.y; x = a.x; color = c; gl_Position = place(a.xy); }`;
+export const RING_VERTEX = `${HEAD}out vec2 p; uniform vec2 uAt; uniform float uSpread; ${PLACE}
+void main() { p = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0) * uSpread; gl_Position = place(p + uAt); }`;
+/** Altın halka: kıvılcım, işaretin çekirdeği ve kapağın ardında irise büyüyen ışık. İçi kapanınca kıvılcımdır. */
+export const RING = `${HEAD}in vec2 p; out vec4 o; uniform float uOut, uIn, uHot, uBloom, uFibre, uShow, uScale;
+${EYE_GLSL}
+void main() {
+  float r = length(p);
+  float body = clamp((uOut - r) * uScale + 0.5, 0.0, 1.0) * clamp((r - uIn) * uScale + 0.5, 0.0, 1.0) * min(1.0, uOut * uScale);
+  vec3 c = mix(GOLD, fibre(mix(HOLE, R, clamp((r - uIn) / max(uOut - uIn, 1.0), 0.0, 1.0)), atan(p.y, p.x)), uFibre);
+  c = mix(c, HOT, uHot);
+  float d = max(max(r - uOut, uIn - r), 0.0);
+  float halo = (exp(-d / 7.0) * 0.42 + exp(-d / 34.0) * 0.16) * uBloom * smoothstep(150.0, 60.0, d);
+  o = vec4(c * body + mix(vec3(1.0, 0.62, 0.22), HOT, uHot * 0.4) * halo * (1.0 - body), body) * uShow;
+}`;
 
-/** Kapak çizgileri: keskin gövde ve çevresinde hafif ışıma. Ses ortadan uçlara, dinleme uçlardan ortaya yürür. */
-export const LINE = `${HEAD}in float s, w, cap, along, x; in vec4 color; out vec4 o;
-uniform float uScale, uLine, uDraw, uRed, uFlash, uPulse, uPulseAt;
+export const THREAD_VERTEX = `${HEAD}layout(location=0) in vec2 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c;
+out float s, w, end, along, x; out vec4 color; ${PLACE}
+void main() { s = b.x; w = b.y; end = b.z; along = b.w; x = a.x; color = c; gl_Position = place(a); }`;
+
+/**
+ * Işık ipliği: keskin gövde ve çevresinde ışıma. Yeni çizilen yer kızgın altındır, uç geçip gittikçe mora soğur
+ * (`uDraw` 1'i geçince de sürer). Ses ortadan uçlara, dinleme uçlardan ortaya yürür. `uShape`: ortadaki boşluk, uçların
+ * yuvarlaklığı, bütün ipliğin kızgınlığı, saydamlık
+ */
+export const THREAD = `${HEAD}in float s, w, end, along, x; in vec4 color; out vec4 o;
+uniform float uScale, uLine, uDraw, uFront, uLong, uBlush, uFlash, uPulse, uPulseAt, uGlintAt; uniform vec4 uShape;
 ${ECHO_GLSL}
 void main() {
+  float a = abs(along), past = uDraw - a;
+  float hot = clamp(uShape.z + uFront * exp(-max(past, 0.0) * 3.6), 0.0, 1.0);
   float e = echo(abs(x) * 0.8);
-  float run = uPulse * pow(0.5 + 0.5 * sin(abs(along) * 7.0 + uPulseAt), 6.0);
-  float light = uLine * (1.0 + 0.55 * e + 0.35 * run) + uFlash;
-  vec3 c = mix(color.rgb, vec3(1.0, 0.33, 0.42) * (0.55 + 0.45 * color.g), uRed * 0.85);
+  float run = uPulse * pow(0.5 + 0.5 * sin(a * 7.0 + uPulseAt), 6.0);
+  float glint = exp(-pow((x - uGlintAt) / 46.0, 2.0));
+  float light = uLine * (1.0 + 0.55 * e + 0.35 * run) + uFlash + glint * 0.8;
+  vec3 c = mix(color.rgb, vec3(1.0, 0.62, 0.80) * (0.6 + 0.4 * color.g), uBlush * 0.42);
   // Parlarken beyaza yaklaşır; yalnızca çarpılırsa mavi taşar, çizgi pembeleşir.
   c = mix(c * min(light, 1.0), vec3(0.93, 0.90, 1.0), clamp(light - 1.0, 0.0, 0.92));
-  float body = clamp((w - abs(s)) * uScale + 0.5, 0.0, 1.0) * min(1.0, w * uScale * 2.0) * color.a;
-  float out_ = max(abs(s) - w, 0.0);
-  float halo = exp(-out_ / 6.5) * smoothstep(26.0, 14.0, out_) * cap * (0.05 + 0.34 * e + 0.22 * run + 0.6 * uFlash + 0.16 * uRed);
-  float drawn = smoothstep(0.0, 0.12, uDraw * 1.12 - abs(along));
-  o = vec4(min(c, vec3(1.0)) * body + mix(vec3(0.545, 0.361, 0.965), vec3(1.0, 0.2, 0.3), uRed) * halo * (1.0 - body), body) * drawn;
+  c = mix(c, mix(vec3(1.0, 0.66, 0.26), vec3(1.0, 0.95, 0.84), hot * hot), hot);
+  float over = max(-end, 0.0);
+  float d = mix(max(abs(s) - w, -end), length(vec2(over, s)) - w, uShape.y);
+  // Yürüyen uç yuvarlaktır, varınca işaretteki gibi düz kesilir.
+  float front = past * uLong;
+  d = mix(length(vec2(max(w - front, 0.0), s)) - w, d, smoothstep(0.98, 1.08, uDraw));
+  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0) * color.a;
+  float far = max(d, 0.0);
+  float halo = exp(-far / mix(6.5, 9.0, hot)) * smoothstep(29.0, 12.0, far) * (0.05 * uShape.y + 0.34 * e + 0.22 * run + 0.6 * uFlash + 0.12 * uBlush + 0.55 * hot + 0.3 * glint) * smoothstep(0.0, 3.0, w);
+  vec3 glow = mix(mix(vec3(0.545, 0.361, 0.965), vec3(1.0, 0.45, 0.62), uBlush), vec3(1.0, 0.60, 0.20), hot);
+  float drawn = (uDraw > 1.0 ? 1.0 : smoothstep(-22.0, 0.0, front)) * (uShape.x > 0.0 ? clamp((a - uShape.x) * uLong * uScale + 0.5, 0.0, 1.0) : 1.0);
+  o = vec4(min(c, vec3(1.0)) * body + glow * halo * (1.0 - body), body) * drawn * uShape.w;
 }`;
 
 /** Toz: hızlanınca gittiği yöne uzayan yumuşak ışık */
 export const DUST_VERTEX = `${HEAD}layout(location=0) in vec4 a; layout(location=1) in vec3 b; out vec2 q; out float light, gold, big;
-uniform vec2 uRes, uCenter; uniform float uScale, uStreak;
+uniform vec2 uRes, uCenter; uniform float uScale, uStreak, uReveal;
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   float speed = length(a.zw); vec2 along = speed > 0.01 ? a.zw / speed : vec2(1.0, 0.0);
   float size = max(b.x * 3.2 * uScale, 2.2), stretch = min(speed * uStreak * uScale, 90.0 * uScale);
   vec2 at = uCenter + a.xy * uScale + along * corner.x * (size + stretch) + vec2(-along.y, along.x) * corner.y * size;
-  q = corner; light = b.y / (1.0 + stretch / size * 0.35); gold = b.z; big = step(12.0, b.x);
+  q = corner; light = b.y / (1.0 + stretch / size * 0.35) * smoothstep(0.0, 0.35, uReveal * 1.35 - length(a.xy) / 1100.0); gold = b.z; big = step(12.0, b.x);
   vec2 c = at / uRes * 2.0 - 1.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
 }`;
 export const DUST = `${HEAD}in vec2 q; in float light, gold, big; out vec4 o; uniform vec3 uLight;
@@ -170,36 +213,4 @@ void main() {
   float halo = (1.0 - d) * (1.0 - d), core = smoothstep(0.16, 0.05, d) * (1.0 - big);
   vec3 c = mix(uLight, vec3(0.95, 0.70, 0.30), gold) * halo * mix(0.42, 1.0, big) + mix(mix(uLight, vec3(1.0), 0.55), vec3(1.0, 0.9, 0.66), gold) * core;
   o = vec4(max(c * light + big * halo * grain(gl_FragCoord.xy) / 200.0, 0.0), 0.0);
-}`;
-
-/**
- * Ekranın köşelerinden çıkan ışık. `e`, en yakın köşeye iki eksende uzaklıktır: dört köşe aynı hesapla çizilir. Kenar
- * boyunca kısa ışınlar, kutup ışığı gibi yer değiştirir. Saydamdır: arkadaki programın üstüne biner.
- */
-export const CORNERS = `${HEAD}in vec2 v; out vec4 o;
-uniform vec2 uSize; uniform float uUnit, uTime, uShow, uLevel, uTurn; uniform vec3 uLight, uNext;
-${ECHO_GLSL}
-${NOISE_GLSL}
-vec2 edge(float along, float depth, float seed) {
-  float fall = exp(-pow(along / (300.0 + 210.0 * uLevel), 1.7));
-  float ray = 0.35 + 1.3 * n(along / 46.0 - uTime * 0.9, uTime * 0.8 + seed).r * n(along / 150.0 + uTime * 0.3, uTime * 0.35 + seed).g * 1.6;
-  // Köşenin içi hep doludur; ışınlar ondan uzaklaştıkça ayrışır.
-  ray = mix(1.15, ray, smoothstep(50.0, 210.0, along));
-  float loud = 0.34 + 1.25 * echo(along * 1.5);
-  float deep = (9.0 + 74.0 * fall) * (0.55 + 0.65 * uLevel) * ray;
-  return vec2(exp(-depth / deep) * 0.62, exp(-depth / 3.2)) * fall * loud;
-}
-void main() {
-  vec2 p = v * uSize, e = min(p, uSize - p) / uUnit;
-  vec2 side = step(0.5, v);
-  float seed = side.x * 13.0 + side.y * 29.0;
-  vec2 a = edge(e.x, e.y, seed), b = edge(e.y * 1.25, e.x, seed + 7.0);
-  float glow = exp(-length(e) / (92.0 + 80.0 * uLevel)) * (0.30 + 0.5 * uLevel);
-  float soft = 1.0 - (1.0 - min(a.x, 1.0)) * (1.0 - min(b.x, 1.0)) * (1.0 - glow);
-  float line = min(1.0, max(a.y, b.y));
-  float turn = smoothstep(0.0, 0.35, uTurn * 1.35 - length(e) / 900.0);
-  vec3 c = mix(mix(uLight, uNext, turn), vec3(1.0), 0.06 + 0.2 * line);
-  float grain = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5;
-  float alpha = clamp(min(0.86, soft * 0.82 + line * 0.5) * uShow + grain / 220.0 * uShow * smoothstep(0.0, 0.02, soft), 0.0, 1.0);
-  o = vec4(c * alpha, alpha);
 }`;
