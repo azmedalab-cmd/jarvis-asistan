@@ -62,7 +62,8 @@ export class Orb {
   }
 
   private open(): void {
-    const page = window.open("kure.html", "kure");
+    // Adsız açılır: sayfa yenilenirken kapanmakta olan eski küre aynı adla yeniden kullanılmasın.
+    const page = window.open("kure.html", "_blank");
     if (!page) return;
     this.page = page;
     page.addEventListener("DOMContentLoaded", () => this.ready(page), { once: true });
