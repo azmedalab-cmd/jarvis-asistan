@@ -1,0 +1,47 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>Velmor sohbet taslağı</title><link rel="stylesheet" href="ortak.css">
+<!-- ?durum=konusma (varsayılan), bos, kurulum, onay, mod -->
+<style>
+body{width:1440px;height:900px;overflow:hidden;--arka:.75}
+.duzen{position:absolute;inset:72px 0 0;display:grid;grid-template-columns:430px 1fr}
+.yan{padding:0 26px 26px 32px;display:flex;flex-direction:column;min-height:0}
+.yan .velmor-goz{width:330px;margin:0 auto}.durum{text-align:center;font:400 22px/1.3 var(--soz);margin:16px 0 14px;text-wrap:balance}.ikili{display:flex;gap:10px;justify-content:center}.ikili .tus{font-size:14.5px;padding:0 15px}
+.onceki{margin-top:28px;min-height:0;overflow:hidden}.onceki h3{color:var(--lavanta);margin-bottom:8px}.onceki li{display:flex;gap:12px;align-items:baseline;padding:10px 14px;border-radius:12px;color:#DED5F8}.onceki li.on{background:var(--secili);color:var(--yazi);font-weight:600}.onceki span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.onceki time{color:var(--soluk);font-size:14.5px;font-weight:400}
+.kapilar{margin-top:auto;display:flex;justify-content:space-between;padding-top:16px}.kapilar a{display:flex;align-items:center;gap:8px;color:#E8E0FC;font-size:15.5px}
+.konus{background:rgb(9 4 20/.72);border-left:1px solid var(--ince);border-radius:30px 0 0 0;display:flex;flex-direction:column;min-height:0;position:relative}
+.bas{display:flex;align-items:center;justify-content:space-between;padding:20px 40px 10px}
+.akis{flex:1;min-height:0;width:720px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:20px;padding-bottom:22px}
+.ben{align-self:flex-end;max-width:30em;padding:11px 19px;border-radius:20px 20px 6px 20px;background:#3A2378}
+.velmor{max-width:36em;font-size:17.5px;line-height:1.55}.velmor small{display:block;margin-top:9px;color:var(--soluk);font-size:14.5px}.velmor small u{color:var(--ikinci);text-underline-offset:3px}
+.bilgi,.hata{display:flex;gap:10px;align-items:flex-start;color:var(--ikinci);font-size:15px}.hata{color:var(--yazi);padding:12px 16px;border-radius:14px;background:rgb(255 139 149/.12)}.hata svg{color:var(--yanlis)}
+.soru{padding:16px 20px;border-radius:20px;border:1px solid var(--kenar);background:var(--kutu);display:flex;align-items:center;gap:12px}.soru p{flex:1;font-size:17px}
+.imlec{display:inline-block;width:9px;height:19px;border-radius:2px;background:var(--lavanta);vertical-align:-3px;margin-left:4px}
+.yazi{width:720px;margin:0 auto 26px;height:58px;display:flex;align-items:center;gap:8px;padding:0 7px 0 24px;border-radius:29px;background:var(--kutu);border:1px solid var(--kenar);color:var(--soluk);font-size:17px}.yazi span{flex:1}.yazi i{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}.yazi i svg{color:var(--simge)}.yazi .g{background:var(--altin)}.yazi .g svg{color:#2A1C05}
+.bosluk{flex:1;width:720px;margin:0 auto;display:flex;flex-direction:column;justify-content:center;gap:30px}.bosluk h1{font-size:44px}.bosluk h1+p{margin-top:8px;color:var(--ikinci);font-size:18px}.bosluk h3{color:var(--lavanta);margin-bottom:12px}
+.modlar{display:grid;grid-template-columns:1fr 1fr;gap:12px}.modlar li{display:flex;align-items:center;gap:13px;padding:17px 20px;border-radius:16px;background:var(--kutu);border:1px solid var(--ince);font:400 20px/1.2 var(--soz)}.modlar i{width:13px;height:13px;border-radius:50%;background:var(--c)}.modlar svg{margin-left:auto}.modlar svg+svg{margin-left:0}.dene{display:flex;flex-wrap:wrap;gap:10px}.dene .tus{font-weight:400;min-height:40px}
+.kur li{display:flex;gap:18px;align-items:center;padding:18px 0;border-top:1px solid var(--ince)}.kur b{display:block;font-size:17px}.kur .no{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--kenar);display:grid;place-items:center;flex:none;font:400 18px/1 var(--soz)}.kur .ok .no{background:var(--simge);border:0}.kur .ok svg{color:var(--lavanta-yazi)}
+.perde{position:absolute;inset:0;background:rgb(5 2 11/.72);display:grid;place-items:center;z-index:5}.pencere{width:480px;padding:30px;border-radius:26px;background:#150A30;border:1px solid var(--kenar)}.pencere h2{margin-bottom:8px}.pencere p{color:var(--ikinci)}.pencere .sira{justify-content:flex-end;margin-top:26px}
+.pencere ol{margin-top:20px}.pencere ol li{display:flex;align-items:center;gap:13px;padding:9px 0}.pencere ol span{flex:1}
+</style><body><script src="ortak.js"></script><script>
+const durum = sorgu.get("durum") ?? "konusma", bos = durum === "bos" || durum === "kurulum";
+const onceki = [["Antrenman ve çanta", "şimdi"], ["Fizik ödevi", "17:42"], ["Oyun modu", "dün"], ["Ankara'da hava", "dün"]];
+const akis = `<div class="akis"><p class="ben">Velmor, bugün ne var?</p>
+<div class="velmor">Saat yedide antrenmanınız var efendim, bir de fizik ödevi yarına. Önce ödevi bitirirseniz antrenmana gönül rahatlığıyla kaçarsınız.</div>
+<p class="ben">Archimedes kimdi, kısaca?</p>
+<div class="velmor">Milattan önce üçüncü yüzyılda Siraküza'da yaşamış bir matematikçi ve mucit. Kaldırma kuvvetini o açıkladı; ödeviniz de tam olarak onun eseri.<small>Kaynaklar: <u>Vikipedi, Arşimet</u></small></div>
+<p class="bilgi">${s("bilgi")}<span>18:30 için hatırlatma kuruldu: antrenman çantası.</span></p>
+<div class="soru"><p>İndirilenler klasöründe 1,2 GB eski dosya var. Geri Dönüşüm Kutusu'na taşıyayım mı?</p>${tus("Hayır", "", "yalin")}${tus("Evet, taşı", "", "dolu")}</div>
+<p class="ben">Bir de yarın hava nasıl?</p>
+<div class="velmor">Öğlene kadar güneşli, sonra yağmur<b class="imlec"></b></div></div>`;
+const bosluk = `<div class="bosluk"><div><h1>İyi akşamlar efendim</h1><p>Sizin için ne yapabilirim?</p></div>
+<div><h3>Modlarınız</h3><ul class="modlar">${[["Oyun modu", "#E22CEC", "oyun", "ses"], ["Film modu", "#FF8A26", "ekran", "ses"], ["Developer modu", "#2670FF", "ekran", "mod"], ["Yemek modu", "#18C4DE", "ses", "ekran"]].map(([a, c, x, y]) => `<li><i style="--c:${c}"></i>${a}${s(x)}${s(y)}</li>`).join("")}</ul></div>
+<div><h3>Deneyin</h3><div class="dene">${["Yarın hava nasıl?", "20 dakikalık sayaç kur", "Bugünün haberleri", "Bilgisayarım neden yavaş?", "Bana bir motor göster"].map((x) => tus(x)).join("")}</div></div></div>`;
+const adim = (n, a, b, dugme, ok) => `<li class="${ok ? "ok" : ""}"><span class="no">${ok ? s("tamam") : n}</span><div class="uzat"><b>${a}</b><p class="ipucu">${b}</p></div>${dugme}</li>`;
+const kurulum = `<div class="bosluk" style="gap:22px"><div><h1>Merhaba, ben Velmor</h1><p>Hesap gerekmez, ücretsiz çalışırım. İki küçük adım kaldı.</p></div><div class="sira">${tus("Türkçe", "", "dolu")}${tus("Deutsch")}${tus("English")}</div>
+<ol class="kur">${adim(1, "Velmor sesi", "Bu cihazda, kayıtlı", "", 1)}${adim(2, "Mikrofon", "Sizi duyması için. Mikrofonsuz, yazarak da kullanabilirsiniz.", tus("Mikrofonu aç", "mik", "dolu"))}${adim(3, "Serbest sohbet (isteğe bağlı)", "Her konuda sohbet için ücretsiz Groq ya da ücretli Claude anahtarı.", tus("Ayarlarda aç"))}</ol><p class="ipucu">Telefonda ilk adımın yerine “Ana ekrana ekle” çıkar.</p><div>${tus("Kurulumu bitir")}</div></div>`;
+const onay = `<div class="perde"><div class="pencere"><h2>Bilgisayarı kapatayım mı?</h2><p>Kaydedilmemiş işleriniz varsa önce onları kaydedin.</p><div class="sira">${tus("Vazgeç", "", "yalin")}${tus("Evet, kapat", "", "dolu")}</div></div></div>`;
+const modu = `<div class="perde"><div class="pencere"><h2>Oyun modu</h2><p>Başlıyor</p><ol>${[["oyun", "Discord'u aç: 2. ekran", 1], ["oyun", "Steam'i aç: 1. ekran", 1], ["ayar", "Güç planı: yüksek başarım", 0]].map(([i, a, ok]) => `<li>${s(i)}<span>${a}</span>${ok ? s("tamam") : ""}</li>`).join("")}</ol></div></div>`;
+document.body.innerHTML = ust(kamera, tus("Ayarlar", "ayar", "yalin")) + `<div class="duzen"><aside class="yan"><span class="velmor-goz"></span><p class="durum">${durum === "kurulum" ? "Mikrofon kapalı. Yazabilirsiniz." : durum === "bos" ? "“Velmor” demenizi bekliyorum." : "Konuşuyorum. Susturmak için göze dokunun."}</p><div class="ikili">${tus(durum === "kurulum" ? "Mikrofon kapalı" : "Mikrofon açık", "mik")}${tus("Sesli cevap açık", "ses")}</div>
+${durum === "kurulum" ? "" : `<div class="onceki"><h3>Önceki konuşmalar</h3><ul>${onceki.map(([a, z], i) => `<li class="${!i && !bos ? "on" : ""}"><span>${a}</span><time>${!i && bos ? "21:10" : z}</time></li>`).join("")}<li style="color:var(--simge)">Hepsini gör ve yönet</li></ul></div>`}
+<nav class="kapilar"><a>${s("ev")}Ana ekran</a><a>${s("atolye")}Atölye</a><a>${s("spor")}Spor</a><a>${s("oyun")}Oyunlar</a></nav></aside>
+<main class="konus"><div class="bas"><h2>${bos ? "Sohbet" : "Antrenman ve çanta"}</h2>${tus("Yeni sohbet", "arti")}</div>${durum === "bos" ? bosluk : durum === "kurulum" ? kurulum : akis}<form class="yazi"><span>Yazın ya da adımı söyleyin</span><i class="g">${s("gonder")}</i></form></main></div>${durum === "onay" ? onay : durum === "mod" ? modu : ""}`;
+</script></body></html>

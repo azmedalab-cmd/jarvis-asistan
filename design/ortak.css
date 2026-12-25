@@ -1,0 +1,28 @@
+/* Velmor ekran taslaklarının ortak biçimi. Renkler tasarim.md'dendir; altın yalnızca göz ve ana düğmededir. */
+:root{--zemin:#05020B;--yazi:#F1ECFF;--ikinci:#CFC4F0;--soluk:#BDB0E2;--simge:#B9A4F5;--altin:#F2C566;--kutu:rgb(24 10 54/.78);--kenar:rgb(185 164 245/.36);--ince:rgb(185 164 245/.16);--secili:rgb(185 164 245/.16);--lavanta:#DCD1FF;--lavanta-yazi:#1B0D3A;--yanlis:#FF8B95;--dogru:#6FE3A4;--govde:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--soz:"Sitka Display",Georgia,serif}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--zemin);color:var(--yazi);font:400 16px/1.45 var(--govde);position:relative}
+body::before{content:"";position:fixed;inset:0;background:url(parca/arka.png) center top/cover;opacity:var(--arka,.6);z-index:-1}
+h1,h2,h3,p,ul,ol,figure{margin:0;padding:0}ul,ol{list-style:none}
+svg.s{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none;color:var(--simge)}
+h1{font:400 38px/1.1 var(--soz)}h2{font:400 25px/1.2 var(--soz)}h3{font:600 16px/1.3 var(--govde)}
+.ust{height:72px;padding:0 32px;display:flex;align-items:center;gap:14px}
+.ust .ad{display:flex;align-items:center;gap:11px;font:400 27px/1 var(--soz);margin-right:auto}.ust .ad img{width:30px;height:30px}
+.tus,.hap{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 18px;border:1px solid var(--kenar);border-radius:22px;background:var(--kutu);color:var(--yazi);font:500 15.5px/1.2 var(--govde);white-space:nowrap}
+.tus.yalin{border-color:transparent;background:none;color:#DED5F8;padding:0 12px}
+.tus.dolu{border:0;background:var(--lavanta);color:var(--lavanta-yazi);font-weight:600}.tus.dolu svg.s,.tus.ana svg.s{color:inherit}
+.tus.ana{border:0;background:var(--altin);color:#2A1C05;font-weight:600}
+.tus.sil{border-color:transparent;background:none;color:var(--soluk);padding:0 10px}
+.tus.acik{background:rgb(24 10 54/.6);border-color:transparent}
+.kutu{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 16px;border:1px solid var(--kenar);border-radius:14px;background:var(--kutu);color:var(--yazi);width:100%}
+.kutu.bos{color:var(--soluk)}.kutu .s:last-child{margin-left:auto}.kutu.cok{align-items:flex-start;padding:12px 16px;min-height:92px;white-space:pre-line}
+.ipucu{color:var(--soluk);font-size:14.5px;line-height:1.45}
+.sira{display:flex;align-items:center;gap:12px}.sira.arasi{justify-content:space-between}
+.uzat{flex:1;min-width:0}
+/* Aç-kapat: açıkken lavanta, düğmesi koyu; renge bakmadan yerinden de anlaşılır. */
+.dugme{width:46px;height:27px;border-radius:14px;border:1.5px solid var(--soluk);position:relative;flex:none}.dugme::after{content:"";position:absolute;left:4px;top:4px;width:16px;height:16px;border-radius:50%;background:var(--soluk)}
+.dugme.on{background:var(--simge);border-color:var(--simge)}.dugme.on::after{left:auto;right:3px;top:3px;width:18px;height:18px;background:var(--lavanta-yazi)}
+.surgu{height:27px;position:relative;width:100%}.surgu::before,.surgu::after{content:"";position:absolute;left:0;top:12px;height:4px;border-radius:2px;width:100%;background:rgb(185 164 245/.25)}.surgu::after{width:var(--v);background:var(--simge)}
+.surgu i{position:absolute;z-index:1;left:var(--v);top:3px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--lavanta);box-shadow:0 0 0 4px var(--zemin)}
+.nokta{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--soluk);flex:none;display:grid;place-items:center}.on>.nokta{border-color:var(--simge)}.on>.nokta::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--simge)}
+.velmor-goz{display:block;aspect-ratio:800/460;background:url(parca/goz.png) center/contain no-repeat}
