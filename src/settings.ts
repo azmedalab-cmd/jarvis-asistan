@@ -11,7 +11,7 @@ import { screenTitle } from "./core/screens";
 import { lookFields } from "./look-settings";
 import { findPlaces } from "./core/world";
 import { LANG_PROFILES, newId, type Store } from "./core/store";
-import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type Settings, type Step, type StepAction } from "./core/types";
+import { SCREEN_ACTIONS, STEP_ACTIONS, type Lang, type Routine, type ScreenInfo, type Settings, type Step, type StepAction } from "./core/types";
 import type { Platform } from "./platform";
 import type { Provider } from "./core/claude";
 import { postureSettings } from "./spor/durus-settings";
@@ -140,6 +140,15 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     f.querySelector("label")!.append(" ", out);
     return f;
   };
+  /** Az seçenekli ayar: hepsi yan yana görünür. Klavyede ok tuşları da çalışsın diye tek seçimlik kutulardır. */
+  const segment = (key: "lang" | "effort", label: string, options: [string, string][], hint?: string, after?: () => void) =>
+    h("fieldset", { className: "field seg" }, h("legend", {}, label),
+      h("div", {}, ...options.map(([value, name]) => h("label", {},
+        h("input", { type: "radio", className: "sr", name: key, value, checked: s()[key] === value, onchange: () => {
+          set({ [key]: value } as Partial<Settings>);
+          after?.();
+        } }), h("span", {}, name)))),
+      hint && h("p", { className: "hint" }, hint));
   const present = (nodes: (Node | false)[]) => nodes.filter((x): x is Node => !!x);
   const group = (title: string, ...nodes: (Node | false)[]) => h("section", { className: "group" }, h("h3", {}, title), ...nodes);
   const failing = (fn: () => Promise<void>) => () => void fn().catch((e) => notify(e instanceof Error ? e.message : String(e)));
@@ -147,47 +156,57 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   // ---- Genel ----
 
   async function general(): Promise<Node[]> {
-    const provider = await platform.hasKey();
-    const claude = provider === "claude";
     const autostart = desktop && (await window.jarvis!.getAutostart());
-    return [
-      group(s().assistantName,
-        h("div", { className: "two" },
+    return present([
+      segment("lang", t("Dil"), Object.entries(LANG_PROFILES).map(([k, p]) => [k, p.label]), t("Hem anladığı hem konuştuğu dil."), () => {
+        assistant.brain.reset();
+        void render();
+      }),
+      group(t("Ad ve hitap"),
+        h("div", { className: "three" },
           text("assistantName", t("Asistanın adı"), t("Bu adı söyleyince sizi dinler.")),
-          select("lang", t("Dil"), Object.entries(LANG_PROFILES).map(([k, p]) => [k, p.label]), t("Hem anladığı hem konuştuğu dil."), () => {
-            assistant.brain.reset();
-            void render();
-          })),
-        field(t("Karakter"), h("textarea", { rows: 2, value: s().persona, placeholder: t("Boş bırakırsanız sakin, kibar ve esprili olur."),
-          onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) }))),
-      group(t("Görünüş"), ...lookFields(store)),
-      group(t("Siz"),
-        h("div", { className: "two" },
           text("userName", t("Adınız")),
           text("honorific", t("Size hitabı"), t("Örneğin efendim, patron, Sir."))),
-        placeField(),
-        desktop && calendarField(window.jarvis!, () => void render())),
-      group(t("Serbest sohbet (isteğe bağlı)"),
-        keyField(provider, () => void render()),
-        // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
-        claude && select("effort", t("Düşünme derinliği"), [["low", t("Hızlı")], ["medium", t("Dengeli")], ["high", t("Derin")]], t("Derin düşünme daha geç cevap verir ve daha çok kredi harcar.")),
-        claude && check("webSearch", t("Claude internette arasın"), t("Güncel sorularda web'de arar. Claude hesabınızdan 1.000 arama için 10 dolar düşer."), () => assistant.brain.reset())),
-      group(t("Uygulama"),
-        desktop && h("label", { className: "check" },
+        field(t("Karakter"), h("textarea", { rows: 2, value: s().persona, placeholder: t("Boş bırakırsanız sakin, kibar ve esprili olur."),
+          onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) }))),
+      group(desktop ? t("Yer ve takvim") : t("Yer"), placeField(), desktop && calendarField(window.jarvis!, () => void render())),
+      desktop && group(t("Bilgisayarda"),
+        h("label", { className: "check" },
           h("input", { type: "checkbox", checked: autostart, onchange: (e: Event) => void window.jarvis!.setAutostart((e.target as HTMLInputElement).checked) }),
           h("span", {}, t("Windows ile başlat"), h("span", {}, t("Bilgisayar açılınca arka planda hazır bekler.")))),
-        desktop && check("lightMode", t("Oyunda hafif çalış"), t("Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır.")),
-        desktop && check("gameSummary", t("Oyun özeti"), t("Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir.")),
-        desktop && check("orb", t("Masaüstünde küre"), t("Her zaman üstte duran küçük Velmor: tıklayınca dinler, sürükleyince yer değiştirir, sağ tık pencereyi açar. Oyunda ve tam ekranda gizlenir.")),
-        desktop && select("edgeLight", t("Ekran kenarı ışığı"), [["off", t("Kapalı¦ışık")], ["on", t("Açık; oyunda ve tam ekranda kapalı")], ["games", t("Oyunda ve tam ekranda da açık")]], t("Başka bir programdayken Velmor konuşunca ekranın kenarları sesiyle birlikte hafifçe ışır.")),
-        desktop && check("pilot", t("Pilot"), t("“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur.")),
-        h("div", { className: "field" },
-          h("span", { className: "label" }, t("Ayarları taşı")),
-          h("div", { className: "row" },
-            h("button", { type: "button", className: "ghost", onclick: exportFile }, t("Dışa aktar")),
-            h("button", { type: "button", className: "ghost", onclick: importFile }, t("İçe aktar"))),
-          h("p", { className: "hint" }, t("Ad, modlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz.")))),
-    ];
+        check("lightMode", t("Oyunda hafif çalış"), t("Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır.")),
+        check("gameSummary", t("Oyun özeti"), t("Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir.")),
+        check("pilot", t("Pilot"), t("“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur."))),
+      group(t("Ayarları taşı"),
+        h("p", { className: "hint" }, t("Ad, modlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz.")),
+        h("div", { className: "row" },
+          h("button", { type: "button", className: "ghost", onclick: exportFile }, t("Dışa aktar")),
+          h("button", { type: "button", className: "ghost", onclick: importFile }, t("İçe aktar")))),
+    ]);
+  }
+
+  // ---- Görünüş ----
+
+  async function look(): Promise<Node[]> {
+    return present([
+      ...lookFields(store),
+      desktop && group(t("Başka programdayken"),
+        check("orb", t("Masaüstünde küre"), t("Her zaman üstte duran küçük Velmor: tıklayınca dinler, sürükleyince yer değiştirir, sağ tık pencereyi açar. Oyunda ve tam ekranda gizlenir.")),
+        select("edgeLight", t("Ekran kenarı ışığı"), [["off", t("Kapalı¦ışık")], ["on", t("Açık; oyunda ve tam ekranda kapalı")], ["games", t("Oyunda ve tam ekranda da açık")]], t("Başka bir programdayken Velmor konuşunca ekranın kenarları sesiyle birlikte hafifçe ışır."))),
+    ]);
+  }
+
+  // ---- Serbest sohbet ----
+
+  async function chat(): Promise<Node[]> {
+    const provider = await platform.hasKey();
+    // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
+    const claude = provider === "claude";
+    return present([
+      keyField(provider, () => void render()),
+      claude && segment("effort", t("Düşünme derinliği"), [["low", t("Hızlı")], ["medium", t("Dengeli")], ["high", t("Derin")]], t("Derin düşünme daha geç cevap verir ve daha çok kredi harcar.")),
+      claude && check("webSearch", t("Claude internette arasın"), t("Güncel sorularda web'de arar. Claude hesabınızdan 1.000 arama için 10 dolar düşer."), () => assistant.brain.reset()),
+    ]);
   }
 
   /** Konum isteğe bağlıdır; yalnızca hava, güneş saatleri ve yerel haberler için kullanılır. */
@@ -412,7 +431,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
               editing = structuredClone(r);
               void render();
             } }, t("Düzenle")),
-            h("button", { type: "button", className: "danger", "aria-label": `${r.name} sil`, onclick: () => {
+            h("button", { type: "button", className: "danger", "aria-label": t`Sil: ${r.name}`, onclick: () => {
               store.removeRoutine(r.id);
               void render();
             } }, t("Sil")))))),
@@ -470,8 +489,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           const known = !screen || screens.some((x) => String(x.number) === screen);
           entry.screen = h("select", { "aria-label": opens ? t("Hangi ekranda açılsın") : t("Hangi ekran") },
             h("option", { value: "" }, opens ? t("Ekran fark etmez") : a === "brightness" ? t("Bütün ekranlar") : t("Harici monitör")),
-            ...(known ? [] : [h("option", { value: screen }, `${screen}. ekran`)]),
-            ...screens.map((x) => h("option", { value: String(x.number) }, x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`)));
+            ...(known ? [] : [h("option", { value: screen }, t`${screen}. ekran`)]),
+            ...screens.map((x) => h("option", { value: String(x.number) }, x.name ? `${t`${x.number}. ekran`}: ${x.name}` : t`${x.number}. ekran`)));
           entry.screen.value = screen;
         }
         entry.more.replaceChildren(...[entry.url, entry.screen].filter((x) => !!x));
@@ -486,22 +505,21 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         extras("", entry.screen?.value ?? "");
         watch();
       });
-      entry.row.append(action, entry.value, h("button", { type: "button", className: "danger", "aria-label": t("Adımı sil"), onclick: () => {
+      entry.row.append(action, entry.value, h("button", { type: "button", className: "danger", title: t("Adımı sil"), "aria-label": t("Adımı sil"), onclick: () => {
         rows.splice(rows.indexOf(entry), 1);
         entry.row.remove();
-      } }, t("Sil")), entry.more);
+      } }, icon("close")), entry.more);
       rows.push(entry);
       steps.append(entry.row);
     };
     r.steps.forEach(addStep);
 
     return [
-      field(t("Modun adı"), name),
-      field(t("Başka nasıl söylenebilir"), phrases, t("Virgülle ayırın. İsteğe bağlı.")),
-      h("div", { className: "field" }, h("span", { className: "label" }, t("Yapılacaklar")), steps,
-        h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => addStep({ action: allowed[0]!, value: "" }) }, icon("plus"), t("Adım ekle")))),
+      h("div", { className: "two" }, field(t("Modun adı"), name), field(t("Başka nasıl söylenebilir"), phrases, t("Virgülle ayırın. İsteğe bağlı."))),
       colors,
-      ...(desktop ? [h("p", { className: "hint" }, t("Listede Başlat menüsündeki bütün uygulamalar vardır. Eksik olanı Başlat menüsüne eklerseniz burada da çıkar."))] : []),
+      group(t("Yapılacaklar"), steps,
+        h("div", {}, h("button", { type: "button", className: "ghost", onclick: () => addStep({ action: allowed[0]!, value: "" }) }, icon("plus"), t("Adım ekle"))),
+        desktop && h("p", { className: "hint" }, t("Listede Başlat menüsündeki bütün uygulamalar vardır. Eksik olanı Başlat menüsüne eklerseniz burada da çıkar."))),
       error,
       h("div", { className: "row" },
         h("button", { type: "button", onclick: () => {
@@ -536,12 +554,13 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     return [
       h("p", { className: "hint" }, t`“${s().assistantName}, 2. ekranımda Discord'u aç” ya da “Chrome'u sol ekrana taşı” diyebilirsiniz. Ekrana ad verirseniz adıyla da olur: “televizyonda YouTube'u aç”.`),
       h("div", {}, h("button", { type: "button", onclick: failing(() => platform.identify(list.map((x) => ({ id: x.id, text: screenTitle(x) })))) }, t("Hangisi hangisi, göster"))),
+      ...plan(list),
       ...list.map((x, i) => {
         const order = h("select", { "aria-label": t`${x.number}. ekranın numarası`, onchange: () => {
           const to = Number(order.value) - 1;
           [list[i], list[to]] = [list[to]!, list[i]!];
           save();
-        } }, ...list.map((_, n) => h("option", { value: String(n + 1) }, `${n + 1}. ekran`)));
+        } }, ...list.map((_, n) => h("option", { value: String(n + 1) }, t`${n + 1}. ekran`)));
         order.value = String(x.number);
         const name = h("input", { value: x.name, maxLength: 40, placeholder: t("Ad verin (isteğe bağlı): Televizyon"), "aria-label": t`${x.number}. ekranın adı`, onchange: () => {
           x.name = name.value.trim();
@@ -560,6 +579,18 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       }),
       ...(list.length ? [] : [h("p", { className: "hint" }, t("Ekran bilgisi okunamadı."))]),
     ];
+  }
+
+  /** Ekranların masadaki duruşu, Windows'taki yerleri ve boylarıyla */
+  function plan(list: ScreenInfo[]): HTMLElement[] {
+    const all = list.filter((x) => x.connected && x.width && x.height);
+    if (all.length < 2) return [];
+    const [left, top] = [Math.min(...all.map((x) => x.x)), Math.min(...all.map((x) => x.y))];
+    const [wide, high] = [Math.max(...all.map((x) => x.x + x.width)) - left, Math.max(...all.map((x) => x.y + x.height)) - top];
+    const part = (n: number, of: number) => `${((n / of) * 100).toFixed(2)}%`;
+    return [h("div", { className: "plan", "aria-hidden": "true", style: `--wide: ${wide}; --high: ${high}` }, ...all.map((x) =>
+      h("div", { style: `left: ${part(x.x - left, wide)}; top: ${part(x.y - top, high)}; width: ${part(x.width, wide)}; height: ${part(x.height, high)}` },
+        h("span", {}, h("b", {}, String(x.number)), x.name || (x.primary && t("ana ekran"))))))];
   }
 
   /** Ekranın Windows'taki yeri; kullanıcı hangisi olduğunu tanısın. */
@@ -622,11 +653,11 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       h("label", { className: "check" },
         h("input", { type: "checkbox", checked: camera.practice, onchange: (e: Event) => camera.practise((e.target as HTMLInputElement).checked) }),
         h("span", {}, t("Yalnızca dene"), h("span", {}, t("Hareketleriniz yukarıda yazılır ama hiçbir şey yapılmaz. Siz kapatana kadar sürer.")))),
-      select("cameraDevice", t("Hangi kamera"), [["", t("Kendiliğinden seç (önce takılı kamera)")], ...cameras.slice(1), ...gone], undefined, () => void camera.plugged()),
+      h("div", { className: "two" }, select("cameraDevice", t("Hangi kamera"), [["", t("Kendiliğinden seç (önce takılı kamera)")], ...cameras.slice(1), ...gone], undefined, () => void camera.plugged()),
+        ...(screens.length > 1 ? [select("handScreen", t("Elim hangi ekranı yönetsin"), [["", t("Windows'un ana ekranı")], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${t`${x.number}. ekran`}: ${x.name}` : t`${x.number}. ekran`])])] : [])),
       check("cameraPicture", t("Atölye, Spor ve Oyunlar'da görüntümü göster"), t("Kapalıyken kendinizi görmezsiniz; eliniz ve vücudunuz çizgiyle gösterilir.")),
       check("handControl", t("Elimle yönet"), t("Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar.")),
-      ...(screens.length > 1 ? [select("handScreen", t("Elim hangi ekranı yönetsin"), [["", t("Windows'un ana ekranı")], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${x.number}. ekran: ${x.name}` : `${x.number}. ekran`])])] : []),
-      h("div", { className: "field" }, h("span", { className: "label" }, t("İmleç ve ses")),
+      group(t("İmleç ve ses"),
         h("ul", { className: "moves" },
           move(t("İşaret parmağı"), t("imleci gezdirir; eliniz yavaşken imleç de yavaşlar, küçük düğmelere böyle yanaşın")),
           move(t("İşaret ve başparmağı birleştirmek"), t("tıklar; iki kez yaparsanız çift tıklar, birleşik tutarsanız sürükler. Parmağınızı biraz açmak bırakır")),
@@ -641,9 +672,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       group(t("Mimiklerin işi"),
         h("p", { className: "hint" }, t("Mimiğinizi yarım saniye tutunca yapılır. İsterseniz boş bırakın; Velmor soru sorduğunda başınızı sallayarak da cevap verebilirsiniz.")),
         h("div", { className: "two" }, ...FACE_GESTURES.map((g) => choose(g.id, g.name)))),
-      select("awayAction", t("Masadan kalkınca"), [["", t("Hiçbir şey yapma")], ["screens", t("Ekranları kapat, dönünce aç")], ["lock", t("Bilgisayarı kilitle")]], t("Kamera açıkken bir dakika boyunca yüzünüz, hareket, klavye ve fare hiç yoksa kalktığınız anlaşılır.")),
-      range("awayMinutes", t("Ne kadar sonra yapılsın"), 1, 60, 1, (n) => t`${n} dakika`),
-      check("greet", t("Masaya gelince karşıla"), t("Kamera açıkken döndüğünüzü görünce selam verir ve son kullandığınız modu önerir. Modu siz “evet” demeden açmaz.")),
+      group(t("Masadan kalkınca"),
+        select("awayAction", t("Ne yapılsın"), [["", t("Hiçbir şey yapma")], ["screens", t("Ekranları kapat, dönünce aç")], ["lock", t("Bilgisayarı kilitle")]], t("Kamera açıkken bir dakika boyunca yüzünüz, hareket, klavye ve fare hiç yoksa kalktığınız anlaşılır.")),
+        range("awayMinutes", t("Ne kadar sonra yapılsın"), 1, 60, 1, (n) => t`${n} dakika`),
+        check("greet", t("Masaya gelince karşıla"), t("Kamera açıkken döndüğünüzü görünce selam verir ve son kullandığınız modu önerir. Modu siz “evet” demeden açmaz."))),
       group(t("Duruş"),
         check("postureWatch", t("Uzun süre kambur oturunca uyar"), t("Kamera zaten açıkken yaklaşık 10 saniyede bir bakar; en çok yarım saatte bir, kibarca söyler. Kısa eğilmeleri saymaz, oyunda ve tam ekranda susar."),
           () => s().postureWatch && !store.state.spor.upright && void posture.sample()),
@@ -710,12 +742,16 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
 
   // ---- Sekmeler ----
 
-  const TABS: [string, string, () => Promise<Node[]>, string][] = translated([
-    ["general", "Genel", general, "settings"],
-    ["sound", "Ses", sound, "speaker"],
-    ["commands", "Modlar", commands, "modes"],
-    ...(desktop ? [["screens", "Ekranlar", screensTab, "screen"], ["camera", "Kamera", cameraTab, "camera"]] as [string, string, () => Promise<Node[]>, string][] : []),
-    ["memory", "Hakkımda", memory, "user"],
+  /** Bölümün kimliği, adı, içeriği, simgesi ve Velmor'un o bölümdeki sözü. Söylenen örnekler gerçekten çalışır. */
+  type Tab = [string, string, () => Promise<Node[]>, string, string];
+  const TABS: Tab[] = translated([
+    ["general", "Genel", general, "settings", "“Bana patron de” demeniz yeter, hemen alışırım."],
+    ["look", "Görünüş", look, "eye", "“Ultron görünümüne geç” derseniz de olur. Gücenmem."],
+    ["sound", "Ses", sound, "speaker", "“Daha yavaş konuş” deyin, hemen ayarlarım."],
+    ["commands", "Modlar", commands, "modes", "“Ders modu ekle: Spotify'ı aç, sesi 40 yap” deyin, kaydederim."],
+    ...(desktop ? [["screens", "Ekranlar", screensTab, "screen", "Siz ekranlara ad verin, yerlerini ben aklımda tutarım."], ["camera", "Kamera", cameraTab, "camera", "“Nasıl görünüyorum?” diye sorun. Dürüst olurum, ama kibarca."]] as Tab[] : []),
+    ["memory", "Hakkımda", memory, "user", "“Bunu hatırla” deyin, unutmam."],
+    ["chat", "Serbest sohbet", chat, "chat", "Bağlamasanız da buradayım. Yalnızca sohbetim biraz kısa olur."],
   ]);
   let current = "general";
 
@@ -731,8 +767,32 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     if (tab[0] !== current) return;
     panel.replaceChildren(...nodes);
     panel.setAttribute("aria-label", tab[1]);
-    $("panel-title").textContent = tab[1];
+    $("panel-title").textContent = editing && current === "commands" ? editing.name || t("Yeni mod") : tab[1];
+    const line = editing && current === "commands" ? t("Bitince “modu bitir” deyin, her şeyi eski yerine koyarım.") : tab[4];
+    if (tip.textContent === line) return;
+    tip.textContent = line;
+    delete aside.dataset.told;
   }
+
+  // ---- Velmor'un gözü: Ayarlar açıkken buraya geçer, kapanınca yerine döner. Burada da dokununca dinler. ----
+
+  const aside = $("settings-side");
+  const tip = $("settings-tip");
+  const said = $("said-text");
+  let before = "";
+  const borrow = () => {
+    before = said.textContent!;
+    delete aside.dataset.told;
+    aside.prepend($("orb"), $("said"));
+    aside.append($("status"));
+  };
+  const giveBack = () => $("camera-note").before($("orb"), $("said"), $("status"));
+  // Velmor bu sırada bir şey söylerse önerinin yerine o yazar.
+  new MutationObserver(() => {
+    if (!dialog.open || !said.textContent || said.textContent === before) return;
+    before = said.textContent;
+    aside.dataset.told = "";
+  }).observe(said, { childList: true, characterData: true, subtree: true });
 
   const drawTabs = () => tabs.replaceChildren(...TABS.map(([id, label, , image]) => {
     const b = h("button", { type: "button", role: "tab", "aria-controls": "panel", onclick: () => {
@@ -766,10 +826,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   });
   $("close-settings").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
+    giveBack();
     stopPreview();
     teaching.stop();
   });
-  dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
 
   // Takılan ya da çıkarılan mikrofon ve hoparlör listede hemen görünsün.
   onDevices(() => dialog.open && current === "sound" && !panel.contains(document.activeElement) && void render());
@@ -784,6 +844,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       current = tab;
       await render();
       if (dialog.open) return;
+      borrow();
       dialog.showModal();
       tabs.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
     },
