@@ -1,5 +1,7 @@
 import { span } from "./about";
 import { fold } from "./text";
+import { lang, locale, t } from "../i18n";
+import { mark } from "../i18n/mark";
 
 /**
  * Öndeki pencereye bakıp oyun ya da tam ekran uygulama açık mı diye karar verir. Oyun açıkken Velmor hafif çalışır;
@@ -43,7 +45,7 @@ export function gameName(f: Front): string {
   const clean = (s: string) => s.replace(/[™®©]/g, "").replace(/\s+/g, " ").trim();
   const title = clean(f.title.split(/\s[-–—|]\s/)[0]!);
   const file = f.path.split("\\").at(-1)?.replace(/\.exe$/i, "") ?? "";
-  return (fold(title) ? title : clean(file.replace(/[_-]+/g, " "))).slice(0, 60) || "Oyun";
+  return (fold(title) ? title : clean(file.replace(/[_-]+/g, " "))).slice(0, 60) || t("Oyun¦özne");
 }
 
 /** Bundan kısa süren oyun söylenmez: yanlışlıkla açılmış ya da yalnızca denenmiştir. */
@@ -80,10 +82,16 @@ export class Activity {
   }
 }
 
+const lasted = (ms: number): string => {
+  if (lang() === "tr") return span(ms);
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return new Intl.ListFormat(locale(), { type: "unit" }).format([minutes >= 60 && t`${Math.floor(minutes / 60)} saat`, minutes % 60 && t`${minutes % 60} dakika`].filter((x) => typeof x === "string"));
+};
+
 /** Oyun kapanınca söylenen. `recorded`: o sırada OBS kaydı alınmış */
 export function summary({ name, ms }: Pick<Played, "name" | "ms">, recorded: boolean, honorific: string): string {
   const sir = honorific ? `, ${honorific}` : "";
-  return `${name} kapandı${sir}. ${span(ms)} oynadınız.${recorded ? ` Bu sırada bir kayıt almışsınız. ${RECORDINGS_OFFER}` : ""}`;
+  return t`${name} kapandı${sir}. ${lasted(ms)} oynadınız.${recorded ? t` Bu sırada bir kayıt almışsınız. ${t(RECORDINGS_OFFER)}` : ""}`;
 }
-export const RECORDINGS_OFFER = "Kayıt klasörünü açayım mı?";
+export const RECORDINGS_OFFER = mark("Kayıt klasörünü açayım mı?");
 export const OPEN_RECORDINGS = "kayıt klasörünü aç";

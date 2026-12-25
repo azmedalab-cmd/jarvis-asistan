@@ -6,6 +6,7 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { slim } from "./glb";
 import { readable } from "./names";
 import type { ModelData, PartData, WorkerAnswer, WorkerAsk } from "./types";
+import { mark } from "../i18n/mark";
 
 /** Dosyayı parçalara çevirir ve hafifletir. Ağır iş burada yapılır; ekran bu sırada takılmaz. */
 
@@ -45,7 +46,7 @@ async function read(kind: WorkerAsk["kind"], bytes: ArrayBuffer, budget: number)
     });
   }
   raws = raws.filter((r) => r.index.length >= 3);
-  if (!raws.length) throw new Error("Bu dosyada gösterilecek bir model yok.");
+  if (!raws.length) throw new Error(mark("Bu dosyada gösterilecek bir model yok."));
   center(raws);
   raws = join(raws);
   const total = raws.reduce((n, r) => n + r.index.length / 3, 0);

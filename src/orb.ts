@@ -2,6 +2,7 @@ import type { Phase } from "./assistant";
 import type { Bridge } from "../electron/preload";
 import type { ReactorState } from "./reactor";
 import { Ultron, ULTRON_COLORS } from "./ultron";
+import { translated } from "./i18n";
 
 /**
  * Masaüstünde yüzen küre: her zaman üstte duran küçük Velmor. Tıklanınca dinler (cevap sırasında susturur), sürüklenir,
@@ -15,14 +16,14 @@ const DRAG = 5;
 const FRAMES = 12;
 const MOVING: Phase[] = ["hearing", "thinking", "speaking"];
 
-const HINT: Record<Phase, string> = {
+const HINT: Record<Phase, string> = translated({
   off: "Mikrofon kapalı. Tıklayınca dinler.",
   lost: "Mikrofona ulaşamıyorum.",
   waiting: "Tıklayınca dinler, sürükleyince yer değiştirir. Sağ tık pencereyi açar.",
   hearing: "Sizi dinliyorum.",
   thinking: "Düşünüyorum. Durdurmak için tıklayın.",
   speaking: "Konuşuyorum. Susturmak için tıklayın.",
-};
+});
 
 type Place = { x: number; y: number };
 function savedPlace(): Place | null {

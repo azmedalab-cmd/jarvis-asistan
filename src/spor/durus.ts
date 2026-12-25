@@ -6,6 +6,7 @@
 import type { Camera } from "../camera/camera";
 import type { Posture } from "../camera/posture";
 import type { Store } from "../core/store";
+import { lowerFirst, translated, upperFirst } from "../i18n";
 
 /** Kullanıcının dik oturuşu; yalnızca sayılar saklanır. */
 export interface Upright {
@@ -79,15 +80,15 @@ export class PostureWatch {
   }
 }
 
-const NUDGES = [
+const NUDGES = translated([
   "Bir süredir öne eğik oturuyorsunuz. Sırtınızı dikleştirmek ister misiniz?",
   "Omuzlarınız biraz düştü. Şöyle bir doğrulup rahatlayabilirsiniz.",
   "Epeydir aynı duruştasınız. Biraz dikleşmenin tam zamanı.",
-];
+]);
 /** Aynı söz art arda gelmez. */
 export function nudge(turn: number, honorific: string): string {
   const text = NUDGES[turn % NUDGES.length]!;
-  return honorific ? `${honorific.charAt(0).toLocaleUpperCase("tr")}${honorific.slice(1)}, ${text.charAt(0).toLocaleLowerCase("tr")}${text.slice(1)}` : text;
+  return honorific ? `${upperFirst(honorific)}, ${lowerFirst(text)}` : text;
 }
 
 export interface PostureDeps {

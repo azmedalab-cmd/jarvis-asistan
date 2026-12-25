@@ -1,4 +1,5 @@
 import { ClaudeError, type Message, type Params } from "./claude";
+import { t } from "../i18n";
 
 /**
  * İsteğe bağlı ücretsiz sohbet: Groq'un kotalı planı (kart istemez). İstek Claude biçiminde gelir, burada çevrilir; `brain.ts` ikisini ayırt etmez.
@@ -77,21 +78,21 @@ const inWords = (s: number) => (s < 90 ? `${Math.ceil(s)} saniye` : s < 5400 ? `
 async function problem(res: Response): Promise<ClaudeError> {
   const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
   const said = (body?.error?.message ?? "").slice(0, 200);
-  if (res.status === 401) return new ClaudeError("auth", "Groq anahtarı geçersiz. Ayarlar → Genel bölümünden yeniden girin.");
-  if (res.status === 403) return new ClaudeError("auth", "Groq bu anahtara izin vermedi.");
-  if (res.status === 404) return new ClaudeError("request", "Groq bu modeli artık sunmuyor. Velmor'un yeni sürümüne bakın.");
-  if (res.status === 413) return new ClaudeError("rate", "Bu konuşma Groq'un ücretsiz sınırına sığmıyor. Daha kısa sorun ya da yeni bir konuşma başlatın.");
+  if (res.status === 401) return new ClaudeError("auth", t("Groq anahtarı geçersiz. Ayarlar → Genel bölümünden yeniden girin."));
+  if (res.status === 403) return new ClaudeError("auth", t("Groq bu anahtara izin vermedi."));
+  if (res.status === 404) return new ClaudeError("request", t("Groq bu modeli artık sunmuyor. Velmor'un yeni sürümüne bakın."));
+  if (res.status === 413) return new ClaudeError("rate", t("Bu konuşma Groq'un ücretsiz sınırına sığmıyor. Daha kısa sorun ya da yeni bir konuşma başlatın."));
   if (res.status === 429) {
     const wait = retryAfter(res);
-    return new ClaudeError("rate", `Groq'un ücretsiz sınırı doldu${Number.isFinite(wait) ? `; ${inWords(wait)} sonra yeniden açılır` : ""}. Ücret alınmaz.`);
+    return new ClaudeError("rate", t`Groq'un ücretsiz sınırı doldu${Number.isFinite(wait) ? t`; ${inWords(wait)} sonra yeniden açılır` : ""}. Ücret alınmaz.`);
   }
-  if (res.status >= 500) return new ClaudeError("overloaded", "Groq şu an cevap veremiyor. Birazdan tekrar deneyin.");
-  return new ClaudeError("request", `Groq isteği kabul etmedi${said ? `: ${said}` : "."}`);
+  if (res.status >= 500) return new ClaudeError("overloaded", t("Groq şu an cevap veremiyor. Birazdan tekrar deneyin."));
+  return new ClaudeError("request", t`Groq isteği kabul etmedi${said ? `: ${said}` : "."}`);
 }
 
 const pause = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((done, fail) => {
-    const stop = () => (clearTimeout(timer), fail(new ClaudeError("aborted", "Durduruldu.")));
+    const stop = () => (clearTimeout(timer), fail(new ClaudeError("aborted", t("Durduruldu."))));
     const timer = setTimeout(() => (signal?.removeEventListener("abort", stop), done()), ms);
     if (signal?.aborted) stop();
     else signal?.addEventListener("abort", stop, { once: true });
@@ -125,7 +126,7 @@ async function read(res: Response, onText: (delta: string) => void, offered: Set
   let usage = { prompt_tokens: 0, completion_tokens: 0 };
   const calls: { id: string; name: string; args: string }[] = [];
   for await (const e of events(res.body!)) {
-    if (e.error) throw new ClaudeError("other", `Groq cevabı yarıda kesti: ${String(e.error.message ?? "").slice(0, 200)}`);
+    if (e.error) throw new ClaudeError("other", t`Groq cevabı yarıda kesti: ${String(e.error.message ?? "").slice(0, 200)}`);
     usage = e.usage ?? e.x_groq?.usage ?? usage;
     const choice = e.choices?.[0];
     if (!choice) continue;
@@ -143,7 +144,7 @@ async function read(res: Response, onText: (delta: string) => void, offered: Set
     }
     finish = choice.finish_reason ?? finish;
   }
-  if (!finish) throw new ClaudeError("network", "Groq bağlantısı yarıda koptu. Tekrar deneyin.");
+  if (!finish) throw new ClaudeError("network", t("Groq bağlantısı yarıda koptu. Tekrar deneyin."));
   // Verilmeyen bir aracı isteyen çağrı çalıştırılmaz.
   const uses = calls.filter((c) => c && offered.has(c.name)).map((c, i) => ({ type: "tool_use", id: c.id || `cagri_${i}`, name: c.name, input: parsed(c.args) }));
   return {
@@ -176,9 +177,9 @@ export async function streamGroq(key: string, params: Params, onText: (delta: st
       // 400: model aracı bozuk çağırdı; ikinci denemede çoğu zaman düzelir.
       await pause(res.status === 429 ? retryAfter(res) * 1000 + 200 : 500, signal);
     } catch (e) {
-      if (signal?.aborted) throw new ClaudeError("aborted", "Durduruldu.");
+      if (signal?.aborted) throw new ClaudeError("aborted", t("Durduruldu."));
       if (e instanceof ClaudeError) throw e;
-      if (started || attempt >= 1) throw new ClaudeError("network", "Groq'a ulaşılamıyor. İnternet bağlantınızı kontrol edin.");
+      if (started || attempt >= 1) throw new ClaudeError("network", t("Groq'a ulaşılamıyor. İnternet bağlantınızı kontrol edin."));
     }
   }
 }
@@ -187,11 +188,11 @@ export async function streamGroq(key: string, params: Params, onText: (delta: st
 export async function groqKeyProblem(key: string, get: typeof fetch = fetch): Promise<string | null> {
   try {
     const res = await get(`${API}/models`, { headers: headers(key), credentials: "omit", referrerPolicy: "no-referrer" });
-    if (res.status === 401) return "Bu anahtar geçersiz. Tamamını kopyaladığınızdan emin olun (gsk_ ile başlar).";
-    if (res.status === 403) return "Groq bu anahtara izin vermedi.";
+    if (res.status === 401) return t("Bu anahtar geçersiz. Tamamını kopyaladığınızdan emin olun (gsk_ ile başlar).");
+    if (res.status === 403) return t("Groq bu anahtara izin vermedi.");
     if (!res.ok) return null;
     const { data } = (await res.json()) as { data?: { id: string }[] };
-    return data?.length && !data.some((m) => m.id === GROQ_MODEL) ? "Bu Groq hesabında Velmor'un kullandığı model açık değil." : null;
+    return data?.length && !data.some((m) => m.id === GROQ_MODEL) ? t("Bu Groq hesabında Velmor'un kullandığı model açık değil.") : null;
   } catch {
     return null;
   }

@@ -1,4 +1,5 @@
 /** Kameradan gelen ham sonuçları anlamlandırır: yüz ifadesi, hareket ve odadaki eşyalar. */
+import { lang, locale, t, translated, upperFirst } from "../i18n";
 
 // ---- Yüz ifadesi ----
 
@@ -6,15 +7,15 @@ export type Expression =
   | "smile" | "laugh" | "surprise" | "frown" | "sad" | "closed" | "wink" | "yawn" | "open" | "kiss" | "brows" | "brow" | "squint" | "press" | "side" | "calm";
 
 /** Ekranda gösterilen kısa ad. Yalnızca yüzün biçimini anlatır, ne hissedildiğini değil. */
-export const EXPRESSION: Record<Expression, { short: string; said: string }> = {
+export const EXPRESSION: Record<Expression, { short: string; said: string }> = translated({
   smile: { short: "gülümseme", said: "Gülümsüyorsunuz" },
-  laugh: { short: "kahkaha", said: "Ağzınız açık, kocaman gülüyorsunuz" },
+  laugh: { short: "kahkaha¦yüz", said: "Ağzınız açık, kocaman gülüyorsunuz" },
   surprise: { short: "şaşkın ifade", said: "Kaşlarınız kalkık, ağzınız açık; şaşırmış gibi görünüyorsunuz" },
   frown: { short: "çatık kaşlar", said: "Kaşlarınız çatık" },
   sad: { short: "asık yüz", said: "Dudaklarınızın kenarları aşağıda, yüzünüz biraz asık görünüyor" },
   closed: { short: "gözler kapalı", said: "Gözleriniz kapalı" },
   wink: { short: "göz kırpma", said: "Göz kırpıyorsunuz" },
-  yawn: { short: "esneme", said: "Esniyorsunuz" },
+  yawn: { short: "esneme¦yüz", said: "Esniyorsunuz" },
   open: { short: "ağız açık", said: "Ağzınız açık" },
   kiss: { short: "öpücük", said: "Dudaklarınızı büzdünüz, öpücük gönderir gibisiniz" },
   brows: { short: "kaşlar yukarıda", said: "Kaşlarınız yukarıda" },
@@ -23,7 +24,7 @@ export const EXPRESSION: Record<Expression, { short: string; said: string }> = {
   press: { short: "sıkılı dudaklar", said: "Dudaklarınız sıkılı" },
   side: { short: "ağız yana kaymış", said: "Ağzınızı yana kaydırmışsınız" },
   calm: { short: "sakin ifade", said: "Yüzünüz sakin görünüyor" },
-};
+});
 
 /** MediaPipe'ın yüz kası puanlarını (0-1) ifadeye çevirir. En belirgin olandan başlanır. */
 export function expressionOf(score: (name: string) => number): Expression {
@@ -84,10 +85,10 @@ export function headOf(p: { x: number; y: number; z: number }[], aspect: number)
 
 /** Başın belirgin duruşu; düz bakıyorsa boş */
 export function headText({ yaw, pitch, roll }: Head): string {
-  if (Math.abs(yaw) > 25) return `başınız ${yaw > 0 ? "sola" : "sağa"} dönük`;
-  if (Math.abs(roll) > 15) return `başınız ${roll > 0 ? "sola" : "sağa"} yatık`;
-  if (pitch > 24) return "başınız öne eğik";
-  if (pitch < -20) return "başınız yukarıda";
+  if (Math.abs(yaw) > 25) return yaw > 0 ? t("başınız sola dönük") : t("başınız sağa dönük");
+  if (Math.abs(roll) > 15) return roll > 0 ? t("başınız sola yatık") : t("başınız sağa yatık");
+  if (pitch > 24) return t("başınız öne eğik");
+  if (pitch < -20) return t("başınız yukarıda");
   return "";
 }
 
@@ -310,9 +311,9 @@ export class Guard {
     return true;
   }
   report(clock: (at: number) => string): string {
-    if (!this.seen.length) return "Nöbet bitti. Hiç hareket görmedim.";
+    if (!this.seen.length) return t("Nöbet bitti. Hiç hareket görmedim.");
     const last = clock(this.seen.at(-1)!);
-    return this.seen.length === 1 ? `Nöbet bitti. Bir kez hareket gördüm, saat ${last}.` : `Nöbet bitti. ${this.seen.length} kez hareket gördüm, sonuncusu saat ${last}.`;
+    return this.seen.length === 1 ? t`Nöbet bitti. Bir kez hareket gördüm, saat ${last}.` : t`Nöbet bitti. ${this.seen.length} kez hareket gördüm, sonuncusu saat ${last}.`;
   }
 }
 
@@ -348,10 +349,9 @@ export function describeRoom(frames: Found[][]): string {
     .map(([label, row]) => ({ label, count: [...row].sort((a, b) => b - a)[Math.floor(frames.length / 3)] ?? 0 }))
     .filter((x) => x.count > 0)
     .sort((a, b) => Number(FURNITURE.has(b.label)) - Number(FURNITURE.has(a.label)) || b.count - a.count)
-    .map(({ label, count }) => `${NUMBER[count] ?? count} ${THINGS[label]}`);
-  if (!items.length) return "Tanıdığım bir eşya göremedim. Kamerayı odaya çevirip ışığı artırınca yeniden deneyin.";
-  const all = items.length > 1 ? `${items.slice(0, -1).join(", ")} ve ${items.at(-1)}` : items[0]!;
-  return `${all.charAt(0).toLocaleUpperCase("tr")}${all.slice(1)} görüyorum.`;
+    .map(({ label, count }) => (lang() === "tr" ? `${NUMBER[count] ?? count} ${THINGS[label]}` : `${count > 1 ? `${count} × ` : ""}${t(THINGS[label]!)}`));
+  if (!items.length) return t("Tanıdığım bir eşya göremedim. Kamerayı odaya çevirip ışığı artırınca yeniden deneyin.");
+  return upperFirst(t`${new Intl.ListFormat(locale()).format(items)} görüyorum.`);
 }
 
 // ---- Kamera seçimi ----

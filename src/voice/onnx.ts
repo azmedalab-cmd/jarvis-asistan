@@ -3,6 +3,7 @@
  * oradan ekran kartına kopyalıyor ve o yeri bir daha geri vermiyordu: Velmor'un sesi susarken de yüzlerce MB tutuyordu.
  * Ayrılınca ağırlıklar kopyalanmaz, `data` içindeki yerinden doğrudan ekran kartına gider.
  */
+import { mark } from "../i18n/mark";
 
 /** Ağırlıkların, küçük modelde yazan "dosya" adı */
 export const WEIGHTS = "weights";
@@ -31,7 +32,7 @@ function* fields(b: Uint8Array, at: number, end: number): Generator<Field> {
     let value = 0;
     for (let scale = 1; ; scale *= 128) {
       const c = b[i++];
-      if (c === undefined) throw new Error("Model dosyası bozuk.");
+      if (c === undefined) throw new Error(mark("Model dosyası bozuk."));
       value += (c & 127) * scale;
       if (c < 128) return value;
     }
@@ -48,8 +49,8 @@ function* fields(b: Uint8Array, at: number, end: number): Generator<Field> {
       const size = varint();
       from = i;
       i += size;
-    } else throw new Error("Model dosyası bozuk.");
-    if (i > end) throw new Error("Model dosyası bozuk.");
+    } else throw new Error(mark("Model dosyası bozuk."));
+    if (i > end) throw new Error(mark("Model dosyası bozuk."));
     yield { id: Math.floor(key / 8), wire, at: start, from, to: i };
   }
 }

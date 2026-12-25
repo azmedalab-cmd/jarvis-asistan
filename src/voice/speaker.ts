@@ -5,6 +5,7 @@ import { Output } from "./output";
 import { envelope, wav } from "./pcm";
 import { spokenParts } from "./tts-text";
 import type { TtsIn, TtsOut, Utterance } from "./tts.worker";
+import { t } from "../i18n";
 
 export interface SpeakerEvents {
   onStart(): void;
@@ -109,9 +110,9 @@ export class Speaker {
           this.worker = undefined;
           this.loading = undefined;
           for (const id of [...this.outstanding]) this.finish(id);
-          reject(new Error(m.message));
+          reject(new Error(t(m.message)));
         } else {
-          this.events.onError(`Seslendirme hatası: ${m.message}`);
+          this.events.onError(t`Seslendirme hatası: ${t(m.message)}`);
           if (m.id !== undefined) this.finish(m.id);
         }
       };
@@ -150,7 +151,7 @@ export class Speaker {
     const s = this.settings();
     const parts = spokenParts(text);
     if (!parts.length || s.volume === 0) return;
-    if (this.parked && s.ttsEngine === "jarvis") void this.loadJarvis(() => {}).catch((e: Error) => this.events.onError(`Velmor sesi yüklenemedi: ${e.message}`));
+    if (this.parked && s.ttsEngine === "jarvis") void this.loadJarvis(() => {}).catch((e: Error) => this.events.onError(t`Velmor sesi yüklenemedi: ${e.message}`));
     if (!this.speaking) {
       this.speaking = true;
       this.events.onStart();
@@ -285,7 +286,7 @@ export class Speaker {
       release();
       done();
     });
-    if (this.output.missing && !this.told) this.events.onNote("Seçtiğiniz hoparlör takılı değil; takılana kadar Windows'un varsayılan hoparlöründen konuşuyorum.");
+    if (this.output.missing && !this.told) this.events.onNote(t("Seçtiğiniz hoparlör takılı değil; takılana kadar Windows'un varsayılan hoparlöründen konuşuyorum."));
     this.told = this.output.missing;
   }
 
@@ -302,7 +303,7 @@ export class Speaker {
     const voice = synth && pickSystemVoice(s.lang, s.systemVoice);
     if (!synth || (!voice && synth.getVoices().length)) {
       // Her cevapta yinelenmesin; yazılı cevap zaten ekranda.
-      if (this.warnedAbout !== s.lang) this.events.onError(`Bu cihazda ${LANG_PROFILES[s.lang].label} ses yok. Ayarlar → Ses bölümünden Velmor sesini indirin.`);
+      if (this.warnedAbout !== s.lang) this.events.onError(t`Bu cihazda ${LANG_PROFILES[s.lang].label} ses yok. Ayarlar → Ses bölümünden Velmor sesini indirin.`);
       this.warnedAbout = s.lang;
       queueMicrotask(() => this.finish(id));
       return;

@@ -2,8 +2,10 @@ import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, Lo
 import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
+import { DEVICE_MODES } from "./devices";
 import { STEP_ACTIONS } from "./types";
 import { fold } from "./text";
+import { t, tIn } from "../i18n";
 
 /**
  * Her dilin Velmor üslubu. Filmdeki oyuncuların sesi kopyalanmaz; hitap, tempo ve
@@ -90,6 +92,19 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export function newId(): string {
   return Math.random().toString(36).slice(2, 10);
+}
+
+/** Hazır modların yazıları. Kullanıcının dokunmadığı her yazı, dil değişince o dildekiyle değişir. */
+const STARTERS = [
+  "Müzik modu", "müziği aç", "Müzik hazır, efendim.", "Oyun modu", "oyun zamanı", "Oyun modu etkinleştiriliyor. İyi oyunlar, efendim.",
+  "Çalışma modu", "çalışma zamanı", "Çalışma modu hazır, efendim.", ...DEVICE_MODES,
+];
+function relabel(routines: Routine[], from: Lang, to: Lang): Routine[] {
+  const now = (text: string) => {
+    const key = STARTERS.find((k) => tIn(from, k) === text);
+    return key ? tIn(to, key) : text;
+  };
+  return routines.map((r) => ({ ...r, name: now(r.name), phrases: r.phrases.map(now), steps: r.steps.map((s) => (s.action === "say" ? { ...s, value: now(s.value) } : s)) }));
 }
 
 export function defaultRoutines(kind: "desktop" | "web"): Routine[] {
@@ -347,7 +362,9 @@ export class Store {
   }
 
   patchSettings(patch: Record<string, unknown>): void {
+    const { lang } = this.state.settings;
     this.state.settings = mergeSettings(this.state.settings, patch);
+    if (this.state.settings.lang !== lang) this.state.routines = relabel(this.state.routines, lang, this.state.settings.lang);
     this.save();
   }
 
@@ -470,7 +487,7 @@ export class Store {
 
   importJson(json: string): void {
     const raw = JSON.parse(json) as Record<string, unknown>;
-    if (raw.app !== BACKUP) throw new Error("Bu dosya bir Velmor yedeği değil.");
+    if (raw.app !== BACKUP) throw new Error(t("Bu dosya bir Velmor yedeği değil."));
     const own = this.state.settings;
     const next = reviveState({ ...raw, onboarded: this.state.onboarded, modesAdded: this.state.modesAdded, listening: this.state.listening, screens: this.state.screens, voice: this.state.voice, games: this.state.games, log: this.state.log, timers: this.state.timers, stopwatch: this.state.stopwatch, light: this.state.light, active: this.state.active, lastMode: this.state.lastMode }, this.kind);
     // Dik oturuş örneği bu bilgisayarın kamerasına aittir; sporu olmayan eski yedek kaydı silmesin.

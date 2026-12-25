@@ -14,8 +14,8 @@ import { safeUrl } from "./core/actions";
 import { OPEN_RECORDINGS, summary, type Pace } from "./core/activity";
 import { Desk } from "./core/desk";
 import { setupModes } from "./core/devices";
-import { newerRecord, newId, STATE_KEY, Store } from "./core/store";
-import type { LogEntry } from "./core/types";
+import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/store";
+import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { setupLook, showStatus } from "./look";
 import { applySkin } from "./look-settings";
@@ -29,12 +29,21 @@ import type { Spor } from "./spor/spor";
 import { setupSettings } from "./settings";
 import { setupUiSounds } from "./ui-sounds";
 import { loadVoice, sttSize, voiceDownloaded } from "./voice-setup";
+import { lang, onLang, setLang, t } from "./i18n";
+import { followPage } from "./i18n/page";
 
 if (window.jarvis) {
   const latest = newerRecord(localStorage.getItem(STATE_KEY), await window.jarvis.loadRecords());
   if (latest) localStorage.setItem(STATE_KEY, latest);
 }
 const store = new Store(platform.kind, localStorage);
+// Hiç kayıt yoksa cihazın diliyle başlanır; ilk açılış ekranı yine de sorar.
+const guess = navigator.language.slice(0, 2);
+if (!store.state.savedAt && (guess === "de" || guess === "en")) store.patchSettings({ lang: guess });
+setLang(store.state.settings.lang);
+// Öbür dinleyicilerden önce: onlar yeni dilde yazar.
+store.onChange(() => setLang(store.state.settings.lang));
+followPage(document.body);
 if (window.jarvis) {
   let pending: ReturnType<typeof setTimeout> | undefined;
   store.onChange(() => {
@@ -56,7 +65,7 @@ function append(el: HTMLElement): void {
   while (log.children.length > 200) log.firstElementChild!.remove();
   if (atEnd) log.scrollTop = log.scrollHeight;
 }
-const message = (who: LogEntry["who"], text: string) => h("p", { className: `msg ${who}` }, text);
+const message = (who: LogEntry["who"], text: string) => h("p", { className: `msg ${who}`, "data-who": who === "user" && t("Siz: ") }, text);
 
 let live: HTMLElement | undefined;
 
@@ -66,7 +75,7 @@ function sourcesOf(reply: Reply): HTMLElement | null {
     return safe ? [h("a", { href: safe, target: "_blank", rel: "noopener noreferrer" }, title)] : [];
   });
   if (!links.length) return null;
-  return h("span", { className: "sources" }, "Kaynaklar: ", ...links.flatMap((a, i) => (i ? [", ", a] : [a])));
+  return h("span", { className: "sources" }, t("Kaynaklar: "), ...links.flatMap((a, i) => (i ? [", ", a] : [a])));
 }
 
 // ---- Durum ----
@@ -80,19 +89,19 @@ const floating = window.jarvis && new Orb(window.jarvis, async () => {
 let busyNote = "";
 function showPhase(phase: Phase): void {
   const name = s().assistantName;
-  const me = { reactor: "reaktöre", sphere: "küreye", face: "yüzüme" }[s().look];
+  const me = { reactor: t("reaktöre"), sphere: t("küreye"), face: t("yüzüme") }[s().look];
   const texts: Record<Phase, string> = {
-    off: `Mikrofon kapalı. Konuşmak için ${me} dokunun ya da yazın.`,
-    lost: "Mikrofona ulaşamıyorum. Bağlanınca kendiliğimden dinlemeye devam ederim.",
-    waiting: `“${name}” demenizi bekliyorum.`,
-    hearing: "Sizi dinliyorum.",
-    thinking: `Düşünüyorum. Durdurmak için ${me} dokunun.`,
-    speaking: `Konuşuyorum. Susturmak için ${me} dokunun.`,
+    off: t`Mikrofon kapalı. Konuşmak için ${me} dokunun ya da yazın.`,
+    lost: t("Mikrofona ulaşamıyorum. Bağlanınca kendiliğimden dinlemeye devam ederim."),
+    waiting: t`“${name}” demenizi bekliyorum.`,
+    hearing: t("Sizi dinliyorum."),
+    thinking: t`Düşünüyorum. Durdurmak için ${me} dokunun.`,
+    speaking: t`Konuşuyorum. Susturmak için ${me} dokunun.`,
   };
   showStatus(busyNote || texts[phase], phase);
-  $("orb").setAttribute("aria-label", phase === "thinking" || phase === "speaking" ? "Durdur" : "Konuş");
+  $("orb").setAttribute("aria-label", phase === "thinking" || phase === "speaking" ? t("Durdur") : t("Konuş"));
   mic.setAttribute("aria-pressed", String(assistant.isListening));
-  mic.textContent = assistant.isListening ? "Mikrofon açık" : "Mikrofon kapalı";
+  mic.textContent = assistant.isListening ? t("Mikrofon açık") : t("Mikrofon kapalı");
   floating?.tell(phase);
 }
 
@@ -101,7 +110,7 @@ function showSettings(): void {
   $("name").textContent = s().assistantName;
   document.title = s().assistantName;
   voice.setAttribute("aria-pressed", String(s().speakReplies));
-  voice.textContent = s().speakReplies ? "Sesli cevap açık" : "Sesli cevap kapalı";
+  voice.textContent = s().speakReplies ? t("Sesli cevap açık") : t("Sesli cevap kapalı");
   showPhase(assistant.phase());
 }
 
@@ -152,7 +161,7 @@ const assistant: Assistant = new Assistant(store, platform, {
     reactor.alert();
     (atolye ?? oyun ?? spor)?.tell(text);
     append(message("error", text));
-    if (kind === "auth") append(message("info", "Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır."));
+    if (kind === "auth") append(message("info", t("Anahtarı Ayarlar → Genel bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.")));
   },
   confirm: askConfirm,
   mode: (routine, step, ok) => look.mode(routine, step, ok),
@@ -177,7 +186,7 @@ function showCamera(): void {
   cameraButton.hidden = !camera;
   if (!camera) return;
   cameraButton.setAttribute("aria-pressed", String(camera.wanted));
-  cameraButton.textContent = camera.wanted ? "Kamera açık" : "Kamera kapalı";
+  cameraButton.textContent = camera.wanted ? t("Kamera açık") : t("Kamera kapalı");
   if (cameraNote.textContent !== camera.text) cameraNote.textContent = camera.text;
 }
 if (window.jarvis) {
@@ -206,7 +215,7 @@ if (window.jarvis) {
 
   platform.pilot?.watch((on, why) => {
     document.body.dataset.pilot = on ? "on" : "";
-    if (why === "stop") append(message("info", "Pilot durdu."));
+    if (why === "stop") append(message("info", t("Pilot durdu.")));
   });
 
   // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
@@ -237,6 +246,12 @@ if (window.jarvis) {
   followPosture({ camera: assistant.camera, store, say: (text) => assistant.say(text), busy: () => /^(thinking|speaking)$/.test(assistant.phase()) });
 }
 showCamera();
+onLang(() => {
+  showCamera();
+  // Bu ekranlar yazılarını açılırken alır.
+  for (const open of [atolye, spor, oyun]) open?.close();
+  void refreshSetup();
+});
 cameraButton.addEventListener("click", async () => {
   const camera = assistant.camera;
   if (!camera) return;
@@ -273,7 +288,7 @@ async function openAtolye(): Promise<Atolye> {
     },
   }));
 }
-atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", `Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
+atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", t`Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
 
 // ---- Oyun: elle ve vücutla oynanan oyunlar; kodu yalnızca açılınca yüklenir ----
 
@@ -302,7 +317,7 @@ async function openOyun(): Promise<Oyun> {
     },
   }));
 }
-oyunButton.addEventListener("click", () => void openOyun().catch((e) => append(message("error", `Oyun açılamadı: ${e instanceof Error ? e.message : e}`))));
+oyunButton.addEventListener("click", () => void openOyun().catch((e) => append(message("error", t`Oyun açılamadı: ${e instanceof Error ? e.message : e}`))));
 
 // ---- Spor: hareket düzeltme ve spor programı; kodu yalnızca açılınca yüklenir ----
 
@@ -328,7 +343,7 @@ async function openSpor(): Promise<Spor> {
     },
   }));
 }
-sporButton.addEventListener("click", () => void openSpor().catch((e) => append(message("error", `Spor açılamadı: ${e instanceof Error ? e.message : e}`))));
+sporButton.addEventListener("click", () => void openSpor().catch((e) => append(message("error", t`Spor açılamadı: ${e instanceof Error ? e.message : e}`))));
 
 /** Kısa sözün anlamı açık ekrana bağlıdır: "geri al", "kaç oldu", "devam". */
 const stageView = (): StageView => ({
@@ -360,7 +375,7 @@ assistant.studio = {
     }
     const models = wishes.flatMap((w) => (w.do === "stage" ? [] : [w]));
     if (!models.length) return;
-    if (!window.jarvis) return assistant.say("Atölye yalnızca bilgisayardaki uygulamada çalışır.");
+    if (!window.jarvis) return assistant.say(t("Atölye yalnızca bilgisayardaki uygulamada çalışır."));
     await (await openAtolye()).hear(models);
   },
   about: (text) => atolye?.about(text) ?? text,
@@ -379,10 +394,10 @@ const sounds = setupUiSounds(store, assistant);
 
 async function withProgress(work: (onProgress: (r: number) => void) => Promise<void>): Promise<boolean> {
   try {
-    busyNote = "Ses tanıma hazırlanıyor.";
+    busyNote = t("Ses tanıma hazırlanıyor.");
     showPhase(assistant.phase());
     await work((r) => {
-      busyNote = r < 1 ? `Ses tanıma indiriliyor: %${Math.floor(r * 100)}` : "Ses tanıma hazırlanıyor.";
+      busyNote = r < 1 ? t`Ses tanıma indiriliyor: %${Math.floor(r * 100)}` : t("Ses tanıma hazırlanıyor.");
       showPhase(assistant.phase());
     });
     return true;
@@ -465,7 +480,7 @@ window.jarvis?.onTalk(() => void talk());
 
 pendingLink.addEventListener("link", (e) => {
   const url = (e as CustomEvent<string>).detail;
-  append(h("p", { className: "msg" }, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, "Bağlantıyı aç")));
+  append(h("p", { className: "msg" }, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, t("Bağlantıyı aç"))));
 });
 
 // ---- İlk kurulum ----
@@ -487,20 +502,23 @@ async function refreshSetup(): Promise<void> {
   const micOk = assistant.isListening;
 
   const step = (ok: boolean, title: string, text: string, control: Node | false) =>
-    h("li", { className: ok ? "ok" : "" }, h("h3", {}, title), !ok && h("p", {}, text), !ok && control);
+    h("li", { className: ok ? "ok" : "" }, h("h3", { "data-ok": t(" hazır") }, title), !ok && h("p", {}, text), !ok && control);
 
-  const card = h("section", { className: "setup", "aria-label": "Kurulum" },
-    h("h2", {}, `Merhaba, ben ${s().assistantName}`),
-    h("p", {}, "Ücretsiz çalışırım: modlar, hava, haberler, hatırlatıcılar ve notlar için hesap gerekmez."),
+  const language = h("div", { className: "langs", role: "group", "aria-label": "Dil, Sprache, Language" }, ...(Object.keys(LANG_PROFILES) as Lang[]).map((id) =>
+    h("button", { type: "button", className: "ghost", lang: id, "aria-pressed": String(id === lang()), onclick: () => store.patchSettings({ lang: id }) }, LANG_PROFILES[id].label)));
+  const card = h("section", { className: "setup", "aria-label": t("Kurulum") },
+    language,
+    h("h2", {}, t`Merhaba, ben ${s().assistantName}`),
+    h("p", {}, t("Ücretsiz çalışırım: modlar, hava, haberler, hatırlatıcılar ve notlar için hesap gerekmez.")),
     h("ol", {},
-      !web && step(voiceOk, "Velmor sesi", "Türkçe, Almanca ve İngilizce konuşan ses bu cihazda çalışır.", settings.downloadVoice(() => void refreshSetup())),
-      step(micOk, "Mikrofon", sttSize(store) ? `Sizi duyması için. Ses tanıma ilk seferde indirilir (${sttSize(store)}).` : "Sizi duyması için izin verin. Mikrofonsuz, yazarak da kullanabilirsiniz.",
-        h("button", { type: "button", onclick: () => mic.click() }, "Mikrofonu aç")),
-      web && step(installed(), "Ana ekrana ekle",
-        ios ? "Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun." : "Tarayıcı menüsünden “Uygulamayı yükle”yi seçin.",
-        !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, "Yükle")),
-      step(hasKey !== null, "Serbest sohbet (isteğe bağlı)", "Her konuda sohbet için kendi anahtarınızı girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude. Girmezseniz de Velmor çalışır.",
-        h("button", { type: "button", className: "ghost", onclick: () => $("open-settings").click() }, "Ayarlarda aç"))),
+      !web && step(voiceOk, t("Velmor sesi"), t("Türkçe, Almanca ve İngilizce konuşan ses bu cihazda çalışır."), settings.downloadVoice(() => void refreshSetup())),
+      step(micOk, t("Mikrofon"), sttSize(store) ? t`Sizi duyması için. Ses tanıma ilk seferde indirilir (${sttSize(store)}).` : t("Sizi duyması için izin verin. Mikrofonsuz, yazarak da kullanabilirsiniz."),
+        h("button", { type: "button", onclick: () => mic.click() }, t("Mikrofonu aç"))),
+      web && step(installed(), t("Ana ekrana ekle"),
+        ios ? t("Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun.") : t("Tarayıcı menüsünden “Uygulamayı yükle”yi seçin."),
+        !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, t("Yükle"))),
+      step(hasKey !== null, t("Serbest sohbet (isteğe bağlı)"), t("Her konuda sohbet için kendi anahtarınızı girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude. Girmezseniz de Velmor çalışır."),
+        h("button", { type: "button", className: "ghost", onclick: () => $("open-settings").click() }, t("Ayarlarda aç")))),
     h("div", { className: "row", style: "margin-top:16px" },
       h("button", { type: "button", onclick: () => {
         store.state.onboarded = true;
@@ -508,7 +526,7 @@ async function refreshSetup(): Promise<void> {
         setupCard?.remove();
         setupCard = undefined;
         input.focus();
-      } }, "Kurulumu bitir")));
+      } }, t("Kurulumu bitir"))));
 
   if (setupCard?.isConnected) setupCard.replaceWith(card);
   else log.prepend(card);
@@ -566,7 +584,7 @@ async function boot(): Promise<void> {
   if (platform.kind === "desktop" && store.state.listening) await withProgress((p) => assistant.startListening(p));
   void refreshSetup();
   if (s().ttsEngine === "jarvis" && voiceDownloaded()) {
-    await loadVoice(assistant, () => {}).catch((e) => append(message("error", `Velmor sesi yüklenemedi: ${e.message}`)));
+    await loadVoice(assistant, () => {}).catch((e) => append(message("error", t`Velmor sesi yüklenemedi: ${e.message}`)));
     void refreshSetup();
   }
 }

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { FromVision, Look, Model, Sight, ToVision } from "./vision.worker";
 
 /** Modellerin boyu; indirme yüzdesi için */
@@ -48,14 +49,14 @@ export class Eye {
     this.worker?.terminate();
     this.worker = undefined;
     this.loaded = this.busy = false;
-    this.settle?.fail(new Error("Kamera kapandı."));
+    this.settle?.fail(new Error(t("Kamera kapandı.")));
   }
 
   private send(m: ToVision, transfer: Transferable[] = []): void {
     if (!this.worker) {
       this.worker = new Worker(new URL("./vision.worker.ts", import.meta.url), { type: "module" });
       this.worker.onmessage = ({ data }: MessageEvent<FromVision>) => this.hear(data);
-      this.worker.onerror = () => this.hear({ type: "error", message: "Kamera modeli başlatılamadı." });
+      this.worker.onerror = () => this.hear({ type: "error", message: t("Kamera modeli başlatılamadı.") });
     }
     this.worker.postMessage(m, transfer);
   }
@@ -68,9 +69,9 @@ export class Eye {
       this.loaded = true;
       this.settle?.done();
     } else {
-      if (m.type === "error" && this.settle) return this.settle.fail(new Error(m.message));
+      if (m.type === "error" && this.settle) return this.settle.fail(new Error(t(m.message)));
       this.busy = false;
-      if (m.type === "error") this.on.error(m.message);
+      if (m.type === "error") this.on.error(t(m.message));
       else this.on.sight(m);
     }
   }

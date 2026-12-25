@@ -29,6 +29,7 @@ import { remind } from "./reminders";
 import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
 import { voiceWish } from "./voice-wish";
+import { t as phrase } from "../i18n";
 
 /**
  * Claude'a gitmeden anlaşılan komutlar: ücretsiz, internetsiz ve anında.
@@ -759,9 +760,9 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   if (lang === "tr") {
     const counted = counting(t, now.getTime(), ctx);
     if (counted) return sir(counted);
-    const ending = store.kind === "desktop" ? endsMode(text) : null;
-    if (ending !== null) return finish(ending, ctx, sir);
   }
+  const ending = store.kind === "desktop" ? endsMode(text) : null;
+  if (ending !== null) return lang === "tr" ? finish(ending, ctx, sir) : (await endMode(ctx.tools), sir(phrase("Bitti")));
   const units = lang === "tr" ? convert(text) : null;
   if (units) return sir(units);
   const price = lang === "tr" ? (discount(text) ?? share(text)) : null;

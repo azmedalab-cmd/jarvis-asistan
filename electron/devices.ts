@@ -4,6 +4,8 @@ import { INPUTS, findOutput, outputTitle, parseColor, parseInput, parseLevel, ty
 import type { ActionResult, DeviceAction, DeviceState, DeviceStep } from "../src/core/types";
 import { recording } from "./obs";
 import type { Agent } from "./windows";
+import { t } from "../src/i18n";
+import { mark } from "../src/i18n/mark";
 
 /** Ekranın ortası gerçek piksel olarak; dahili ekranın parlaklığı başka yoldan değişir. */
 export interface Panel {
@@ -130,42 +132,42 @@ export class DeviceActions {
         if (a.value === "on") {
           // Ekranlar herhangi bir fare hareketiyle uyanır; imleç yerinde kalır.
           await this.agent.call({ cmd: "wake" });
-          return ok("Ekranlar açık.");
+          return ok(t("Ekranlar açık."));
         }
         // Komutu yazdıran tuşun bırakılması ekranları hemen geri açmasın.
         setTimeout(() => void this.agent.call({ cmd: "screensoff" }).catch(() => {}), 1200);
-        return ok("Ekranlar kapanıyor. Fareyi oynatınca açılır.");
+        return ok(t("Ekranlar kapanıyor. Fareyi oynatınca açılır."));
       case "screen_input":
         return this.input(a);
       case "audio_output": {
         const outputs = await this.outputs();
         const hit = findOutput(a.value, outputs);
         const ready = outputs.filter((o) => o.connected).map((o) => outputTitle(o.name));
-        if (!hit) return no(`“${a.value}” diye bir ses çıkışı bulamadım. Bağlı olanlar: ${ready.join(", ") || "yok"}.`);
-        if (!hit.connected) return no(`${outputTitle(hit.name)} şu an bağlı değil. Açıp bilgisayara bağlayın, sonra tekrar deneyin.`);
+        if (!hit) return no(t`“${a.value}” diye bir ses çıkışı bulamadım. Bağlı olanlar: ${ready.join(", ") || "yok"}.`);
+        if (!hit.connected) return no(t`${outputTitle(hit.name)} şu an bağlı değil. Açıp bilgisayara bağlayın, sonra tekrar deneyin.`);
         await this.agent.call({ cmd: "setoutput", id: hit.id });
-        return ok(`Ses artık şuradan geliyor: ${outputTitle(hit.name)}.`);
+        return ok(t`Ses artık şuradan geliyor: ${outputTitle(hit.name)}.`);
       }
       case "mic": {
         const mute = a.value === "mute";
         const now = await this.agent.call<{ mute: boolean }>({ cmd: "mic", mute });
-        if (now.mute !== mute) return no("Windows mikrofonu değiştirmeme izin vermedi.");
-        return ok(mute ? "Mikrofon bütün uygulamalarda kapalı. Ben de duyamam; açmak için “mikrofonu aç” yazın." : "Mikrofon açık.");
+        if (now.mute !== mute) return no(t("Windows mikrofonu değiştirmeme izin vermedi."));
+        return ok(mute ? t("Mikrofon bütün uygulamalarda kapalı. Ben de duyamam; açmak için “mikrofonu aç” yazın.") : t("Mikrofon açık."));
       }
       case "obs":
         return this.obs(a.value === "stop");
       case "mouse_light": {
         clearInterval(this.holding);
-        if (a.value === "normal") return (await this.agent.call<boolean>({ cmd: "freelight" })) ? ok("Fare ışığı kendi rengine döndü.") : no("Işığı değişebilen bir Logitech fare bulamadım.");
+        if (a.value === "normal") return (await this.agent.call<boolean>({ cmd: "freelight" })) ? ok(t("Fare ışığı kendi rengine döndü.")) : no(t("Işığı değişebilen bir Logitech fare bulamadım."));
         const color = parseColor(a.value);
-        if (!color) return no(`Bu rengi bilmiyorum: ${a.value}`);
+        if (!color) return no(t`Bu rengi bilmiyorum: ${a.value}`);
         const [r, g, b] = color.rgb;
-        if (!(await this.agent.call<number>({ cmd: "light", r, g, b }))) return no("Işığı değişebilen bir Logitech fare bulamadım.");
+        if (!(await this.agent.call<number>({ cmd: "light", r, g, b }))) return no(t("Işığı değişebilen bir Logitech fare bulamadım."));
         this.hold();
-        return ok(r + g + b ? `Fare ışığı ${color.name}.` : "Fare ışığı kapalı.");
+        return ok(r + g + b ? t`Fare ışığı ${color.name}.` : t("Fare ışığı kapalı."));
       }
       case "camera":
-        return no("Kamera yalnızca Velmor'un penceresinden yönetilir.");
+        return no(t("Kamera yalnızca Velmor'un penceresinden yönetilir."));
     }
   }
 
@@ -180,14 +182,14 @@ export class DeviceActions {
 
   private async brightness(a: Device): Promise<ActionResult> {
     const v = parseLevel(a.value);
-    if (!v) return no(`Parlaklık anlaşılamadı: ${a.value}`);
+    if (!v) return no(t`Parlaklık anlaşılamadı: ${a.value}`);
     const screens = this.panels().filter((p) => !a.screen || p.id === a.screen);
-    if (!screens.length) return no(`${a.screenName ?? "Bu ekran"} bağlı değil.`);
+    if (!screens.length) return no(t`${a.screenName ?? t("Bu ekran")} bağlı değil.`);
     const work = this.turn.then(() => Promise.all(screens.map((p) => this.level(p, v))));
     this.turn = work.catch(() => {});
     const results = await work;
     const same = results.every((x) => x === results[0]);
-    return ok(same ? `Parlaklık %${results[0]}.` : `Parlaklıklar: ${results.map((x) => `%${x}`).join(", ")}.`);
+    return ok(same ? t`Parlaklık %${results[0]!}.` : t`Parlaklıklar: ${results.map((x) => t`%${x}`).join(", ")}.`);
   }
 
   private async level(p: Panel, v: { kind: "set" | "change"; amount: number }): Promise<number> {
@@ -213,35 +215,35 @@ export class DeviceActions {
 
   private async input(a: Device): Promise<ActionResult> {
     const wanted = parseInput(a.value);
-    if (!wanted) return no(`Bu girişi bilmiyorum: ${a.value}`);
+    if (!wanted) return no(t`Bu girişi bilmiyorum: ${a.value}`);
     const panels = this.panels().filter((p) => (a.screen ? p.id === a.screen : !p.internal));
-    if (!panels.length) return no(a.screen ? `${a.screenName ?? "Bu ekran"} bağlı değil.` : "Harici bir monitör bağlı değil.");
-    if (panels.length > 1) return no("Hangi monitör? Örneğin “2. ekranı HDMI 2'ye al” deyin.");
-    if (panels[0]!.internal) return no("Laptopun kendi ekranında başka giriş yok.");
+    if (!panels.length) return no(a.screen ? t`${a.screenName ?? t("Bu ekran")} bağlı değil.` : t("Harici bir monitör bağlı değil."));
+    if (panels.length > 1) return no(t("Hangi monitör? Örneğin “2. ekranı HDMI 2'ye al” deyin."));
+    if (panels[0]!.internal) return no(t("Laptopun kendi ekranında başka giriş yok."));
     const { done, codes } = await this.agent.call<{ done: boolean; codes: number[] | number | null }>({ cmd: "input", x: panels[0]!.x, y: panels[0]!.y, code: wanted.code });
-    if (done) return ok(`Monitör ${wanted.label} girişine geçti.`);
+    if (done) return ok(t`Monitör ${wanted.label} girişine geçti.`);
     const has = INPUTS.filter(([, , code]) => list(codes).includes(code)).map(([, label]) => label);
-    return no(has.length ? `Bu monitörde ${wanted.label} yok. Olanlar: ${has.join(", ")}.` : "Bu monitör giriş değiştirmeyi desteklemiyor.");
+    return no(has.length ? t`Bu monitörde ${wanted.label} yok. Olanlar: ${has.join(", ")}.` : t("Bu monitör giriş değiştirmeyi desteklemiyor."));
   }
 
   private async obs(stop: boolean): Promise<ActionResult> {
     const { exe, running } = await this.agent.call<{ exe: string; running: boolean }>({ cmd: "obs" });
     if (!running) {
-      if (stop) return no("OBS açık değil, süren bir kayıt yok.");
-      if (!exe) return no("OBS Studio bu bilgisayarda bulunamadı.");
+      if (stop) return no(t("OBS açık değil, süren bir kayıt yok."));
+      if (!exe) return no(t("OBS Studio bu bilgisayarda bulunamadı."));
       await new Promise<void>((resolve, reject) => {
         const child = spawn(exe, ["--startrecording", "--minimize-to-tray"], { cwd: path.dirname(exe), detached: true, stdio: "ignore" });
         child.once("error", reject);
         child.once("spawn", () => (child.unref(), resolve()));
       });
       const known = await recording(this.appData, "check");
-      return ok(known === "disabled" ? `OBS açıldı, kayıt başlıyor. ${ENABLE_OBS}` : "OBS açıldı, kayıt başlıyor.");
+      return ok(known === "disabled" ? t`OBS açıldı, kayıt başlıyor. ${t(ENABLE_OBS)}` : t("OBS açıldı, kayıt başlıyor."));
     }
     const result = await recording(this.appData, stop ? "stop" : "start");
-    if (result === "disabled") return no(ENABLE_OBS);
-    if (result === "same") return no(stop ? "Süren bir kayıt yok." : "Kayıt zaten sürüyor.");
-    return result === "done" ? ok(stop ? "Kayıt durdu ve kaydedildi." : "Kayıt başladı.") : no("OBS cevap vermedi.");
+    if (result === "disabled") return no(t(ENABLE_OBS));
+    if (result === "same") return no(stop ? t("Süren bir kayıt yok.") : t("Kayıt zaten sürüyor."));
+    return result === "done" ? ok(stop ? t("Kayıt durdu ve kaydedildi.") : t("Kayıt başladı.")) : no(t("OBS cevap vermedi."));
   }
 }
 
-const ENABLE_OBS = "Kaydı benim durdurabilmem için bir kez OBS'te Araçlar, WebSocket Sunucu Ayarları bölümünden sunucuyu etkinleştirin.";
+const ENABLE_OBS = mark("Kaydı benim durdurabilmem için bir kez OBS'te Araçlar, WebSocket Sunucu Ayarları bölümünden sunucuyu etkinleştirin.");

@@ -5,6 +5,7 @@ import { fadeOut } from "./voice/speaker";
 import { LADDER, TONES, type Tone } from "./voice/tones";
 import type { ToneOut } from "./voice/tones.worker";
 import workerUrl from "./voice/tones.worker?worker&url";
+import { t } from "./i18n";
 
 /** Bundan kısa süren düşünme duyurulmaz; ücretsiz komutlar anında cevaplanır. */
 const THINK_MS = 450;
@@ -197,7 +198,7 @@ export function setupUiSounds(store: Store, assistant: Assistant): UiSounds {
         after(at - performance.now(), () => play(state === "ok" ? "step" : "stepBad", { rate }));
       }
       const title = moment.querySelector(".state");
-      if (records.some((r) => r.type === "childList" && r.target === title) && moment.dataset.state === "start" && title?.textContent !== "Başlıyor") {
+      if (records.some((r) => r.type === "childList" && r.target === title) && moment.dataset.state === "start" && title?.textContent !== t("Başlıyor")) {
         after(nextStep - performance.now(), () => play("modeReady"));
       }
     });

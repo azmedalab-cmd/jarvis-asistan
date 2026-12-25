@@ -1,6 +1,7 @@
 import type { Pace } from "./activity";
 import type { AppState, DeviceAction, Routine } from "./types";
 import { fold } from "./text";
+import { lang, t } from "../i18n";
 
 /** Kamera, kalkıldığını bu kadar sonra kesinleştirir (`AWAY_MS`, src/camera/see.ts); bekleme süresi kalkılan andan sayılır. */
 const NOTICED_MS = 60_000;
@@ -72,11 +73,11 @@ export class Desk {
     this.dark = false;
     // Oyun sürerken söze girilmez.
     if (!welcome || !away || this.deps.pace() === "game") return;
-    const hello = `${["Tekrar hoş geldiniz", settings.honorific].filter(Boolean).join(", ")}.`;
+    const hello = `${[t("Tekrar hoş geldiniz"), settings.honorific].filter(Boolean).join(", ")}.`;
     const last = routines.find((r) => r.id === lastMode);
     if (!settings.greet || !last || active || away < OFFER_AFTER_MS) return this.deps.say(hello);
     this.deps.offer(`${hello} ${ask(last)}`, last.name);
   }
 }
 
-const ask = ({ name }: Routine) => `Son olarak ${fold(name).endsWith("modu") ? `${name}nu` : `“${name}” modunu`} kullanmıştınız. Yeniden açayım mı?`;
+const ask = ({ name }: Routine) => t`Son olarak ${lang() !== "tr" ? `“${name}”` : fold(name).endsWith("modu") ? `${name}nu` : `“${name}” modunu`} kullanmıştınız. Yeniden açayım mı?`;

@@ -3,6 +3,7 @@ import type { Store } from "./core/store";
 import type { Lang, Routine } from "./core/types";
 import { $, h, icon } from "./dom";
 import { stepIcon, stepParts } from "./settings";
+import { lang, t } from "./i18n";
 
 /** Durum yazısı: ilk cümle büyük, devamı küçük. Sayfanın ışığı da (`--live`) duruma göre değişir. */
 export function showStatus(text: string, phase: Phase): void {
@@ -41,18 +42,18 @@ export function setupLook(store: Store, assistant: Assistant): Look {
   function drawWelcome(): void {
     const { routines, place, settings } = store.state;
     const hour = new Date().getHours();
-    const hello = hour < 5 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar";
+    const hello = hour < 5 ? t("İyi geceler") : hour < 12 ? t("Günaydın") : hour < 18 ? t("İyi günler") : t("İyi akşamlar");
     const modes = routines.slice(0, 6);
     const key = JSON.stringify([hello, modes, !!place, settings.lang, settings.honorific]);
     if (key === drawn) return;
     drawn = key;
     welcome.replaceChildren(
-      h("div", {}, h("h2", {}, `${[hello, settings.honorific].filter(Boolean).join(", ")}.`), h("p", {}, "Sizin için ne yapabilirim?")),
-      ...(modes.length ? [h("div", {}, h("h3", {}, "Modlarınız"), h("div", { className: "modes" }, ...modes.map((r) =>
-        h("button", { type: "button", "aria-label": `${r.name}, başlat`, onclick: () => send(r.name) },
+      h("div", {}, h("h2", {}, `${[hello, settings.honorific].filter(Boolean).join(", ")}.`), h("p", {}, t("Sizin için ne yapabilirim?"))),
+      ...(modes.length ? [h("div", {}, h("h3", {}, t("Modlarınız")), h("div", { className: "modes" }, ...modes.map((r) =>
+        h("button", { type: "button", "aria-label": t`${r.name}, başlat`, onclick: () => send(r.name) },
           h("span", { className: "name" }, r.name),
           h("span", { className: "icons" }, ...[...new Set(r.steps.map((s) => stepIcon(s.action)))].slice(0, 5).map(icon))))))] : []),
-      h("div", {}, h("h3", {}, "Deneyin"), h("div", { className: "asks" }, ...ASKS[settings.lang](!!place).map((text) =>
+      h("div", {}, h("h3", {}, t("Deneyin")), h("div", { className: "asks" }, ...ASKS[settings.lang](!!place).map((text) =>
         h("button", { type: "button", onclick: () => send(text) }, text)))),
     );
   }
@@ -87,7 +88,7 @@ export function setupLook(store: Store, assistant: Assistant): Look {
         return h("li", {}, icon(stepIcon(x.action)), h("span", { className: "what" }, x.action === "say" ? `“${value}”` : [what, value].filter(Boolean).join(": ")), h("span", { className: "icon mark" }));
       });
       clearTimeout(hide);
-      open("start", routine.name, "Başlıyor", h("ol", {}, ...rows));
+      open("start", routine.name, t("Başlıyor"), h("ol", {}, ...rows));
     } else {
       const row = rows[step];
       if (!row) return;
@@ -101,7 +102,7 @@ export function setupLook(store: Store, assistant: Assistant): Look {
       return;
     }
     const failed = rows.filter((r) => r.dataset.state === "bad").length;
-    state.textContent = failed ? `Hazır, ${failed} adım yapılamadı` : "Hazır";
+    state.textContent = failed ? t`Hazır, ${failed} adım yapılamadı` : t("Hazır");
     closeAfter(STAY.start);
   }
 
@@ -109,19 +110,21 @@ export function setupLook(store: Store, assistant: Assistant): Look {
 
   const chip = $("mode-chip");
   let names = "";
+  let shown = lang();
   function drawChip(): void {
     const now = store.state.active?.names.join(", ") ?? "";
-    if (now === names) return;
-    if (!now) {
-      open("end", names, "Bitti");
+    if (now === names && shown === lang()) return;
+    shown = lang();
+    if (!now && names) {
+      open("end", names, t("Bitti"));
       closeAfter(STAY.end);
     }
     names = now;
     chip.hidden = !now;
-    chip.setAttribute("aria-label", `${now} açık. Bitir`);
-    chip.replaceChildren(h("span", { className: "name" }, now), h("span", { className: "end" }, "Bitir"));
+    chip.setAttribute("aria-label", t`${now} açık. Bitir`);
+    chip.replaceChildren(h("span", { className: "name" }, now), h("span", { className: "end" }, t("Bitir")));
   }
-  chip.addEventListener("click", () => send("Modu bitir"));
+  chip.addEventListener("click", () => send(t("Modu bitir")));
 
   const draw = () => {
     drawWelcome();

@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { t } from "../i18n";
 
 export const MODEL = "claude-opus-5-6";
 
@@ -26,22 +27,22 @@ export class ClaudeError extends Error {
 
 export function toClaudeError(e: unknown): ClaudeError {
   if (e instanceof ClaudeError) return e;
-  if (e instanceof Anthropic.APIUserAbortError) return new ClaudeError("aborted", "Durduruldu.");
+  if (e instanceof Anthropic.APIUserAbortError) return new ClaudeError("aborted", t("Durduruldu."));
   if (e instanceof Anthropic.AuthenticationError)
-    return new ClaudeError("auth", "API anahtarı geçersiz. Ayarlar → Genel bölümünden yeniden girin.");
+    return new ClaudeError("auth", t("API anahtarı geçersiz. Ayarlar → Genel bölümünden yeniden girin."));
   if (e instanceof Anthropic.PaymentRequiredError)
-    return new ClaudeError("billing", "API hesabında bakiye yok. platform.claude.com → Billing bölümünden kredi ekleyin.");
+    return new ClaudeError("billing", t("API hesabında bakiye yok. platform.claude.com → Billing bölümünden kredi ekleyin."));
   if (e instanceof Anthropic.PermissionDeniedError)
-    return new ClaudeError("auth", `Bu API anahtarının izni yok: ${e.message}`);
+    return new ClaudeError("auth", t`Bu API anahtarının izni yok: ${e.message}`);
   if (e instanceof Anthropic.RateLimitError)
-    return new ClaudeError("rate", "Çok sık istek gönderildi. Birkaç saniye sonra tekrar deneyin.");
+    return new ClaudeError("rate", t("Çok sık istek gönderildi. Birkaç saniye sonra tekrar deneyin."));
   if (e instanceof Anthropic.OverloadedError)
-    return new ClaudeError("overloaded", "Claude şu an çok yoğun. Birazdan tekrar deneyin.");
+    return new ClaudeError("overloaded", t("Claude şu an çok yoğun. Birazdan tekrar deneyin."));
   if (e instanceof Anthropic.BadRequestError)
-    return new ClaudeError("request", `Claude isteği kabul etmedi: ${e.message}`);
+    return new ClaudeError("request", t`Claude isteği kabul etmedi: ${e.message}`);
   if (e instanceof Anthropic.APIConnectionError)
-    return new ClaudeError("network", "Claude'a ulaşılamıyor. İnternet bağlantınızı kontrol edin.");
-  if (e instanceof Anthropic.APIError) return new ClaudeError("other", `Claude hatası (${e.status ?? "?"}): ${e.message}`);
+    return new ClaudeError("network", t("Claude'a ulaşılamıyor. İnternet bağlantınızı kontrol edin."));
+  if (e instanceof Anthropic.APIError) return new ClaudeError("other", t`Claude hatası (${e.status ?? "?"}): ${e.message}`);
   return new ClaudeError("other", e instanceof Error ? e.message : String(e));
 }
 
@@ -75,9 +76,9 @@ export async function keyProblem(client: Anthropic): Promise<string | null> {
     await client.models.retrieve(MODEL);
     return null;
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return "Bu anahtar geçersiz. Tamamını kopyaladığınızdan emin olun (sk-ant- ile başlar).";
+    if (e instanceof Anthropic.AuthenticationError) return t("Bu anahtar geçersiz. Tamamını kopyaladığınızdan emin olun (sk-ant- ile başlar).");
     if (e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError)
-      return "Bu anahtarın Claude Opus 5.6'ya erişimi yok.";
+      return t("Bu anahtarın Claude Opus 5.6'ya erişimi yok.");
     return null;
   }
 }

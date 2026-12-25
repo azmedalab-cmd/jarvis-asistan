@@ -2,6 +2,7 @@
  * İnternetten ya da bilgisayardan gelen GLB dosyasını doğrular ve yalnızca biçimini alır: resim, malzeme, animasyon ve
  * dış bağlantı atılır. Dosyanın tamamı gerekmez; hangi baytların okunacağını `plan` söyler. Dosya güvenilmezdir.
  */
+import { mark } from "../i18n/mark";
 
 export interface View {
   /** Dosyadaki yeri */
@@ -37,7 +38,7 @@ const whole = (x: unknown): x is number => Number.isSafeInteger(x) && (x as numb
 /** İlk 20 bayttan açıklama bölümünün uzunluğu */
 export function jsonLength(head: Uint8Array): number {
   const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
-  if (head.byteLength < HEAD || v.getUint32(0, true) !== 0x46546c67 || v.getUint32(4, true) !== 2 || v.getUint32(16, true) !== 0x4e4f534a) bad("Bu dosya bir 3D model değil.");
+  if (head.byteLength < HEAD || v.getUint32(0, true) !== 0x46546c67 || v.getUint32(4, true) !== 2 || v.getUint32(16, true) !== 0x4e4f534a) bad(mark("Bu dosya bir 3D model değil."));
   const length = v.getUint32(12, true);
   return length > 0 && length < 32_000_000 ? length : bad("3D model bozuk.");
 }
@@ -50,8 +51,8 @@ export function plan(jsonBytes: Uint8Array, total: number): Plan {
   } catch {
     bad("3D model bozuk.");
   }
-  if (list(doc?.extensionsRequired).some((x) => /draco|meshopt|gaussian/i.test(String(x)))) bad("Bu model sıkıştırılmış, açamıyorum.");
-  if (list(doc.buffers)[0]?.uri !== undefined) bad("Bu modelin parçaları başka dosyalarda duruyor, açamıyorum.");
+  if (list(doc?.extensionsRequired).some((x) => /draco|meshopt|gaussian/i.test(String(x)))) bad(mark("Bu model sıkıştırılmış, açamıyorum."));
+  if (list(doc.buffers)[0]?.uri !== undefined) bad(mark("Bu modelin parçaları başka dosyalarda duruyor, açamıyorum."));
   const binAt = HEAD + jsonBytes.byteLength + 8;
 
   const views: View[] = [];
@@ -80,7 +81,7 @@ export function plan(jsonBytes: Uint8Array, total: number): Plan {
     const a = whole(i) ? list(doc.accessors)[i] : undefined;
     const size = SIZE[a?.componentType];
     if (!a || !size || a.type !== type || !whole(a.count) || !a.count || !whole(a.bufferView)) bad("3D model bozuk.");
-    if (a.sparse) bad("Bu modelin biçimini tanımıyorum.");
+    if (a.sparse) bad(mark("Bu modelin biçimini tanımıyorum."));
     const v = list(doc.bufferViews)[a.bufferView];
     const item = size! * WIDTH[type]!;
     const offset = a.byteOffset ?? 0;
@@ -111,7 +112,7 @@ export function plan(jsonBytes: Uint8Array, total: number): Plan {
   });
 
   const count = list(doc.nodes).length;
-  if (count > MAX_NODES) bad("Bu model çok karmaşık, bilgisayarı yorar.");
+  if (count > MAX_NODES) bad(mark("Bu model çok karmaşık, bilgisayarı yorar."));
   const node = (i: unknown) => whole(i) && i < count;
   let triangles = 0;
   let parts = 0;
@@ -132,8 +133,8 @@ export function plan(jsonBytes: Uint8Array, total: number): Plan {
       ...(numbers(n?.scale, 3) && { scale: n.scale }),
     };
   });
-  if (!triangles) bad("Bu dosyada gösterilecek bir model yok.");
-  if (triangles > MAX_TRIANGLES) bad("Bu model çok ayrıntılı, bilgisayarı yorar.");
+  if (!triangles) bad(mark("Bu dosyada gösterilecek bir model yok."));
+  if (triangles > MAX_TRIANGLES) bad(mark("Bu model çok ayrıntılı, bilgisayarı yorar."));
   // Kendine dönen bir dal, modeli açarken sonsuz döngüye girerdi.
   const seen = new Set<number>();
   const walk = (roots: number[]) => {
@@ -146,7 +147,7 @@ export function plan(jsonBytes: Uint8Array, total: number): Plan {
     }
   };
   const roots = list(list(doc.scenes)[whole(doc.scene) ? doc.scene : 0]?.nodes).filter(node);
-  walk(roots.length ? roots : (bad("Bu dosyada gösterilecek bir model yok.") as never));
+  walk(roots.length ? roots : (bad(mark("Bu dosyada gösterilecek bir model yok.")) as never));
 
   const skins = list(doc.skins).map((s) => ({
     joints: list(s?.joints).filter(node),

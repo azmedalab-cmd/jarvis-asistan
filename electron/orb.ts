@@ -19,7 +19,7 @@ export const ORB_OPTIONS: BrowserWindowConstructorOptions = {
   fullscreenable: false,
   hasShadow: false,
   alwaysOnTop: true,
-  title: "Velmor küresi",
+  title: "Velmor",
   minWidth: SIZE.width,
   minHeight: SIZE.height,
 };

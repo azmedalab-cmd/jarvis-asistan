@@ -5,6 +5,7 @@ import { FaceLandmarker, HandLandmarker, ObjectDetector, PoseLandmarker } from "
 import { cached } from "../voice/download";
 import type { Box, Point } from "./hands";
 import { headOf, motionBetween, type FaceReading, type Found } from "./see";
+import { mark } from "../i18n/mark";
 
 /**
  * Görüntü yalnızca bu işçide işlenir: hiçbir yere gönderilmez ve saklanmaz.
@@ -56,7 +57,7 @@ const FILES: Record<Model, string> = {
 const realFetch = self.fetch.bind(self);
 self.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), self.location.href);
-  return url.origin === self.location.origin || url.protocol === "blob:" || url.href.startsWith(MODELS) ? realFetch(input, init) : Promise.reject(new TypeError("Bu adrese bağlantı kapalı."));
+  return url.origin === self.location.origin || url.protocol === "blob:" || url.href.startsWith(MODELS) ? realFetch(input, init) : Promise.reject(new TypeError(mark("Bu adrese bağlantı kapalı.")));
 };
 
 const post = (m: FromVision) => self.postMessage(m);
@@ -70,7 +71,7 @@ async function load(look: Model, cpu: boolean): Promise<void> {
   if (hands || face || body || things) return;
   let got = 0;
   const bytes = await cached("jarvis-kamera", MODELS + FILES[look], (n) => post({ type: "progress", look, got: (got += n) })).catch(() => {
-    throw new Error("Kamera dosyaları indirilemedi. İnternet bağlantısını kontrol edin.");
+    throw new Error(mark("Kamera dosyaları indirilemedi. İnternet bağlantısını kontrol edin."));
   });
   // Ekran kartı kurulamazsa ikinci deneme yapılır; aynı modül iki kez içe aktarılamadığı için adresi farklı olmalı.
   let tries = 0;
@@ -103,7 +104,7 @@ async function fastest<T extends { detectForVideo(image: OffscreenCanvas, at: nu
       if (delegate === "CPU") throw e;
     }
   }
-  throw new Error("Kamera modeli başlatılamadı.");
+  throw new Error(mark("Kamera modeli başlatılamadı."));
 }
 
 const SMALL = { width: 80, height: 45 };

@@ -1,6 +1,7 @@
 import { star } from "./balon";
 import { between, clamp, mix, Round, toSegment, type Input, type Player, type Random, type Skill, type Vec } from "./kit";
 import { sprite, write } from "./resim";
+import { t } from "../i18n";
 
 interface Falling extends Vec {
   what: "rock" | "star";
@@ -165,7 +166,7 @@ export class Kacinma extends Round {
     this.chain = 0;
     this.skill.miss(2.2);
     this.sounds.push("hit");
-    this.effects.push({ kind: "text", x: at.x, y: at.y, color: "#ff9c91", text: "Ah!" });
+    this.effects.push({ kind: "text", x: at.x, y: at.y, color: "#ff9c91", text: t("Ah!") });
     return true;
   }
 
@@ -193,7 +194,7 @@ export class Kacinma extends Round {
       g.fillRect(0, beam.bottom - 0.006, (width / 2) * k, 0.006);
       g.fillRect(width - (width / 2) * k, beam.bottom - 0.006, (width / 2) * k, 0.006);
       const bob = Math.sin(now / 110) * 0.012;
-      write(g, "EĞİL", width / 2, beam.bottom + 0.09 + bob, 0.095, "#ffd9d3");
+      write(g, t("EĞİL"), width / 2, beam.bottom + 0.09 + bob, 0.095, "#ffd9d3");
       arrow(g, width / 2 - 0.2, beam.bottom + 0.085 + bob);
       arrow(g, width / 2 + 0.2, beam.bottom + 0.085 + bob);
     } else {

@@ -238,7 +238,7 @@ main:has(#moment:not([hidden])) :is(#status, .stage-actions, #camera-note) { opa
 .msg.assistant { font-size: 16.5px; line-height: 1.62; }
 .msg.user { align-self: flex-end; max-width: min(46ch, 84%); margin: 14px 0; padding: 9px 16px; border-radius: 18px 18px 5px 18px; background: var(--lift); }
 /* Yazan kişi yerinden belli; ekran okuyucu için söylenir. */
-.msg.user::before { content: "Siz: "; position: absolute; clip-path: inset(50%); }
+.msg.user::before { content: attr(data-who); position: absolute; clip-path: inset(50%); }
 .msg.info, .msg.error { position: relative; font-size: 14.5px; }
 .msg.info { padding-left: 28px; color: var(--soft); }
 .msg.error { padding: 11px 16px 11px 44px; border-radius: var(--r-control); background: color-mix(in srgb, var(--bad) 10%, var(--ground)); color: var(--bad); }
@@ -284,6 +284,8 @@ main:has(#moment:not([hidden])) :is(#status, .stage-actions, #camera-note) { opa
 /* ---- İlk kurulum ---- */
 
 .setup { width: 100%; max-width: 64ch; margin: 0 0 22px; padding: 24px 26px; border-radius: var(--r-surface); background: var(--raised); }
+.langs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.langs [aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--arc); }
 .setup h2, dialog h2 { font: 400 24px/1.3 var(--display); }
 .setup h2 + p { margin: 4px 0 0; font-size: 15px; }
 .setup ol { display: grid; margin: 18px 0 0; padding: 0; list-style: none; counter-reset: step; }
@@ -291,7 +293,7 @@ main:has(#moment:not([hidden])) :is(#status, .stage-actions, #camera-note) { opa
 .setup li::before { content: counter(step); position: absolute; top: 15px; left: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--lift); color: var(--soft); font: 500 14px/26px var(--display); text-align: center; }
 .setup li.ok::before { content: ""; background: var(--arc); mask: var(--i-check) center / 20px no-repeat; }
 .setup h3 { font-size: 16px; font-weight: 600; }
-.setup li.ok h3::after { content: " hazır"; color: var(--soft); font-weight: 400; }
+.setup li.ok h3::after { content: attr(data-ok); color: var(--soft); font-weight: 400; }
 .setup p, .hint { margin: 2px 0 10px; color: var(--soft); font-size: 14px; line-height: 1.5; }
 .setup .field .hint { margin: 0; }
 .setup button.ghost { background: var(--lift); }

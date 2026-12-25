@@ -21,6 +21,7 @@ import { recordingFolder } from "./obs";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
 import { Pilot } from "./pilot";
 import { Agent, WindowsActions } from "./windows";
+import { onLang, setLang, t } from "../src/i18n";
 
 /** Kullanıcı görmez. Arayüzün deposu ve indirilen sesler bu adrese bağlıdır: ad değişse de bu değişmez. */
 const ORIGIN = "app://jarvis";
@@ -156,13 +157,19 @@ function createWindow(): void {
 function createTray(): void {
   tray = new Tray(nativeImage.createFromPath(path.join(WEB_ROOT, "icons/icon-256.png")).resize({ width: 16, height: 16 }));
   tray.setToolTip("Velmor");
-  tray.setContextMenu(
+  trayMenu();
+  onLang(trayMenu);
+  tray.on("click", show);
+}
+
+function trayMenu(): void {
+  tray!.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Aç", click: show },
-      { label: "Konuş", accelerator: HOTKEY, click: () => win?.webContents.send("talk") },
+      { label: t("Aç"), click: show },
+      { label: t("Konuş"), accelerator: HOTKEY, click: () => win?.webContents.send("talk") },
       { type: "separator" },
       {
-        label: "Tamamen kapat",
+        label: t("Tamamen kapat"),
         click: () => {
           quitting = true;
           app.quit();
@@ -170,7 +177,6 @@ function createTray(): void {
       },
     ]),
   );
-  tray.on("click", show);
 }
 
 // ---- API anahtarı: Windows hesabına bağlı şifreleme (DPAPI) ile saklanır, arayüze hiç verilmez ----
@@ -197,8 +203,14 @@ async function getChat(): Promise<Anthropic | string | undefined> {
 const recordsFile = () => path.join(app.getPath("userData"), "kayitlar.json");
 let saving = Promise.resolve();
 
+/** Bu taraftaki cümleler de (tepsi, cihaz cevapları) kayıttaki dilde yazılır. */
+function followLang(json: string | null): void {
+  const lang = json && JSON.parse(json)?.settings?.lang;
+  if (lang === "tr" || lang === "de" || lang === "en") setLang(lang);
+}
+
 function saveRecords(json: string): Promise<void> {
-  JSON.parse(json); // Bozuk veriyle sağlam kopyanın üstüne yazma.
+  followLang(json); // Bozuk veri burada hata verir; sağlam kopyanın üstüne yazılmaz.
   // Önce yanına yazıp sonra yer değiştirir: yarıda kesilirse eski kopya durur.
   return (saving = saving.catch(() => {}).then(async () => {
     await writeFile(`${recordsFile()}.yeni`, json, "utf8");
@@ -228,7 +240,7 @@ function displays(): Display[] {
   const primary = screen.getPrimaryDisplay().id;
   return screen.getAllDisplays().map((d) => ({
     id: String(d.id),
-    label: d.label || (d.internal ? "Dahili ekran" : ""),
+    label: d.label || (d.internal ? t("Dahili ekran") : ""),
     primary: d.id === primary,
     ...d.bounds,
   }));
@@ -315,9 +327,9 @@ function identify(labels: { id: string; text: string }[]): void {
 
 async function readWorld(address: string): Promise<string> {
   const url = new URL(address);
-  if (url.protocol !== "https:" || !WORLD_HOSTS.includes(url.hostname)) throw new Error("Bu adres okunamaz.");
+  if (url.protocol !== "https:" || !WORLD_HOSTS.includes(url.hostname)) throw new Error(t("Bu adres okunamaz."));
   const res = await net.fetch(url.href, { credentials: "omit", signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`Kaynak cevap vermedi (${res.status}).`);
+  if (!res.ok) throw new Error(t`Kaynak cevap vermedi (${res.status}).`);
   return res.text();
 }
 
@@ -329,7 +341,7 @@ function trusted(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
 
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R): void {
   ipcMain.handle(channel, (e, ...args) => {
-    if (!trusted(e)) throw new Error("Yetkisiz istek.");
+    if (!trusted(e)) throw new Error(t("Yetkisiz istek."));
     return fn(...(args as A));
   });
 }
@@ -337,9 +349,9 @@ function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R):
 /** Klasörün yeri arayüzden gelmez, OBS'in ayarından okunur. */
 async function openRecordings(): Promise<ActionResult> {
   const folder = await recordings();
-  if (!folder) return { ok: false, message: "OBS'in kayıt klasörünü bulamadım." };
+  if (!folder) return { ok: false, message: t("OBS'in kayıt klasörünü bulamadım.") };
   const problem = await shell.openPath(folder);
-  return problem ? { ok: false, message: `Klasör açılamadı: ${problem}` } : { ok: true, message: "Kayıt klasörü açıldı" };
+  return problem ? { ok: false, message: t`Klasör açılamadı: ${problem}` } : { ok: true, message: t("Kayıt klasörü açıldı") };
 }
 
 const running = new Map<string, AbortController>();
@@ -356,7 +368,7 @@ function registerIpc(): void {
       await Promise.all([rm(keyFile("claude"), { force: true }), rm(keyFile("groq"), { force: true })]);
       return null;
     }
-    if (!safeStorage.isEncryptionAvailable()) return "Windows şifreli saklama kullanılamıyor.";
+    if (!safeStorage.isEncryptionAvailable()) return t("Windows şifreli saklama kullanılamıyor.");
     const candidate = isGroqKey(key) ? key : new Anthropic({ apiKey: key });
     const problem = typeof candidate === "string" ? await groqKeyProblem(candidate) : await keyProblem(candidate);
     if (problem) return problem;
@@ -368,7 +380,7 @@ function registerIpc(): void {
   });
   handle("claude:stream", async (id: string, params: Params) => {
     const c = await getChat();
-    if (!c) return { error: { kind: "auth", message: "Önce Ayarlar'dan bir sohbet anahtarı girin." } };
+    if (!c) return { error: { kind: "auth", message: t("Önce Ayarlar'dan bir sohbet anahtarı girin.") } };
     const abort = new AbortController();
     running.set(id, abort);
     try {
@@ -445,6 +457,7 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(async () => {
     await keepOldRecords().catch(console.error);
+    followLang(await readFile(recordsFile(), "utf8").catch(() => null));
     moveAutostart();
     const allowed = new Set(["media", "speaker-selection", "clipboard-sanitized-write", "persistent-storage", "screen-wake-lock"]);
     session.defaultSession.setPermissionRequestHandler((wc, permission, done) =>

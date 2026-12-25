@@ -4,6 +4,7 @@
  */
 import { angleAt, BODY, type Body, type BodyPart } from "../camera/stage";
 import type { ExerciseId } from "./figure";
+import { translated } from "../i18n";
 
 export type View = "front" | "side";
 type Side = "left" | "right";
@@ -210,7 +211,7 @@ const straight = (sag: number, pike: number): Check[] => {
   ];
 };
 
-export const EXERCISES: Record<ExerciseId, Exercise> = {
+export const EXERCISES: Record<ExerciseId, Exercise> = translated({
   curl: {
     id: "curl", name: "Biceps curl", unit: "rep", view: "front", anyView: true, amount: 10,
     start: "Ayakta durun, kollarınızı yanınıza indirin",
@@ -364,7 +365,7 @@ export const EXERCISES: Record<ExerciseId, Exercise> = {
       },
     ],
   },
-};
+});
 export const EXERCISE_IDS = Object.keys(EXERCISES) as ExerciseId[];
 
 /** Uyluğun yataya yaklaşması: ayaktayken 0, kalça diz hizasına inince 90 */

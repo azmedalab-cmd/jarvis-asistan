@@ -197,5 +197,6 @@ export function endsMode(text: string): string | null {
   const m =
     /^(?:(?:bu|su|acik) )?(?:(.+?) )?(?:mod(?:u|unu|um|umu|dan|undan)?)(?: (?:artik|simdi|hemen))? (?:bitir|bitirir|bitti|bitsin|bit|kapat|kapatir|kapansin|sonlandir|durdur|cik|cikalim|devre disi birak|iptal et|deaktif et)(?: m[iu]s[iu]n(?:iz)?)?$/.exec(t);
   if (m) return m[1] ?? "";
+  if (/^(?:den |diesen )?modus (?:beenden|aus)$|^(?:beende|stopp) (?:den |diesen )?modus$|^(?:end|stop|exit) (?:the |this )?mode$/.test(t)) return "";
   return /^(?:her seyi )?(?:normale|eski haline|eski hale|eskiye|eskisi gibi) (?:don|dondur|getir|al|yap)$/.test(t) ? "" : null;
 }

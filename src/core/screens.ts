@@ -1,5 +1,6 @@
 import type { DeviceAction, Display, SavedScreen, ScreenInfo } from "./types";
 import { fold } from "./text";
+import { t } from "../i18n";
 
 /**
  * Bağlı ekranlara kalıcı numara verir. Sıra kayıtlı listeden gelir; yeni ekran sona eklenir
@@ -20,7 +21,7 @@ export function arrange(displays: Display[], saved: SavedScreen[]): ScreenInfo[]
   ].map((s, i) => ({ ...s, number: i + 1 }));
 }
 
-export const screenTitle = (s: ScreenInfo): string => s.name || `${s.number}. ekran`;
+export const screenTitle = (s: ScreenInfo): string => s.name || t`${s.number}. ekran`;
 
 const POSITION: [RegExp, (list: ScreenInfo[]) => ScreenInfo | undefined][] = [
   [/^(sol|soldaki|solumdaki|link\w*|left)$/, (l) => l[0]],
@@ -98,6 +99,6 @@ export function resolveScreen(action: DeviceAction, screens: ScreenInfo[]): Devi
   if (!("screen" in action) || !action.screen) return action;
   // "Modu bitir" ekranı kimliğiyle söyler; kullanıcı numarasıyla ya da adıyla.
   const hit = screens.find((s) => s.id === action.screen) ?? findScreen(action.screen, screens);
-  if (!hit) return `"${action.screen}" diye bir ekran yok. Ekranlar: ${screens.map(screenTitle).join(", ") || "bulunamadı"}.`;
+  if (!hit) return `"${action.screen}" diye bir ekran yok. Ekranlar: ${screens.map(screenTitle).join(", ") || t("bulunamadı")}.`;
   return { ...action, screen: hit.id, screenName: screenTitle(hit) };
 }

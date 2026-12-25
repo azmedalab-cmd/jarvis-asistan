@@ -2,6 +2,7 @@
 import { EXERCISES } from "./exercises";
 import type { ExerciseId } from "./figure";
 import { dayKey, type SporState } from "./program";
+import { lowerFirst, t } from "../i18n";
 
 export interface SetDone {
   id: ExerciseId;
@@ -38,27 +39,27 @@ export interface SporNow {
 }
 
 const second = (id: ExerciseId) => EXERCISES[id].unit === "second";
-export const amountOf = (id: ExerciseId, n: number) => `${n} ${second(id) ? "saniye" : "tekrar"}`;
+export const amountOf = (id: ExerciseId, n: number) => second(id) ? t`${n} saniye` : t`${n} tekrar`;
 
 /** Set bitince: "10 tekrar, 8'i temiz." Tek ipucu verilir. */
 export function setDone(last: SetDone | undefined, tip: string): string {
-  if (!last?.reps) return "Tamam.";
+  if (!last?.reps) return t("Tamam.");
   const { id, reps, clean, judged } = last;
-  if (second(id)) return `${reps} saniye. Güzel.`;
-  if (!judged) return `${reps} tekrar. Güzel.`;
-  if (clean >= reps) return `${reps} tekrar, hepsi temiz.`;
-  return `${reps} tekrar, ${clean ? `${clean} tanesi temiz` : "biraz daha dikkatli yapalım"}.${tip ? ` Sonrakinde: ${tip.charAt(0).toLocaleLowerCase("tr")}${tip.slice(1)}.` : ""}`;
+  if (second(id)) return t`${reps} saniye. Güzel.`;
+  if (!judged) return t`${reps} tekrar. Güzel.`;
+  if (clean >= reps) return t`${reps} tekrar, hepsi temiz.`;
+  return t`${reps} tekrar, ${clean ? t`${clean} tanesi temiz` : t("biraz daha dikkatli yapalım")}.${tip ? t` Sonrakinde: ${lowerFirst(tip)}.` : ""}`;
 }
 
 /** Set sürerken: yarısı ve sonu. `cued`: son sözün söylendiği sayı; aynı sayıda iki kez söylenmez. */
 export function midSet(id: ExerciseId, count: number, amount: number, cued: number): string {
   if (!count || count <= cued) return "";
   if (second(id)) {
-    if (amount >= 20 && cued < amount - 10 && count >= amount - 10 && count < amount - 5) return "Son on saniye.";
+    if (amount >= 20 && cued < amount - 10 && count >= amount - 10 && count < amount - 5) return t("Son on saniye.");
     return "";
   }
-  if (amount >= 6 && amount - count === 2) return "Son iki.";
-  return amount >= 10 && count === Math.ceil(amount / 2) ? "Yarısı bitti." : "";
+  if (amount >= 6 && amount - count === 2) return t("Son iki.");
+  return amount >= 10 && count === Math.ceil(amount / 2) ? t("Yarısı bitti.") : "";
 }
 
 /** Bugünden önce bu hareketin yapıldığı son gün */
@@ -66,7 +67,7 @@ const before = (spor: SporState, id: ExerciseId, today: string) => spor.log.filt
 
 /** Seans bitince: toplam ve geçen seferle karşılaştırma. Az yapılmışsa karşılaştırılmaz. */
 export function allDone(total: { sets: number; reps: number; clean: number; judged: boolean }, ids: ExerciseId[], spor: SporState, now: Date): string {
-  if (!total.sets) return "Bu kadar.";
+  if (!total.sets) return t("Bu kadar.");
   const today = dayKey(now);
   const best = ids.flatMap((id) => {
     const old = before(spor, id, today);
@@ -74,6 +75,6 @@ export function allDone(total: { sets: number; reps: number; clean: number; judg
     const more = old && done ? done.reps - old.reps : 0;
     return more > 0 ? [{ id, more }] : [];
   }).sort((a, b) => b.more - a.more)[0];
-  const better = best ? ` ${EXERCISES[best.id].name} geçen seferden ${amountOf(best.id, best.more)} fazla.` : "";
-  return `Bu kadar. ${total.sets} set bitti.${better} Elinize sağlık.`;
+  const better = best ? t` ${EXERCISES[best.id].name} geçen seferden ${amountOf(best.id, best.more)} fazla.` : "";
+  return t`Bu kadar. ${total.sets} set bitti.${better} Elinize sağlık.`;
 }

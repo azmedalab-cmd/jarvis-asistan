@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 /**
  * Takvim dosyası (iCalendar, RFC 5545) okuma: yalnızca bir zaman aralığındaki etkinlikler çıkarılır. Takvime hiçbir şey yazılmaz.
  * Başlıklar başkalarının yazdığı veridir; söylenir ama komut sayılmaz.
@@ -137,7 +138,7 @@ function build(props: { name: string; zone: string; value: string }[]): Raw | nu
     uid: get("UID")?.value ?? "",
     start,
     ms: Math.max(0, ms),
-    title: plain(get("SUMMARY")?.value ?? "") || "Adsız etkinlik",
+    title: plain(get("SUMMARY")?.value ?? "") || t("Adsız etkinlik"),
     ...(place && { place }),
     ...(rule && { rule: Object.fromEntries(rule.value.split(";").map((x) => x.split("=").map((y) => y.trim().toUpperCase()) as [string, string])) }),
     except: new Set(days("EXDATE").map(msOf)),

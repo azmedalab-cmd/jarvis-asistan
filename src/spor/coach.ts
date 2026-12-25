@@ -5,6 +5,7 @@
 import type { Body, BodyPart } from "../camera/stage";
 import { EXERCISES, Reading, type Check, type Exercise, type Push, type Rest, type Segment, type View } from "./exercises";
 import type { ExerciseId } from "./figure";
+import { t, translated } from "../i18n";
 
 export interface Fault {
   id: string;
@@ -81,7 +82,7 @@ const SIDE = 0.34;
 /** Gövdesi bundan çok yatık olan yerdedir (derece). */
 const PRONE = 50;
 
-const FAST: Omit<Fault, "limbs"> = { id: "fast", text: "Daha yavaş yapın" };
+const FAST: Omit<Fault, "limbs"> = translated({ id: "fast", text: "Daha yavaş yapın" });
 
 export class Coach {
   readonly exercise: Exercise;
@@ -121,8 +122,8 @@ export class Coach {
   update(body: Body | undefined, at: number, aspect: number): Verdict {
     const passed = Math.min(200, at - (this.at ?? at));
     this.at = at;
-    if (!body || body.lost) return this.blind(at, "Sizi göremiyorum. Kameranın karşısına geçin.", !body);
-    if (this.ghost(new Reading(body, aspect), at, passed)) return this.blind(at, "Sizi göremiyorum. Kameranın karşısına geçin.", false);
+    if (!body || body.lost) return this.blind(at, t("Sizi göremiyorum. Kameranın karşısına geçin."), !body);
+    if (this.ghost(new Reading(body, aspect), at, passed)) return this.blind(at, t("Sizi göremiyorum. Kameranın karşısına geçin."), false);
     const r = this.read(body, aspect);
     const hint = this.place(r);
     if (hint) return this.blind(at, hint, false, r);
@@ -181,21 +182,21 @@ export class Coach {
   private place(r: Reading): string {
     const { exercise } = this;
     const { x, y } = { x: (r.at("leftShoulder").x + r.at("rightShoulder").x) / 2, y: (r.at("leftShoulder").y + r.at("rightShoulder").y) / 2 };
-    if (r.trunk < 0.1) return "Biraz yaklaşın.";
+    if (r.trunk < 0.1) return t("Biraz yaklaşın.");
     const lean = Math.abs(r.lean);
     // Yerde ve ayakta olmak, sayım başlamadan ayırt edilir; squatta öne eğilen yere yatmış sayılmaz.
     if (exercise.floor && lean < PRONE) return `${exercise.start}.`;
-    if (!exercise.floor && lean > PRONE + 25) return "Ayağa kalkın.";
-    if (!exercise.floor && this.view === "front" && r.breadth < 0) return "Yüzünüzü kameraya dönün.";
-    if (!exercise.anyView && this.view !== exercise.view) return exercise.view === "side" ? "Yan dönün." : "Yüzünüzü kameraya dönün.";
+    if (!exercise.floor && lean > PRONE + 25) return t("Ayağa kalkın.");
+    if (!exercise.floor && this.view === "front" && r.breadth < 0) return t("Yüzünüzü kameraya dönün.");
+    if (!exercise.anyView && this.view !== exercise.view) return exercise.view === "side" ? t("Yan dönün.") : t("Yüzünüzü kameraya dönün.");
     const missing = exercise.needs(r, this.view).filter((p) => !r.sure(p));
     if (!missing.length) return "";
     const { points } = r.body;
     const aspect = r.at("nose").x / (points[0]!.x || 1e-6);
-    if (missing.some((p) => /Ankle|Knee|Hip/.test(p)) || y < 0.12) return "Biraz geri çekilin.";
-    if (x < aspect * 0.25) return "Biraz sağa gelin.";
-    if (x > aspect * 0.75) return "Biraz sola gelin.";
-    return missing.some((p) => /Wrist|Elbow/.test(p)) ? "Biraz geri çekilin, kollarınızı göreyim." : "Biraz geri çekilin.";
+    if (missing.some((p) => /Ankle|Knee|Hip/.test(p)) || y < 0.12) return t("Biraz geri çekilin.");
+    if (x < aspect * 0.25) return t("Biraz sağa gelin.");
+    if (x > aspect * 0.75) return t("Biraz sola gelin.");
+    return missing.some((p) => /Wrist|Elbow/.test(p)) ? t("Biraz geri çekilin, kollarınızı göreyim.") : t("Biraz geri çekilin.");
   }
 
   /** Görmediği sürece hiçbir şeye yanlış demez; kısa kesinti tekrarı bozmaz. */
@@ -238,8 +239,8 @@ export class Coach {
     const { exercise, tip } = this;
     const wants = exercise.wants?.(r) ?? [];
     const text =
-      wants.length && !r.sure(...wants) ? "Biraz geri çekilin, bacaklarınızı da göreyim."
-      : !exercise.floor && r.at("nose").y < HEAD_TOP ? "Biraz geri çekilin, başınız da görünsün."
+      wants.length && !r.sure(...wants) ? t("Biraz geri çekilin, bacaklarınızı da göreyim.")
+      : !exercise.floor && r.at("nose").y < HEAD_TOP ? t("Biraz geri çekilin, başınız da görünsün.")
       : exercise.turn && this.view !== exercise.view ? exercise.turn
       : "";
     if (text === tip.text) tip.at = at;

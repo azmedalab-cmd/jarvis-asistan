@@ -7,6 +7,7 @@ import { Meyve, whole } from "./meyve";
 import { DEMO, go, hand, handAt, person } from "./ogret";
 import { Ritim } from "./ritim";
 import { TasKagitMakas } from "./tkm";
+import { translated } from "../i18n";
 
 export interface Game {
   id: string;
@@ -56,7 +57,7 @@ function burst(g: CanvasRenderingContext2D, x: number, y: number, k: number, col
   g.globalAlpha = 1;
 }
 
-export const GAMES: Game[] = [
+export const GAMES: Game[] = translated([
   {
     id: "balon", name: "Balon patlatma", line: "Elinizle balonlara dokunun. Dikenlilere dokunmayın.", still: 0.75,
     wants: { hands: 2 },
@@ -189,4 +190,4 @@ export const GAMES: Game[] = [
       if (t % 1.2 > 0.6) burst(g, 350, 60, (t % 1.2 - 0.6) / 0.6, "#7deda0");
     },
   },
-];
+]);

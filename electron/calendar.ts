@@ -2,6 +2,7 @@ import { net, safeStorage } from "electron";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { CALENDAR_NOT_SET } from "../src/core/agenda";
 import { calendarAddress, calendarName, eventsIn, isCalendar, type CalendarEvent } from "../src/core/ical";
+import { t } from "../src/i18n";
 
 /** Okunan takvim bu süre bellekte kalır; her soruda yeniden indirilmez (ms). */
 const FRESH_MS = 10 * 60_000;
@@ -35,15 +36,15 @@ export class Calendars {
     const known = this.read.get(address);
     if (known && Date.now() - known.at < FRESH_MS) return known.text;
     const res = await net.fetch(address, { credentials: "omit", signal: AbortSignal.timeout(15_000) });
-    if (!res.ok || !res.body || !calendarAddress(res.url || address)) throw new Error(`Takvim cevap vermedi (${res.status}).`);
+    if (!res.ok || !res.body || !calendarAddress(res.url || address)) throw new Error(t`Takvim cevap vermedi (${res.status}).`);
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-      if ((size += chunk.length) > MOST_BYTES) throw new Error("Takvim çok büyük.");
+      if ((size += chunk.length) > MOST_BYTES) throw new Error(t("Takvim çok büyük."));
       chunks.push(chunk);
     }
     const text = Buffer.concat(chunks).toString("utf8");
-    if (!isCalendar(text)) throw new Error("Bu adreste takvim yok.");
+    if (!isCalendar(text)) throw new Error(t("Bu adreste takvim yok."));
     this.read.set(address, { text, at: Date.now() });
     return text;
   }
@@ -55,16 +56,16 @@ export class Calendars {
 
   /** Adresi deneyip ekler. Sorun varsa kullanıcıya gösterilecek metni döndürür. */
   async add(raw: string): Promise<string | null> {
-    if (!safeStorage.isEncryptionAvailable()) return "Windows şifreli saklama kullanılamıyor.";
+    if (!safeStorage.isEncryptionAvailable()) return t("Windows şifreli saklama kullanılamıyor.");
     const address = calendarAddress(String(raw));
-    if (!address) return "Bu bir takvim adresi değil. https:// ya da webcal:// ile başlamalı.";
+    if (!address) return t("Bu bir takvim adresi değil. https:// ya da webcal:// ile başlamalı.");
     const list = await this.addresses();
-    if (list.includes(address)) return "Bu takvim zaten ekli.";
-    if (list.length >= MOST_CALENDARS) return `En fazla ${MOST_CALENDARS} takvim eklenebilir.`;
+    if (list.includes(address)) return t("Bu takvim zaten ekli.");
+    if (list.length >= MOST_CALENDARS) return t`En fazla ${MOST_CALENDARS} takvim eklenebilir.`;
     try {
       await this.load(address);
     } catch {
-      return "Bu adresten takvim okunamadı. Takviminizin “gizli iCal adresi” olduğundan emin olun.";
+      return t("Bu adresten takvim okunamadı. Takviminizin “gizli iCal adresi” olduğundan emin olun.");
     }
     await this.save([...list, address]);
     return null;
@@ -81,7 +82,7 @@ export class Calendars {
     const list = await this.addresses();
     if (!list.length) return CALENDAR_NOT_SET;
     const texts = await Promise.all(list.map((a) => this.load(a).catch(() => this.read.get(a)?.text ?? null)));
-    if (texts.every((x) => x === null)) return "Takviminize ulaşamadım. İnternet bağlantısını kontrol edin";
+    if (texts.every((x) => x === null)) return t("Takviminize ulaşamadım. İnternet bağlantısını kontrol edin");
     const all = texts.flatMap((x) => (x ? eventsIn(x, from, to) : []));
     const seen = new Set<string>();
     // Aynı etkinlik iki takvimde de olabilir.

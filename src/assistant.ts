@@ -22,6 +22,7 @@ import type { Platform } from "./platform";
 import { BrowserListener, MicError, WhisperEngine, WhisperListener, localModel, type Again, type Listener, type Who } from "./voice/listener";
 import { Speaker, readyPhrase } from "./voice/speaker";
 import { isStranger, type Heard } from "./voice/who";
+import { t } from "./i18n";
 
 /** off: mikrofon kapalı · lost: mikrofona ulaşılamıyor, yeniden deneniyor · waiting: adını bekliyor · hearing: komut bekliyor */
 export type Phase = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaking";
@@ -109,7 +110,7 @@ export class Assistant {
       store,
       act: async (a) => {
         if (a.type === "camera") {
-          if (!this.camera) return { ok: false, message: "Kamera yalnızca bilgisayardaki uygulamada çalışır." };
+          if (!this.camera) return { ok: false, message: t("Kamera yalnızca bilgisayardaki uygulamada çalışır.") };
           if (a.value === "hands_on" || a.value === "hands_off") store.patchSettings({ handControl: a.value === "hands_on" });
           return this.camera.act(a.value);
         }
@@ -265,7 +266,7 @@ export class Assistant {
         this.closeMic();
         if (again) this.scheduleRetry();
         else this.update();
-        this.ui.error(again ? `${m} Yeniden deniyorum.` : m);
+        this.ui.error(again ? t`${m} Yeniden deniyorum.` : m);
       },
     };
     let listener: Listener;
@@ -376,7 +377,7 @@ export class Assistant {
     this.update();
     if (performance.now() - this.toldStranger > STRANGER_MS) {
       this.toldStranger = performance.now();
-      this.ui.info("Başka bir ses duydum, cevap vermedim. Siz söylediyseniz mikrofona dokunup yeniden söyleyin.");
+      this.ui.info(t("Başka bir ses duydum, cevap vermedim. Siz söylediyseniz mikrofona dokunup yeniden söyleyin."));
     }
     return true;
   }
@@ -489,7 +490,7 @@ export class Assistant {
         talk: this.talkState,
         studio: this.studioLink(),
         others,
-        onFix: (heard, say) => this.ui.info(`“${heard}” sözünü “${say}” olarak anladım.`),
+        onFix: (heard, say) => this.ui.info(t`“${heard}” sözünü “${say}” olarak anladım.`),
         start: (routine) => this.start(routine),
       });
       if (abort.signal.aborted) return;
@@ -533,7 +534,7 @@ export class Assistant {
       const wish = seen.wishes[0]!;
       if (wish.do !== "show") return false;
       this.store.log("user", text);
-      this.propose(`“${wish.what}” için Atölye'de 3D model arayayım mı?`, `${wish.what} 3D modelini göster`);
+      this.propose(t`“${wish.what}” için Atölye'de 3D model arayayım mı?`, `${wish.what} 3D modelini göster`);
       return true;
     }
     this.talkState.offer = undefined;
@@ -547,7 +548,7 @@ export class Assistant {
 
   /** Arama sürerken yeni söz söylenebilsin diye beklenmez. */
   private runStudio(wishes: StudioWish[]): void {
-    void this.studio!.run(wishes).catch((e) => this.ui.error(`Ekran açılamadı: ${e instanceof Error ? e.message : e}`));
+    void this.studio!.run(wishes).catch((e) => this.ui.error(t`Ekran açılamadı: ${e instanceof Error ? e.message : e}`));
   }
 
   /** Claude bağlı değilken anlaşılmayan cümlenin cevabı: çıkmaz sokak değil, bir sonraki adım. */
@@ -555,7 +556,7 @@ export class Assistant {
     const { lang, honorific } = this.store.state.settings;
     // Bilgi soruları internetten cevaplanır; bağlantı yokken "internette arayayım mı" demek anlamsızdır.
     if (lang === "tr" && globalThis.navigator?.onLine === false && isQuestion(text)) {
-      return `${["Şu an internet bağlantısı yok, bunu bu yüzden öğrenemiyorum", honorific].filter(Boolean).join(", ")}.`;
+      return `${[t("Şu an internet bağlantısı yok, bunu bu yüzden öğrenemiyorum"), honorific].filter(Boolean).join(", ")}.`;
     }
     if (lang === "tr") return unclear(text, { tools: this.tools, apps: this.apps, alone: true, talk: this.talkState });
     const sorry = { de: "Das kann ich noch nicht", en: "I cannot do that yet" }[lang];

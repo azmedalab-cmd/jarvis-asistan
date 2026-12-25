@@ -2,6 +2,7 @@ import type { Store } from "./core/store";
 import type { Settings } from "./core/types";
 import { h } from "./dom";
 import { Ultron, ULTRON_COLORS } from "./ultron";
+import { t, translated } from "./i18n";
 
 /** Yüzen küre ve Pilot'un imleci de aynı renkte olsun diye saklanır; onların sayfaları ayarı okuyamaz. */
 const COLOR_KEY = "jarvis.renk";
@@ -20,7 +21,7 @@ export function applySkin({ look, ultronColor }: Settings): void {
   localStorage.setItem(COLOR_KEY, color);
 }
 
-const LOOKS: [Settings["look"], string][] = [["reactor", "Reaktör"], ["sphere", "Ultron küresi"], ["face", "Ultron'un yüzü"]];
+const LOOKS: [Settings["look"], string][] = translated([["reactor", "Reaktör"], ["sphere", "Ultron küresi"], ["face", "Ultron'un yüzü"]]);
 const PREVIEW = 220;
 
 /** Görünüş seçimi: üç resimli seçenek; Ultron seçiliyse yedi renk. Seçilen hemen uygulanır. */
@@ -41,14 +42,14 @@ export function lookFields(store: Store): HTMLElement[] {
   const radio = (name: string, value: string, checked: boolean, pick: () => void) =>
     h("input", { type: "radio", className: "sr", name, value, checked, onchange: pick });
 
-  const colors = h("fieldset", { className: "field colors", hidden: s().look === "reactor" }, h("legend", {}, "Rengi"),
+  const colors = h("fieldset", { className: "field colors", hidden: s().look === "reactor" }, h("legend", {}, t("Rengi")),
     h("div", {}, ...Object.entries(ULTRON_COLORS).map(([id, { label, rgb }]) =>
       h("label", { title: label, style: `--c: rgb(${rgb.join(" ")})` },
         radio("ultron-color", id, s().ultronColor === id, () => {
           store.patchSettings({ ultronColor: id as Settings["ultronColor"] });
           paint();
         }), h("i", {}), h("span", {}, label)))));
-  const looks = h("fieldset", { className: "field looks" }, h("legend", { className: "sr" }, "Görünüş"),
+  const looks = h("fieldset", { className: "field looks" }, h("legend", { className: "sr" }, t("Görünüş")),
     h("div", {}, ...LOOKS.map(([id, label]) => {
       const canvas = h("canvas", { width: PREVIEW, height: PREVIEW, "aria-hidden": "true" });
       if (id !== "reactor") pictures.set(id, canvas);
