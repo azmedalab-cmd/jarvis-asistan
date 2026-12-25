@@ -260,7 +260,8 @@ export function startReactor(canvas: HTMLCanvasElement, read: () => ReactorState
     }
     const still = state.phase === "off" || state.phase === "lost";
     const gap = state.light ? GAP.light : calm.matches ? GAP.calm : state.phase === "waiting" ? GAP.waiting : GAP.live;
-    const dt = Math.min(0.1, (time - last) / 1000);
+    // Karenin saati, `rest` içinde okunan saatten bir an geride olabilir; eksi süre çizimi bozup durduruyordu.
+    const dt = Math.min(0.1, Math.max(0, time - last) / 1000);
     last = time;
     const { look, ultronColor } = state.skin;
     if (look === "reactor") ultron = undefined;

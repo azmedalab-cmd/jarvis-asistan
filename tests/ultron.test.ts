@@ -59,4 +59,9 @@ describe("Ultron görünümü", () => {
     expect(settle(true)).toBe(false);
     expect(ultron.step("waiting", 0, false, 0.05)).toBe(false);
   });
+
+  it("saat bir an geri gitse de çizim durmaz", () => {
+    const ultron = new Ultron("sphere", "red");
+    expect(() => ultron.step("speaking", 0, false, -0.05)).not.toThrow();
+  });
 });

@@ -186,7 +186,8 @@ export class Ultron {
   }
 
   /** Bir adım ilerler; görünüş artık değişmeyecekse `true`. `still`: kullanıcı hareket istemiyor */
-  step(phase: Phase, level: number, working: boolean, dt: number, still = false): boolean {
+  step(phase: Phase, level: number, working: boolean, passed: number, still = false): boolean {
+    const dt = Math.max(0, passed);
     const quiet = phase === "off" || phase === "lost";
     const to: Mood = { ...MOOD[phase], rings: working ? 1 : 0 };
     const { now } = this;
