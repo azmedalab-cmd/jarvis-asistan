@@ -7,6 +7,7 @@ import type { Routine } from "./types";
  */
 
 const TIME = /^(saniye|sn|dakika|dk|saat|gun|hafta|ay|yil)$/;
+const DAY = /^(pazar|pazartesi|sali|carsamba|persembe|cuma|cumartesi)$/;
 const NUMERIC = /^(\d|bir$|iki$|uc$|dort$|bes$|alti$|yedi$|sekiz$|dokuz$|on$|yirmi$|otuz$|kirk$|elli$|yarim$|bucuk$|ceyrek$)/;
 const GREETING = /^(merhaba|selam|gunaydin|tesekkurler|sagol|iyi (aksamlar|gunler|geceler)|sag ol|tesekkur ederim|cok tesekkurler|hey)$/;
 const VERB = /^(ac|kapat|baslat|calistir|durdur|duraklat|yap|kis|artir|arttir|yukselt|azalt|dusur|gec|cal|oynat|kilitle|kur|ara|bul|anlat|oku|oner|soyle|ver|indir|sustur|ayarla|etkinlestir|tasi|gonder|iptal|hatirlat|uyandir|yaz|sil|sor|at|ekle|goster|bitir|unut|yak|sondur|cevir|ogren|bak)$/;
@@ -33,7 +34,7 @@ export function clauses(text: string): string[] {
     const x = w[i]!;
     const before = w[i - 1] ?? "";
     const next = w[i + 1] ?? "";
-    // "10 dakika sonra", "2 saat ve 10 dakika" ayraç değildir.
+    // "10 dakika sonra", "2 saat ve 10 dakika", "pazartesi ve çarşamba" ayraç değildir.
     const timed = TIME.test(before.replace(/(dan|den|lik)$/, "")) || /^(biraz|az|az|bundan|den|dan)$/.test(before);
     if (/^(bir|bi)$/.test(x) && /^(de|da)$/.test(next)) {
       cut();
@@ -47,7 +48,7 @@ export function clauses(text: string): string[] {
     }
     // "Discord'u aç ama sesi kıs"
     const but = /^(ama|fakat)$/.test(x) && wishLike(now.join(" ")) && wishLike(tokens.slice(i + 1).join(" "));
-    if (but || x === "ve" ? !(timed && NUMERIC.test(next)) : /^(sonra|sonrasinda|ardindan|ayrica|hem|akabinde)$/.test(x) && !timed) {
+    if (but || x === "ve" ? !(timed && NUMERIC.test(next)) && !(DAY.test(before) && DAY.test(next)) : /^(sonra|sonrasinda|ardindan|ayrica|hem|akabinde)$/.test(x) && !timed) {
       cut();
       if (/^(de|da)$/.test(next)) i++;
       continue;

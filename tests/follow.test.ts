@@ -137,7 +137,7 @@ describe("önceki soruyu aklında tutma", () => {
     const x = setup();
     await x.ask("On dakika sonra çayı hatırlat");
     x.later(3);
-    expect(await x.ask("Ne kadar kaldı?")).toBe("“çayı” için 7 dakika kaldı, efendim.");
+    expect(await x.ask("Ne kadar kaldı?")).toBe("“çay” için 7 dakika kaldı, efendim.");
     x.later(8);
     expect(await x.ask("kaç dakika kaldı")).toContain("hatırlatıcı yok");
   });

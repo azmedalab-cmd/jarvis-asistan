@@ -452,7 +452,8 @@ export function clockIn(text: string): Clock | null {
     // Saat olduğu bir ipucundan anlaşılmalı: "saat" sözü, gün parçası, "7'de", "8 buçukta", "9'a kadar".
     const locative = /^bucu(?:k|g)?(?:ta|a)$/.test(after) || /(?:\d|x\d\d)'?(?:[dt][ae]|y?[ae])$/.test(last) || (!/^\d/.test(last) && spokenNumber(last) !== undefined && /[ae]$/.test(last));
     if (!digital && !said && !day && !locative) continue;
-    if (/^(dakika\w*|dk|saniye\w*|saatlik|saat|gun\w*|hafta\w*|ay|yil\w*|kisi\w*|tane|derece\w*|lira\w*|kat|sinif\w*|yas\w*)$/.test(after)) continue;
+    // "8'de günlük yaz": ekli sayı miktar değil saattir.
+    if (!/\d'?[dt][ae]$/.test(last) && /^(dakika\w*|dk|saniye\w*|saatlik|saat|gun\w*|hafta\w*|ay|yil\w*|kisi\w*|tane|derece\w*|lira\w*|kat|sinif\w*|yas\w*)$/.test(after)) continue;
     let hour = Math.floor(n.value);
     let minute = digital ? Number(digital[2]) : Math.round((n.value - hour) * 60);
     let to = i + n.size;

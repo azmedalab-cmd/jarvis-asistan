@@ -10,6 +10,7 @@ import type { Order } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
 import { ActivityWatch, PcReader } from "./activity";
+import { Calendars } from "./calendar";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { Models } from "./models";
 import { recordingFolder } from "./obs";
@@ -51,6 +52,7 @@ const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.sen
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 const orb = new OrbWindow();
+const calendars = new Calendars(() => path.join(app.getPath("userData"), "takvim.key"));
 let models: Models | undefined;
 
 const CSP = [
@@ -360,6 +362,10 @@ function registerIpc(): void {
   handle("pilot:focused", (hwnd: string) => pilot.focused(hwnd));
   handle("pilot:run", (hwnd: string, order: Order) => pilot.run(hwnd, order));
   handle("screen:read", (hwnd?: string) => pilot.read(hwnd));
+  handle("calendar:names", () => calendars.names());
+  handle("calendar:add", (address: string) => calendars.add(address));
+  handle("calendar:remove", (index: number) => calendars.remove(index));
+  handle("calendar:events", (from: number, to: number) => calendars.events(from, to));
   handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
   handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
   handle("orb:show", (on: boolean) => orb.show(on === true));

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Setup } from "../src/core/devices";
+import type { CalendarEvent } from "../src/core/ical";
 import type { ScreenText } from "../src/core/onscreen";
 import type { Focused, Order, Seen } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
@@ -40,6 +41,11 @@ const bridge = {
   onPilot: (fn: (on: boolean, why?: "idle" | "stop") => void) => void ipcRenderer.on("pilot", (_e, on, why) => fn(on, why)),
   /** Öndeki pencerenin yazısı; okunamadıysa nedeni */
   readScreen: (): Promise<ScreenText | string> => ipcRenderer.invoke("screen:read"),
+  // Takvim: adres verilir ama geri alınamaz
+  calendarNames: (): Promise<string[]> => ipcRenderer.invoke("calendar:names"),
+  calendarAdd: (address: string): Promise<string | null> => ipcRenderer.invoke("calendar:add", address),
+  calendarRemove: (index: number): Promise<void> => ipcRenderer.invoke("calendar:remove", index),
+  calendarEvents: (from: number, to: number): Promise<CalendarEvent[] | string> => ipcRenderer.invoke("calendar:events", from, to),
   // Masaüstünde yüzen küre
   orbPlace: (at: { x: number; y: number } | null): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:place", at),
   orbDrag: (step: "start" | "move" | "end"): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:drag", step),

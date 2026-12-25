@@ -49,6 +49,7 @@ export function desktopPlatform(bridge: Bridge): Platform {
       watch: bridge.onPilot,
     },
     readScreen: bridge.readScreen,
+    events: bridge.calendarEvents,
     hasKey: bridge.hasKey,
     setKey: bridge.setKey,
     act: bridge.act,

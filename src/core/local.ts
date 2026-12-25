@@ -4,6 +4,7 @@ import { clockAsked, clockOf, commonFact, factAsked, factOf } from "./ask";
 import { aboutEvent, birthday, clarify, forbids, listen, solve, unfinished, wrongGuess, type ChatContext, type Expect } from "./chat";
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
+import { agenda, agendaWish, briefing, wantsBriefing } from "./agenda";
 import { desktopWish } from "./desktop";
 import { parseDevice } from "./devices";
 import type { Source } from "./brain";
@@ -23,6 +24,7 @@ import { alike } from "./sound";
 import { asideOff, borrowed, clauses, isGreeting, manyWishes, runOn, wishLike } from "./split";
 import { casual, distance, fold, mend, plainly } from "./text";
 import { pilotWish } from "./pilot";
+import { remind } from "./reminders";
 import { NOT_CONFIRMED, pilot, playFirstVideo, runTool, type ToolContext } from "./tools";
 import { askedAbout, findPlaces, forecast, headlines, newsPage, placeNames, sunText, weatherText, type Question } from "./world";
 
@@ -616,6 +618,7 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     say: touched,
     sleep: async () => {},
     get: async () => Promise.reject(new Error("deneme")),
+    ...(ctx.tools.events && { events: async () => (touched(), []) }),
     ...(ctx.tools.readScreen && { readScreen: async () => (touched(), "") }),
     ...(ctx.tools.pilot && {
       pilot: { on: ctx.tools.pilot.on, turn: 0, look: async () => (touched(), ""), run: async () => (touched(), { ok: true, message: "" }), focused: async () => null, open: async () => (touched(), { ok: true, message: "" }), halt: touched, close: touched },
@@ -716,6 +719,13 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   }
   if (/^bugun (gunlerden ne|ayin kaci|hangi gun|tarih ne)$|^(bugunun tarihi|tarih)( ne| nedir)?$|^welcher tag ist heute$|^what day is it( today)?$/.test(t)) {
     return sir(now.toLocaleDateString(LOCALE[lang], { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+  }
+  if (lang === "tr") {
+    const kept = await remind(text, store, (ctx.talk ??= newTalk()), now, ctx.tools.confirm, sir);
+    if (kept) return kept;
+    if (wantsBriefing(text)) return briefing(ctx.tools, now, honorific, ctx.sources);
+    const plan = agendaWish(text, now);
+    if (plan) return agenda(plan, ctx.tools, now, sir);
   }
   const running = () => store.state.timers.filter((x) => x.at > now.getTime());
   const waited = !!ctx.talk?.wantsTime;

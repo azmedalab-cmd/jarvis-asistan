@@ -5,6 +5,7 @@ import { ClaudeError } from "./core/claude";
 import { L, answersNow, runLocal, unclear, misheard, understands } from "./core/local";
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
+import { isReminder, ringing } from "./core/reminders";
 import { arrange, resolveScreen } from "./core/screens";
 import { isQuestion } from "./core/facts";
 import { alike, withoutMisheardName } from "./core/sound";
@@ -112,6 +113,7 @@ export class Assistant {
       say: (t) => this.say(t),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
+      events: platform.events,
       pilot: platform.pilot,
       readScreen: platform.readScreen,
     };
@@ -535,7 +537,16 @@ export class Assistant {
       const due = this.store.state.timers.filter((t) => t.at <= now);
       if (!due.length) return this.watchTimers();
       this.store.setTimers(this.store.state.timers.filter((t) => t.at > now));
-      const fresh = due.filter((t) => now - t.at < LATE_MS);
+      const told = ringing(due.filter(isReminder), now, this.store);
+      if (told.again.length) this.store.setTimers([...this.store.state.timers, ...told.again]);
+      if (told.say) {
+        this.ui.alarm?.();
+        const { honorific } = this.store.state.settings;
+        const line = honorific ? `${honorific}, ${told.say.charAt(0).toLocaleLowerCase("tr")}${told.say.slice(1)}` : told.say;
+        this.say(line.charAt(0).toLocaleUpperCase("tr") + line.slice(1));
+      }
+      if (told.briefing) void this.submit("sabah özeti");
+      const fresh = due.filter((t) => !isReminder(t) && now - t.at < LATE_MS);
       if (!fresh.length) return;
       const { lang, honorific } = this.store.state.settings;
       const labels = fresh.map((t) => t.label).filter(Boolean);

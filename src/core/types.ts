@@ -154,6 +154,12 @@ export interface HeardFix {
 export interface Countdown {
   label: string;
   at: number;
+  /** "… hatırlat" ile kuruldu (`reminders.ts`) */
+  remind?: true;
+  /** Yinelenen hatırlatmanın günleri (0 pazar); çalınca sıradaki güne kurulur. */
+  every?: number[];
+  /** Çalınca söz yerine sabah özeti söylenir. */
+  run?: "briefing";
 }
 
 export interface ActiveMode {

@@ -1,6 +1,7 @@
 import type { Assistant } from "./assistant";
 import { actionOf, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, type Gesture } from "./camera/gestures";
 import type { Point } from "./camera/hands";
+import { calendarField } from "./calendar-settings";
 import { $, h, icon } from "./dom";
 import { isBrowser } from "./core/apps";
 import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
@@ -152,7 +153,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         h("div", { className: "two" },
           text("userName", "Adınız"),
           text("honorific", "Size hitabı", "Örneğin efendim, patron, Sir.")),
-        placeField()),
+        placeField(),
+        desktop && calendarField(window.jarvis!, () => void render())),
       group("Claude ile serbest sohbet",
         keyField(hasKey, () => void render()),
         // Bu ikisi yalnızca ücretli Claude anahtarıyla işe yarar; anahtar yokken görünüp ücret varmış sanılmasın.
