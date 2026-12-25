@@ -9,6 +9,9 @@ import type { Bridge } from "../electron/preload";
 const PLACE_KEY = "jarvis.kure";
 /** Bundan az oynayan basış tıklamadır (nokta). */
 const DRAG = 5;
+/** Küre saniyede bu kadar kez çizilir; yalnızca dinlerken, düşünürken ve konuşurken. */
+const FRAMES = 12;
+const MOVING: Phase[] = ["hearing", "thinking", "speaking"];
 
 const HINT: Record<Phase, string> = {
   off: "Mikrofon kapalı. Tıklayınca dinler.",
@@ -33,6 +36,7 @@ export class Orb {
   private page?: Window;
   private phase: Phase = "off";
   private shown = false;
+  private beat?: ReturnType<typeof setInterval>;
 
   constructor(
     private bridge: Pick<Bridge, "orbPlace" | "orbDrag" | "orbShow" | "show">,
@@ -45,6 +49,7 @@ export class Orb {
       this.page?.close();
       this.page = undefined;
       this.shown = false;
+      this.move();
       return;
     }
     if (!this.page || this.page.closed) return rest ? undefined : this.open();
@@ -108,8 +113,15 @@ export class Orb {
     const { body } = this.page?.document ?? {};
     if (!body) return;
     body.dataset.phase = this.phase;
-    body.toggleAttribute("data-rest", !this.shown);
     const button = body.querySelector("button");
     if (button) button.title = HINT[this.phase];
+    this.move();
+  }
+
+  private move(): void {
+    const on = this.shown && MOVING.includes(this.phase) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (on === !!this.beat) return;
+    clearInterval(this.beat);
+    this.beat = on ? setInterval(() => this.page?.document.body?.style.setProperty("--t", (performance.now() / 1000).toFixed(2)), 1000 / FRAMES) : undefined;
   }
 }
