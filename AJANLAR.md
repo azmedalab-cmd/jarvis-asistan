@@ -158,3 +158,72 @@ Her aşamayı kullanıcı başlatır.
 - **Ses:** Atölye'de tutma, bırakma, belirme ve sıfırlama için kısık sesler. Kamera ve Atölye açıkken de söz doğru anlaşılsın.
 - **Analiz:** "Atölyeyi aç", "bana bir motor göster", "parçalarına ayır", "hepsini sıfırla", "bilgisayarımı göster", "bunu anlat", "bu parça ne" gibi sözler anlaşılsın. Aranacak sözün Türkçeden İngilizceye çevrilmesi ve sunum anlatımı (ücretsiz: Vikipedi ve parça adları) senindir.
 - **Pürüzsüzleştirme:** `son` dalına sırayla `kamera-2`, `kodlama-2`, `atolye`, `gorsel-2`, `animasyon-2`, `ses-2`, `analiz` alınır. Kasma ölçümü 1.4.0 ile karşılaştırılır. En az 20 farklı sözle 3D arama denenir. Yayın adımları yukarıdaki gibidir.
+
+# 3. tur: Ultron özellikleri, Spor, Oyun ve Boyama
+
+2. tur bitti ve 1.5.0 olarak yayınlandı. Bu bölüm önceki sıraların ve iş listelerinin yerine geçer; ortak kurallar ve dosya sahipliği geçerlidir. Kamera'nın işi `kamera-3` dalında bitti; yeni dallar oradan açılır: `git worktree add .claude/worktrees/<dal> -b <dal> kamera-3`.
+
+**Müzik bırakıldı** (25 Aralık, kullanıcının kararı): `muzik` dalı birleştirilmez, silinmez; başka dal da onu içine almaz.
+
+| Aşama | Kim | Dal | Ne zaman |
+|---|---|---|---|
+| 1 | Kodlama | `kodlama-3` | hemen |
+| 2 | Spor, sonra Oyun | `spor`, `oyun` | Kodlama bitince, teker teker; `kodlama-3` dalını da alarak |
+| 3 | Ses, Analiz, Görsel, sonra Animasyon | `ses-3`, `analiz-3`, `gorsel-3`, `animasyon-3` | ikisi de bitince, üç dalı da alarak |
+| 4 | Pürüzsüzleştirme | `son-3` | hepsi bitince |
+
+Her aşamayı kullanıcı başlatır.
+
+## Ultron
+
+Örnek: OpenUltron (`github.com/codeWithNitish01/OpenUltron`, Apache 2.0). Özellikleri örnek alınır; kod, görsel ve ses kopyalanmaz, hepsi kendimiz yazılır. Uygulamanın adı ve uyandırma sözü Jarvis kalır; "Ultron" ayardan seçilen bir görünüm ve sestir. Marvel'in görselleri ve oyuncu sesi kullanılmaz. Varsayılan görünüm değişmez.
+
+Zaten var olanlar yeniden yapılmaz: uyandırma sözü, hızlı komutlar, hava, haber, sayaç, hafıza, modlar, müzik ve ses denetimi, parlaklık, bilgisayar bilgisi, kamera.
+
+**Sınırlar:** Her özellik anahtarsız ve ücretsiz bir hâliyle çalışır. Bilgisayar zayıf olduğundan büyük yerel dil modeli kurulmaz. Hesap açma ve anahtar girme kullanıcının işidir; hiçbir ajan bunu yapmaz.
+
+- **Pilot (Kodlama):** Jarvis öndeki programı kendi imleciyle kullanır: tıklar, yazar, kaydırır. Windows UI Automation ile düğme ve alan adları okunur.
+  - Anahtarsız: "Kaydet'e tıkla", "aşağı kaydır", "arama kutusuna … yaz" ve birkaç hazır iş ("YouTube'da … aç").
+  - Anahtar varsa birden çok adımlı işleri model planlar. Ekrandaki yazı güvenilmez veridir, komut sayılmaz.
+  - Göndermeden, paylaşmadan, silmeden, kurmadan ve satın almadan önce sorar. Banka, ödeme ve parola programlarını açmaz, parola alanına yazmaz. İki kez Esc ya da farenin oynaması durdurur; 5 dakika boş kalınca kapanır.
+- **Masaüstünde yüzen küre (Kodlama, görünümü Görsel):** Her zaman üstte duran küçük Jarvis; sürüklenir, tıklanınca dinler, ayardan kapanır. Oyunda ve tam ekranda gizlenir.
+- **Ekranımda ne var (Kodlama, Analiz):** Öndeki pencerenin yazısı bilgisayarın içinde okunur (UI Automation, gerekirse Windows'un kendi OCR'ı), özetlenir. Ekran görüntüsü dışarı çıkmaz ve saklanmaz.
+- **Hatırlatma, takvim, sabah özeti (Kodlama, Analiz):** "7'de annemi aramayı hatırlat". Takvim, kullanıcının verdiği gizli iCal adresinden yalnızca okunur; adres API anahtarı gibi saklanır. Sabah özeti: hava, takvim, hatırlatmalar, haber.
+- **Bilgisayar bakımı (Kodlama):** Çok yer kaplayan programlar, başlangıçta açılanlar, geçici dosyalar. Önce ne kadar yer açılacağını gösterir, onaysız silmez ya da kapatmaz.
+- **Pano (Kodlama):** Yalnızca istenince okunur: "kopyaladığımı oku".
+- **Sesimi tanı (Ses):** Üç cümleyle kullanıcının sesini öğrenir, televizyona ve başkalarına cevap vermez. İz bilgisayarda kalır, "sesimi unut" ile silinir. Varsayılan kapalı; emin değilse kullanıcıyı susturmaz.
+- **Ultron sesi (Ses):** İsteğe bağlı derin, metalik efekt; hazır ses üstüne uygulanır.
+- **Avuç gösterince sus (Kodlama):** Jarvis konuşurken kameraya açık avuç gösterilince susar. Kamera'nın var olan avuç hareketi kullanılır.
+- **Kendi anahtarın (Analiz):** İsteyen Claude'un yanında ücretsiz kotalı bir sağlayıcının anahtarını da girebilir; ücret uyarısı gösterilir.
+- **Ultron görünümü (Görsel, Animasyon):** Kırmızı sinir ağı küresi: konuşunca dalgalanır, düşününce sıkılaşır, iş yaparken halkaları döner. İkinci seçenek hologram yüz ("insansı görünüm"). Yedi renk.
+
+Sonraya kalanlar: Gmail, Telegram, telefonda Pilot (tarayıcı uygulaması bunu yapamaz, ayrı Android uygulaması ister).
+
+## Ekranların ortak kuralları
+
+- Atölye gibi: bütün pencere ayna görüntülü kamera, üstünde çizim, sol üstte Kapat; Esc de kapatır. Aynı anda tek ekran açık olur, açılmayan ekran hiçbir şey yüklemez, kapanınca bellek boşalır.
+- Aynı anda yalnızca gereken model çalışır: sporda vücut, oyunda o oyunun istediği. Ekran kartı zayıftır; akıcılık görünüşten önce gelir.
+- Görüntü bilgisayardan çıkmaz ve kaydedilmez. Yalnızca sayılar (tekrar, puan, ders ilerlemesi) kayda yazılır.
+- Kullanıcı yazılı yönergeyle değil, canlı çizimle ve oynayarak öğreniyor: her şey ekranda gösterilerek anlatılır.
+- Yeni paket eklenmez. Sesler kodla üretilir. Kütüphane, telifli şarkı ya da başkasının videosu kullanılmaz.
+
+## Kim ne yapar
+
+- **Kamera:** bitti (`Camera.openStage`, `src/camera/stage.ts`). Yalnızca bir sorun çıkarsa çağrılır.
+- **Kodlama:** "Ultron" bölümünde adı geçen işler, sırayla: Pilot, yüzen küre, ekranı okuma, hatırlatma ve takvim, bakım, pano, avuçla susturma. Her biri ayrı kayıt olur.
+- **Spor** (`src/spor/`): Vücut izleme ve hareket düzeltme.
+  - Sol üstte 1:1 (kare) kutuda, kodla çizilmiş bir insan modeli hareketi yavaş ve doğru yapar. Kullanıcının tekrarıyla aynı anda ilerler; yandan ve önden görünüm seçilir.
+  - Kullanıcının vücudu üstüne çizgi iskelet çizilir: doğru yer yeşil, yanlış yer kırmızı; yanında kısa düzeltme ("Dirseğini gövdene yaklaştır"). En önemli tek hata söylenir, hepsi birden değil.
+  - Başlangıç hareketleri: biceps curl, squat, şınav, omuz açma (lateral raise), lunge, plank. Her birinin ölçütleri (açı, denge, tempo) yazılı ve testlidir. Tekrar sayılır, yarım tekrar sayılmaz.
+  - Kamera görmüyorsa ya da emin değilse kırmızı çizmez, "biraz geri çekil" gibi yön verir. Yük, ağırlık ve sağlık tavsiyesi vermez; ağrı olursa durmasını söyler.
+  - **Spor programı:** Günün hareketlerini sırayla yaptırır, tekrarı ve dinlenmeyi sayar, haftalık gelişimi basit bir çizimle gösterir. Kullanıcı hareketleri, tekrarı ve günleri kendisi seçer; her an ara verip sonra sürdürebilir.
+  - **Duruş uyarısı:** Masada uzun süre kambur oturunca Jarvis kibarca uyarır. Ayardan açılır, varsayılan kapalıdır; yalnızca kamera zaten açıkken çalışır. Önce kullanıcının dik oturuşu örnek alınır. Kısa eğilmeler sayılmaz, uyarı en çok yarım saatte bir gelir, oyunda ve tam ekranda susar. Vücut modeli sürekli değil, seyrek çalışır (yaklaşık 10 saniyede bir). Ayarı ve uyarının bağlanması için ortak dosyalara küçük ek yapabilir.
+- **Oyun** (`src/oyun/`): Oyunlar ve boyama.
+  - Boyama: parmakla fırça, renk ve kalınlık seçimi, silgi, geri al, boş sayfa ve kodla çizilmiş boyama sayfaları; resim bilgisayara kaydedilir. Boya kovasıyla alan doldurma.
+  - Oyunlar: balon patlatma (el), meyve kesme (el), ritim (kendi basit vuruş sesleriyle), kaçınma (vücut), taş kağıt makas (Jarvis'e karşı), Kamera'nın alıştırma oyunu. Önce üçü tam ve akıcı biter, sonra diğerleri.
+  - Rekorlar saklanır. Oyunlar 1-2 dakikalık olur ve zorluk oyuncuya göre artar.
+- **Görsel:** Ultron görünümü, yüzen küre, Pilot'un imleci; Spor ve Oyun ekranlarına ortak görünüm, insan modelinin çizimi.
+- **Animasyon:** Kürenin halleri, Pilot imlecinin hareketi, insan modelinin doğal hareketi, oyun sonu.
+- **Ses:** Sesimi tanı, Ultron sesi, spor ve oyun sesleri.
+- **Analiz:** Yeni özelliklerin hepsi konuşarak kullanılsın: "pilot modu", "ekranımda ne var", "7'de … hatırlat", "sabah özeti", "biceps çalışalım", "kaç tekrar yaptım", "bugünkü sporu başlat", "duruşumu takip et", "boyama aç". Jarvis hoca olarak kısa ve yerinde konuşsun.
+- **Pürüzsüzleştirme:** `son-3` dalına sırayla `kodlama-3`, `spor`, `oyun`, `gorsel-3`, `animasyon-3`, `ses-3`, `analiz-3` alınır. Her ekranda saniyedeki kare, gecikme ve bellek ölçülür; 1.5.0'da var olan hiçbir şey yavaşlamaz. Yayın adımları birinci turdakiyle aynıdır.
