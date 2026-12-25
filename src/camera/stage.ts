@@ -37,6 +37,12 @@ export interface Finger extends Moving {
   /** 0 dümdüz, 1 tam kapalı */
   bend: number;
   open: boolean;
+  /**
+   * 0-1: bükülmesi ne kadar güvenilir. Yan duran elde parmaklar üst üste biner ve model yanlış parmağı kapalı gösterir;
+   * o sırada `bend` ve `open` son güvenilen hâlinde kalır, bu değer düşer. Dördü birlikte açık ya da kapalıysa her yönden okunur.
+   * Notayı parmak seçiyorsa kullanıcıdan elinin içini ya da tersini kameraya çevirmesini isteyin.
+   */
+  sure: number;
 }
 
 /** El; yeri, avucun ortasıdır. */
@@ -265,6 +271,16 @@ export function turnOf(hand: Point[], side: Side): number {
 const CLOSES = 0.5;
 const OPENS = 0.36;
 const BACK = 0.3;
+/** Dönüş (`turn`) ilkinin altındaysa el yandır, ikincisinin üstündeyse parmaklar tek tek okunur; güven bu sürede geri gelir. */
+const SIDE = 0.35;
+const FACES = 0.6;
+const FACES_MS = 300;
+/** Yan duran açık elin parmakları gerçek kamerada bu kadar bükülü okundu. */
+const LEAN = 0.4;
+/** Dört parmağın bükülmesi birbirine bundan yakınsa el birlikte açık ya da kapalıdır. */
+const TOGETHER = 0.35;
+/** Güvenilmeyen parmak en çok bu kadar eski hâlinde tutulur. */
+const KEEP_MS = 2000;
 
 export interface StageInput {
   hands: Point[][];
@@ -320,6 +336,10 @@ interface Track {
   vote: number;
   /** Elin yüzü, sol el sayılırsa (`turnOf`) */
   turn: number;
+  /** 0-1: el parmakları okunacak kadar kameraya dönük */
+  faces: number;
+  /** Her parmağın bükülmesine en son güvenilen an */
+  sureAt: number[];
 }
 
 /** Ekranlar için iki elin izi. Atölye'nin aksine elin havada ya da dik durması gerekmez: tele, davula her yönden uzanılır. */
@@ -427,7 +447,7 @@ export class StageHands {
       const hand: StageHand = { id: this.nextId++, x: 0, y: 0, vx: 0, vy: 0, side: "right", facing: "palm", turn: 1, grip: "none", roll: 0, size: 0, confidence: 0, lost: false, fingers: [], points: [] };
       const track: Track = {
         hand, missed: 0, trail: new Trail(), glide: new Spot(), gliding: { x: 0, y: 0, vx: 0, vy: 0 },
-        calmAt: f.at, seenAt: f.at, firstAt: f.at, palm: new Spot(), spots: Array.from({ length: 21 }, () => new Spot()), bends: FINGERS.map(() => new Motion()), vote: 0, turn: 0,
+        calmAt: f.at, seenAt: f.at, firstAt: f.at, palm: new Spot(), spots: Array.from({ length: 21 }, () => new Spot()), bends: FINGERS.map(() => new Motion()), vote: 0, turn: 0, faces: 1, sureAt: FINGERS.map(() => -Infinity),
       };
       this.move(track, h, f);
       this.tracks.push(track);
@@ -462,12 +482,20 @@ export class StageHands {
     }
     const shape = h.world ?? h.points.map((p) => flat(p, f.aspect));
     track.turn = turnOf(shape, "left");
-    const fingers = bendsOf(shape).map((bend, i): Finger => {
+    track.faces = Math.min(clamp((Math.abs(track.turn) - SIDE) / (FACES - SIDE)), track.faces + (f.at - track.seenAt) / FACES_MS);
+    const lean = LEAN * (1 - track.faces);
+    const bends = bendsOf(shape).map((bend) => clamp((bend - lean) / (1 - lean)));
+    const four = bends.slice(1);
+    const together = Math.max(...four) - Math.min(...four) < TOGETHER;
+    const fingers = bends.map((bend, i): Finger => {
       const motion = track.bends[i]!;
-      motion.next(bend, f.at);
+      const sure = together && i ? 1 : track.faces;
+      if (sure >= 0.5) track.sureAt[i] = f.at;
+      if (f.at - track.sureAt[i]! < KEEP_MS && sure < 0.5) motion.rest();
+      else motion.next(bend, f.at);
       const now = clamp(motion.value);
       const open = hand.fingers[i]?.open ?? now < CLOSES;
-      return { name: FINGERS[i]!, ...points[JOINTS[i]![3]!]!, bend: now, open: open ? now < CLOSES : now < OPENS };
+      return { name: FINGERS[i]!, ...points[JOINTS[i]![3]!]!, bend: now, open: open ? now < CLOSES : now < OPENS, sure };
     });
     const [wrist, base] = [flat(h.points[0]!, f.aspect), flat(h.points[9]!, f.aspect)];
     // Yeni görülen ele hemen güvenilmez: önünden geçen el tele vurmasın.

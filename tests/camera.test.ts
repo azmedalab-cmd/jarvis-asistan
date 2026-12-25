@@ -1071,6 +1071,59 @@ describe("Müzik, Spor ve Oyun ekranlarının kamerası", () => {
   });
 });
 
+describe("yan duran elin parmakları", () => {
+  /** Metre olarak el: `closed` parmakları kapalı, dikey eksende `yaw` derece dönük */
+  const hand3 = (yaw: number, closed: number[]) => {
+    const points = [{ x: 0, y: 0, z: 0 }];
+    for (let f = 0; f < 5; f++) {
+      const p = { x: (f - 2) * 0.02, y: -0.02, z: 0 };
+      let angle = 0;
+      for (let k = 0; k < 4; k++) {
+        if (k) angle += closed.includes(f) ? 85 : 3;
+        const a = (angle * Math.PI) / 180;
+        const long = k ? 0.028 : 0.05;
+        if (k || f) points.push({ x: (p.x += k ? 0 : 0.0001), y: (p.y -= long * Math.cos(a)), z: (p.z -= long * Math.sin(a)) });
+        else points.push({ ...p });
+      }
+    }
+    const r = (yaw * Math.PI) / 180;
+    return points.map((p) => ({ x: p.x * Math.cos(r) + p.z * Math.sin(r), y: p.y, z: p.z * Math.cos(r) - p.x * Math.sin(r) }));
+  };
+  const show = (stage: StageHands, at: number, yaw: number, closed: number[]) => {
+    const world = hand3(yaw, closed);
+    stage.update({ hands: [world.map((p) => ({ x: 0.5 + p.x * 1.5, y: 0.6 + p.y * 2, z: p.z }))], world: [world], aspect: 4 / 3, at, busy: false });
+    return stage.hands[0]!.fingers.map((p) => p.open);
+  };
+  const run = (stage: StageHands, from: number, ms: number, yaw: number, closed: number[]) => {
+    let open: boolean[] = [];
+    for (let at = from; at < from + ms; at += 50) open = show(stage, at, yaw, closed);
+    return open;
+  };
+
+  it("dönük elde tek parmak okunur ve güvenilir", () => {
+    const stage = new StageHands();
+    run(stage, 0, 500, 0, []);
+    expect(run(stage, 500, 500, 0, [2])).toEqual([true, true, false, true, true]);
+    expect(stage.hands[0]!.fingers.every((p) => p.sure === 1)).toBe(true);
+  });
+
+  it("el yan dönünce tek parmak kapanmış görünse de son hâli kalır, güven düşer", () => {
+    const stage = new StageHands();
+    run(stage, 0, 500, 0, [1]);
+    expect(run(stage, 500, 1000, 82, [4])).toEqual([true, false, true, true, true]);
+    expect(stage.hands[0]!.fingers[4]!.sure).toBeLessThan(0.5);
+    // El yeniden dönünce parmak kısa sürede yeniden okunur.
+    expect(run(stage, 1500, 500, 0, [4])).toEqual([true, true, true, true, false]);
+  });
+
+  it("yumruk yandan da okunur", () => {
+    const stage = new StageHands();
+    run(stage, 0, 500, 0, []);
+    expect(run(stage, 500, 500, 82, [1, 2, 3, 4]).slice(1)).toEqual([false, false, false, false]);
+    expect(stage.hands[0]!.fingers[4]!.sure).toBe(1);
+  });
+});
+
 describe("eli iki okuma arasında izleme", () => {
   const [W, H] = [160, 120];
   /** Beş parmaklı, dik duran bir el (0-1); avucu verilen yerde */
