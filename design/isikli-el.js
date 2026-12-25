@@ -26,6 +26,7 @@ var El = (() => {
     VELMOR: () => VELMOR,
     durus: () => durus,
     isikliEl: () => isikliEl,
+    isikliKisi: () => isikliKisi,
     yerlestir: () => yerlestir
   });
   var KULLANICI = { cizgi: ["#A98BFF", "#F4ECFF"], isik: "157 116 255", uc: "255 236 205" };
@@ -34,8 +35,27 @@ var El = (() => {
   var ISIMA = [[11, 0.08], [6, 0.15]];
   var ARA = 3;
   var EN_COK = 340;
+  var EN_COK_SADE = 200;
   var ara;
-  function isikliEl(g, p, { bicim = KULLANICI, parlak = 0, soluk = 1 } = {}) {
+  function katman(g, [x0, y0, x1, y1], enCok, soluk, ciz) {
+    const olcek = Math.min(olcegi(g), enCok / Math.max(x1 - x0, y1 - y0));
+    const en = Math.ceil((x1 - x0) * olcek), yuk = Math.ceil((y1 - y0) * olcek);
+    const tuval = ara ??= document.createElement("canvas");
+    if (tuval.width < en) tuval.width = en;
+    if (tuval.height < yuk) tuval.height = yuk;
+    const c = tuval.getContext("2d");
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = "source-over";
+    c.clearRect(0, 0, en + 1, yuk + 1);
+    c.setTransform(olcek, 0, 0, olcek, -x0 * olcek, -y0 * olcek);
+    c.lineJoin = c.lineCap = "round";
+    ciz(c, olcek);
+    const once = g.globalAlpha;
+    g.globalAlpha = once * soluk;
+    g.drawImage(tuval, 0, 0, en, yuk, x0, y0, en / olcek, yuk / olcek);
+    g.globalAlpha = once;
+  }
+  function isikliEl(g, p, { bicim = KULLANICI, parlak = 0, soluk = 1, sade = false } = {}) {
     const bilek = p[0], orta = p[9];
     const boy = Math.max(Math.hypot(orta.x - bilek.x, orta.y - bilek.y), 1.35 * Math.hypot(p[5].x - p[17].x, p[5].y - p[17].y));
     if (!(boy > 0)) return;
@@ -51,17 +71,10 @@ var El = (() => {
     y0 -= ek;
     x1 += ek;
     y1 += ek;
-    const olcek = Math.min(olcegi(g), EN_COK / Math.max(x1 - x0, y1 - y0));
-    const en = Math.ceil((x1 - x0) * olcek), yuk = Math.ceil((y1 - y0) * olcek);
-    const tuval = ara ??= document.createElement("canvas");
-    if (tuval.width < en) tuval.width = en;
-    if (tuval.height < yuk) tuval.height = yuk;
-    const c = tuval.getContext("2d");
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.globalCompositeOperation = "source-over";
-    c.clearRect(0, 0, en + 1, yuk + 1);
-    c.setTransform(olcek, 0, 0, olcek, -x0 * olcek, -y0 * olcek);
-    c.lineJoin = c.lineCap = "round";
+    katman(g, [x0, y0, x1, y1], sade ? EN_COK_SADE : EN_COK, soluk, (c, olcek) => elCiz(c, p, boy, olcek, bicim, parlak, sade));
+  }
+  function elCiz(c, p, boy, olcek, bicim, parlak, sade) {
+    const bilek = p[0], orta = p[9];
     const el = hat(p, boy);
     const [yx, yy] = [(orta.x - bilek.x) / boy, (orta.y - bilek.y) / boy];
     const gecis = (renkler, bas, son) => {
@@ -70,7 +83,7 @@ var El = (() => {
       return r;
     };
     const ince = Math.max(boy * 0.027, 2 / olcek);
-    for (const [kat, k] of ISIMA) {
+    if (!sade) for (const [kat, k] of ISIMA) {
       c.strokeStyle = gecis([[0, `rgb(${bicim.isik} / 0)`], [0.3, `rgb(${bicim.isik} / ${k * (1 + parlak * 0.6)})`]], -0.34, 1.7);
       c.lineWidth = ince * kat;
       c.stroke(el);
@@ -100,15 +113,12 @@ var El = (() => {
       c.stroke();
     }
     c.globalAlpha = 1;
+    if (sade) return;
     c.globalCompositeOperation = "destination-over";
     c.fillStyle = gecis([[0, `rgb(${bicim.isik} / 0)`], [0.42, `rgb(${bicim.isik} / ${0.32 + parlak * 0.16})`], [1, `rgb(${bicim.isik} / 0.08)`]], -0.34, 2);
     c.fill(el);
     c.globalCompositeOperation = "source-over";
     for (let i = 0; i < 5; i++) if (!kapali[i]) isik(c, p[i * 4 + 4], boy * (0.14 + (i < 2 ? parlak * 0.09 : 0)), bicim.uc);
-    const once = g.globalAlpha;
-    g.globalAlpha = once * soluk;
-    g.drawImage(tuval, 0, 0, en, yuk, x0, y0, en / olcek, yuk / olcek);
-    g.globalAlpha = once;
   }
   function olcegi(g) {
     const m = g.getTransform();
@@ -264,6 +274,61 @@ var El = (() => {
     return p.map((q) => {
       const qx = ters ? -q.x : q.x;
       return { x: x + qx * c - q.y * s, y: y + qx * s + q.y * c };
+    });
+  }
+  function isikliKisi(g, x, y, down, lean = 0, { bicim = KULLANICI, sade = false } = {}) {
+    y += down * 62;
+    katman(g, [x - 90, y - 60, x + 90, y + 190], sade ? EN_COK_SADE : EN_COK, 1, (c, olcek) => {
+      c.translate(x, y);
+      const govde = new Path2D();
+      govde.moveTo(-64, 184);
+      govde.bezierCurveTo(-66, 92, -60, 74, -17, 60);
+      govde.quadraticCurveTo(-11, 57, -11, 46);
+      govde.lineTo(-11, 28);
+      govde.lineTo(11, 28);
+      govde.lineTo(11, 46);
+      govde.quadraticCurveTo(11, 57, 17, 60);
+      govde.bezierCurveTo(60, 74, 66, 92, 64, 184);
+      govde.closePath();
+      const aci = lean * 0.2;
+      govde.moveTo(27 * Math.cos(aci), 6 + 27 * Math.sin(aci));
+      govde.ellipse(0, 6, 27, 34, aci, 0, Math.PI * 2);
+      const ince = Math.max(2.2, 2 / olcek);
+      const gecis = (renkler) => {
+        const r = c.createLinearGradient(0, 178, 0, -34);
+        for (const [k, renk] of renkler) r.addColorStop(k, renk);
+        return r;
+      };
+      const isik2 = (k) => `rgb(${bicim.isik} / ${k})`;
+      if (!sade) for (const [kat, k] of ISIMA) {
+        c.strokeStyle = gecis([[0, isik2(0)], [0.4, isik2(k)]]);
+        c.lineWidth = ince * kat;
+        c.stroke(govde);
+      }
+      c.strokeStyle = gecis([[0, isik2(0)], [0.4, bicim.cizgi[0]], [1, bicim.cizgi[1]]]);
+      c.lineWidth = ince * 2;
+      c.stroke(govde);
+      c.globalCompositeOperation = "destination-out";
+      c.fillStyle = "#000";
+      c.fill(govde);
+      c.globalCompositeOperation = "destination-over";
+      if (!sade) {
+        c.fillStyle = gecis([[0, isik2(0)], [0.5, isik2(0.34)], [1, isik2(0.14)]]);
+        c.fill(govde);
+      }
+      c.globalCompositeOperation = "source-over";
+      c.translate(0, 6);
+      c.rotate(aci);
+      c.strokeStyle = c.fillStyle = bicim.cizgi[1];
+      c.lineWidth = ince;
+      c.beginPath();
+      c.arc(0, 5, 9, 0.5, Math.PI - 0.5);
+      c.stroke();
+      for (const k of [-1, 1]) {
+        c.beginPath();
+        c.arc(k * 10, -2, 2.4, 0, Math.PI * 2);
+        c.fill();
+      }
     });
   }
   return __toCommonJS(isikli_el_exports);

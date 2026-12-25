@@ -129,4 +129,15 @@ Taslaklar: `ayarlar.html`, `sohbet.html`, `atolye.html`, `spor.html`, `oyunlar.h
 
 El `isikli-el.ts` içindedir ve uygulamaya olduğu gibi kopyalanabilir: `isikliEl(g, noktalar, { parlak, soluk, bicim })`, kameranın 21 noktasını tuvalin biriminde alır. Kamera yokken `durus("open")` gibi on hazır duruş verir; oyun menüsündeki ve öğreten çizimlerdeki eller de böyle çizilir. `isikli-el.js` ondan üretilir, elle değiştirilmez. Beden için örnek: `spor.html` içindeki `beden`.
 
-Işıma bulanıklıkla (`blur`, `shadowBlur`) değil, kalın saydam ikinci çizgiyle verilir. Ölçüm (Edge, 1920 × 1080, işlemci tam doluyken): ekran kartıyla iki el kare başına 2,3-4,3 ms, ekran kartı olmadan 12-27 ms. Bu yüzden el çizilen tuval ekran kartında kalmalı: `willReadFrequently` verilmez, `getImageData` çağrılmaz. Yavaş çalışırken eller 30 karede çizilebilir.
+Işıma bulanıklıkla (`blur`, `shadowBlur`) değil, kalın saydam ikinci çizgiyle verilir.
+
+**Sade hâl** (`{ sade: true }`): yalnızca dış hat ve kapanan parmakların çizgisi; ışıma, içteki parıltı ve uç ışıkları yok (`ekranlar/el-sade.png`, soldaki tam, öbürleri sade). Ekran kartı yokken, hafif çalışırken ya da son 30 karenin ortalaması 20 ms'yi aşınca kullanılır; bir kez geçilince ekran kapanana kadar öyle kalır ki el gidip gelmesin.
+
+| İki el, kare başına (Edge, 1920 × 1080, işlemci tam doluyken) | Tam | Sade |
+|---|---|---|
+| Ekran kartıyla | 4,1-4,8 ms | 2,1-2,3 ms |
+| Ekran kartı olmadan | 11-18 ms | 4,8-5,2 ms |
+
+El çizilen tuval ekran kartında kalmalı: `willReadFrequently` verilmez, `getImageData` çağrılmaz.
+
+Kaçınma'nın tanıtımındaki kişi de aynı ışıkla çizilir (`isikliKisi`): baş, omuzlar, yumuşak bir gülüş.
