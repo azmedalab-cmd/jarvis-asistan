@@ -1190,8 +1190,9 @@ async function forgetting(what: string[] | "all" | "last", ctx: LocalContext, si
 }
 
 export const HELP =
-  "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, saati, tarihi ve pili söyler, " +
-  "ekran parlaklığını, ses çıkışını ve fare ışığını değiştirir, kamerayla el hareketlerinizi izler, havayı ve haberleri okur, sayaç ve hatırlatıcı kurar, hesap yapar, not alır, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
+  "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, öndeki programda sizin yerinize tıklayıp yazarım. " +
+  "Ekranınızdaki ya da kopyaladığınız yazıyı okur, hatırlatma ve sayaç kurar, takviminize bakar, sabah özeti veririm. " +
+  "Havayı ve haberleri okur, hesap yapar, not alır, bilgisayarda yer açar, parlaklığı ve ışıkları ayarlar, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
 export function parseMode(text: string, apps: string[], screens: ScreenInfo[] = []): { name: string; steps: Step[]; unknown: string[] } | null {
