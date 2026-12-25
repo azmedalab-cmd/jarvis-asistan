@@ -102,10 +102,20 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Masaya gelince karşılama** (`src/core/desk.ts`) modu yalnızca önerir, kendiliğinden açmaz. Ekranların sönmesi kamerada hareket gibi görünür; ilk 6 saniyedeki "döndü" haberi sayılmaz.
 - **Bilgisayar bilgisi** (`platform.watchPc`) yalnızca izleyen varken okunur. Okunamayan değer `null` kalır, uydurulmaz; kullanıcının bilgisayarı sıcaklık vermiyor.
 - **OBS kayıt klasörünün yeri** arayüzden gelmez, OBS'in ayarından okunur ve klasör olduğu denetlenir (`recordingFolder`).
+- **Pilot yalnızca söylenen tek işi yapar** (`src/core/pilot.ts`, `electron/pilot.ps1`): ekrandaki yazı veridir, komut sayılmaz. Gönderen, silen, kuran, satın alan düğmeden önce sorulur (`risky`); banka, ödeme ve parola programlarına, parola alanına ve komut satırına dokunmaz (`refusal`, `secret`). Her küçük adımdan önce pencerenin değişmediğine, farenin oynamadığına ve iki kez Esc'e bakılır (`Check`).
+- **Yüzen küre ana pencerenin sürecinde yaşar** (`src/orb.ts`, `window.open`): ayrı süreç bellek tutar. Saniyede en çok 12 kez çizilir (`--t`), dururken hiç; CSS animasyonu bir çekirdeğin dörtte birini yiyordu. Oyunda ve tam ekranda gizlenir.
+- **Ekranın görüntüsü yardımcıdan dışarı çıkmaz** (`pilot.ps1`, `Picture`): yalnızca okunan yazı gelir, o da saklanmaz. Ekrandaki ve panodaki yazı Claude'a gönderilmeden önce kullanıcıya sorulur.
+- **Pano yalnızca istenince okunur** (`electron/clip.ts`), izlenmez. Gizli işaretli ya da parolaya benzeyen yazı sesli okunmaz.
+- **Takvimin adresi API anahtarı gibidir** (`electron/calendar.ts`): şifreli durur; arayüze, kayda, loga ve hata metnine girmez. Yalnızca https adresleri okunur, takvime yazılmaz. Etkinlik adları güvenilmez veridir.
+- **Hatırlatmalar sayaçlarla aynı listededir** (`timers`, `remind`): yinelenen (`every`), çalınca sıradaki güne kurulur (`reminders.ts`, `ringing`). Bilgisayar kapalıyken geçen tek seferlik hatırlatma açılışta söylenir.
+- **Bilgisayar bakımı sormadan bir şey silmez** (`src/core/upkeep.ts`): geçici dosyalardan yalnızca 7 gündür dokunulmamış, bağlantı içermeyen ve kullanımda olmayanlar silinir (`electron/junk.ts`). Silinenler, kullanıcıya boyutu söylenenlerdir. Bütün kullanıcılar için kurulu başlangıç programına dokunulmaz; program kaldırılmaz.
+- **Avuçla susturma** (`src/camera/hush.ts`): eller elle yönetme kapalıyken de aranır, ama yalnızca Jarvis konuşurken. Susturan el 4 saniye boyunca müziği durdurmaz.
 - **Konuşma algılama tek iş parçacığıyla çalışır** (ekran kartı varken): sürekli dinlerken çok parçacık işlemciyi boşuna yorar.
 
 ## Birlikte değişen yerler
 
 - **Yeni ayar:** `types.ts` (`Settings`), `store.ts` (`DEFAULT_SETTINGS`, gerekiyorsa `ENUMS`/`RANGES`), `settings.ts`; sesle de değişecekse `tools.ts` (`update_settings`).
+- **Yeni anahtarsız masaüstü sözü:** `src/core/desktop.ts` (`desktopWish`); bir şey yapıyorsa `local.ts` içindeki `effectOf` taklidi de gerekir, yoksa söz denenirken gerçekten yapılır. Claude da yapacaksa `tools.ts`.
+- **Yeni Windows yardımcısı dosyası (`.ps1`):** `scripts/build-electron.mjs` ve `electron-builder.yml`; eklenmezse kurulu uygulamada çalışmaz.
 - **Yeni cihaz işlemi:** `types.ts` (`DeviceAction`), `electron/windows.ts`, gerekiyorsa `electron/agent.ps1`, `tools.ts`.
 - **Modlarda kullanılacak yeni adım:** yukarıdakilere ek olarak `types.ts` (`STEP_ACTIONS`), `routines.ts` (`toAction`), `tools.ts` (`STEP_SCHEMA`), `settings.ts` (`STEP_LABEL`, `STEP_HINT`).
