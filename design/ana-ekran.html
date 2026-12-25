@@ -1,10 +1,9 @@
 <!doctype html><html lang="tr"><meta charset="utf-8"><title>Velmor ana ekran taslağı</title>
+<!-- Katmanlar ve kolları tasarim.md içinde anlatılır. Denemek için: ?kapak=0.5&bak=20,6&bebek=1.2 -->
 <style>
-:root{--zemin:#140929;--mor:#8B5CF6;--acik:#B9A4F5;--altin:#F2C566;--yazi:#F1ECFF;--soluk:#BDB0E2}
+:root{--zemin:#05020B;--mor:#8B5CF6;--acik:#B9A4F5;--altin:#F2C566;--yazi:#F1ECFF;--soluk:#BDB0E2}
 *{box-sizing:border-box}
 body{margin:0;width:1440px;height:900px;overflow:hidden;background:var(--zemin);color:var(--yazi);font:400 16px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;position:relative}
-canvas{position:absolute;left:0;top:0}
-#isik{width:1440px;height:900px}
 header{position:absolute;inset:0 0 auto;height:72px;padding:0 32px;display:flex;align-items:center;gap:28px}
 header b{font:400 27px/1 "Sitka Display",Georgia,serif;margin-right:auto}
 header span{display:flex;align-items:center;gap:9px;color:#DED5F8;font-size:15px}
@@ -19,81 +18,112 @@ form i{margin-left:auto;width:44px;height:44px;border-radius:50%;background:var(
 nav{position:absolute;left:0;right:0;bottom:30px;display:flex;justify-content:center;gap:54px}
 nav a{display:flex;align-items:center;gap:11px;font-size:17px;color:#E8E0FC}
 nav svg{color:var(--acik);width:24px;height:24px}
+/* ---- Katmanlar, arkadan öne ---- */
+.katman{position:absolute;inset:0;pointer-events:none}
+#zemin{background:var(--zemin)}
+/* Perdeler ekrandan geniştir: sağa sola kayınca kenarı görünmez. */
+.perde{position:absolute;left:-120px;top:0;width:1680px;height:900px}
+.parilti{position:absolute;width:var(--boy);height:var(--boy);margin:calc(var(--boy)/-2);border-radius:50%;background:#C9B4FF;box-shadow:0 0 calc(var(--boy)*3) #8B5CF6;opacity:var(--isik)}
+/* Gözün kutusu 800 x 460; gözbebeğinin ortası (360, 230). */
+#goz{position:absolute;left:360px;top:82px;width:800px;height:460px;--bak-x:0px;--bak-y:0px;--bebek:1}
+#goz>*,#goz-ic>*,#goz-bakis>*{position:absolute}
+#goz-golge{inset:-120px;background:radial-gradient(46% 42% at 48% 50%,rgb(6 2 13/.8),rgb(6 2 13/.45) 60%,transparent)}
+#goz-ic{inset:0}
+#goz-ak{left:0;top:0;width:800px;height:460px}
+#goz-bakis{left:210px;top:80px;width:300px;height:300px;transform:translate(var(--bak-x),var(--bak-y))}
+#goz-iris{left:0;top:0;width:300px;height:300px}
+#goz-bebek{left:88px;top:88px;width:124px;height:124px;border-radius:50%;background:radial-gradient(#0B0518 0 55px,rgb(11 5 24/0) 62px);transform:scale(var(--bebek))}
+/* Işık yansımasıdır: göz dönünce irisle birlikte tam kaymaz. */
+#goz-isik{left:210px;top:80px;width:300px;height:300px;transform:translate(calc(var(--bak-x)*.35),calc(var(--bak-y)*.35))}
+#goz-kapak-golge{left:0;top:92px;width:800px;height:120px;background:linear-gradient(rgb(12 5 30/.82),rgb(12 5 30/0))}
+#goz-cizgi{left:0;top:0;width:800px;height:460px;overflow:visible;fill:none;stroke:none}
 </style>
-<canvas id="isik" width="480" height="300"></canvas><canvas id="goz" width="1440" height="900"></canvas>
-<header><b>Velmor</b>
+<div id="zemin" class="katman"></div>
+<div id="perdeler" class="katman"><canvas id="perde-arka" class="perde"></canvas><canvas id="perde-orta" class="perde"></canvas><canvas id="perde-on" class="perde"></canvas></div>
+<div id="pariltilar" class="katman"></div>
+<div id="kum" class="katman"></div>
+<div id="goz">
+  <div id="goz-golge"></div>
+  <div id="goz-ic"><canvas id="goz-ak"></canvas>
+    <div id="goz-bakis"><canvas id="goz-iris"></canvas><div id="goz-bebek"></div></div>
+    <canvas id="goz-isik"></canvas><div id="goz-kapak-golge"></div></div>
+  <svg id="goz-cizgi" viewBox="0 0 800 460"><defs><linearGradient id="kapak-renk" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="730" y2="0"><stop offset="0" stop-color="#6A3FD8"/><stop offset=".45" stop-color="#D9CDFF"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs>
+    <path id="kapak-kivrim" fill="#9E74FF" fill-opacity=".95"/><path id="kapak-ust" fill="url(#kapak-renk)"/><path id="kapak-alt" fill="#C4B2FA" fill-opacity=".9"/></svg>
+</div>
+<div id="yazilar">
+<header id="ust-cubuk"><b>Velmor</b>
 <span class="kam"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg>Kamera açık</span>
 <span><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ayarlar</span></header>
-<div class="soz"><p>İyi akşamlar efendim. Antrenmana yirmi dakika var, kaçış yolu görünmüyor.</p><small>“Velmor” deyin ya da yazın</small></div>
-<form>Ne yapalım?<i><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></i></form>
-<nav><a><svg viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Atölye</a>
+<div id="soz" class="soz"><p>İyi akşamlar efendim. Antrenmana yirmi dakika var, kaçış yolu görünmüyor.</p><small>“Velmor” deyin ya da yazın</small></div>
+<form id="komut">Ne yapalım?<i id="mikrofon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></i></form>
+<nav id="kapilar"><a><svg viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Atölye</a>
 <a><svg viewBox="0 0 24 24"><path d="M6.500 7v10M3.500 9.500v5M17.500 7v10M20.500 9.500v5M6.500 12h11"/></svg>Spor</a>
 <a><svg viewBox="0 0 24 24"><path d="M12 15c-4 0-6.500-3-6.500-6.500S8.500 2.500 12 2.500s6.500 2.500 6.500 6S16 15 12 15zM12 15c1.500 2.500-1.500 4 0 6.500"/></svg>Oyunlar</a>
 <a><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>Sohbet</a></nav>
+</div>
 <script>
-let seed=11;const rnd=()=>(seed=(seed*1664525+1013904223)>>>0)/2**32;
-const TAU=Math.PI*2,mix=(a,b,t)=>a+(b-a)*t;
-// ---- Kutup ışığı: küçük tuvale çizilir, büyütülünce kendiliğinden yumuşar (hafif) ----
-{const g=isik.getContext("2d"),W=480,H=300;
- const noise=(n)=>{const v=Array.from({length:n+2},rnd);return x=>{const i=Math.floor(x),f=x-i,s=f*f*(3-2*f);return mix(v[i],v[i+1],s)}};
- const curtain=(base,amp,freq,ph,tall,colors,alpha)=>{const a=noise(200),b=noise(200);g.globalCompositeOperation="lighter";
-  for(let x=0;x<W;x++){const u=x/W;const y=base+amp*Math.sin(u*freq+ph)+amp*.45*Math.sin(u*freq*2.3+ph*2);
-   const ray=.45+.55*a(u*60)*b(u*21)*1.5, h=tall*(.55+.7*b(u*9)), edge=Math.min(1,.25+Math.abs(u-.5)*2.1);
-   const k=g.createLinearGradient(0,y-h,0,y+9);colors.forEach(([s,c,o])=>k.addColorStop(s,`rgba(${c},${o*alpha*ray*edge})`));g.fillStyle=k;g.fillRect(x,y-h,1,h+9)}};
- const mor="124,58,237",orkide="168,96,255",acik="196,164,255",lacivert="48,66,190",buz="125,211,252";
- const z=g.createLinearGradient(0,0,0,H);z.addColorStop(0,"#1C0B40");z.addColorStop(.55,"#2C1266");z.addColorStop(1,"#1A0C38");g.fillStyle=z;g.fillRect(0,0,W,H);
- g.filter="blur(3px)";
- // Perdelerin gövdesi mordur; mavi yalnızca alt kenarlarında ince bir çizgidir.
- curtain(178,20,5.2,.4,175,[[0,mor,0],[.4,mor,.5],[.82,orkide,.6],[.93,buz,.5],[1,buz,0]],.8);
- curtain(216,15,6.4,2.6,135,[[0,mor,0],[.5,mor,.5],[.84,orkide,.45],[.94,buz,.5],[1,buz,0]],.7);
- curtain(118,17,4.1,4.4,120,[[0,mor,0],[.5,mor,.5],[.88,lacivert,.6],[1,lacivert,0]],.7);
- g.filter="none";g.globalCompositeOperation="source-over";
- const f=g.createLinearGradient(0,175,0,300);f.addColorStop(0,"rgba(26,12,56,0)");f.addColorStop(.55,"rgba(26,12,56,.78)");f.addColorStop(1,"#1A0C38");g.fillStyle=f;g.fillRect(0,0,W,H);
- // Bütün ışığın kısılması: 0 parlak, 1 karanlık
- g.fillStyle="rgba(12,4,28,.27)";g.fillRect(0,0,W,H)}
-// ---- Koyuluk: ana-ekran.html?koyu=1 çok koyu, ?koyu=2 neredeyse siyah ----
-const koyu=+new URLSearchParams(location.search).get("koyu");
-if(koyu){
- // Yalnızca ışığın tepeleri kalır (üs), gerisi zemine iner. Tam boyda ve kumlayarak hesaplanır: koyu geçişte basamak görünmez.
- const {zemin,guc,us}=koyu===1?{zemin:[8,3,18],guc:.6,us:2.3}:{zemin:[3,1,7],guc:.27,us:2.4};
- const g=isik.getContext("2d"),kucuk=document.createElement("canvas");kucuk.width=480;kucuk.height=300;kucuk.getContext("2d").drawImage(isik,0,0);
- isik.width=1440;isik.height=900;g.imageSmoothingQuality="high";g.filter="blur(5px)";g.drawImage(kucuk,-12,-8,1464,916);g.filter="none";
- const im=g.getImageData(0,0,1440,900),d=im.data;
- for(let i=0;i<d.length;i+=4){const p=Math.pow(Math.max(0,d[i+2]-52)/150,us)*guc,kum=()=>Math.random()+Math.random()-.5;
-  // Işığın rengi hep mordur; mavi kenarlar da mora döner.
-  d[i]=zemin[0]+74*p+kum();d[i+1]=zemin[1]+26*p+kum();d[i+2]=zemin[2]+150*p+kum()}
- g.putImageData(im,0,0);
- document.body.style.setProperty("--zemin",`rgb(${zemin})`);
-}
-// ---- Velmor'un gözü ----
-{const g=goz.getContext("2d"),X=720,Y=312,R=128;
- const P=(dx,dy)=>`${X+dx} ${Y+dy}`;
- // Üst kenar kapağın altına girer, iki uç kapakla aynı noktada birleşir.
- const eye=new Path2D(`M${P(-326,40)}C${P(-198,-122)} ${P(-64,-145)} ${P(40,-135)}C${P(156,-117)} ${P(244,-66)} ${P(356,-75)}C${P(290,52)} ${P(140,144)} ${P(0,146)}C${P(-128,148)} ${P(-236,116)} ${P(-326,40)}Z`);
- // Gözün arkası koyudur: mor zeminde kapak çizgileri ve altın iris öne çıkar.
- const golge=["14,4,34","8,3,18","3,1,7"][koyu]??"14,4,34";
- const halo=g.createRadialGradient(X,Y,90,X,Y,450);halo.addColorStop(0,`rgba(${golge},.85)`);halo.addColorStop(.6,`rgba(${golge},.5)`);halo.addColorStop(1,`rgba(${golge},0)`);g.save();g.translate(0,Y*.32);g.scale(1,.68);g.fillStyle=halo;g.fillRect(0,-200,1440,1500);g.restore();
- // göz akı: mor, köşelere doğru koyulaşır
- const w=g.createRadialGradient(X,Y,R*.8,X,Y,330);w.addColorStop(0,"#6B40D6");w.addColorStop(.45,"#43249A");w.addColorStop(1,"#1D1046");g.fillStyle=w;g.fill(eye);
- g.save();g.clip(eye);
- for(let i=0;i<150;i++){const a=rnd()*TAU,r1=R*(1.04+rnd()*.1),r2=r1+30+rnd()*130;g.strokeStyle=`rgba(185,164,245,${.05+rnd()*.13})`;g.lineWidth=.8+rnd();g.beginPath();g.moveTo(X+Math.cos(a)*r1,Y+Math.sin(a)*r1);g.lineTo(X+Math.cos(a)*r2,Y+Math.sin(a)*r2);g.stroke()}
- // iris
+"use strict";
+let tohum=11;const rnd=()=>(tohum=(tohum*1664525+1013904223)>>>0)/2**32;
+const TAU=Math.PI*2,mix=(a,b,t)=>a+(b-a)*t,el=(id)=>document.getElementById(id);
+const tuval=(id,w,h)=>{const c=el(id);c.width=w;c.height=h;return c.getContext("2d")};
+
+// ---- Kutup ışığı: üç perde, küçük tuvale bir kez çizilir; hareket ettirmek için yeniden çizmek gerekmez ----
+/** Kullanıcı iki koyuluğun ortasını seçti; guc ışığın gücü, us büyüdükçe yalnızca tepeler kalır. */
+const KOYULUK={guc:1.3,us:3.2};
+const noise=(n)=>{const v=Array.from({length:n+2},rnd);return x=>{x=Math.abs(x);const i=Math.floor(x),f=x-i;return mix(v[i],v[i+1],f*f*(3-2*f))}};
+function perde(id,{taban,dalga,sik,faz,boy,guc}){
+ const W=560,H=300,a=noise(200),b=noise(200),c=document.createElement("canvas");c.width=W;c.height=H;const k=c.getContext("2d");k.filter="blur(3px)";
+ for(let x=0;x<W;x++){const u=(x-40)/480,y=taban+dalga*Math.sin(u*sik+faz)+dalga*.45*Math.sin(u*sik*2.3+faz*2);
+  const isin=.45+.55*a(u*60)*b(u*21)*1.5,h=boy*(.55+.7*b(u*9)),kenar=Math.min(1,.25+Math.abs(u-.5)*2.1);
+  const f=k.createLinearGradient(0,y-h,0,y+9);[[0,0],[.45,.55],[.84,1],[.95,.7],[1,0]].forEach(([s,o])=>f.addColorStop(s,`rgba(255,255,255,${Math.min(1,o*isin*kenar*guc)})`));k.fillStyle=f;k.fillRect(x,y-h,1,h+9)}
+ const g=tuval(id,W,H),im=k.getImageData(0,0,W,H),d=im.data;
+ // Üs yalnızca ışığın tepelerini bırakır; renk hep aynı mordur, değişen saydamlıktır.
+ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i+=4){const son=1-clamp((y-175)/80);d[i]=128;d[i+1]=48;d[i+2]=255;d[i+3]=255*Math.pow(d[i+3]/255,KOYULUK.us)*KOYULUK.guc*1.05*son+rnd()-.5}
+ g.putImageData(im,0,0)}
+function clamp(x){return Math.min(1,Math.max(0,x))}
+perde("perde-orta",{taban:178,dalga:20,sik:5.2,faz:.4,boy:175,guc:1.05});
+perde("perde-on",{taban:216,dalga:15,sik:6.4,faz:2.6,boy:135,guc:.86});
+perde("perde-arka",{taban:118,dalga:17,sik:4.1,faz:4.4,boy:120,guc:.8});
+
+// ---- Parıltılar: her biri ayrı öğe; --isik parlaklığı, --boy büyüklüğüdür ----
+for(let i=0;i<34;i++){const x=rnd()*1440,y=30+rnd()*560;if(Math.abs(x-720)<400&&y>70&&y<540)continue;
+ const p=document.createElement("i");p.className="parilti";p.style.cssText=`left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--boy:${(1.3+rnd()*1.7).toFixed(1)}px;--isik:${(.12+rnd()*.38).toFixed(2)}`;el("pariltilar").append(p)}
+// ---- Kumlama: koyu geçişlerde basamak görünmesin ----
+{const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d"),im=g.createImageData(256,256);for(let i=0;i<im.data.length;i+=4){im.data.set([170,120,255,Math.random()*4.500],i)}g.putImageData(im,0,0);el("kum").style.background=`url(${c.toDataURL()})`}
+
+// ---- Göz ----
+tohum=77;
+{const g=tuval("goz-ak",1600,920);g.scale(2,2);const X=360,Y=230,R=128;
+ const w=g.createRadialGradient(X,Y,R*.8,X,Y,330);w.addColorStop(0,"#6B40D6");w.addColorStop(.45,"#43249A");w.addColorStop(1,"#1D1046");g.fillStyle=w;g.fillRect(0,0,800,460);
+ for(let i=0;i<150;i++){const a=rnd()*TAU,r1=R*(1.04+rnd()*.1),r2=r1+30+rnd()*130;g.strokeStyle=`rgba(185,164,245,${.05+rnd()*.13})`;g.lineWidth=.8+rnd();g.beginPath();g.moveTo(X+Math.cos(a)*r1,Y+Math.sin(a)*r1);g.lineTo(X+Math.cos(a)*r2,Y+Math.sin(a)*r2);g.stroke()}}
+{const g=tuval("goz-iris",600,600);g.scale(2,2);const X=150,Y=150,R=128;
  g.fillStyle="#150A2E";g.beginPath();g.arc(X,Y,R+9,0,TAU);g.fill();
  const ir=g.createRadialGradient(X,Y,40,X,Y,R);ir.addColorStop(0,"#FFE9B4");ir.addColorStop(.3,"#F2C566");ir.addColorStop(.68,"#B87A2A");ir.addColorStop(1,"#3B1E3F");g.fillStyle=ir;g.beginPath();g.arc(X,Y,R,0,TAU);g.fill();
- for(let i=0;i<620;i++){const a=rnd()*TAU,wob=(rnd()-.5)*.09,r1=50+rnd()*26,r2=R*(.7+rnd()*.29),dark=rnd()<.52;g.strokeStyle=dark?`rgba(70,30,40,${.12+rnd()*.32})`:`rgba(255,236,180,${.1+rnd()*.4})`;g.lineWidth=.6+rnd()*1.3;g.beginPath();g.moveTo(X+Math.cos(a)*r1,Y+Math.sin(a)*r1);g.quadraticCurveTo(X+Math.cos(a+wob)*(r1+r2)/2,Y+Math.sin(a+wob)*(r1+r2)/2,X+Math.cos(a)*r2,Y+Math.sin(a)*r2);g.stroke()}
- const pu=g.createRadialGradient(X,Y,44,X,Y,62);pu.addColorStop(0,"#0B0518");pu.addColorStop(.75,"#0B0518");pu.addColorStop(1,"rgba(11,5,24,0)");g.fillStyle=pu;g.beginPath();g.arc(X,Y,62,0,TAU);g.fill();
- // kutup ışığının gözdeki yansıması
- g.save();g.beginPath();g.arc(X,Y,R-6,0,TAU);g.clip();g.filter="blur(5px)";g.lineCap="round";
- for(const [c,l,o,r]of[["190,230,255",11,.34,92]]){g.strokeStyle=`rgba(${c},${o})`;g.lineWidth=l;g.beginPath();g.arc(X,Y+6,r,Math.PI*1.18,Math.PI*1.5);g.stroke()}g.restore();
- g.filter="none";g.fillStyle="#fff";g.beginPath();g.ellipse(X-34,Y-40,14,10,-.7,0,TAU);g.fill();g.fillStyle="rgba(255,255,255,.55)";g.beginPath();g.arc(X+30,Y+31,4,0,TAU);g.fill();
- // üst kapağın gölgesi
- const sh=g.createLinearGradient(0,Y-138,0,Y-30);sh.addColorStop(0,"rgba(12,5,30,.82)");sh.addColorStop(1,"rgba(12,5,30,0)");g.fillStyle=sh;g.fillRect(X-340,Y-150,680,150);g.restore();
- // kapak çizgileri: üstte kalın, uçlarda incelir; dışarıda kanat gibi açılan iki tel
- const blade=(d,c)=>{g.fillStyle=c;g.fill(new Path2D(d))};
- const top=g.createLinearGradient(X-330,0,X+370,0);top.addColorStop(0,"#6A3FD8");top.addColorStop(.45,"#D9CDFF");top.addColorStop(1,"#8B5CF6");
- const T=(dx,dy)=>`${X+dx} ${Y+dy}`;
- blade(`M${T(-336,46)}C${T(-206,-128)} ${T(-64,-152)} ${T(40,-142)}C${T(156,-126)} ${T(246,-72)} ${T(372,-78)}C${T(250,-50)} ${T(156,-108)} ${T(40,-128)}C${T(-64,-138)} ${T(-196,-116)} ${T(-336,46)}Z`,top);
- blade(`M${T(-250,-62)}C${T(-140,-186)} ${T(20,-204)} ${T(140,-168)}C${T(230,-140)} ${T(310,-116)} ${T(420,-134)}C${T(306,-104)} ${T(226,-130)} ${T(136,-160)}C${T(20,-196)} ${T(-136,-178)} ${T(-250,-62)}Z`,"rgba(158,116,255,.95)");
- blade(`M${T(-262,98)}C${T(-180,152)} ${T(-90,164)} ${T(6,160)}C${T(150,152)} ${T(284,66)} ${T(352,-52)}C${T(300,78)} ${T(152,168)} ${T(6,170)}C${T(-92,172)} ${T(-186,160)} ${T(-262,98)}Z`,"rgba(196,178,250,.9)");
-}
+ // Lifler ortaya doğru uzar: gözbebeği küçülünce altında boşluk kalmaz.
+ for(let i=0;i<620;i++){const a=rnd()*TAU,wob=(rnd()-.5)*.09,r1=34+rnd()*42,r2=R*(.7+rnd()*.29);g.strokeStyle=rnd()<.52?`rgba(70,30,40,${.12+rnd()*.32})`:`rgba(255,236,180,${.1+rnd()*.4})`;g.lineWidth=.6+rnd()*1.3;g.beginPath();g.moveTo(X+Math.cos(a)*r1,Y+Math.sin(a)*r1);g.quadraticCurveTo(X+Math.cos(a+wob)*(r1+r2)/2,Y+Math.sin(a+wob)*(r1+r2)/2,X+Math.cos(a)*r2,Y+Math.sin(a)*r2);g.stroke()}}
+{const g=tuval("goz-isik",600,600);g.scale(2,2);const X=150,Y=150;
+ g.save();g.beginPath();g.arc(X,Y,122,0,TAU);g.clip();g.filter="blur(10px)";g.lineCap="round";g.strokeStyle="rgba(214,190,255,.3)";g.lineWidth=11;g.beginPath();g.arc(X,Y+6,92,Math.PI*1.18,Math.PI*1.5);g.stroke();g.restore();
+ g.fillStyle="#fff";g.beginPath();g.ellipse(X-34,Y-40,14,10,-.7,0,TAU);g.fill();g.fillStyle="rgba(255,255,255,.55)";g.beginPath();g.arc(X+30,Y+31,4,0,TAU);g.fill()}
+
+// Kapak: her biçimin açık ve kapalı hâli aynı sayıda noktadır; aradaki her an bunların karışımıdır.
+const BICIM={
+ ic:[[-326,40,-198,-122,-64,-145,40,-135,156,-117,244,-66,356,-75,290,52,140,144,0,146,-128,148,-236,116,-326,40],
+     [-326,40,-230,112,-100,143,40,140,164,134,290,46,356,-75,290,52,140,144,0,146,-128,148,-236,116,-326,40]],
+ ust:[[-336,46,-206,-128,-64,-152,40,-142,156,-126,246,-72,372,-78,250,-50,156,-108,40,-128,-64,-138,-196,-116,-336,46],
+      [-336,46,-236,122,-104,148,40,144,166,138,296,46,372,-78,300,62,168,152,40,158,-104,162,-242,136,-336,46]],
+ kivrim:[[-250,-62,-140,-186,20,-204,140,-168,230,-140,310,-116,420,-134,306,-104,226,-130,136,-160,20,-196,-136,-178,-250,-62],
+         [-250,-34,-140,-126,20,-136,140,-108,230,-88,310,-84,420,-122,306,-72,226,-78,136,-100,20,-128,-136,-118,-250,-34]],
+ alt:[[-262,98,-180,152,-90,164,6,160,150,152,284,66,352,-52,300,78,152,168,6,170,-92,172,-186,160,-262,98]]};
+const yol=(ad,t)=>{const [a,b=a]=BICIM[ad];const p=a.map((v,i)=>(mix(v,b[i],t)+(i%2?230:360)).toFixed(1));let d=`M${p[0]} ${p[1]}`;for(let i=2;i<p.length;i+=6)d+=`C${p.slice(i,i+6).join(" ")}`;return d+"Z"};
+/** Hareketin kolları. Animasyon yalnızca bunları ve katmanların transform/opacity değerini değiştirir. */
+window.velmor={
+ /** 0 açık, 1 kapalı */
+ kapak(t){t=clamp(t);el("goz-ic").style.clipPath=`path("${yol("ic",t)}")`;el("goz-ic").style.opacity=Math.min(1,(1-t)*10);for(const ad of["ust","kivrim","alt"])el("kapak-"+ad).setAttribute("d",yol(ad,t));el("goz-kapak-golge").style.transform=`translateY(${t*190}px)`},
+ /** Bakış, piksel: x en çok ±70, y en çok ±26 */
+ bak(x,y){const s=el("goz").style;s.setProperty("--bak-x",Math.max(-70,Math.min(70,x))+"px");s.setProperty("--bak-y",Math.max(-26,Math.min(26,y))+"px")},
+ /** Gözbebeğinin büyüklüğü: 0,7 aydınlık, 1 olağan, 1,3 ilgili */
+ bebek(k){el("goz").style.setProperty("--bebek",Math.max(.7,Math.min(1.3,k)))}};
+velmor.kapak(0);
+const q=new URLSearchParams(location.search);
+if(q.has("kapak"))velmor.kapak(+q.get("kapak"));if(q.has("bak"))velmor.bak(...q.get("bak").split(",").map(Number));if(q.has("bebek"))velmor.bebek(+q.get("bebek"));
 </script></html>
