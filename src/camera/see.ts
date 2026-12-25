@@ -1,5 +1,6 @@
 /** Kameradan gelen ham sonuçları anlamlandırır: yüz ifadesi, hareket ve odadaki eşyalar. */
 import { lang, locale, t, translated, upperFirst } from "../i18n";
+import type { Box } from "./hands";
 
 // ---- Yüz ifadesi ----
 
@@ -297,8 +298,8 @@ export class Usual {
   constructor(private readonly width: number, height: number, private readonly cell = { width: 8, height: 5 }) {
     this.cells = new Float32Array(Math.floor(width / cell.width) * Math.floor(height / cell.height));
   }
-  /** Alışılmamış kıpırtı görülen parçaların sayısı */
-  update(before: Uint8Array, now: Uint8Array): number {
+  /** Alışılmamış kıpırtı görülen parçaların sayısı. `share`: önceki bakıştan beri geçen süre / iki karenin arası; sık bakınca alışkanlık hızlanmasın. */
+  update(before: Uint8Array, now: Uint8Array, share = 1): number {
     const { cells, cell, width } = this;
     const columns = Math.floor(width / cell.width);
     const n = Math.min(before.length, now.length);
@@ -312,7 +313,7 @@ export class Usual {
       for (let y = 0; y < cell.height; y++) for (let x = 0; x < cell.width; x++) if (Math.abs(now[from + y * width + x]! - before[from + y * width + x]! - shift) > 18) moved++;
       moved /= cell.width * cell.height;
       if (moved > cells[c]! * 2 + 0.25) fresh++;
-      cells[c]! += (moved - cells[c]!) * 0.05;
+      cells[c]! += (moved - cells[c]!) * 0.05 * share;
     }
     return fresh;
   }
@@ -367,23 +368,85 @@ export const THINGS: Record<string, string> = {
 const FURNITURE = new Set(["chair", "couch", "bed", "dining table", "tv", "refrigerator", "oven", "sink", "toilet"]);
 const NUMBER = ["", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on"];
 
+/** Sorunca bakılan yer: oda, eldeki eşya, masa */
+export type Look = "room" | "held" | "desk";
+export interface Glance {
+  things: (Found & { box?: Box })[];
+  /** Görülen ellerin yeri */
+  hands: Box[];
+}
+
 /** Birkaç karenin ortak sonucu: tek karede bir an görünen yanlış okuma söylenmez. */
-export function describeRoom(frames: Found[][]): string {
+function countOf(frames: Found[][], wanted: (label: string) => boolean): string[] {
   const counts = new Map<string, number[]>();
   frames.forEach((frame, i) => {
     for (const { label, score } of frame) {
-      if (score < 0.4 || !THINGS[label]) continue;
+      if (score < 0.4 || !THINGS[label] || !wanted(label)) continue;
       const row = counts.get(label) ?? counts.set(label, Array(frames.length).fill(0)).get(label)!;
       row[i]!++;
     }
   });
-  const items = [...counts]
+  return [...counts]
     .map(([label, row]) => ({ label, count: [...row].sort((a, b) => b - a)[Math.floor(frames.length / 3)] ?? 0 }))
     .filter((x) => x.count > 0)
     .sort((a, b) => Number(FURNITURE.has(b.label)) - Number(FURNITURE.has(a.label)) || b.count - a.count)
     .map(({ label, count }) => (lang() === "tr" ? `${NUMBER[count] ?? count} ${THINGS[label]}` : `${count > 1 ? `${count} × ` : ""}${t(THINGS[label]!)}`));
+}
+const listed = (items: string[]) => new Intl.ListFormat(locale()).format(items);
+
+export function describeRoom(frames: Found[][]): string {
+  const items = countOf(frames, () => true);
   if (!items.length) return t("Tanıdığım bir eşya göremedim. Kamerayı odaya çevirip ışığı artırınca yeniden deneyin.");
-  return upperFirst(t`${new Intl.ListFormat(locale()).format(items)} görüyorum.`);
+  return upperFirst(t`${listed(items)} görüyorum.`);
+}
+
+/** Masanın üstünde durabilenler */
+const ON_DESK = new Set(["laptop", "keyboard", "mouse", "remote", "cell phone", "book", "vase", "potted plant", "bottle", "cup", "wine glass", "bowl", "backpack", "handbag", "teddy bear", "sports ball", "scissors"]);
+
+/** Masadakileri sayar, yargıda bulunmaz: kağıt ve kabloyu görmeyen model dağınık masaya "toplu" derdi. */
+export function describeDesk(frames: Found[][]): string {
+  const items = countOf(frames, (label) => ON_DESK.has(label));
+  if (items.length) return `${upperFirst(t`Masada ${listed(items)} görüyorum.`)} ${t("Kağıt, kalem ve kablo gibi şeyleri seçemiyorum; dağınık mı, ona siz karar verin.")}`;
+  if (countOf(frames, (label) => label === "dining table").length) return t("Masanızı görüyorum ama üstündekileri seçemedim. Işığı artırıp tekrar sorun.");
+  return t("Masanızı göremiyorum. Kamerayı masaya çevirip tekrar sorun.");
+}
+
+/** Elde tutulabilecek, ama eşya modelinin elin kendisini benzettiği türler: bunlar ancak çok emin olunca söylenir. */
+const HAND_LIKE = new Set(["tie", "teddy bear", "sports ball"]);
+
+/** Ele değen eşya. Emin olunmayan söylenir ama "olabilir" diye; tanınmayan uydurulmaz. */
+export function describeHeld(frames: Glance[]): string {
+  const seen = frames.filter((f) => f.hands.length);
+  if (seen.length * 2 < frames.length || !seen.length) return t("Elinizi göremiyorum. Elinizdekini kameraya doğru kaldırıp tekrar sorun.");
+  const scores = new Map<string, number>();
+  for (const { things, hands } of seen) {
+    const best = new Map<string, number>();
+    for (const { label, score, box } of things) {
+      if (!box || !THINGS[label] || label === "person" || FURNITURE.has(label) || !hands.some((h) => holds(h, box))) continue;
+      best.set(label, Math.max(best.get(label) ?? 0, score));
+    }
+    for (const [label, score] of best) scores.set(label, (scores.get(label) ?? 0) + score / seen.length);
+  }
+  const [label, score] = [...scores].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  const name = label && t(THINGS[label]!);
+  if (score >= (HAND_LIKE.has(label) ? 0.7 : 0.5)) return lang() === "tr" ? `Elinizde bir ${name} görüyorum.` : t`Elinizde ${name} görüyorum.`;
+  if (score >= 0.33 && !HAND_LIKE.has(label)) return t`Emin değilim, elinizdeki ${name} olabilir.`;
+  return t("Elinizi görüyorum ama elinizde tanıdığım bir eşya yok.");
+}
+
+/** Elin noktalarını çevreleyen kutu */
+export function boxOf(hand: readonly { x: number; y: number }[]): Box {
+  const [xs, ys] = [hand.map((p) => p.x), hand.map((p) => p.y)];
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+/** Eşya ele değiyor mu? Elin arkasındaki büyük şeyler elde değildir. */
+function holds(hand: Box, thing: Box): boolean {
+  const [dx, dy] = [hand.width * 0.2, hand.height * 0.2];
+  const across = Math.min(hand.x + hand.width + dx, thing.x + thing.width) - Math.max(hand.x - dx, thing.x);
+  const down = Math.min(hand.y + hand.height + dy, thing.y + thing.height) - Math.max(hand.y - dy, thing.y);
+  return across > 0 && down > 0 && thing.width * thing.height < hand.width * hand.height * 6;
 }
 
 // ---- Kamera seçimi ----

@@ -45,6 +45,30 @@ describe("ışıklı el", () => {
     expect(last().x).toBe(1);
   });
 
+  it("kareler yetişmeyince yalnızca dış hattı çizer, ekran kapanana kadar öyle kalır", () => {
+    const plain = () => (draws.mock.calls.at(-1)![2] as { sade: boolean }).sade;
+    const run = (lights: LightHands, from: number, gap: number, frames: number) => {
+      for (let i = 0; i < frames; i++) lights.draw(g, [hand(0)], from + i * gap);
+    };
+    const lights = new LightHands();
+    run(lights, 0, 16.6, 120);
+    // Tek bir takılma ve el yokken geçen süre yavaşlık değildir.
+    lights.draw(g, [hand(0)], 2100);
+    run(lights, 9000, 16.6, 60);
+    expect(plain()).toBe(false);
+    run(lights, 20_000, 34, 90);
+    expect(plain()).toBe(true);
+    run(lights, 23_000, 16.6, 200);
+    expect(plain()).toBe(true);
+    lights.clear();
+    run(lights, 30_000, 16.6, 60);
+    expect(plain()).toBe(false);
+    // Ana ekrandaki el bilerek seyrek çizilir.
+    const seldom = new LightHands(0, false);
+    run(seldom, 0, 34, 90);
+    expect(plain()).toBe(false);
+  });
+
   it("noktaları eksik el (fare) çizilmez", () => {
     expect(new LightHands().draw(g, [hand(0, { points: [] })], 0)).toBe(false);
     expect(draws).not.toHaveBeenCalled();

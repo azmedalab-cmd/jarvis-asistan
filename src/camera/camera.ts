@@ -7,7 +7,7 @@ import { Gaze, type GazePoint, type HeadSeen } from "./gaze";
 import type { LitHand } from "./light";
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { Hush } from "./hush";
-import { describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Found } from "./see";
+import { boxOf, describeDesk, describeHeld, describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Glance, type Look as Glancing } from "./see";
 import { BodyTrack, Lips, StageHands, type StageFrame, type StageWants } from "./stage";
 import { postureOf, typical, type Posture } from "./posture";
 import { StudioHands, type StudioFrame } from "./studio";
@@ -76,6 +76,8 @@ const SEEK_MS = 260;
 const SEEK_FAST_MS = 130;
 /** Kıpırtı alışılmış olandan farklı değilse (nefes, yazı yazma) el bu aralıkla aranır; kaçan el yine de bulunsun. */
 const SEEK_CALM_MS = 1000;
+/** Sakinken birden alışılmamış bir kıpırtı başlayınca kısa süre art arda aranır: kalkan el ilk bakışta henüz yarıda ya da bulanık olabilir. */
+const SEEK_RISE = { ms: 60, lasts: 700, calm: 1000 };
 /** Görünen ama kullanılmayan el (masada, çenede) */
 const IDLE_HAND_MS = 260;
 /** Açık ele ikinci elin katılıp katılmadığına bu aralıkla bakılır. */
@@ -207,13 +209,16 @@ export class Camera {
   private stirredAt = -Infinity;
   /** Alışılmamış bir kıpırtı (kalkan el gibi) */
   private freshAt = -Infinity;
+  /** Sakinlikten sonraki ilk alışılmamış kıpırtı */
+  private roseAt = -Infinity;
   /** Kişinin gittiği ya da oyunun başladığı an; modeller bundan bir süre sonra bellekten çıkar. */
   private idleAt = Infinity;
   private dozing = false;
   private desk: { label: string; box: Box; at: number }[] = [];
   private deskAt = -Infinity;
   private deskKnown = false;
-  private scan?: { frames: Found[][]; done(r: ActionResult): void };
+  /** Soruyla başlayan bakış. `hands`: eldeki sorulunca, son görülen ellerin yeri */
+  private scan?: { of: Glancing; frames: Glance[]; hands?: Box[]; done(r: ActionResult): void };
   private guard?: Guard;
   private presence = new Presence(0);
   private seat = new Seat(0);
@@ -529,7 +534,8 @@ export class Camera {
       return ok(t("Buyurun, buradasınız. Yarım dakika sonra kendim kaldırırım."));
     }
     if (this.state !== "on") return no(t("Kamera kapalı. Önce “kamerayı aç” deyin."));
-    if (value === "scan") return this.look();
+    if (value === "scan") return this.look("room");
+    if (value === "held" || value === "desk") return this.look(value);
     if (value === "face") {
       const fresh = await this.freshFace(6000);
       if (!fresh) return no(t("Yüzünüzü göremiyorum. Kameraya biraz daha dönük oturun."));
@@ -554,7 +560,7 @@ export class Camera {
     return ready();
   }
 
-  private look(): Promise<ActionResult> {
+  private look(of: Glancing): Promise<ActionResult> {
     this.scan?.done(no(t("Tarama yeniden başladı.")));
     return new Promise((resolve) => {
       const timer = setTimeout(() => finish(no(t("Oda taranamadı. Tekrar deneyin."))), 45_000);
@@ -563,7 +569,8 @@ export class Camera {
         this.scan = undefined;
         resolve(r);
       };
-      this.scan = { frames: [], done: finish };
+      this.scan = { of, frames: [], done: finish };
+      if (of === "held") this.eyes.hands.load().catch((e: Error) => finish(no(e.message)));
       this.eyes.things.load().catch((e: Error) => finish(no(e.message)));
     });
   }
@@ -832,10 +839,15 @@ export class Camera {
    */
   private due(eye: Eye, now: number): Look[] {
     const near = now - this.handAt < 1500;
-    const stirred = now - this.stirredAt < 1500;
+    const stirred = now - Math.max(this.stirredAt, this.freshAt) < 1500;
     // Arkada oyun açıkken de kullanıcının önündeki ekran çalışır; oyuna dönülünce durur.
     if (this.stage && (this.pace !== "game" || document.hasFocus())) return this.staged(this.stage, eye, now);
     if (eye.model === "body") return this.stage ? [] : this.pose(eye, now);
+    if (this.scan?.of === "held" && !this.studio && (eye.model === "hands" || eye.model === "hand")) {
+      if (eye.model === "hand" || !eye.loaded || now - this.handSentAt < 200) return [];
+      this.handSentAt = now;
+      return ["hands"];
+    }
     if (this.pace === "game") return this.glance(eye, now);
     if (this.dozing && !this.idle) this.wake();
     const tracked = this.studio ? this.studio.hands.count === 1 : this.hands.solo;
@@ -1007,6 +1019,7 @@ export class Camera {
     // Susturmak isteyen el beklemesin; konuşma bitince seyrekleşir.
     if (near && this.hushing) return HUSH_LOOK_MS;
     if (near) return this.handState === "none" && now > this.pairUntil ? IDLE_HAND_MS : 25;
+    if (now - this.roseAt < SEEK_RISE.lasts) return SEEK_RISE.ms * this.slow;
     if (now - this.freshAt > 1500 && !this.hushing) return SEEK_CALM_MS * this.slow;
     return now - this.movedAt < 800 ? SEEK_FAST_MS * this.slow : SEEK_MS * this.slow;
   }
@@ -1034,8 +1047,9 @@ export class Camera {
     if (this.state !== "on") return;
     const before = this.text;
     if (s.head) this.gazing.see(s.head, (this.trailAt = performance.now()));
+    if (s.fresh) this.rose(s.at);
     if (s.motion !== undefined) {
-      const done = this.moved(s.motion, s.fresh ?? 0, s.at);
+      const done = this.moved(s.motion, s.at);
       // Ortak ekranda eller, masada olup olmamanın sorulmasını beklemez.
       if (!this.stage) await done;
     }
@@ -1052,8 +1066,9 @@ export class Camera {
     }
     if (s.things) {
       if (this.scan) {
-        this.scan.frames.push(s.things);
-        if (this.scan.frames.length >= SCAN_FRAMES) this.scan.done(ok(describeRoom(this.scan.frames)));
+        const { of, frames, hands } = this.scan;
+        if (of !== "held" || hands) frames.push({ things: s.things, hands: hands ?? [] });
+        if (frames.length >= SCAN_FRAMES) this.scan.done(ok(of === "held" ? describeHeld(frames) : (of === "desk" ? describeDesk : describeRoom)(frames.map((f) => f.things))));
       }
       const seen = s.things.filter((x) => (x.label === "keyboard" || x.label === "mouse") && x.score > 0.4).map(({ label, box }) => ({ label, box, at: s.at }));
       this.desk = [...seen, ...this.desk.filter((d) => s.at - d.at < DESK_KEEP_MS && !seen.some((x) => x.label === d.label))];
@@ -1066,14 +1081,20 @@ export class Camera {
       this.posing?.push(posture);
       this.postures.forEach((fn) => fn(posture));
     }
+    if (s.hands && this.scan) this.scan.hands = s.hands.map(boxOf);
     if (this.stage) this.present(this.stage, s);
-    else if (s.hands) await this.follow(s.hands, s);
+    // Elindekini gösteren kişi o sırada bilgisayarı yönetmiyordur.
+    else if (s.hands && (this.studio || this.scan?.of !== "held")) await this.follow(s.hands, s);
     if (this.text !== before) this.changed();
   }
 
-  private async moved(motion: number, fresh: number, at: number): Promise<void> {
+  private rose(at: number): void {
+    if (at - this.freshAt > SEEK_RISE.calm) this.roseAt = at;
+    this.freshAt = at;
+  }
+
+  private async moved(motion: number, at: number): Promise<void> {
     if (motion > STIR) this.stirredAt = at;
-    if (fresh) this.freshAt = at;
     if (motion > MOVING) {
       this.movedAt = at;
       this.seat.moved(at);

@@ -1,3 +1,4 @@
+import { VELMOR } from "../camera/isikli-el";
 import { signOf, type Sign } from "./isaret";
 import { between, clamp, leading, pick, Round, type Hand, type Input, type Random, type Skill, type Vec } from "./kit";
 import { DEMO, go, hand as drawHand, handAt, type Shape } from "./ogret";
@@ -247,7 +248,7 @@ const sign: Maker = ({ random, width }) => {
       return held >= HOLD_S;
     },
     draw(g) {
-      handAt(g, width / 2, 0.69, 0.24, want.shape, "#a9e6fb");
+      handAt(g, width / 2, 0.69, 0.24, want.shape, VELMOR);
       g.strokeStyle = "#7deda0";
       g.lineWidth = 0.014;
       g.beginPath();

@@ -205,7 +205,10 @@ export class VelmorEye implements Figure {
   step(phase: Phase, level: number, working: boolean, passed: number, still = false): boolean {
     const dt = Math.max(0, passed);
     const { now } = this;
-    const quiet = phase === "off" || phase === "lost";
+    // Mikrofon kapalıyken de kamera açıksa göz kullanıcıya bakar, ama kırpmaz: kişi kıpırdamıyorsa çizim durulabilsin.
+    // Kopan mikrofonda ortada durur.
+    const calm = phase === "off" || phase === "lost";
+    const quiet = phase === "lost" || (calm && !this.gaze);
     const to = MOOD[phase];
     const ease = Math.min(1, dt * 7);
     let far = this.flash;
@@ -220,7 +223,7 @@ export class VelmorEye implements Figure {
       this.clock += dt;
       this.angle = (this.angle + dt * (working ? 1.1 : now.spin)) % TURN;
       this.blink = Math.max(0, this.blink - dt / BLINK_SECONDS);
-      if (!quiet && this.clock > this.nextBlink) {
+      if (!calm && this.clock > this.nextBlink) {
         this.blink = 1;
         this.nextBlink = this.clock + 3 + Math.random() * 6;
       }
@@ -231,7 +234,7 @@ export class VelmorEye implements Figure {
     const [dx, dy] = [clamp(aim.x, -1, 1) - this.x, clamp(aim.y, -1, 1) - this.y];
     this.x += dx * Math.min(1, dt * 5);
     this.y += dy * Math.min(1, dt * 5);
-    return quiet && !working && !this.blink && Math.max(far, Math.abs(dx), Math.abs(dy)) < 0.003 && this.level < 0.01;
+    return calm && !working && !this.blink && Math.max(far, Math.abs(dx), Math.abs(dy)) < 0.003 && this.level < 0.01;
   }
 
   draw(g: CanvasRenderingContext2D, width: number, height: number): void {
