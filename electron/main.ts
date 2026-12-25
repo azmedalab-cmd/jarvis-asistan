@@ -412,7 +412,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => {});
 
   void app.whenReady().then(() => {
-    const allowed = new Set(["media", "speaker-selection", "clipboard-sanitized-write", "persistent-storage"]);
+    const allowed = new Set(["media", "speaker-selection", "clipboard-sanitized-write", "persistent-storage", "screen-wake-lock"]);
     session.defaultSession.setPermissionRequestHandler((wc, permission, done) =>
       done(wc.getURL().startsWith(`${ORIGIN}/`) && allowed.has(permission)),
     );
