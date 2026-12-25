@@ -222,7 +222,7 @@ export class Spor {
     return {
       id: task.id, resting: stage === "rest", paused, count, amount: task.amount, set: task.done + 1, sets: task.sets, setsLeft: sets, rest: Math.max(0, Math.ceil(left / 1000)),
       next: tasks.slice(tasks.indexOf(task) + 1).filter((t) => t.done < t.sets).map((t) => t.id),
-      seen: !this.blind && !!verdict && verdict.state !== "away", fault: verdict?.faults[0]?.text ?? "", hint: verdict?.hint ?? "", reps: verdict?.reps ?? 0, clean: verdict?.clean ?? 0, tip: this.tip,
+      blind: this.blind, seen: !this.blind && !!verdict && verdict.state !== "away", fault: verdict?.faults[0]?.text ?? "", hint: verdict?.hint ?? "", reps: verdict?.reps ?? 0, clean: verdict?.clean ?? 0, tip: this.tip,
     };
   }
 

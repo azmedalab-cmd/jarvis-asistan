@@ -44,6 +44,7 @@ export interface StageDeps {
 }
 
 const PHONE = "Spor, oyun ve boyama yalnızca bilgisayardaki uygulamada çalışır";
+const BLIND = "Kamera kapalı, bu yüzden göremiyor ve sayamıyorum. Modelle birlikte yapın, bitince “set bitti” deyin.";
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} ve ${names.at(-1)}` : (names[0] ?? ""));
 const clamp = (n: number, [min, max]: readonly [number, number]) => Math.min(max, Math.max(min, n));
 
@@ -132,6 +133,7 @@ async function spor(wish: Extract<StageWish, { to: "spor" }>, deps: StageDeps, s
       return sir(`Programda ${moveName(id)} artık ${item.sets} set, ${amountOf(id, item.amount)}`);
     }
     case "count": {
+      if (now?.blind && !wish.today && !now.resting) return BLIND;
       if (now && !wish.today && !now.resting) return `${amountOf(now.id, now.count)}.${now.reps > now.clean && now.reps > 2 ? ` ${now.clean} tanesi temiz.` : ""}`;
       return sir(doneToday(saved, date, wish.id));
     }
@@ -140,7 +142,8 @@ async function spor(wish: Extract<StageWish, { to: "spor" }>, deps: StageDeps, s
       const more = now.next.length ? ` Sonra ${list(now.next.map(moveName))} var.` : "";
       if (now.resting) return `${now.rest} saniye dinlenme kaldı. Toplam ${now.setsLeft} set var.${more}`;
       const after = now.setsLeft - 1;
-      return `Bu sette ${amountOf(now.id, Math.max(0, now.amount - now.count))} kaldı. ${after ? `Ardından ${after} set daha var.` : "Bu son set."}${more}`;
+      const here = now.blind ? `Bu set ${amountOf(now.id, now.amount)}.` : `Bu sette ${amountOf(now.id, Math.max(0, now.amount - now.count))} kaldı.`;
+      return `${here} ${after ? `Ardından ${after} set daha var.` : "Bu son set."}${more}`;
     }
     case "form":
       return now ? form(now) : none();
@@ -157,6 +160,8 @@ async function spor(wish: Extract<StageWish, { to: "spor" }>, deps: StageDeps, s
     }
     case "skip":
       if (!now) return none();
+      if (wish.rest === true && !now.resting) return "Şu an dinlenmiyorsunuz, set sürüyor.";
+      if (wish.rest === false && now.resting) return "O set tamam, şimdi dinleniyorsunuz.";
       deps.spor()!.skip();
       return "";
     case "week":
@@ -180,6 +185,7 @@ async function spor(wish: Extract<StageWish, { to: "spor" }>, deps: StageDeps, s
 export function form(now: SporNow): string {
   const tip = now.tip ? ` En çok şuna dikkat edin: ${now.tip.charAt(0).toLocaleLowerCase("tr")}${now.tip.slice(1)}.` : "";
   if (now.resting || now.paused) return tip ? tip.trim() : "Şu ana kadar bir düzeltme gerekmedi.";
+  if (now.blind) return BLIND;
   if (!now.seen) return `Sizi tam göremiyorum${now.hint ? `. ${now.hint.replace(/[.]$/, "")}` : ", kameranın karşısına geçin"}.`;
   if (now.fault) return `${now.fault.replace(/[.]$/, "")}, gerisi iyi.`;
   if (EXERCISES[now.id].unit === "rep" && !now.reps) return "Başlangıcınız iyi. Bir tekrar yapın, bakayım.";

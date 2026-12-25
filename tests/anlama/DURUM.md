@@ -48,3 +48,15 @@ Model "bulundu" sayılması, modelin adının aranan şeyle eşleşmesi demektir
 Uygulamada denendi (güvenli kopya, yazarak): örnek motor, ayır, topla, sıfırla, parça sorma, Eyfel Kulesi ve motor anlatımı, "dur", bilgisayar modeli, yakın seçenekler. Denenmedi: gerçek mikrofon ve Jarvis sesi, kamera ve el, yeni model indirme.
 
 Bilinen sınır: Jarvis konuşurken mikrofon kapalıdır; anlatım sesle değil, düğme, el ya da yazıyla kesilir.
+
+## 3. tur: spor, oyun, boyama, duruş, Pilot, ekran, hatırlatma, özet (25 Aralık 2026)
+
+| Ölçüm | İlk karşılaşma | Düzeltmeden sonra |
+|---|---|---|
+| Masaüstü sözleri, 1. liste (37) | 14 | 37 |
+| Spor, oyun, boyama, duruş, 1. liste (84) | bu sözleri anlayan kod yoktu | 84 |
+| Tarafsız 2. liste (106, kodu görmeyen yazdı) | 87 | 106; birinin beklenen cevabı değiştirildi: süren sporda "programda daha hangi hareketler var" kalanı söyler |
+
+Gerçek konuşmaya en yakın sayı 106'da 87'dir. 227 sözün hepsi `tur3.json` içindedir, `tests/tur3.test.ts` denetler. Düzeltmelerden sonra yeni bir tarafsız liste denenmedi.
+
+Uygulamada denendi (güvenli kopya, yazarak, kamera kapalı): spor, oyun, boyama, duruş sözleri; Groq anahtarını girme, cevap, sınır dolması ve silme (sahte sunucuyla). Denenmedi: gerçek mikrofon, Jarvis'in sesi, kamera açıkken tekrar sayma ve hoca sözleri, gerçek Groq anahtarı; Pilot ve ekran okuma sahte cevapla denendi.

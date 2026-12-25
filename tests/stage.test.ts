@@ -50,7 +50,7 @@ describe("ekran sözleri", () => {
   });
 });
 
-const NOW: SporNow = { id: "squat", resting: false, paused: false, count: 4, amount: 10, set: 1, sets: 2, setsLeft: 3, rest: 0, next: ["plank"], seen: true, fault: "", hint: "", reps: 4, clean: 4, tip: "" };
+const NOW: SporNow = { id: "squat", resting: false, paused: false, count: 4, amount: 10, set: 1, sets: 2, setsLeft: 3, rest: 0, next: ["plank"], blind: false, seen: true, fault: "", hint: "", reps: 4, clean: 4, tip: "" };
 
 function stage(now: SporNow | null, desktop = true) {
   const did: string[] = [];
@@ -79,8 +79,19 @@ describe("ekran sözlerini yapma", () => {
     expect(await x.say("bekle biraz")).toMatch(/Ara verdik/);
     expect(x.did).toEqual(["pause true"]);
   });
+  it("dinlenmeyi geçmek seti, seti bitirmek dinlenmeyi bitirmez", async () => {
+    const [set, rest] = [stage(NOW), stage({ ...NOW, resting: true, rest: 30 })];
+    expect(await set.say("dinlenmeyi geç")).toMatch(/set sürüyor/);
+    expect(await rest.say("set bitti")).toMatch(/şimdi dinleniyorsunuz/);
+    expect([set.did, rest.did]).toEqual([[], []]);
+    await set.say("set bitti");
+    await rest.say("dinlenmeyi geç");
+    await rest.say("geç");
+    expect([set.did, rest.did]).toEqual([["skip"], ["skip", "skip"]]);
+  });
   it("görmediği harekete doğru demez, tek hata söyler", () => {
     expect(form({ ...NOW, seen: false, hint: "Bir adım geri gidin." })).toBe("Sizi tam göremiyorum. Bir adım geri gidin.");
+    expect(form({ ...NOW, blind: true, seen: false })).toMatch(/Kamera kapalı/);
     expect(form({ ...NOW, fault: "Sırtınızı dikleştirin" })).toBe("Sırtınızı dikleştirin, gerisi iyi.");
   });
   it("seans yokken günün kaydına bakar", async () => {

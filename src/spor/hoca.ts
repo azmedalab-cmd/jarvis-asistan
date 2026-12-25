@@ -25,6 +25,8 @@ export interface SporNow {
   setsLeft: number;
   rest: number;
   next: ExerciseId[];
+  /** Kamera yok: sayılamaz, kullanıcı modelle birlikte yapar. */
+  blind: boolean;
   /** Kamera kişiyi görüyor */
   seen: boolean;
   fault: string;

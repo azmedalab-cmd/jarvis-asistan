@@ -496,7 +496,7 @@ async function refreshSetup(): Promise<void> {
       web && step(installed(), "Ana ekrana ekle",
         ios ? "Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokunun." : "Tarayıcı menüsünden “Uygulamayı yükle”yi seçin.",
         !!installPrompt && h("button", { type: "button", onclick: () => void installPrompt?.prompt() }, "Yükle")),
-      step(hasKey, "Claude ile serbest sohbet (isteğe bağlı)", "Her konuda sohbet için Claude Opus 5.6 bağlanabilir. API anahtarı ister ve kullandıkça ücretlidir; girmezseniz hiçbir ücret oluşmaz.",
+      step(hasKey !== null, "Serbest sohbet (isteğe bağlı)", "Her konuda sohbet için kendi anahtarınızı girebilirsiniz: Groq'un ücretsiz kotası ya da ücretli Claude. Girmezseniz de Jarvis çalışır.",
         h("button", { type: "button", className: "ghost", onclick: () => $("open-settings").click() }, "Ayarlarda aç"))),
     h("div", { className: "row", style: "margin-top:16px" },
       h("button", { type: "button", onclick: () => {

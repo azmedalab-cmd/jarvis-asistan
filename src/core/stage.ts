@@ -17,7 +17,9 @@ export type PaintWish =
   | { do: "page"; page: string }
   | { do: "pages" | "undo" | "clear" | "save" };
 export type StageWish =
-  | { to: "spor"; do: "open" | "today" | "left" | "form" | "pause" | "resume" | "skip" | "week" | "plan" | "menu" | "close" }
+  | { to: "spor"; do: "open" | "today" | "left" | "form" | "pause" | "resume" | "week" | "plan" | "menu" | "close" }
+  /** `rest`: söz dinlenmeyi (true) ya da seti (false) bitiriyor; yoksa hangisi sürüyorsa o geçilir */
+  | { to: "spor"; do: "skip"; rest?: boolean }
   | { to: "spor"; do: "one"; id: ExerciseId; sets?: number; amount?: number }
   /** `today`: günün toplamı, süren set değil */
   | { to: "spor"; do: "count"; id?: ExerciseId; today: boolean }
@@ -186,7 +188,10 @@ function training(t: string, is: Is, seen: Is, on: boolean): StageWish | null {
   if (is("(?:daha )?(?:cok|az) (?:mi )?(?:kaldi|var)(?: mi)?|bitiyor mu|bitti mi|bitmedi mi|ne zaman biti\\w*|sirada ne var|sonraki ne|sonraki hareket ne|simdi ne var")) return does("left");
   if (is(COUNT_NOW) || (seen("kac") && seen("yaptim|cektim|oldu|saydin|sayildi"))) return { to: "spor", do: "count", today: /\bbugun/.test(t) };
   if (is(".*\\b(?:dogru|duzgun|iyi|guzel) (?:mu|mi)(?: (?:yap\\w*|gid\\w*|dur\\w*|bukuyor\\w*|iniyor\\w*|oluyor))?|.*\\b(?:dogru|duzgun|iyi) yap\\w* (?:mu\\w*|mi\\w*)|.*(?:form\\w*|durus\\w*|hareketim) (?:nasil|dogru mu|iyi mi|duzgun mu)(?: .+)?|.*(?:yanlis\\w*|hata\\w*) (?:var|yapiyor|ne\\w*|mi|yap\\w*)(?: .+)?|nasil (?:gidiyor\\w*|yapiyorum|gidiyoruz|gittim)|neyi yanlis.*|oldu mu|oluyor mu|(?:nasil|neyi) (?:duzelt\\w*)")) return does("form");
-  if (is("(?:dinlenme\\w*|dinlenmek|ara|arayi|molayi?) (?:atla\\w*|bitir\\w*|gec\\w*|yeter|istemiyorum|gerek yok)|(?:set\\w* |bunu |buna |set kadar |kadar )?(?:gec\\w*|atla\\w*|bitti|bitirdim|bitir\\w*|yeter|tamamladim|yaptim)|.*(?:sonraki\\w*|siradaki\\w*|oteki\\w*|diger\\w*)(?: (?:hareket\\w*|set\\w*))? ?(?:gec\\w*|gelsin|basla\\w*|ac|yap\\w*)?|set (?:kadar|tamam)(?: .+)?")) return does("skip");
+  if (is("(?:dinlenme\\w*|dinlenmek|ara|arayi|molayi?) (?:atla\\w*|bitir\\w*|gec\\w*|yeter|istemiyorum|gerek yok)|(?:set\\w* |bunu |buna |set kadar |kadar )?(?:gec\\w*|atla\\w*|bitti|bitirdim|bitir\\w*|yeter|tamamladim|yaptim)|.*(?:sonraki\\w*|siradaki\\w*|oteki\\w*|diger\\w*)(?: (?:hareket\\w*|set\\w*))? ?(?:gec\\w*|gelsin|basla\\w*|ac|yap\\w*)?|set (?:kadar|tamam)(?: .+)?")) {
+    const rest = is("(?:dinlen|ara |arayi|molay?).*") ? true : is(".*(?:bitti|bitirdim|tamamladim|yaptim)") ? false : undefined;
+    return rest === undefined ? does("skip") : { to: "spor", do: "skip", rest };
+  }
   if (is("(?:devam\\w*|surdur\\w*|hazirim|geldim|dondum|basla\\w*)(?: .+)?|kaldigi\\w* yer\\w*(?: .+)?|.*\\bdevam(?: ed\\w*)?")) return does("resume");
   if (is("(?:dur\\w*|bekle\\w*|durdur\\w*|yavas|ara ver\\w*|mola\\w*(?: ver\\w*)?|duraklat\\w*|nefes\\w*|yoruldum|dinlen\\w*|su ic\\w*|(?:kolum|bacagim|dizim|belim|sirtim|omzum|basim)? ?agri\\w*|kapi\\w* cal\\w*)(?: .+)?|.*\\b(?:ara verelim|ara ver|mola verelim|nefes al\\w*|su ic\\w*|dinlen\\w*|bekle|agriyor|agridi|aciyor|acidi)")) return does("pause");
   return null;

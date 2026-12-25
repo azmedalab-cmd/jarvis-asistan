@@ -6,6 +6,7 @@ import type { CalendarEvent } from "../core/ical";
 import type { ScreenText } from "../core/onscreen";
 import type { PilotHands } from "../core/pilot";
 import type { StreamFn } from "../core/brain";
+import type { Provider } from "../core/claude";
 import type { Bridge } from "../../electron/preload";
 import { desktopPlatform } from "./desktop";
 import { webPlatform } from "./web";
@@ -18,8 +19,9 @@ declare global {
 
 export interface Platform {
   kind: "desktop" | "web";
-  hasKey(): Promise<boolean>;
-  /** Anahtarı doğrulayıp saklar; sorun varsa açıklamasını döndürür. Boş metin anahtarı siler. */
+  /** Anahtarı girilmiş sohbet; anahtar yoksa `null` */
+  hasKey(): Promise<Provider | null>;
+  /** Anahtarı doğrulayıp saklar (Groq'unki başından tanınır); sorun varsa açıklamasını döndürür. Boş metin anahtarı siler. Aynı anda tek anahtar durur. */
   setKey(key: string): Promise<string | null>;
   stream: StreamFn;
   act(action: DeviceAction): Promise<ActionResult>;

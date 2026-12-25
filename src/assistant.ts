@@ -418,7 +418,8 @@ export class Assistant {
         this.store.log("user", text);
         return await this.start(routine);
       }
-      const connected = await this.platform.hasKey();
+      const provider = await this.platform.hasKey();
+      const connected = !!provider;
       if (await this.inStudio(text, connected)) return;
       await this.loadScreens();
       // Uygulama listesi açılışta geç gelir; "saat kaç" gibi ona ihtiyacı olmayan sözler beklemez.
@@ -439,7 +440,16 @@ export class Assistant {
         start: (routine) => this.start(routine),
       });
       if (abort.signal.aborted) return;
-      if (local === null && connected) return await this.think(text, abort.signal);
+      if (local === null && connected) {
+        const limit = await this.think(text, abort.signal, provider === "groq");
+        if (!limit) return;
+        // Ücretsiz sınır doldu ya da bağlantı yok: anahtarsız Jarvis cevaplar.
+        this.ui.info(limit);
+        const context = { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: true, talk: this.talkState, studio: this.studioLink(), start: (r: Routine) => this.start(r) };
+        const own = await runLocal(text, context);
+        if (!abort.signal.aborted && own !== "") this.say(own ?? this.cannot(text), sources);
+        return;
+      }
       this.store.log("user", text);
       // Boş cevap: mod kendi sözünü söyledi.
       if (local !== "") this.say(local ?? this.cannot(text), sources);
@@ -500,9 +510,11 @@ export class Assistant {
     return `${[sorry, honorific].filter(Boolean).join(", ")}. ${hint}`;
   }
 
-  private async think(text: string, signal: AbortSignal): Promise<void> {
+  /** `free`: ücretsiz sınıra takılınca hata göstermez, nedenini döndürür; söz anahtarsız cevaplanır. */
+  private async think(text: string, signal: AbortSignal, free = false): Promise<string | undefined> {
     const speak = this.store.state.settings.speakReplies;
     const splitter = new SentenceSplitter();
+    let started = false;
     const say = (sentences: string[]) => {
       if (speak && !signal.aborted) sentences.forEach((x) => this.speaker.speak(x));
     };
@@ -511,6 +523,7 @@ export class Assistant {
         text,
         (delta) => {
           if (signal.aborted) return;
+          started = true;
           this.ui.delta(delta);
           say(splitter.push(delta));
         },
@@ -525,6 +538,7 @@ export class Assistant {
     } catch (e) {
       this.ui.done(null);
       if (signal.aborted || (e instanceof ClaudeError && e.kind === "aborted")) return;
+      if (free && !started && !this.brain.acted && e instanceof ClaudeError && /^(rate|overloaded|network)$/.test(e.kind)) return e.message;
       this.speaker.stop();
       this.ui.error(e instanceof Error ? e.message : String(e), e instanceof ClaudeError ? e.kind : undefined);
     }
