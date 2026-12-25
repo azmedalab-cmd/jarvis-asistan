@@ -81,6 +81,8 @@ export const DEFAULT_SETTINGS: Settings = {
   gameSummary: true,
   pilot: true,
   orb: true,
+  look: "reactor",
+  ultronColor: "red",
 };
 
 export function newId(): string {
@@ -162,6 +164,8 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   ttsEngine: ["jarvis", "system"],
   voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
   awayAction: ["", "screens", "lock"],
+  look: ["reactor", "sphere", "face"],
+  ultronColor: ["red", "orange", "gold", "green", "blue", "purple", "silver"],
 };
 
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {

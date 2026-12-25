@@ -528,6 +528,8 @@ const TOOLS: Tool[] = [
       pilot: { type: "boolean", description: "Öndeki programı senin kullanmana izin" },
       orb: { type: "boolean", description: "Masaüstünde yüzen küre görünsün mü" },
       uiSounds: { type: "boolean", description: "Düğme ve arayüz sesleri" },
+      look: { type: "string", enum: ["reactor", "sphere", "face"], description: "Ekrandaki görünüşün: reactor her zamanki, sphere Ultron küresi, face Ultron'un hologram yüzü" },
+      ultronColor: { type: "string", enum: ["red", "orange", "gold", "green", "blue", "purple", "silver"], description: "Ultron görünümünün rengi" },
     } satisfies Partial<Record<keyof Settings, Schema>>,
     required: [],
     run: async (i, ctx) => {
