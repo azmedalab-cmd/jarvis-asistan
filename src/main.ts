@@ -1,5 +1,6 @@
 import "./styles.css";
 import "./atolye/atolye.css";
+import "./spor/spor.css";
 import { Assistant, UNUSED_MS, type Phase } from "./assistant";
 import type { Atolye } from "./atolye/atolye";
 import { CLOSED, spoken } from "./atolye/words";
@@ -18,6 +19,8 @@ import { Orb } from "./orb";
 import { platform } from "./platform";
 import { pendingLink } from "./platform/web";
 import { startReactor } from "./reactor";
+import { followPosture } from "./spor/durus";
+import type { Spor } from "./spor/spor";
 import { setupSettings } from "./settings";
 import { setupUiSounds } from "./ui-sounds";
 import { loadVoice, sttSize, voiceDownloaded } from "./voice-setup";
@@ -206,7 +209,7 @@ if (window.jarvis) {
     assistant.camera!.front = activityPace;
     floating?.update(s().orb, activityPace !== "full");
     // Hiçbiri gerekmiyorsa öndeki pencereye hiç bakılmaz.
-    const watch = s().lightMode || s().gameSummary || s().orb;
+    const watch = s().lightMode || s().gameSummary || s().orb || s().postureWatch;
     if (watch === watched) return;
     void bridge.watchActivity((watched = watch));
     if (!watch) assistant.camera!.front = activityPace = "full";
@@ -221,6 +224,7 @@ if (window.jarvis) {
   });
   store.onChange(showPace);
   showPace();
+  followPosture({ camera: assistant.camera, store, say: (text) => assistant.say(text), busy: () => /^(thinking|speaking)$/.test(assistant.phase()) });
 }
 showCamera();
 cameraButton.addEventListener("click", async () => {
@@ -238,6 +242,7 @@ let atolye: Atolye | undefined;
 const atolyeButton = $<HTMLButtonElement>("atolye-open");
 atolyeButton.hidden = !window.jarvis;
 async function openAtolye(): Promise<Atolye> {
+  spor?.close();
   const [{ Atolye }] = await Promise.all([import("./atolye/atolye"), assistant.loadScreens()]);
   return (atolye ??= new Atolye({
     camera: assistant.camera!,
@@ -258,6 +263,31 @@ async function openAtolye(): Promise<Atolye> {
   }));
 }
 atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => append(message("error", `Atölye açılamadı: ${e instanceof Error ? e.message : e}`))));
+
+// ---- Spor: hareket düzeltme ve spor programı; kodu yalnızca açılınca yüklenir ----
+
+let spor: Spor | undefined;
+const sporButton = $<HTMLButtonElement>("spor-open");
+sporButton.hidden = !window.jarvis;
+async function openSpor(): Promise<Spor> {
+  const { Spor } = await import("./spor/spor");
+  // Kamerayı aynı anda tek ekran kullanır.
+  atolye?.close();
+  return (spor ??= new Spor({
+    camera: assistant.camera!,
+    glass: window.jarvis!.glass,
+    spor: () => store.state.spor,
+    save: (next) => store.setSpor(next),
+    say: (text) => s().speakReplies && assistant.speaker.speak(text),
+    speaking: () => assistant.speaker.active,
+    closed: () => {
+      spor = undefined;
+      reactor.wake();
+      sporButton.focus();
+    },
+  }));
+}
+sporButton.addEventListener("click", () => void openSpor().catch((e) => append(message("error", `Spor açılamadı: ${e instanceof Error ? e.message : e}`))));
 
 // "Bana bir motor göster", "parçalarına ayır": söz önce burada anlaşılmaya çalışılır, Atölye kapalıysa açılır.
 assistant.studio = {
@@ -357,6 +387,7 @@ let windowVisible = true;
 window.jarvis?.onVisible((on) => {
   windowVisible = on;
   atolye?.visible(on);
+  spor?.visible(on);
   if (on) reactor.wake();
 });
 window.jarvis?.onTalk(() => void talk());
@@ -442,7 +473,7 @@ store.onChange(parkVoice);
 const reactor = startReactor($<HTMLCanvasElement>("reactor"), () => ({
   phase: assistant.phase(),
   level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel,
-  hidden: !windowVisible || !!atolye,
+  hidden: !windowVisible || !!atolye || !!spor,
   light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
 }));
 showSettings();

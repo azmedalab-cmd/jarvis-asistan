@@ -1,3 +1,5 @@
+import type { SporState } from "../spor/program";
+
 export type Lang = "tr" | "de" | "en";
 export type Effort = "low" | "medium" | "high";
 export type SttEngine = "whisper-base" | "whisper-small" | "browser";
@@ -98,6 +100,8 @@ export interface Settings {
   awayMinutes: number;
   /** Masaya dönünce selam verip son modu önersin mi (kamera açıkken). */
   greet: boolean;
+  /** Masada uzun süre kambur oturunca uyarsın mı (kamera açıkken, `src/spor/durus.ts`). */
+  postureWatch: boolean;
   /** Oyun ya da tam ekran uygulama açıkken kamera ve animasyonlar kısılsın mı. */
   lightMode: boolean;
   /** Oyun kapanınca süresini söylesin mi. */
@@ -227,6 +231,8 @@ export interface AppState {
   /** En son başlatılan modun kimliği */
   lastMode: string;
   screens: SavedScreen[];
+  /** Spor programı ve yapılanların sayıları */
+  spor: SporState;
   log: LogEntry[];
 }
 
