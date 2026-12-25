@@ -5,13 +5,18 @@ import { describe, expect, it } from "vitest";
 import { savePicture } from "../electron/pictures";
 import type { StageFrame, StageHand } from "../src/camera/stage";
 import { reviveState } from "../src/core/store";
+import { Alistirma } from "../src/oyun/alistirma";
 import { Balon } from "../src/oyun/balon";
 import { curve, flood, steady } from "../src/oyun/boya";
 import { playerOf, Reader } from "../src/oyun/eller";
+import { signOf, type Sign } from "../src/oyun/isaret";
 import { Kacinma } from "../src/oyun/kacinma";
-import { Skill, toSegment, touches, type Hand, type Player, type Round } from "../src/oyun/kit";
+import { Skill, toSegment, touches, type Hand, type Player, type Round, type Vec } from "../src/oyun/kit";
 import { Meyve } from "../src/oyun/meyve";
+import { Ritim } from "../src/oyun/ritim";
+import { lengthOf, songPcm, SONGS } from "../src/oyun/sarki";
 import { pcmOf, wav } from "../src/oyun/sesler";
+import { BEATS, ROUNDS, TasKagitMakas, type Move } from "../src/oyun/tkm";
 
 const WIDTH = 1.88;
 /** Her seferinde aynı sonucu veren rastgele sayılar */
@@ -129,6 +134,148 @@ describe("kaçınma", () => {
     const round = run(new Kacinma(new Skill(0.8), dice()), () => ({}));
     expect(round.hearts).toBe(5);
     expect(round.things).toHaveLength(0);
+  });
+});
+
+/** İstenen işareti yapan el: açık parmaklar ve başparmağın yeri */
+function shaped(sign: Sign, x = 0.94, y = 0.6, more: Partial<Hand> = {}): Hand {
+  const open = { acik: [1, 1, 1, 1], yumruk: [0, 0, 0, 0], isaret: [1, 0, 0, 0], iki: [1, 1, 0, 0], uc: [1, 1, 1, 0], rock: [1, 0, 0, 1], telefon: [0, 0, 0, 1], basparmak: [0, 0, 0, 0], tamam: [0, 1, 1, 1], sag: [1, 0, 0, 0] }[sign].map(Boolean);
+  // Bilek (0, 0), el boyu 0,1; parmaklar yukarı
+  const points = Array.from({ length: 21 }, (_, i) => ({ x: ((i - 1) >> 2) * 0.03 - 0.05, y: -0.1 }));
+  points[0] = { x: 0, y: 0 };
+  points[9] = { x: 0, y: -0.1 };
+  open.forEach((up, i) => (points[8 + i * 4] = { x: i * 0.03 - 0.03, y: up ? -0.19 : -0.07 }));
+  if (sign === "sag") points[12] = { x: 0, y: -0.09 };
+  const thumb: Partial<Record<Sign, Vec>> = { tamam: { x: -0.03, y: -0.1 }, sag: { x: 0.01, y: -0.1 }, basparmak: { x: -0.04, y: -0.16 }, telefon: { x: -0.1, y: -0.08 }, acik: { x: -0.11, y: -0.1 } };
+  points[4] = thumb[sign] ?? { x: 0, y: -0.07 };
+  return at(x, y, { open: [true, ...open], points: points.map((p) => ({ x: x + p.x, y: y + 0.19 + p.y })), ...more });
+}
+
+it("el işaretleri birbirine karışmaz", () => {
+  for (const sign of ["acik", "yumruk", "isaret", "iki", "uc", "rock", "telefon", "basparmak", "tamam", "sag"] as const) expect(signOf(shaped(sign)), sign).toBe(sign);
+  expect(signOf(at(1, 0.5))).toBeUndefined();
+  expect(signOf(shaped("acik", 1, 0.5, { lost: true }))).toBeUndefined();
+});
+
+describe("ritim", () => {
+  /** Her notaya `late` saniye geç giren oyuncu */
+  const play = (late: number, song?: (clock: number) => number) => {
+    let clock = 0;
+    const round = new Ritim(new Skill(0.3), dice());
+    let now = 0;
+    while (!round.over) {
+      now += 1000 / 60;
+      clock += 1 / 60;
+      const due = round.notes.filter((n) => round.clock + 1 / 60 >= n.at + late);
+      round.step({ now, dt: 1 / 60, width: WIDTH, hands: due.map((n, i) => at(n.x, n.y, { id: i + 1 })), song: song?.(clock) });
+    }
+    return round;
+  };
+  it("vuruşta giren tam puan alır, geç giren az, girmeyen hiç", () => {
+    const good = play(0);
+    expect(good.missed).toBe(0);
+    expect(good.perfect).toBeGreaterThan(50);
+    expect(good.skill.level).toBeGreaterThan(0.6);
+    const late = play(0.17);
+    expect(late.missed).toBe(0);
+    expect(late.perfect).toBe(0);
+    expect(late.score).toBeLessThan(good.score);
+    expect(play(9).score).toBe(0);
+  });
+  it("oyun, duyulan şarkının saatine uyar", () => {
+    // Ses 0,1 saniye geç başladı.
+    const round = play(0, (clock) => Math.max(0, clock - 0.1));
+    expect(round.length - round.clock).toBeCloseTo(0.1, 1);
+  });
+  it("şarkılar bir dakika kadardır ve kırpılmaz", () => {
+    for (const song of SONGS) {
+      expect(lengthOf(song)).toBeGreaterThan(55);
+      expect(lengthOf(song)).toBeLessThan(70);
+      const peak = songPcm(song).reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+      expect(peak).toBeGreaterThan(0.5);
+      expect(peak).toBeLessThan(1.9);
+    }
+  });
+});
+
+describe("taş kağıt makas", () => {
+  const SIGN: Record<Move, Sign> = { tas: "yumruk", kagit: "acik", makas: "iki" };
+  it("hep yenen el kazanır, on elde biter", () => {
+    const round = run(new TasKagitMakas(new Skill(0), dice()), (r) => ({ hands: [shaped(SIGN[BEATS[r.mine]])] }));
+    expect([round.played, round.wins, round.losses]).toEqual([ROUNDS, ROUNDS, 0]);
+    expect(round.left).toBe(0);
+  });
+  it("zorlaşınca Jarvis hep aynı şeyi yapanı yener", () => {
+    let losses = 0;
+    for (let seed = 1; seed < 9; seed++) losses += run(new TasKagitMakas(new Skill(1), dice(seed * 97)), () => ({ hands: [shaped("yumruk")] })).losses;
+    expect(losses).toBeGreaterThan(8 * ROUNDS * 0.45);
+  });
+  it("el okunamazsa o el sayılmaz", () => {
+    const round = new TasKagitMakas(new Skill(0), dice());
+    for (let i = 0; i < 60 * 8; i++) round.step({ now: i * 16, dt: 1 / 60, width: WIDTH, hands: [shaped("isaret")] });
+    expect(round.played).toBe(0);
+    expect(round.over).toBe(false);
+  });
+});
+
+describe("el alıştırması", () => {
+  it("her görev yapılabilir", () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed < 7; seed++) {
+      let k = 0;
+      let task: unknown;
+      let left = "";
+      let pos = { x: 0.94, y: 0.6 };
+      const round = run(new Alistirma(new Skill(0.2), dice(seed * 31)), (r) => {
+        if (r.task !== task) [task, k] = [r.task, 0];
+        if (k === 800) left += `${r.task?.id} (${r.task?.text}) `;
+        k++;
+        const before = pos;
+        const t = r.task;
+        if (!t) return { hands: [shaped("acik", pos.x, pos.y)] };
+        seen.add(t.id);
+        // Görev kendi yerlerini çizerken söyler.
+        const spots: Vec[] = [];
+        const g = new Proxy({}, { get: (_, key) => (key === "arc" || key === "rect" ? (x: number, y: number, a: number) => spots.push(key === "rect" ? { x: x + a / 2, y: y + a / 2 } : { x, y }) : () => {}), set: () => true });
+        if (t.id !== "isaret" && t.id !== "savur" && t.id !== "yukselt") t.draw(g as CanvasRenderingContext2D);
+        const hold = (p: Vec, sign: Sign, more: Partial<Hand> = {}) => {
+          pos = p;
+          return { hands: [shaped(sign, p.x, p.y, { dx: p.x - before.x, dy: p.y - before.y, ...more })] };
+        };
+        if (t.id === "tikla" || t.id === "cift") return hold(spots[0]!, "acik", { pressed: k % 20 === 10, down: k % 20 > 9 });
+        if (t.id === "sag") return hold(spots[0]!, "sag");
+        if (t.id === "tasi") return k < 5 ? hold(spots[1]!, "acik", { pressed: k === 4, down: k === 4 }) : hold(spots[0]!, "acik", { down: k < 9 });
+        if (t.id === "sapan") {
+          const [target, ballAt] = [spots[0]!, spots.at(-1)!];
+          const c = k % 120;
+          if (c === 1) return hold(ballAt, "acik", { pressed: true, down: true });
+          const v = 1.75;
+          const time = (target.x - 0.32 * WIDTH + 0.27) / v;
+          const vy = (target.y - 0.62 - (1.1 * time * time) / 2) / time;
+          const pull = { x: 0.32 * WIDTH - v / 6.5, y: 0.62 - vy / 6.5 };
+          return c > 1 && c < 9 ? hold(pull, "acik", { down: c < 8 }) : hold(ballAt, "acik");
+        }
+        if (t.id === "isaret") {
+          const name = t.text.split(": ")[1]!;
+          return hold(pos, ({ "Açık el": "acik", Yumruk: "yumruk", Rock: "rock", Telefon: "telefon", "Başparmak yukarı": "basparmak", Tamam: "tamam" } as Record<string, Sign>)[name]!);
+        }
+        if (t.id === "savur") {
+          const way = t.text.includes("sağa") ? [1, 0] : t.text.includes("sola") ? [-1, 0] : t.text.includes("yukarı") ? [0, -1] : [0, 1];
+          const go = Math.min(1, (k % 60) / 15) * 0.45;
+          return hold({ x: 0.94 + way[0]! * go, y: 0.6 + way[1]! * go }, "acik");
+        }
+        if (k < 20) return hold({ x: 0.94, y: 0.6 }, "yumruk");
+        return hold({ x: 0.94, y: pos.y + (t.text.includes("yükselt") ? -1 : 1) * (Math.abs(pos.y - 0.6) < 0.16 ? 0.004 : 0) }, t.text.startsWith("Üç") ? "uc" : "iki");
+      });
+      expect(round.skipped, `tohum ${seed}: ${left}`).toBeLessThan(3);
+      expect(round.done).toBeGreaterThan(12);
+    }
+    expect([...seen].sort()).toEqual(["cift", "isaret", "sag", "sapan", "savur", "tasi", "tikla", "yukselt"]);
+  });
+  it("fareyle yalnızca farenin yapabildiği görevler gelir", () => {
+    const seen = new Set<string>();
+    run(new Alistirma(new Skill(0.2), dice()), (r) => (r.task && seen.add(r.task.id), { hands: [at(0.1, 0.1, { id: 0 })] }));
+    expect([...seen].some((id) => ["isaret", "savur", "yukselt", "sag"].includes(id))).toBe(false);
   });
 });
 

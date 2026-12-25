@@ -169,6 +169,7 @@ export class Oyun {
   visible(on: boolean): void {
     if (this.closed || on === !this.asleep) return;
     this.asleep = !on;
+    if (!on) this.sounds.sing(false);
     cancelAnimationFrame(this.raf);
     this.reader.reset();
     if (!on) {
@@ -201,6 +202,7 @@ export class Oyun {
     this.panel.hidden = phase === "count" || phase === "play" || phase === "paint";
     this.hudBox.hidden = phase !== "count" && phase !== "play";
     this.toMenu.hidden = phase === "menu";
+    if (phase !== "count" && phase !== "play") this.sounds.hush();
     if (phase !== "paint") {
       this.paint?.dispose();
       this.paint = undefined;
@@ -249,6 +251,8 @@ export class Oyun {
     const saved = this.deps.records()[this.game!.id];
     this.round = this.game!.make(new Skill(saved ? saved.level * WARM_UP : undefined));
     this.go("count");
+    const song = this.round.song?.();
+    if (song) this.sounds.load(song);
     this.counted = 0;
     this.lastTick = Infinity;
     this.awayAt = Infinity;
@@ -299,6 +303,7 @@ export class Oyun {
     this.off.forEach((fn) => fn());
     clearTimeout(this.noteTimer);
     this.paint?.dispose();
+    this.sounds.hush();
     if (!this.asleep) this.deps.camera.closeStage();
     this.video.srcObject = null;
     this.canvas.width = this.canvas.height = 0;
@@ -373,13 +378,14 @@ export class Oyun {
     this.clear();
     g.setTransform(size.h * size.scale, 0, 0, size.h * size.scale, 0, 0);
     if (this.phase === "count") return this.counting(input, here);
+    input.song = this.sounds.sing(!this.paused);
     if (!this.paused) round.step(input);
     this.drain(round);
     round.draw(g, input);
     this.effects.draw(g, input.dt);
     for (const x of input.hands) if (!x.lost) cursor(g, x, x.down);
     if (this.paused) write(g, this.game!.wants.body ? "Sizi göremiyorum" : "Elinizi göremiyorum", input.width / 2, 0.5, 0.08, "#ffffff");
-    else if (round.left < 5.05 && Math.ceil(round.left) !== this.lastTick && round.left > 0) {
+    else if (round.ticking && round.left < 5.05 && Math.ceil(round.left) !== this.lastTick && round.left > 0) {
       this.lastTick = Math.ceil(round.left);
       this.sounds.play("tick", { vary: 0 });
     }

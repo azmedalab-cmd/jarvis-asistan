@@ -1,10 +1,10 @@
 import type { Random, Sound } from "./kit";
 
 /** Oyunların sesleri. Hazır ses dosyası yoktur, hepsi burada hesaplanır. */
-const RATE = 22_050;
+export const RATE = 22_050;
 const TURN = Math.PI * 2;
 
-class Sheet {
+export class Sheet {
   readonly pcm: Float32Array;
   private seed = 11;
   constructor(seconds: number) {
@@ -92,7 +92,14 @@ const COPIES = 3;
 /** Ses öğeleri uygulama boyunca saklanır: her açılışta yenisi yaratılsa hoparlör listesinde birikirler. */
 const players = new Map<Sound, { list: HTMLAudioElement[]; next: number }>();
 
+/** Şarkının öğesi de bir kez yaratılır; şarkı bitince içi boşaltılır. */
+let singer: HTMLAudioElement | undefined;
+/** Şarkı vuruş seslerini bastırmasın. */
+const SONG_GAIN = 0.55;
+
 export class Sounds {
+  private song?: string | undefined;
+
   constructor(private deps: SoundDeps) {}
 
   /** Bütün sesler toplam birkaç milisaniyede hesaplanır. */
@@ -109,6 +116,31 @@ export class Sounds {
       players.set(name, p);
     }
     return p;
+  }
+
+  /** Şarkıyı hazırlar; `sing` ile başlar. */
+  load(pcm: Float32Array): void {
+    this.hush();
+    singer ??= this.deps.element();
+    singer.src = this.song = URL.createObjectURL(wav(pcm));
+  }
+
+  /** Şarkıyı sürdürür ya da durdurur. Jarvis konuşurken kısılır ama saati işler. Döndürdüğü: kaçıncı saniyede */
+  sing(on: boolean): number | undefined {
+    if (!this.song || !singer) return undefined;
+    singer.volume = this.deps.quiet() ? 0 : Math.min(1, this.deps.volume() * SONG_GAIN);
+    if (on && singer.paused && !singer.ended) void singer.play().catch(() => {});
+    else if (!on && !singer.paused) singer.pause();
+    return singer.currentTime || undefined;
+  }
+
+  hush(): void {
+    if (!this.song) return;
+    singer?.pause();
+    singer?.removeAttribute("src");
+    singer?.load();
+    URL.revokeObjectURL(this.song);
+    this.song = undefined;
   }
 
   play(name: Sound, { gain = 1, random = Math.random as Random, vary = 0.06 } = {}): void {

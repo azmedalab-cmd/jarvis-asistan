@@ -53,6 +53,8 @@ export interface Input {
   width: number;
   hands: Hand[];
   player?: Player | undefined;
+  /** Oyunun şarkısı çalıyorsa kaçıncı saniyesinde (`Round.song`) */
+  song?: number | undefined;
 }
 
 export type Sound = "pop" | "gold" | "bad" | "slice" | "whoosh" | "star" | "hit" | "tick" | "go" | "win" | "end" | "brush" | "fill" | "save" | "undo" | "tok" | "zil";
@@ -105,9 +107,6 @@ export class Skill {
   }
 }
 
-/** Bu süreden (saniye) uzun ara verince art arda vuruş sayısı sıfırlanır. */
-const CHAIN_S = 1.6;
-
 export abstract class Round {
   score = 0;
   /** Art arda tutturulanların sayısı */
@@ -117,6 +116,10 @@ export abstract class Round {
   over = false;
   sounds: Sound[] = [];
   effects: Effect[] = [];
+  /** Son beş saniye sesle sayılır. */
+  ticking = true;
+  /** Bu süreden (saniye) uzun ara verince art arda vuruş sayısı sıfırlanır. */
+  protected chainRest = 1.6;
   protected time = 0;
   private chainAt = -Infinity;
 
@@ -136,10 +139,13 @@ export abstract class Round {
     return Math.min(5, 1 + Math.floor(this.chain / 5));
   }
 
+  /** Oyun boyunca çalan şarkı; saati `Input.song` ile geri gelir. */
+  song?(): Float32Array;
+
   step(input: Input): void {
     if (this.over) return;
     this.time += input.dt;
-    if (this.time - this.chainAt > CHAIN_S) this.chain = 0;
+    if (this.time - this.chainAt > this.chainRest) this.chain = 0;
     this.play(input);
     if (this.time >= this.length) this.end();
   }

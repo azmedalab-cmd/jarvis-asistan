@@ -7,7 +7,7 @@ import { sprite } from "./resim";
  */
 export const DEMO = { w: 480, h: 270 };
 
-export type Shape = "open" | "point" | "pinch" | "fist" | "scissors";
+export type Shape = "open" | "point" | "pinch" | "fist" | "scissors" | "three" | "rock" | "call" | "thumb" | "right";
 
 /** Parmak uçları (el boyu 1; bilek 0,0; parmaklar yukarı) */
 const TIPS: Record<Shape, Vec[]> = {
@@ -16,15 +16,24 @@ const TIPS: Record<Shape, Vec[]> = {
   pinch: [{ x: -0.46, y: -0.94 }, { x: -0.44, y: -0.98 }, { x: 0.02, y: -1.16 }, { x: 0.28, y: -1.1 }, { x: 0.5, y: -0.92 }],
   fist: [{ x: 0.02, y: -0.5 }, { x: -0.2, y: -0.5 }, { x: -0.02, y: -0.48 }, { x: 0.15, y: -0.47 }, { x: 0.3, y: -0.45 }],
   scissors: [{ x: 0.02, y: -0.5 }, { x: -0.36, y: -1.2 }, { x: 0.1, y: -1.26 }, { x: 0.16, y: -0.48 }, { x: 0.3, y: -0.45 }],
+  three: [{ x: 0.02, y: -0.5 }, { x: -0.36, y: -1.2 }, { x: -0.02, y: -1.3 }, { x: 0.3, y: -1.2 }, { x: 0.3, y: -0.45 }],
+  rock: [{ x: 0.02, y: -0.5 }, { x: -0.32, y: -1.22 }, { x: -0.02, y: -0.48 }, { x: 0.15, y: -0.47 }, { x: 0.5, y: -1.05 }],
+  call: [{ x: -0.7, y: -0.6 }, { x: -0.2, y: -0.5 }, { x: -0.02, y: -0.48 }, { x: 0.15, y: -0.47 }, { x: 0.66, y: -0.92 }],
+  thumb: [{ x: -0.34, y: -1.12 }, { x: -0.2, y: -0.5 }, { x: -0.02, y: -0.48 }, { x: 0.15, y: -0.47 }, { x: 0.3, y: -0.45 }],
+  right: [{ x: -0.6, y: -0.84 }, { x: 0.1, y: -1.34 }, { x: -0.56, y: -0.88 }, { x: 0.17, y: -0.48 }, { x: 0.3, y: -0.45 }],
 };
+/** Başparmağı kapalı parmakların üstünde duran eller */
+const FOLDED = new Set<Shape>(["fist", "scissors", "three", "rock"]);
 const ROOTS: Vec[] = [{ x: -0.26, y: -0.22 }, { x: -0.23, y: -0.68 }, { x: -0.03, y: -0.72 }, { x: 0.15, y: -0.68 }, { x: 0.31, y: -0.6 }];
 
 /** Çizgi eldiven. (x, y) işaret parmağının ucudur; `size` bilekten parmak köküne uzunluk */
 export function hand(g: CanvasRenderingContext2D, x: number, y: number, size: number, shape: Shape, turn = 0, color = "#ffe0c2"): void {
-  const image = sprite(`el-${shape}-${color}`, 240, 260, (p) => {
+  const image = sprite(`el-${shape}-${color}`, 480, 520, (p) => {
+    p.scale(2, 2);
     p.translate(112, 214);
     p.scale(130, 130);
     p.lineCap = p.lineJoin = "round";
+    if (shape === "thumb") return thumbUp(p, color);
     const parts = () => {
       p.beginPath();
       p.moveTo(0.04, 0.2);
@@ -45,6 +54,9 @@ export function hand(g: CanvasRenderingContext2D, x: number, y: number, size: nu
       p.moveTo(root.x, root.y);
       // Baş ve işaret parmağı birleşirken bükülür.
       if (shape === "pinch" && i < 2) p.quadraticCurveTo(i ? -0.18 : -0.62, i ? -1.12 : -0.56, tip.x, tip.y);
+      // Sağ tıklamada orta parmak öne, başparmağa uzanır.
+      else if (shape === "right" && i === 2) p.quadraticCurveTo(-0.3, -1.12, tip.x, tip.y);
+      else if (shape === "right" && !i) p.quadraticCurveTo(-0.66, -0.4, tip.x, tip.y);
       else p.lineTo(tip.x, tip.y);
       p.stroke();
     };
@@ -54,7 +66,7 @@ export function hand(g: CanvasRenderingContext2D, x: number, y: number, size: nu
       parts();
       p.lineWidth = 0.2 + extra;
       for (let i = 4; i >= 1; i--) finger(i);
-      if (ink === "#2a1a12" || shape !== "fist") finger(0);
+      if (ink === "#2a1a12" || !FOLDED.has(shape)) finger(0);
     }
     // Kapalı parmakların arasındaki çizgiler
     p.strokeStyle = "rgb(90 50 30 / 0.55)";
@@ -66,7 +78,7 @@ export function hand(g: CanvasRenderingContext2D, x: number, y: number, size: nu
       p.lineTo(tip.x + 0.08, -0.42);
       p.stroke();
     });
-    if (shape === "fist" || shape === "scissors") {
+    if (FOLDED.has(shape)) {
       p.strokeStyle = "#2a1a12";
       p.lineWidth = 0.2;
       p.beginPath();
@@ -86,6 +98,44 @@ export function hand(g: CanvasRenderingContext2D, x: number, y: number, size: nu
   g.translate(-tip.x * size, -tip.y * size);
   g.drawImage(image, -112 * k, -214 * k, 240 * k, 260 * k);
   g.restore();
+}
+
+/** Aynı el, bu kez (x, y) bileğidir: şekil değişince el yerinden oynamaz. */
+export function handAt(g: CanvasRenderingContext2D, x: number, y: number, size: number, shape: Shape, color?: string): void {
+  const tip = TIPS[shape][1]!;
+  hand(g, x + tip.x * size, y + tip.y * size, size, shape, 0, color);
+}
+
+/** Başparmak yukarı: kol yandan gelir, dört parmak yatay kapanır. */
+function thumbUp(p: CanvasRenderingContext2D, color: string): void {
+  for (const [ink, extra] of [["#2a1a12", 0.075], [color, 0]] as const) {
+    p.strokeStyle = ink;
+    p.lineWidth = 0.34 + extra;
+    p.beginPath();
+    p.moveTo(-0.3, -0.36);
+    p.lineTo(-0.72, -0.3);
+    p.stroke();
+    p.lineWidth = 0.24 + extra;
+    p.beginPath();
+    p.moveTo(-0.2, -0.6);
+    p.quadraticCurveTo(-0.06, -0.85, -0.06, -1.14);
+    p.stroke();
+    p.lineWidth = 0.19 + extra;
+    for (let i = 0; i < 4; i++) {
+      p.beginPath();
+      p.moveTo(-0.28, -0.66 + i * 0.17);
+      p.lineTo(0.34 - i * 0.03, -0.66 + i * 0.17);
+      p.stroke();
+    }
+  }
+  p.strokeStyle = "rgb(90 50 30 / 0.6)";
+  p.lineWidth = 0.03;
+  for (let i = 0; i < 3; i++) {
+    p.beginPath();
+    p.moveTo(0, -0.575 + i * 0.17);
+    p.lineTo(0.36 - i * 0.03, -0.575 + i * 0.17);
+    p.stroke();
+  }
 }
 
 /** Yarım gövdeli oyuncu: başı ve omuzları. `down` 0 dik, 1 eğilmiş */

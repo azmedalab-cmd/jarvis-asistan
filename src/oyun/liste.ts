@@ -1,9 +1,12 @@
 import type { StageWants } from "../camera/stage";
+import { Alistirma } from "./alistirma";
 import { Balon, star } from "./balon";
 import { Kacinma } from "./kacinma";
 import type { Round, Skill } from "./kit";
 import { Meyve, whole } from "./meyve";
-import { DEMO, go, hand, person } from "./ogret";
+import { DEMO, go, hand, handAt, person } from "./ogret";
+import { Ritim } from "./ritim";
+import { TasKagitMakas } from "./tkm";
 
 export interface Game {
   id: string;
@@ -136,6 +139,51 @@ export const GAMES: Game[] = [
           g.fillRect(0, 111, DEMO.w, 9);
         }
       }
+    },
+  },
+  {
+    id: "ritim", name: "Ritim", line: "Halka daireye oturduğu anda daireye dokunun.", still: 0.62,
+    wants: { hands: 2 },
+    make: (skill) => new Ritim(skill),
+    demo(g, time) {
+      const t = time % 2.4;
+      for (const [x, y, at, color] of [[150, 120, 0.9, "#38bdf8"], [330, 120, 1.9, "#ff9f43"]] as const) {
+        const left = at - t;
+        burst(g, x, y, -left / 0.5, color);
+        if (left < 0 || left > 1.2) continue;
+        disc(g, x, y, 40, "rgb(4 17 28 / 0.55)");
+        disc(g, x, y, 40 * (1 - left / 1.2) * 0.85, color);
+        g.strokeStyle = "#fff";
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(x, y, 40 + left * 46, 0, 7);
+        g.stroke();
+      }
+      hand(g, 150, go(t, 0.6, 0.3, 196, 120) + go(t, 1.2, 0.4, 0, 76), 70, "open", -0.1);
+      hand(g, 330, go(t, 1.6, 0.3, 196, 120) + go(t, 2.1, 0.3, 0, 76), 70, "open", 0.1);
+    },
+  },
+  {
+    id: "tkm", name: "Taş kağıt makas", line: "Jarvis’e karşı on el. “Gösterin” yazınca elinizi gösterin.", still: 2.1,
+    wants: { hands: 1 },
+    make: (skill) => new TasKagitMakas(skill),
+    demo(g, time) {
+      const t = time % 3.4;
+      const up = t < 1.5 ? Math.abs(Math.sin((t / 0.5) * Math.PI)) * 26 : 0;
+      handAt(g, 140, 205 - up, 100, t < 1.5 ? "fist" : "scissors");
+      handAt(g, 350, 205 - up, 100, t < 1.5 ? "fist" : "open", "#a9e6fb");
+    },
+  },
+  {
+    id: "alistirma", name: "El alıştırması", line: "Köşedeki eli taklit edin; Jarvis’in el hareketlerini öğrenin.", still: 0.9,
+    wants: { hands: 1 },
+    make: (skill) => new Alistirma(skill),
+    demo(g, time) {
+      const t = time % 4.8;
+      const shape = (["pinch", "scissors", "rock", "thumb"] as const)[Math.floor(t / 1.2)]!;
+      handAt(g, 130, 205, 100, shape, "#a9e6fb");
+      handAt(g, 350, 205, 100, t % 1.2 < 0.45 ? "open" : shape);
+      if (t % 1.2 > 0.6) burst(g, 350, 60, (t % 1.2 - 0.6) / 0.6, "#7deda0");
     },
   },
 ];
