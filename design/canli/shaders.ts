@@ -237,9 +237,9 @@ export const WIRE = `${HEAD}in vec2 p; flat in vec4 seg, look; out vec4 o; unifo
 void main() {
   vec2 e = seg.zw - seg.xy, v = p - seg.xy;
   float k = clamp(dot(v, e) / max(dot(e, e), 0.0001), 0.0, 1.0), w = mix(look.x, look.y, k), d = length(v - e * k) - w;
-  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0), far = max(d, 0.0), hot = look.w;
+  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0), far = max(d, 0.0), hot = max(look.w, 0.0);
   float halo = (exp(-far / 3.6) * 0.34 + exp(-far / 11.0) * 0.13) * smoothstep(22.0, 9.0, far);
-  vec3 line = hot > 1.0 ? mix(vec3(0.97, 0.79, 0.42), vec3(1.0, 0.95, 0.84), hot - 1.0) : mix(vec3(0.80, 0.74, 0.99), vec3(0.97, 0.79, 0.42), hot) + vec3(0.10, 0.16, 0.17) * 4.0 * hot * (1.0 - hot);
+  vec3 line = hot > 1.0 ? mix(vec3(0.97, 0.79, 0.42), vec3(1.0, 0.95, 0.84), hot - 1.0) : mix(mix(vec3(0.80, 0.74, 0.99), vec3(0.42, 0.25, 0.91), max(-look.w, 0.0)), vec3(0.97, 0.79, 0.42), hot) + vec3(0.10, 0.16, 0.17) * 4.0 * hot * (1.0 - hot);
   // Sönük altın yeşile kaymasın: söndükçe kızarır.
   line *= mix(vec3(1.0), mix(vec3(1.0, 0.72, 0.42), vec3(1.0), look.z), min(hot, 1.0));
   o = vec4((line * body + mix(vec3(0.50, 0.33, 0.96), vec3(1.0, 0.60, 0.20), min(hot, 1.0)) * halo * (1.0 - body)) * look.z, 0.0);

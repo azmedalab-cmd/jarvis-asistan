@@ -2,7 +2,7 @@ import { ROWS, type Thread } from "./thread";
 
 /** Aynı anda çizilebilecek en çok parça */
 export const WIRES = 420;
-/** Parça: iki ucun yeri, yarı kalınlıkları, parlaklığı, kızgınlığı (0 Velmor'un moru, 1 altın) */
+/** Parça: iki ucun yeri, yarı kalınlıkları, parlaklığı, kızgınlığı (0 Velmor'un moru, 1 altın, -1 işaretin altındaki koyu mor) */
 export const WIRE_FLOATS = 8;
 
 /** Kapılardaki ışıktan teller: kısa düz parçalar. Birimi CSS pikselidir; üst üste binen uçlar parlamaz (`scene.wire`). */

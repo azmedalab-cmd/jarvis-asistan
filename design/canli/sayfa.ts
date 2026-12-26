@@ -28,6 +28,7 @@ const FEEL: Record<Feeling, [string, string]> = {
   shy: ["Mahcupluk", "Yanlış dosyayı açmışım. Görmemiş olun."],
   proud: ["Gurur", "Masaüstünüz toplandı. Bir simge bile kaçamadı."],
   greet: ["Tanıma", "Hoş geldiniz efendim. Yeriniz hâlâ sıcak."],
+  thrill: ["Heyecan", "İp koptu, efendim! Geri çekilin."],
 };
 /** İş anının adı ve sözü; uygulamada söz cevaptan gelir. */
 const WORK: Record<Task, [string, string]> = {

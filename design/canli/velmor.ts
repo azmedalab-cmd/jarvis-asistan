@@ -53,6 +53,9 @@ const TAIL = 0.11;
 /** Gözün yarı eni: yankısı bu ölçüyle büyür. */
 const HALF = 344;
 const WHITE: Paint = (_x, _y, out) => void out.fill(1);
+/** Bölümdeki gözün uyanması ve kapanması (sn) */
+const WAKE = 0.5;
+const SHUT = 0.22;
 /** Tıklayınca açılış bu kadar hızlanır; hiçbir şey kesilmez. */
 const HURRY = 7;
 /** Gözün kutusu (`#orb`) tasarımda 800x460'tır, gözbebeği (360, 230) noktasındadır. */
@@ -73,6 +76,16 @@ export interface Arrival {
   reveal?: (() => void) | undefined;
   /** Aynı oturumdaki sonraki girişler: aynı kapı, daha hızlı */
   quick?: boolean | undefined;
+}
+interface Room {
+  door: Door;
+  seat: Seat;
+  spots: readonly Box[];
+  /** Gözün açıklığı (0-1) ve saniyede açılması; kapanırken eksi */
+  born: number;
+  grow: number;
+  /** Kapandıktan sonra uyanacağı yer */
+  next?: Seat | undefined;
 }
 interface Pass {
   /** Gidilen bölüm; ana ekrana dönüşte boş */
@@ -107,6 +120,8 @@ interface Pass {
  *     await velmor.enter("oyun", { eye, spots }); // kapı (`doors.ts`); söz, öbür ekranın yazıları gelecekken biter
  *     await velmor.leave();                     // ana ekrana döner; söz yine yazıların anında biter
  *     velmor.sit({ eye });                      // pencere değişince gözün yeni kutusu
+ *     velmor.hide(); velmor.wakeAt(box);        // oyun sürerken göz kapanır, sonuçta verilen kutuda uyanır
+ *     velmor.guest = (wire, dt) => busy;        // bölümün ışıktan çizgileri, gözle aynı tuvale (`tape.ts`)
  *     await velmor.close();                     // kapanış: göz işarete, işaret kıvılcıma döner
  *     velmor.pace = "light";                    // document.body.dataset.pace
  *     velmor.stop(); velmor.start(); velmor.dispose();
@@ -126,6 +141,8 @@ export class Velmor {
   tone: Tone = "manager";
   /** Açılışın anları; yazılar ve sesler buna bağlanabilir. */
   onmoment?: ((moment: Moment) => void) | undefined;
+  /** Bölümün ışıktan çizgileri: her karede çağrılır, tele yazdığı gözün arkasına çizilir. Kıpırdadığı sürece `true` döner. */
+  guest?: ((wire: Wire, dt: number) => boolean) | undefined;
 
   private to: Mood = "waiting";
   private now: Look = { ...LOOKS.waiting };
@@ -171,12 +188,14 @@ export class Velmor {
   private sign?: { score: ScoreName; at: number; way: 1 | -1; speed: number; hurry: boolean; done: () => void } | undefined;
   /** Gözün ana ekrandaki kutusu; yoksa tasarımdaki yeri. Açık bölüm ve gözün oradaki yeri */
   private box: Box | undefined;
-  private room: { door: Door; seat: Seat; spots: readonly Box[] } | undefined;
+  private room: Room | undefined;
   /** Süren kapı */
   private pass: Pass | undefined;
   /** Bölümdeyken ışıkların kısılması */
   private hush = 0;
   private wire = new Wire();
+  /** `guest` son karede kıpırdıyordu. */
+  private hosting = false;
   private deep = 1;
   /** Bekleme hâlinde geçen süre (sn) */
   private idle = 0;
@@ -399,6 +418,31 @@ export class Velmor {
     if (this.pass) this.pass.to = this.pass.door ? (eye ? seatOf(eye) : this.pass.to) : this.home;
     this.wake();
   }
+  /** Bölümdeki göz kapanır: çizgileri ortaya toplanır. Oyun sürerken ekranda yalnızca oyun vardır. */
+  hide(): void {
+    if (this.room) this.unfurl(this.room, undefined, false);
+  }
+  /** Bölümdeki göz verilen kutuda uyanır; başka yerde açıksa önce orada kapanır. */
+  wakeAt(eye: Box): void {
+    if (this.room) this.unfurl(this.room, seatOf(eye), true);
+  }
+  private unfurl(room: Room, seat: Seat | undefined, open: boolean): void {
+    const away = seat && room.born > 0 && Math.hypot(seat.x - room.seat.x, seat.y - room.seat.y) > 1;
+    if (seat && !away) room.seat = seat;
+    room.next = away ? seat : undefined;
+    room.grow = open && !away ? 1 / WAKE : -1 / SHUT;
+    if (this.calm || (this.options.auto !== false && !this.running)) while (room.grow) this.unveil(1);
+    this.wake();
+  }
+  private unveil(dt: number): void {
+    const { room } = this;
+    if (!room?.grow) return;
+    room.born = clamp(room.born + room.grow * dt);
+    if (room.born !== (room.grow > 0 ? 1 : 0)) return;
+    room.grow = room.next ? 1 / WAKE : 0;
+    room.seat = room.next ?? room.seat;
+    room.next = undefined;
+  }
   private get home(): Seat {
     const { eye, unit } = this.scene;
     return this.box ? seatOf(this.box) : { x: eye.x, y: eye.y, scale: unit };
@@ -446,7 +490,7 @@ export class Velmor {
    */
   private stance(): { seat: Seat; at: number; born: number; hub: { x: number; y: number }; glide: number; corner: boolean } {
     const { pass, room, scene, home } = this;
-    if (!pass) return { seat: room?.seat ?? home, at: 0, born: 1, hub: room?.seat ?? home, glide: 0, corner: !!room };
+    if (!pass) return { seat: room?.seat ?? home, at: 0, born: room?.born ?? 1, hub: room?.seat ?? home, glide: 0, corner: !!room };
     const { t, plan, from, to, inside } = pass;
     const middle = { x: scene.w / 2, y: scene.h * 0.42 };
     const glide = plan?.glide ?? (!plan && !inside ? DOORS.sohbet.glide : undefined);
@@ -454,12 +498,14 @@ export class Velmor {
       const seat = slide(from, to, part(t, glide), scene.h);
       return { seat, at: 0, born: 1, hub: seat, glide: part(t, glide), corner: false };
     }
+    // Oyun sürerken göz kapalıdır; bölümden çıkarken bir an açılmaz.
+    const shut = (room?.born ?? 1) * (1 - part(t, BACK.shut));
     if (!plan) {
-      const born = 1 - part(t, BACK.shut);
+      const born = shut;
       return born ? { seat: from, at: 0, born, hub: from, glide: 0, corner: true } : { seat: to, at: 1 - part(t, BACK.dive), born: 1, hub: to, glide: 0, corner: false };
     }
     if (inside) {
-      const born = 1 - part(t, BACK.shut);
+      const born = shut;
       if (born) return { seat: from, at: 0, born, hub: middle, glide: 0, corner: true };
     } else {
       const at = part(t, plan.dive!);
@@ -551,6 +597,7 @@ export class Velmor {
   private get tempo(): keyof typeof GAP {
     if (this.rhythm === "light") return "light";
     const { to, life, tint, acts, pass, room, sign, waves } = this;
+    if (this.hosting || room?.grow) return "full";
     const still = to === "waiting" || to === "off" || to === "lost" || to === "asleep";
     if (acts.slow && still) return "calm";
     // Bölümde asıl iş kameranın ve modelindir, göz de küçüktür: yarım tempo yeter.
@@ -623,6 +670,7 @@ export class Velmor {
       for (const wave of this.waves) wave.at += dt;
       this.steaming = acts.value("steam") > 0.001 ? this.steaming + dt : 0;
       this.travel(dt);
+      this.unveil(dt);
       this.unfold(dt);
     }
     this.draw(calm ? 0 : dt);
@@ -698,7 +746,7 @@ export class Velmor {
   }
   private settleIn({ door, to, spots }: Pass): void {
     this.pass = undefined;
-    this.room = door && { door, seat: to, spots };
+    this.room = door && { door, seat: to, spots, born: 1, grow: 0 };
   }
 
   private unfold(dt: number): void {
@@ -832,6 +880,7 @@ export class Velmor {
     // Kapının kurduğu şey büyük gözün gözbebeğindedir; köşede doğan gözün arkasında kalır.
     wire.clear();
     const hoop = pass && !calm ? this.build(pass, place, corner ? Infinity : at) : undefined;
+    this.hosting = !!this.guest?.(wire, dt);
     const front = at > 0 || (pass && !glide && born === 1);
     if (visible && front) this.drawEye(s, place, echo, at, born);
     scene.wire(wire);

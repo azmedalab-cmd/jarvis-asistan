@@ -5764,6 +5764,21 @@ body.film #deneme,body.sade #deneme{display:none}
       waves: [[0.01, { speed: 1800, wide: 200, power: 1.3, push: 1300, fade: 0.42, line: 0.7 }]],
       blinks: [[0.5, 0.8], [0.82, 0.8]]
     },
+    /** Önünde bir ip kopar: gözü açılır, geri çekilir, tozlar savrulur. Kısadır; ardından `joy` gelir. */
+    thrill: {
+      time: 0.95,
+      keys: {
+        lid: [[0.05, -0.16, OUT], [0.42, -0.13], [0.95, 0]],
+        brow: [[0.06, 1.6, OUT], [0.45, 1.1], [0.95, 0]],
+        near: [[0.07, 0.045, OUT], [0.45, 0.03], [0.95, 0]],
+        rise: [[0.07, -34, OUT], [0.45, -20], [0.95, 0]],
+        pupil: [[0.06, -0.3, OUT], [0.3, -0.24], [0.95, 0]],
+        glow: [[0.06, 1.4, OUT], [0.95, 0]],
+        line: [[0.06, 0.3, OUT], [0.6, 0]],
+        sky: [[0.08, 0.7, OUT], [0.95, 0]]
+      },
+      waves: [[0.01, { speed: 1700, wide: 210, power: 1.6, push: 1100, fade: 0.45 }]]
+    },
     /** Gözünü kaçırır, yanağı kızarır, bir ara kaçamak bakar, tatlı tatlı gülümser. */
     shy: {
       time: 2.4,
@@ -6496,9 +6511,9 @@ void main() {
 void main() {
   vec2 e = seg.zw - seg.xy, v = p - seg.xy;
   float k = clamp(dot(v, e) / max(dot(e, e), 0.0001), 0.0, 1.0), w = mix(look.x, look.y, k), d = length(v - e * k) - w;
-  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0), far = max(d, 0.0), hot = look.w;
+  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0), far = max(d, 0.0), hot = max(look.w, 0.0);
   float halo = (exp(-far / 3.6) * 0.34 + exp(-far / 11.0) * 0.13) * smoothstep(22.0, 9.0, far);
-  vec3 line = hot > 1.0 ? mix(vec3(0.97, 0.79, 0.42), vec3(1.0, 0.95, 0.84), hot - 1.0) : mix(vec3(0.80, 0.74, 0.99), vec3(0.97, 0.79, 0.42), hot) + vec3(0.10, 0.16, 0.17) * 4.0 * hot * (1.0 - hot);
+  vec3 line = hot > 1.0 ? mix(vec3(0.97, 0.79, 0.42), vec3(1.0, 0.95, 0.84), hot - 1.0) : mix(mix(vec3(0.80, 0.74, 0.99), vec3(0.42, 0.25, 0.91), max(-look.w, 0.0)), vec3(0.97, 0.79, 0.42), hot) + vec3(0.10, 0.16, 0.17) * 4.0 * hot * (1.0 - hot);
   // Sönük altın yeşile kaymasın: söndükçe kızarır.
   line *= mix(vec3(1.0), mix(vec3(1.0, 0.72, 0.42), vec3(1.0), look.z), min(hot, 1.0));
   o = vec4((line * body + mix(vec3(0.50, 0.33, 0.96), vec3(1.0, 0.60, 0.20), min(hot, 1.0)) * halo * (1.0 - body)) * look.z, 0.0);
@@ -7206,6 +7221,8 @@ void main() {
   var TAIL2 = 0.11;
   var HALF2 = 344;
   var WHITE2 = (_x, _y, out) => void out.fill(1);
+  var WAKE = 0.5;
+  var SHUT = 0.22;
   var HURRY = 7;
   var seatOf = ({ x, y, w, h }) => ({ x: x + w * 0.45, y: y + h * 0.5, scale: w / 800 });
   var part5 = (t2, [a, b]) => clamp3((t2 - a) / (b - a));
@@ -7245,6 +7262,8 @@ void main() {
     tone = "manager";
     /** Açılışın anları; yazılar ve sesler buna bağlanabilir. */
     onmoment;
+    /** Bölümün ışıktan çizgileri: her karede çağrılır, tele yazdığı gözün arkasına çizilir. Kıpırdadığı sürece `true` döner. */
+    guest;
     to = "waiting";
     now = { ...LOOKS.waiting };
     /** Hâlin görünüşü, modun göz hâliyle birlikte */
@@ -7293,6 +7312,8 @@ void main() {
     /** Bölümdeyken ışıkların kısılması */
     hush = 0;
     wire = new Wire();
+    /** `guest` son karede kıpırdıyordu. */
+    hosting = false;
     deep = 1;
     /** Bekleme hâlinde geçen süre (sn) */
     idle = 0;
@@ -7484,6 +7505,31 @@ void main() {
       if (this.pass) this.pass.to = this.pass.door ? eye ? seatOf(eye) : this.pass.to : this.home;
       this.wake();
     }
+    /** Bölümdeki göz kapanır: çizgileri ortaya toplanır. Oyun sürerken ekranda yalnızca oyun vardır. */
+    hide() {
+      if (this.room) this.unfurl(this.room, void 0, false);
+    }
+    /** Bölümdeki göz verilen kutuda uyanır; başka yerde açıksa önce orada kapanır. */
+    wakeAt(eye) {
+      if (this.room) this.unfurl(this.room, seatOf(eye), true);
+    }
+    unfurl(room, seat, open) {
+      const away = seat && room.born > 0 && Math.hypot(seat.x - room.seat.x, seat.y - room.seat.y) > 1;
+      if (seat && !away) room.seat = seat;
+      room.next = away ? seat : void 0;
+      room.grow = open && !away ? 1 / WAKE : -1 / SHUT;
+      if (this.calm || this.options.auto !== false && !this.running) while (room.grow) this.unveil(1);
+      this.wake();
+    }
+    unveil(dt) {
+      const { room } = this;
+      if (!room?.grow) return;
+      room.born = clamp3(room.born + room.grow * dt);
+      if (room.born !== (room.grow > 0 ? 1 : 0)) return;
+      room.grow = room.next ? 1 / WAKE : 0;
+      room.seat = room.next ?? room.seat;
+      room.next = void 0;
+    }
     get home() {
       const { eye, unit: unit4 } = this.scene;
       return this.box ? seatOf(this.box) : { x: eye.x, y: eye.y, scale: unit4 };
@@ -7530,7 +7576,7 @@ void main() {
      */
     stance() {
       const { pass, room, scene, home } = this;
-      if (!pass) return { seat: room?.seat ?? home, at: 0, born: 1, hub: room?.seat ?? home, glide: 0, corner: !!room };
+      if (!pass) return { seat: room?.seat ?? home, at: 0, born: room?.born ?? 1, hub: room?.seat ?? home, glide: 0, corner: !!room };
       const { t: t2, plan, from: from3, to: to2, inside } = pass;
       const middle2 = { x: scene.w / 2, y: scene.h * 0.42 };
       const glide2 = plan?.glide ?? (!plan && !inside ? DOORS.sohbet.glide : void 0);
@@ -7538,12 +7584,13 @@ void main() {
         const seat = glide(from3, to2, part5(t2, glide2), scene.h);
         return { seat, at: 0, born: 1, hub: seat, glide: part5(t2, glide2), corner: false };
       }
+      const shut2 = (room?.born ?? 1) * (1 - part5(t2, BACK.shut));
       if (!plan) {
-        const born2 = 1 - part5(t2, BACK.shut);
+        const born2 = shut2;
         return born2 ? { seat: from3, at: 0, born: born2, hub: from3, glide: 0, corner: true } : { seat: to2, at: 1 - part5(t2, BACK.dive), born: 1, hub: to2, glide: 0, corner: false };
       }
       if (inside) {
-        const born2 = 1 - part5(t2, BACK.shut);
+        const born2 = shut2;
         if (born2) return { seat: from3, at: 0, born: born2, hub: middle2, glide: 0, corner: true };
       } else {
         const at = part5(t2, plan.dive);
@@ -7628,6 +7675,7 @@ void main() {
     get tempo() {
       if (this.rhythm === "light") return "light";
       const { to: to2, life, tint, acts, pass, room, sign, waves } = this;
+      if (this.hosting || room?.grow) return "full";
       const still = to2 === "waiting" || to2 === "off" || to2 === "lost" || to2 === "asleep";
       if (acts.slow && still) return "calm";
       const aside = !pass && !!room && !DOORS[room.door].glide;
@@ -7694,6 +7742,7 @@ void main() {
         for (const wave of this.waves) wave.at += dt;
         this.steaming = acts.value("steam") > 1e-3 ? this.steaming + dt : 0;
         this.travel(dt);
+        this.unveil(dt);
         this.unfold(dt);
       }
       this.draw(calm2 ? 0 : dt);
@@ -7763,7 +7812,7 @@ void main() {
     }
     settleIn({ door, to: to2, spots }) {
       this.pass = void 0;
-      this.room = door && { door, seat: to2, spots };
+      this.room = door && { door, seat: to2, spots, born: 1, grow: 0 };
     }
     unfold(dt) {
       const { sign } = this;
@@ -7896,6 +7945,7 @@ void main() {
       if (visible && !calm2) this.drawBehind(place, near);
       wire.clear();
       const hoop2 = pass && !calm2 ? this.build(pass, place, corner ? Infinity : at) : void 0;
+      this.hosting = !!this.guest?.(wire, dt);
       const front = at > 0 || pass && !glide2 && born === 1;
       if (visible && front) this.drawEye(s, place, echo, at, born);
       scene.wire(wire);

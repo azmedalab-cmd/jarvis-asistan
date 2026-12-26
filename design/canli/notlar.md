@@ -1,17 +1,17 @@
 # Velmor'un canlı sahnesi
 
-`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci `../canli-kure.html`, spor modeli `../canli-spor.html` sayfasındadır. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
+`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci `../canli-kure.html`, spor modeli `../canli-spor.html`, oyun sonu `../canli-oyun.html` sayfasındadır. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
 
 Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ekranların kapıları aynı ipliklerin başka biçimleridir (`thread.ts`); hiçbiri kaybolup yenisi gelmez, biri öbürüne bükülür.
 
 ## Uygulamaya taşırken
 
-Deneme sayfaları (`sayfa.*`, `masa.*`, `salon.*`, `odalar/`, `tur.d.ts`) ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
+Deneme sayfaları (`sayfa.*`, `masa.*`, `salon.*`, `pist.*`, `odalar/`, `tur.d.ts`) ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
 
 | Kol | Ne |
 |---|---|
 | `mood` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` (`assistant.ts` içindeki `Phase` ile aynı adlar), `error` ve `asleep`. Geçiş kendiliğinden yumuşaktır |
-| `feel(ad, yan)` | Bir anlık duygu: `joy`, `curious`, `surprised`, `shy`, `proud`, `greet`. O anki hâlin üstüne biner, 1,5-3 saniyede kendiliğinden geçer, cevabı bekletmez. `yan` -1 ise sola bakar |
+| `feel(ad, yan)` | Bir anlık duygu: `joy`, `curious`, `surprised`, `shy`, `proud`, `greet`, `thrill` (önünde ip kopar). O anki hâlin üstüne biner, 1,5-3 saniyede kendiliğinden geçer, cevabı bekletmez. `yan` -1 ise sola bakar |
 | `work(iş, yer)` | İş anı: `remind`, `done`, `search`, `found`, `ask`, `yes`, `no`. En çok 1 saniye; döndürdüğü söz kıvılcım varınca biter, hiçbir iş onu beklememeli |
 | `release()` | Bekleyen iş anını (`search`, `ask`) bırakır |
 | `tone` | Kişilik: `manager` (sadık menajer ve uyumlu), `friend`, `serious`, `coach` |
@@ -23,6 +23,8 @@ Deneme sayfaları (`sayfa.*`, `masa.*`, `salon.*`, `odalar/`, `tur.d.ts`) ve `ya
 | `skip()` | Açılışı kesmeden hızlandırır (kalan ~0,5 sn sürer); tıklama ve tuş buna bağlanır |
 | `onmoment` | Açılışın anları (`spark`, `core`, `hoop`, `wings`, `beat`, `awake`). Yazılar `beat` ile gelir; sesler de bunlara bağlanabilir. Az harekette hiçbiri gelmez, yazılar hemen gösterilir (`sayfa.ts`, `open`) |
 | `enter()`, `leave()` | Gözün içinden geçiş (1,05 ve 0,95 sn). `enter` bitince öbür ekran gösterilir; arkada ışıklar ve tozlar sürer |
+| `hide()`, `wakeAt(kutu)` | Bölümdeki göz kapanır (0,22 sn), verilen kutuda uyanır (0,5 sn). Oyun sürerken ekranda göz yoktur |
+| `guest` | Bölümün ışıktan çizgileri: her çizimde çağrılır, kıpırdadığı sürece `true` döner. Oyun sonunun ipi böyle çizilir |
 | `pace` | `document.body.dataset.pace`: `light` saniyede ~12 kare, `game` son karede durur |
 | `calm` | Az hareket. Verilmezse Windows'un ayarına uyar; yalnızca renk ve kapak geçişleri kalır |
 | `stop()`, `start()`, `dispose()` | Durdurma, sürdürme, belleği boşaltma |
@@ -183,6 +185,34 @@ Bağlarken:
 - `menu.ts`, `thumb` → `drawMove`; `durus-settings.ts` → `drawSeated`.
 - Giysi şimdilik hep mordur. Ultron ve reaktör görünümünün tonları `human-draw.ts` başındaki `SHIRT`, `SLEEVE`, `SHORTS` ile verilmeli (bugün `draw.ts` `data-look`'a bakıyor).
 - Çizim başına ~1,2 ms (425 ve 620 piksel kutuda, ekran kartında ölçüldü).
+
+## Oyun sonu
+
+Eski rekor bir ışık ipidir, puan koşup onu göğüsler (`tape.ts`, `Finish`). Biten süre çubuğu ip olur, gözün yerinden geçerken göz uyanır; puan köşesinden çıkıp koşar ve sıçrar.
+
+| Sonuç | Ne olur |
+|---|---|
+| Yeni rekor | İp gerilir, kopar. İki yarısı puanın kanatları olur: tepede V gibi açılıp gözle birlikte işareti kurar, inerken puanın çevresine kapanır |
+| Altında kaldı | Sıçrayış ipe eksik puan kadar uzak kalır. İp ucundaki rekorla durur |
+| Rekora denk | Puan ipe değer, ip titrer ama kopmaz |
+| İlk rekor | Ortada ip yoktur; puan sıçradığı yere kendi ipini çizer |
+| Yeniden oyna | Kanatlar altın bir ışıkla birleşir, ip yeniden süre çubuğu olur (0,4 sn) |
+
+| Kol | Ne |
+|---|---|
+| `new Finish(yer)` | Bütün kutular ekranda ölçülür: süre çubuğu, puanın köşedeki yeri, rakamların son yerleri (satırın değil mürekkebin kutusu, `pist.ts` içinde `inkOf`), gözbebeği |
+| `step(dt)`, `draw(wire)` | `guest` içinden çağrılır. Hareket kare hızına bağlı değildir |
+| `digits`, `label`, `head` | Rakamların ve rekor yazısının yeri; HTML'e sayfa yazar. Göz `head`i izler |
+| `onwake`, `onsnap`, `onland` | Göz uyansın · ip koptu ya da ilk rekor çizildi (kazanma sesi burada) · puan yerine oturdu (başlık gelsin) |
+| `leave(kutu)`, `onleft` | İp verilen çubuğa dönüşür; varınca çubuk ve yeni oyun başlar |
+| `settle()` | Son hâl hemen: az hareket, gizli pencere |
+
+Bağlarken (`src/oyun/oyun.ts`):
+- `finish`: `.total` rakam rakam yazılır. Kutular `go("end")` HUD'ı gizlemeden önce ölçülür. `lend("orb")` yerine `wakeAt(.oy-eye)`. Gözün altında ipe yer kalsın (~4,4vh); "Rekor" yazısı üç dilin tablosuna eklenir.
+- Düğmeler hemen basılabilir, hiçbir şey hareketi beklemez. Üç saniyede `onland` gelmezse `settle()` çağrılır: sonuç ışığa bağlı kalmaz.
+- `ready`, `count`, `play` sırasında `hide()`. "Yeniden oyna"da ip `ready` ekranının bekleme çubuğuna gider; o çubuk dolunca süre çubuğunun yerine çıkarsa zincir kapanır. Başka yere gidilirse `onleft` boşaltılır, yoksa bekleyen oyun sonradan başlar.
+- `finish` ilk oyunda 0 puanda hata veriyor (`before!.best`, `before` yok); bağlarken düzeltilmeli.
+- Sahne yoksa (WebGL2) bugünkü durağan ekran kalır.
 
 ## Bozulmaması gerekenler
 
