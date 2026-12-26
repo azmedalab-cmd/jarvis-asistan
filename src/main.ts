@@ -17,6 +17,7 @@ import { setupModes } from "./core/devices";
 import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import { lateNews } from "./core/todos";
 import { SHOW_PAST } from "./core/past";
+import { voiceNow } from "./core/persona";
 import { appName } from "./core/diary";
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
@@ -119,6 +120,7 @@ addEventListener("blur", () => edge?.update());
 /** Kamera şu an görüntü alıyor mu? */
 const seeing = () => !!assistant.camera?.stream;
 home.watching = seeing;
+home.voice = () => voiceNow(store, new Date()).voice;
 let busyNote = "";
 function showPhase(phase: Phase): void {
   const name = s().assistantName;

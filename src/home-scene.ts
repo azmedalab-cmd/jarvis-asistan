@@ -1,6 +1,8 @@
 import type { Phase } from "./assistant";
 import type { Pace } from "./core/activity";
+import type { Persona } from "./core/persona";
 import { $, h } from "./dom";
+import type { Tone } from "./sahne/feelings";
 import { createVelmor, type Feeling, type Mood, type Spot, type Theme, type Velmor } from "./sahne/velmor";
 
 /** Bu kadar süre kimse seslenmez ve dokunmazsa göz uyur. */
@@ -20,6 +22,9 @@ const AWAY_MS = 8000;
 const DARK_MS = 4200;
 /** Gözün çizimi bu kadar kez kaybolursa (ekran kartı sıfırlanırsa) eski çizimde kalınır. */
 const LOSSES = 3;
+type Voice = Exclude<Persona, "auto">;
+/** Seçilen kişilik duyguyu nasıl yaşar */
+const TONE: Record<Voice, Tone> = { steward: "manager", friend: "friend", formal: "serious", coach: "coach" };
 /** İlk açılış imzası uzundur; gösterildiyse burada yazar. */
 const OPENED_KEY = "velmor.acilis";
 
@@ -159,6 +164,7 @@ export class HomeScene {
     const now = performance.now();
     if (!this.on || now - (this.felt.get(name) ?? -Infinity) < FEEL_AGAIN_MS) return;
     this.felt.set(name, now);
+    this.velmor!.tone = TONE[this.voice()];
     this.velmor!.feel(name);
   }
 
@@ -287,8 +293,9 @@ export class HomeScene {
     const watching = gaze || this.watching();
     if (loud || watching) this.later("feed", loud ? FEED_MS.voice : FEED_MS.gaze, () => this.feed());
   }
-  /** Kamera açık mı; `main.ts` verir. */
+  /** Kamera açık mı ve şu anki kişilik; `main.ts` verir. */
   watching: () => boolean = () => false;
+  voice: () => Voice = () => "steward";
 
   private touch(): void {
     this.touched = performance.now();
