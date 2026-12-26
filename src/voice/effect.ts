@@ -1,38 +1,23 @@
 /** Sese önceden, arka planda işlenen efektler; çalarken bilgisayara iş kalmaz. Tarayıcının ses işleyicisini ister. */
 import { loudness, scale } from "./pcm";
 
-export type Effect = "" | "jarvis" | "ultron" | Tone;
+export type Effect = "" | "jarvis" | "ultron" | "velmor";
 
-/** Velmor'un yeni ses adayları; kullanıcı kulağıyla seçene kadar ayarlarda yoktur. */
-export type Tone = "gece" | "altin" | "bilge" | "isilti" | "yakin";
-
-interface ToneShape {
-  /** Çalınma hızı (perde ve gövde) ile konuşma temposu; `pitchOf` ve `paceOf` buradan okur */
-  pitch: number;
-  pace: number;
+/** Velmor'un imzası; kullanıcı kulağıyla seçene kadar ayarlarda yoktur. */
+const VELMOR = {
   /** Gövde, boğukluk, netlik ve en tiz yer (dB) */
-  warm: number;
-  mud: number;
-  clear: number;
-  air: number;
+  warm: 1.5,
+  mud: -2,
+  clear: 3.5,
+  air: -0.5,
   /** Odanın süresi (sn), düzeyi ve kutup ışığı gibi arkadan açılan parıltının düzeyi */
-  room: number;
-  wet: number;
-  glow: number;
-}
-
-/**
- * Örneklerde kullanılan sesler: gece M3 (süreleri M1'den), altin M1 ile M3 yarı yarıya, bilge M5, isilti M4,
- * yakin 0,6 M3 ile 0,4 M5. Karışım seçilirse `tts.worker.ts` içindeki `style` onu da kurmalı.
- */
-const TONES: Record<Tone, ToneShape> = {
-  gece: { pitch: 1, pace: 0.96, warm: 1.5, mud: -2, clear: 2.5, air: -1.5, room: 0.6, wet: 0.16, glow: 0.05 },
-  altin: { pitch: 0.96, pace: 0.95, warm: 2, mud: -2, clear: 3, air: 0, room: 0.45, wet: 0.13, glow: 0.03 },
-  bilge: { pitch: 1, pace: 1, warm: 0.5, mud: -2, clear: 6, air: 2, room: 0.6, wet: 0.14, glow: 0.04 },
-  isilti: { pitch: 1, pace: 0.98, warm: 0, mud: -1.5, clear: 7, air: 5, room: 0.9, wet: 0.22, glow: 0.14 },
-  yakin: { pitch: 1, pace: 0.94, warm: 1, mud: -1.5, clear: 4, air: 0, room: 0.25, wet: 0.07, glow: 0 },
+  room: 0.6,
+  wet: 0.14,
+  glow: 0.06,
+  /** Cümlenin son anlarında (sn) ses bu orana kadar yavaşça iner */
+  landing: 0.45,
+  fall: 0.955,
 };
-const toneOf = (effect: Effect): ToneShape | undefined => TONES[effect as Tone];
 
 /** Velmor efektinin yankısı (sn) */
 const ECHO = 0.35;
@@ -43,31 +28,36 @@ const HALL = 0.7;
 export const DEEP = 0.84;
 
 /** Hazır sesin çalınma hızı; konuşma motorundan da ters oranda hızlı ses istenir. */
-export const pitchOf = (effect: Effect): number => (effect === "ultron" ? DEEP : (toneOf(effect)?.pitch ?? 1));
+export const pitchOf = (effect: Effect): number => (effect === "ultron" ? DEEP : 1);
 
 /** Ultron biraz ağır konuşur: motordan zaten hızlı ses istendiği için, yoksa kelimelerin sonu yutuluyor. */
-export const paceOf = (effect: Effect): number => (effect === "ultron" ? 0.88 : (toneOf(effect)?.pace ?? 1));
+export const paceOf = (effect: Effect): number => (effect === "ultron" ? 0.88 : effect === "velmor" ? 0.96 : 1);
 
-/** Cümleler arasındaki nefes (sn); yeni adaylar daha sakin konuşur. */
-export const breathOf = (effect: Effect): number => (toneOf(effect) ? 0.26 : 0.15);
+/** Cümleler arasındaki nefes (sn); Velmor acele etmez. */
+export const breathOf = (effect: Effect): number => (effect === "velmor" ? 0.3 : 0.15);
 
 /** Efekti işlenmiş ses; efekt yoksa sesin kendisi */
 export async function withEffect(pcm: Float32Array, rate: number, effect: Effect): Promise<Float32Array[]> {
   if (!effect) return [pcm];
   const deep = effect === "ultron";
-  const tone = toneOf(effect);
-  const length = Math.ceil(pcm.length / pitchOf(effect));
-  const ctx = new OfflineAudioContext(2, length + Math.ceil(rate * (deep ? HALL : (tone?.room ?? ECHO))), rate);
+  const velmor = effect === "velmor";
+  const length = Math.ceil(pcm.length / pitchOf(effect) + (velmor ? rate * VELMOR.landing * (1 - VELMOR.fall) : 0));
+  const ctx = new OfflineAudioContext(2, length + Math.ceil(rate * (deep ? HALL : velmor ? VELMOR.room : ECHO)), rate);
   const buffer = ctx.createBuffer(1, pcm.length, rate);
   buffer.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
   const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: pitchOf(effect) });
-  if (tone) buildVelmor(ctx, source, ctx.destination, tone);
-  else (deep ? buildUltron : buildJarvis)(ctx, source, ctx.destination);
+  (deep ? buildUltron : velmor ? buildVelmor : buildJarvis)(ctx, source, ctx.destination);
+  if (velmor) {
+    // Cümlenin sonu yumuşak iner: perde bir yarım sesten az düşer, son hece azıcık uzar.
+    const end = pcm.length / rate;
+    source.playbackRate.setValueAtTime(1, Math.max(0, end - VELMOR.landing));
+    source.playbackRate.linearRampToValueAtTime(VELMOR.fall, end);
+  }
   source.start();
   const out = await ctx.startRendering();
   const channels = [out.getChannelData(0), out.getChannelData(1)];
   // Efekt değişince ses düzeyi değişmesin: Velmor efekti de sesi bu kadar yükseltir.
-  if (deep || tone) scale(channels, (1.2 * loudness(pcm, rate)) / Math.max(1e-4, loudness(channels[0]!.subarray(0, length), rate)));
+  if (deep || velmor) scale(channels, (1.2 * loudness(pcm, rate)) / Math.max(1e-4, loudness(channels[0]!.subarray(0, length), rate)));
   return channels;
 }
 
@@ -118,35 +108,32 @@ function buildUltron(ctx: BaseAudioContext, input: AudioNode, output: AudioNode)
  * Gece, altın ve kutup ışığı: sıcak gövde, yumuşak tiz, yanda küçük bir taş oda. Sözün kendisi ortada ve kurudur;
  * oda ile parıltı iki yana açılır ve hep altında kalır. İkizleme yok: birkaç milisaniyelik kopya sesi boru içi gibi yapıyordu.
  */
-function buildVelmor(ctx: BaseAudioContext, input: AudioNode, output: AudioNode, tone: ToneShape): void {
+function buildVelmor(ctx: BaseAudioContext, input: AudioNode, output: AudioNode): void {
   const lowCut = new BiquadFilterNode(ctx, { type: "highpass", frequency: 60 });
-  const body = new BiquadFilterNode(ctx, { type: "lowshelf", frequency: 200, gain: tone.warm });
-  const mud = new BiquadFilterNode(ctx, { type: "peaking", frequency: 380, Q: 0.9, gain: tone.mud });
-  const clear = new BiquadFilterNode(ctx, { type: "peaking", frequency: 3000, Q: 0.6, gain: tone.clear });
-  const air = new BiquadFilterNode(ctx, { type: "highshelf", frequency: 7000, gain: tone.air });
+  const body = new BiquadFilterNode(ctx, { type: "lowshelf", frequency: 200, gain: VELMOR.warm });
+  const mud = new BiquadFilterNode(ctx, { type: "peaking", frequency: 380, Q: 0.9, gain: VELMOR.mud });
+  const clear = new BiquadFilterNode(ctx, { type: "peaking", frequency: 3000, Q: 0.6, gain: VELMOR.clear });
+  const air = new BiquadFilterNode(ctx, { type: "highshelf", frequency: 7000, gain: VELMOR.air });
   const level = new DynamicsCompressorNode(ctx, { threshold: -22, knee: 18, ratio: 2.2, attack: 0.008, release: 0.2 });
   input.connect(lowCut).connect(body).connect(mud).connect(clear).connect(air).connect(level).connect(output);
 
   // Odaya bas gitmez: yankı uğuldamaz, söz berrak kalır.
   const toRoom = new BiquadFilterNode(ctx, { type: "highpass", frequency: 260 });
   level.connect(toRoom);
-  toRoom.connect(new ConvolverNode(ctx, { buffer: spaceOf(ctx, tone), disableNormalization: true })).connect(output);
+  toRoom.connect(new ConvolverNode(ctx, { buffer: spaceOf(ctx), disableNormalization: true })).connect(output);
 }
 
-const spaces = new Map<ToneShape, AudioBuffer>();
+let space: AudioBuffer | undefined;
 
 /** Oda ile parıltı tek yankıda toplanır ve bir kez hesaplanır: iki ayrı yankı ilk sesi yarım saniye geciktiriyordu. */
-function spaceOf(ctx: BaseAudioContext, tone: ToneShape): AudioBuffer {
-  let space = spaces.get(tone);
-  if (space?.sampleRate !== ctx.sampleRate) {
-    space = chamber(ctx, tone.room);
-    const glow = tone.glow ? aurora(ctx, tone.room) : undefined;
-    for (let c = 0; c < 2; c++) {
-      const data = space.getChannelData(c);
-      const light = glow?.getChannelData(c);
-      for (let i = 0; i < data.length; i++) data[i] = data[i]! * tone.wet + (light ? light[i]! * tone.glow : 0);
-    }
-    spaces.set(tone, space);
+function spaceOf(ctx: BaseAudioContext): AudioBuffer {
+  if (space?.sampleRate === ctx.sampleRate) return space;
+  space = chamber(ctx, VELMOR.room);
+  const glow = aurora(ctx, VELMOR.room);
+  for (let c = 0; c < 2; c++) {
+    const data = space.getChannelData(c);
+    const light = glow.getChannelData(c);
+    for (let i = 0; i < data.length; i++) data[i] = data[i]! * VELMOR.wet + light[i]! * VELMOR.glow;
   }
   return space;
 }

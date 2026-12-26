@@ -7,7 +7,7 @@ import { cached as download } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
 import type { Effect } from "./effect";
 import { WEIGHTS, splitWeights } from "./onnx";
-import { polish } from "./pcm";
+import { calm, polish } from "./pcm";
 import { cleanForTts } from "./tts-text";
 
 export interface Utterance {
@@ -173,7 +173,8 @@ async function handle(m: TtsIn): Promise<void> {
   }
   if (m.type !== "speak" || m.id < cancelledBefore) return;
   const t = performance.now();
-  const pcm = await voiceOf(m);
+  const said = await voiceOf(m);
+  const pcm = m.effect === "velmor" ? calm(said, loaded!.sampleRate) : said;
   if (m.id < cancelledBefore) return;
   post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t, effect: m.effect }, [pcm.buffer]);
 }
