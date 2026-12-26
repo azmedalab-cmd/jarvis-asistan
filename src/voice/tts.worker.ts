@@ -35,11 +35,6 @@ const REPO = "https://huggingface.co/Supertone/supertonic-3/resolve/main/";
 const MODELS = ["duration_predictor", "text_encoder", "vector_estimator", "vocoder"] as const;
 const MODEL_BYTES = 398_100_000;
 const CACHE = "jarvis-voice-v3";
-/** Yalnızca sıradaki modele giden ara sonuçlar ekran kartında kalır: her adımda işlemciye inip geri çıkmaları ilk sesi geciktiriyordu. */
-const STAYS: Partial<Record<(typeof MODELS)[number], ort.InferenceSession.SessionOptions["preferredOutputLocation"]>> = {
-  text_encoder: "gpu-buffer",
-  vector_estimator: "gpu-buffer",
-};
 /** Gürültü giderme adımı: çoğu daha temiz, azı daha hızlı. */
 const STEPS = 6;
 
@@ -76,7 +71,6 @@ async function load(device: Device): Promise<void> {
       executionProviders: [device],
       graphOptimizationLevel: "all",
       externalData: [{ path: WEIGHTS, data }],
-      ...(device === "webgpu" && STAYS[name] && { preferredOutputLocation: STAYS[name] }),
     });
   }
   const cfg = await json("onnx/tts.json");
@@ -140,9 +134,9 @@ function noise(length: number): Float32Array {
   return out;
 }
 
-async function synthesize({ text, lang, speed }: Utterance, { ttl, dp }: StyleTensors): Promise<Float32Array> {
+async function synthesize({ text, lang, voice, speed }: Utterance, { ttl, dp }: StyleTensors): Promise<Float32Array> {
   const { sessions: s, indexer, sampleRate, chunkSize, latentDim } = loaded!;
-  const tagged = `<${lang}>${cleanForTts(text, lang)}</${lang}>`;
+  const tagged = `<${lang}>${cleanForTts(text, lang, isOwn(voice))}</${lang}>`;
   const ids = BigInt64Array.from(Array.from({ length: tagged.length }, (_, i) => BigInt(indexer[tagged.charCodeAt(i)] ?? -1)));
   const text_ids = new ort.Tensor("int64", ids, [1, ids.length]);
   const text_mask = new ort.Tensor("float32", new Float32Array(ids.length).fill(1), [1, 1, ids.length]);
@@ -166,12 +160,9 @@ async function synthesize({ text, lang, speed }: Utterance, { ttl, dp }: StyleTe
       current_step: new ort.Tensor("float32", Float32Array.of(step), [1]),
       total_step,
     });
-    latent.dispose();
     latent = out.denoised_latent as typeof latent;
   }
   const { wav_tts } = await s.vocoder.run({ latent });
-  latent.dispose();
-  text_emb!.dispose();
   return polish((wav_tts!.data as Float32Array).slice(0, samples), sampleRate);
 }
 

@@ -70,10 +70,14 @@ describe("sesin kurulması", () => {
 
 describe("okunuş", () => {
   it("adı Türkçede vurguyla okunur, içinde geçtiği başka söz ve öteki diller değişmez", () => {
-    expect(cleanForTts("Ben Velmor.", "tr").normalize("NFC")).toBe("Ben Vélmor.");
-    expect(cleanForTts("Velmor'un sesi, Velmorlar", "tr").normalize("NFC")).toBe("Vélmor'un sesi, Velmorlar.");
-    expect(cleanForTts("I am Velmor.", "en")).toBe("I am Velmor.");
-    expect(cleanForTts("Guten Abend, Sir. Sirup?", "de").normalize("NFC")).toBe("Guten Abend, Sör. Sirup?");
+    expect(cleanForTts("Ben Velmor.", "tr", true).normalize("NFC")).toBe("Ben Wélmor.");
+    expect(cleanForTts("Velmor'un sesi, Velmorlar", "tr", true).normalize("NFC")).toBe("Wélmor'un sesi, Velmorlar.");
+    expect(cleanForTts("I am Velmor.", "en", true)).toBe("I am Velmor.");
+    expect(cleanForTts("Guten Abend, Sir. Sirup.", "de", true).normalize("NFC")).toBe("Guten Abend, Sör. Sirup.");
+  });
+  it("yalnızca kendi seslerinde: Ultron ve hazır sesler eskisi gibi okur", () => {
+    expect(cleanForTts("Ben Velmor, hazır mısınız?", "tr", false).normalize("NFC")).toBe("Ben Velmor, hazır mısınız?");
+    expect(cleanForTts("Hazır mısınız?", "tr", true).normalize("NFC")).toBe("Hazır mısınız??");
   });
   it("soru yalnızca sona bakılarak bilinir", () => {
     expect(["Hazır mısınız?", "“Kapatayım mı?”", "Nasıl? Tamam.", "Bitti."].map(asks)).toEqual([true, true, false, false]);

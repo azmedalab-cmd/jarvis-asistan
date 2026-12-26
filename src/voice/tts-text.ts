@@ -12,17 +12,22 @@ const REPLACE: [RegExp, string][] = [
 
 /**
  * Yazıldığı gibi okununca yanlış çıkan sözler. Türkçede "ben Velmor", "ben Belmor" ya da "Vel Mor" oluyordu; vurgu işareti
- * ilk heceyi belirginleştirir (24 denemede doğru: işaretsiz 15, işaretli 21). Almancada "Sir" "Zir" okunuyordu.
+ * ilk heceyi, W baştaki sesi belirginleştirir (doğru okunan: önce 15/24, böyle 41/48). Almancada "Sir" "Zir" okunuyordu.
  */
 const SPOKEN: Partial<Record<string, [RegExp, string][]>> = {
-  tr: [[/(?<!\p{L})Velmor(?!\p{L})/gu, "Vélmor"]],
+  tr: [[/(?<!\p{L})Velmor(?!\p{L})/gu, "Wélmor"]],
   de: [[/(?<!\p{L})Sir(?!\p{L})/gu, "Sör"]],
 };
 
-/** Supertonic'in beklediği sadeleştirme; sonda noktalama yoksa cümle yarım okunuyor. */
-export function cleanForTts(text: string, lang = ""): string {
+/**
+ * Supertonic'in beklediği sadeleştirme; sonda noktalama yoksa cümle yarım okunuyor.
+ * `own`: Velmor'un kendi seslerinin okunuş düzeltmeleri. Hazır sesler ve onaylı Ultron eskisi gibi okur.
+ */
+export function cleanForTts(text: string, lang: string, own: boolean): string {
   let t = text;
-  for (const [from, to] of [...REPLACE, ...(SPOKEN[lang] ?? [])]) t = t.replace(from, to);
+  for (const [from, to] of [...REPLACE, ...((own && SPOKEN[lang]) || [])]) t = t.replace(from, to);
+  // Çift soru işaretinde model cümlenin sonunu yükseltiyor; tekinde çoğu soru düz cümle gibi iniyordu.
+  if (own) t = t.replace(/\?+/g, "??");
   t = t.trim().normalize("NFKD");
   return /[.!?;:,'")}…]$/.test(t) ? t : `${t}.`;
 }
