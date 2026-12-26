@@ -10,6 +10,8 @@ import { parseVolume, safeUrl } from "../src/core/actions";
 import { lang, t } from "../src/i18n";
 
 const TIMEOUT_MS = 20_000;
+/** Uygulama listesi boş bilgisayarda ~5 sn sürer; açılışta işlemci doluyken 20 sn'yi aşıyor, atılırsa baştan okunuyordu. */
+const APPS_MS = 60_000;
 /** Uygulamanın penceresini bu kadar süre bekler; Discord gibi önce güncelleme penceresi açanlar için uzun. */
 const WATCH_MS = 25_000;
 /** Cevabı en çok bu kadar geciktirir; pencere daha geç gelirse arka planda taşınır. */
@@ -61,7 +63,7 @@ export class Agent {
     return child;
   }
 
-  call<T>(body: Record<string, unknown>): Promise<T> {
+  call<T>(body: Record<string, unknown>, timeout = TIMEOUT_MS): Promise<T> {
     this.child ??= this.start();
     const id = this.nextId++;
     // Yalnızca ASCII gönder: konsol kod sayfasından bağımsız olsun.
@@ -70,7 +72,7 @@ export class Agent {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
         reject(new Error(t("Windows zamanında cevap vermedi.")));
-      }, TIMEOUT_MS);
+      }, timeout);
       this.waiting.set(id, {
         resolve: (v) => (clearTimeout(timer), resolve(v)),
         reject: (e) => (clearTimeout(timer), reject(e)),
@@ -125,7 +127,7 @@ export class WindowsActions {
 
   async listApps(refresh = false): Promise<InstalledApp[]> {
     if (refresh || !this.apps.length || Date.now() - this.appsAt > 10 * 60_000) {
-      this.apps = launchable(await this.agent.call<InstalledApp[]>({ cmd: "apps" }));
+      this.apps = launchable(await this.agent.call<InstalledApp[]>({ cmd: "apps" }, APPS_MS));
       this.appsAt = Date.now();
     }
     return this.apps;

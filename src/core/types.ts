@@ -103,6 +103,8 @@ export interface Settings {
   gestures: Record<string, string>;
   /** Kişi masadan kalkınca: "" hiçbir şey, "screens" ekranlar kapansın, "lock" bilgisayar kilitlensin. */
   awayAction: "" | "screens" | "lock";
+  /** Hangi programda ne kadar kalındığı sayılsın mı (baştan kapalı) */
+  appTime: boolean;
   /** Kalktıktan kaç dakika sonra yapılsın */
   awayMinutes: number;
   /** Masaya dönünce selam verip son modu önersin mi (kamera açıkken). */
@@ -162,6 +164,8 @@ export interface LogEntry {
   who: "user" | "assistant" | "info" | "error";
   text: string;
   at: string;
+  /** Ekrandan, panodan, takvimden ya da dosyalardan söylendi; içeriği Claude'a gönderilmez. */
+  secret?: true;
 }
 
 export interface HeardFix {
@@ -229,6 +233,25 @@ export interface PcState {
   windows: { hwnd: string; title: string; process: string; description: string }[];
 }
 
+export interface Todo {
+  id: number;
+  text: string;
+  /** Eklendiği an */
+  at: number;
+  /** Günün başı ya da `timed` ise tam saati (ms) */
+  due?: number;
+  timed?: true;
+  /** Bittiği an */
+  done?: number;
+}
+
+/** Kaydedilmiş pencere düzeni. Pencere başlıkları kayda girmez. */
+export interface Layout {
+  name: string;
+  /** Yer, ekranın kullanılabilir alanının oranıdır (0-1); `screen`: ekranın numarası */
+  windows: { app: string; process: string; screen: number; max: boolean; x: number; y: number; w: number; h: number }[];
+}
+
 export interface AppState {
   /** 1: uygulamanın adı Jarvis iken; 2: Velmor (`store.ts`, `renamed`) */
   version: 2;
@@ -256,6 +279,14 @@ export interface AppState {
   /** En son başlatılan modun kimliği */
   lastMode: string;
   screens: SavedScreen[];
+  layouts: Layout[];
+  todos: Todo[];
+  /** Velmor'un bilgisayarda yaptıkları (son bir hafta) */
+  deeds: { at: number; text: string }[];
+  /** Gün (2026-12-09) → program → ms; yalnızca `appTime` açıkken sayılır */
+  usage: Record<string, Record<string, number>>;
+  /** Gecikenlerin en son söylendiği gün (günün başı, ms) */
+  todoTold: number;
   /** Kullanıcının sesinin izi (`src/voice/who.ts`); yedek dosyasına yazılmaz. */
   voice: number[] | null;
   /** Oyun ekranındaki rekorlar; anahtarı oyunun kimliği */

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, protocol, safeStorage, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -7,16 +7,22 @@ import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params, type Provider } from "../src/core/claude";
 import { groqKeyProblem, isGroqKey, streamGroq } from "../src/core/groq";
 import { safeUrl } from "../src/core/actions";
+import type { FileOrder, FileQuery, Folder } from "../src/core/files";
+import type { WindowMove } from "../src/core/layout";
+import type { PageName, PcChange } from "../src/core/pc-settings";
 import type { Order } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display } from "../src/core/types";
 import { WORLD_HOSTS } from "../src/core/world";
-import { ActivityWatch, PcReader } from "./activity";
+import { ActivityWatch, list, PcReader } from "./activity";
 import { Calendars } from "./calendar";
 import { clearCopied, copied } from "./clip";
 import { PcUpkeep } from "./upkeep";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
 import { dataFolder, fromJarvis, OLD_NAME } from "./home";
 import { Models } from "./models";
+import { Arranger } from "./arrange";
+import { UserFiles } from "./files";
+import { WindowsSettings } from "./pc-settings";
 import { recordingFolder } from "./obs";
 import { EDGE_OPTIONS, EdgeWindow } from "./edge";
 import { ORB_OPTIONS, OrbWindow } from "./orb";
@@ -61,12 +67,26 @@ const deviceAgent = new Agent(script("devices.ps1"));
 const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"));
 
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
-const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings);
+const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings, () => powerMonitor.getSystemIdleTime());
 const pc = new PcReader(windows.agent);
 const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
 const orb = new OrbWindow();
 const edge = new EdgeWindow();
 const upkeep = new PcUpkeep(() => windows.agent);
+const arranger = new Arranger(() => windows.agent, { middleOf, ids: () => screen.getAllDisplays().map((d) => String(d.id)) });
+const settings = new WindowsSettings(() => windows.agent);
+const files = new UserFiles(
+  () => Object.fromEntries((["desktop", "documents", "downloads", "pictures", "videos", "music"] as const).map((x) => [x, app.getPath(x)])),
+  {
+    open: (full) => shell.openPath(full),
+    reveal: (full) => shell.showItemInFolder(full),
+    trash: (full) => shell.trashItem(full),
+    restore: async (paths) => list(await windows.agent.call<string | string[] | null>({ cmd: "undelete", paths })),
+  },
+  path.join(app.getPath("userData"), "duzenlemeler.json"),
+  app.getPath("home"),
+  ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"].map((x) => process.env[x] ?? ""),
+);
 const calendars = new Calendars(() => path.join(app.getPath("userData"), "takvim.key"));
 let models: Models | undefined;
 
@@ -406,7 +426,7 @@ function registerIpc(): void {
   handle("records:load", () => readFile(recordsFile(), "utf8").catch(() => null));
   handle("records:save", saveRecords);
   handle("device:act", (action: DeviceAction) => (action.type === "recordings" ? openRecordings() : isDevice(action) ? devices.act(action) : windows.act(action)));
-  handle("activity:watch", (on: boolean) => activity.set(on === true));
+  handle("activity:watch", (on: boolean, count: boolean) => activity.set(on === true, count === true));
   handle("pc:info", () => pc.read());
   handle("device:setup", () => devices.setup());
   handle("device:hand", (move: HandMove) => devices.hand(move));
@@ -427,6 +447,20 @@ function registerIpc(): void {
   handle("upkeep:bin", () => upkeep.bin());
   handle("upkeep:empty-bin", () => upkeep.emptyBin());
   handle("upkeep:open", (page: "apps" | "startup") => upkeep.open(page));
+  handle("files:find", (query: FileQuery) => files.find(query));
+  handle("files:open", (id: string) => files.open(id));
+  handle("files:reveal", (id: string) => files.reveal(id));
+  handle("files:place", (place: Folder) => files.openPlace(place));
+  handle("files:plan", (order: FileOrder) => files.plan(order));
+  handle("files:apply", (plan: string) => files.apply(plan));
+  handle("files:last", () => files.last());
+  handle("files:undo", () => files.undo());
+  handle("layout:read", () => arranger.read());
+  handle("layout:apply", (moves: WindowMove[]) => arranger.apply(moves));
+  handle("layout:undo", () => arranger.undo());
+  handle("settings:read", () => settings.read());
+  handle("settings:set", (change: PcChange) => settings.set(change));
+  handle("settings:open", (page: PageName) => settings.open(page));
   handle("clipboard:read", () => copied());
   handle("clipboard:clear", () => clearCopied());
   handle("calendar:names", () => calendars.names());
