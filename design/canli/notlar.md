@@ -1,12 +1,23 @@
 # Velmor'un canlı sahnesi
 
-`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci `../canli-kure.html`, spor modeli `../canli-spor.html`, oyun sonu `../canli-oyun.html` sayfasındadır. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
+`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci `../canli-kure.html`, spor modeli `../canli-spor.html`, oyun sonu `../canli-oyun.html` sayfasındadır. Değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
 
 Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ekranların kapıları aynı ipliklerin başka biçimleridir (`thread.ts`); hiçbiri kaybolup yenisi gelmez, biri öbürüne bükülür.
 
-## Uygulamaya taşırken
+## Uygulamada
 
-Deneme sayfaları (`sayfa.*`, `masa.*`, `salon.*`, `pist.*`, `odalar/`, `tur.d.ts`) ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
+2.1.0'dan beri hepsi uygulamadadır. **Asıl kaynak `src/`'dir;** buradaki dosyalar deneme sayfalarının kendi kopyasıdır, uygulamayı değiştirmez. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur.
+
+| Ne | Hareketin kendisi | Uygulamaya bağlayan |
+|---|---|---|
+| Göz, modlar, duygular, iş anları, kapılar | `src/sahne/` | `src/home-scene.ts` (`HomeScene`), onay sorusu `src/confirm.ts` |
+| Kenar ışığı | `src/sahne/edge.ts` | `src/edge.ts`, `electron/edge.ts` |
+| Yüzen küre | `src/sahne/orb.ts` | `src/orb.ts`, `electron/orb.ts` |
+| Pilot'un imleci | `public/imlec.html`, yolu `electron/flight.ts` | `electron/pilot.ts` (`Pointer`) |
+| Spor modeli | `src/spor/trainer.ts`, `human*.ts`, `moves.ts`, `still.ts`, `spark.ts` | `src/spor/spor.ts`, `menu.ts`; giysinin rengi `dress.ts` |
+| Oyun sonu | `src/oyun/son.ts` (buradaki `tape.ts`) | `src/oyun/yaris.ts` (`Race`), `oyun.ts` |
+
+WebGL2 yoksa ya da başka görünüş seçiliyse `createVelmor` kullanılmaz: eski çizim sürer, kapılar oynamaz, oyunun ipi düz tuvale çizilir (`yaris.ts`, `Ink`).
 
 | Kol | Ne |
 |---|---|
@@ -179,11 +190,9 @@ Model gözün ışığından doğar, işi bitince göze döner. Kıvılcım göz
 | `onlight(ne, yer)`, `head` | Işığın göze döndüğü an ve başın yeri (tuvalin eni 1); uçuşu sayfa `Flight` ile çizer |
 | `calm` | Doğuş, veda ve jestler olmaz; model yerinde durur, hareketi gösterir |
 
-Bağlarken:
-- `spor.ts`, `drawModel`: seans başına bir `Trainer`. `lead` kuralı bugünkünün aynısıdır (`salon.ts`, `tick`). Çizim sıklığını `fps` verir.
+- Seans başına bir `Trainer` vardır; ne sıklıkta çizileceğini `fps` söyler, tam ekran bir uygulama öndeyken yarıya iner.
 - Seans bitince yazı hemen gelir, model kendi kutusunda vedalaşır; kimse onu beklemez.
-- `menu.ts`, `thumb` → `drawMove`; `durus-settings.ts` → `drawSeated`.
-- Giysi şimdilik hep mordur. Ultron ve reaktör görünümünün tonları `human-draw.ts` başındaki `SHIRT`, `SLEEVE`, `SHORTS` ile verilmeli (bugün `draw.ts` `data-look`'a bakıyor).
+- Giysi ve iplikler seçilen görünüşün rengindedir (`src/spor/dress.ts`): Velmor'da mor ve altın, Ultron ve reaktörde `--arc`. İplikler beyaza yakın kalır ki Ultron'un kırmızısı "yanlış" sanılmasın.
 - Çizim başına ~1,2 ms (425 ve 620 piksel kutuda, ekran kartında ölçüldü).
 
 ## Oyun sonu
@@ -207,12 +216,10 @@ Eski rekor bir ışık ipidir, puan koşup onu göğüsler (`tape.ts`, `Finish`)
 | `leave(kutu)`, `onleft` | İp verilen çubuğa dönüşür; varınca çubuk ve yeni oyun başlar |
 | `settle()` | Son hâl hemen: az hareket, gizli pencere |
 
-Bağlarken (`src/oyun/oyun.ts`):
-- `finish`: `.total` rakam rakam yazılır. Kutular `go("end")` HUD'ı gizlemeden önce ölçülür. `lend("orb")` yerine `wakeAt(.oy-eye)`. Gözün altında ipe yer kalsın (~4,4vh); "Rekor" yazısı üç dilin tablosuna eklenir.
+- Kutular, oyunun göstergeleri gizlenmeden önce ölçülür (`oyun.ts`, `end`). Rakamın mürekkebi ölçülür, satırı değil (`yaris.ts`, `inkOf`).
 - Düğmeler hemen basılabilir, hiçbir şey hareketi beklemez. Üç saniyede `onland` gelmezse `settle()` çağrılır: sonuç ışığa bağlı kalmaz.
-- `ready`, `count`, `play` sırasında `hide()`. "Yeniden oyna"da ip `ready` ekranının bekleme çubuğuna gider; o çubuk dolunca süre çubuğunun yerine çıkarsa zincir kapanır. Başka yere gidilirse `onleft` boşaltılır, yoksa bekleyen oyun sonradan başlar.
-- `finish` ilk oyunda 0 puanda hata veriyor (`before!.best`, `before` yok); bağlarken düzeltilmeli.
-- Sahne yoksa (WebGL2) bugünkü durağan ekran kalır.
+- "Yeniden oyna"da ip bekleme çubuğuna, çubuk dolunca oyunun süre çubuğuna dönüşür. "Oyunlar"da ip köşede uyanacak gözün kapağı olur.
+- Dar pencerede "Rekor" yazısı ipin yanına sığmaz, sağ ucunun üstünde durur.
 
 ## Bozulmaması gerekenler
 
