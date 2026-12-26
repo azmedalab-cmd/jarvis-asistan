@@ -2,7 +2,7 @@ import { ClaudeError, type Message, type Params } from "./claude";
 import { t } from "../i18n";
 
 /**
- * İsteğe bağlı ücretsiz sohbet: Groq'un kotalı planı (kart istemez). İstek Claude biçiminde gelir, burada çevrilir; `brain.ts` ikisini ayırt etmez.
+ * İsteğe bağlı ücretsiz sohbet: Groq'un kotalı planı. İstek Claude biçiminde gelir, burada çevrilir; `brain.ts` ikisini ayırt etmez.
  * Ücretsiz sınır dakikada ~8 bin sözcük parçasıdır. Bu yüzden istek kısaltılır: araçların bir bölümü, konuşmanın son kısmı.
  * Ekran yazısı, pano, takvim ve kurulu uygulamalar bu yolla hiç gönderilmez.
  */
@@ -88,7 +88,7 @@ const inWords = (s: number) => (s < 90 ? `${Math.ceil(s)} saniye` : s < 5400 ? `
 async function problem(res: Response): Promise<ClaudeError> {
   const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
   const said = (body?.error?.message ?? "").slice(0, 200);
-  if (res.status === 401) return new ClaudeError("auth", t("Groq anahtarı geçersiz. Ayarlar → Genel bölümünden yeniden girin."));
+  if (res.status === 401) return new ClaudeError("auth", t("Groq anahtarı geçersiz. Ayarlar → Serbest sohbet bölümünden yeniden girin."));
   if (res.status === 403) return new ClaudeError("auth", t("Groq bu anahtara izin vermedi."));
   if (res.status === 404) return new ClaudeError("request", t("Groq bu modeli artık sunmuyor. Velmor'un yeni sürümüne bakın."));
   if (res.status === 413) return new ClaudeError("rate", t("Bu konuşma Groq'un ücretsiz sınırına sığmıyor. Daha kısa sorun ya da yeni bir konuşma başlatın."));

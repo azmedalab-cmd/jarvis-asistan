@@ -19,6 +19,7 @@ import { browserSpeechAvailable } from "./voice/listener";
 import { onDevices } from "./voice/output";
 import { effectOf, systemVoices } from "./voice/speaker";
 import { isikliEl } from "./camera/isikli-el";
+import { keyGuide } from "./key-guide";
 import { pastSettings } from "./past-settings";
 import { personaSettings } from "./persona-settings";
 import { voiceTeaching } from "./voice-teach";
@@ -285,9 +286,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       error.textContent = problem ?? "";
       if (!problem) done();
     } }, input, button);
-    return h("div", { className: "field" }, h("label", { htmlFor: "api-key" }, t("Kendi anahtarınız")), form, error,
+    return h("div", { className: "field" },
       h("p", { className: "hint" }, t("Anahtar olmadan da Velmor çalışır. Her konuda sohbet isterseniz ikisinden birini girin; yalnızca bu cihazda saklanır.")),
-      h("p", { className: "hint" }, h("strong", {}, t("Groq, ücretsiz kotalı. ")), to("https://console.groq.com/keys", "console.groq.com"), t(" adresinden alınır, kart istemez. Kota dolunca ücret kesilmez, bir süre beklenir. Groq hesabı 18 yaş ister. Sorularınız, Velmor'a verdiğiniz bilgiler ve hafızası Groq'a (ABD) gider.")),
+      keyGuide(),
+      h("label", { htmlFor: "api-key" }, t("Kendi anahtarınız")), form, error,
       h("p", { className: "hint" }, h("strong", {}, t("Claude, ücretli. ")), to("https://platform.claude.com/settings/keys", "platform.claude.com"), t(" adresinden alınır, kullandıkça ücretlenir. Daha iyi cevap verir ve internette arar.")));
   }
 

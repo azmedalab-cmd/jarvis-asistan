@@ -2,7 +2,7 @@ import { KEY_PAGE } from "./core/key-help";
 import { h } from "./dom";
 import { t } from "./i18n";
 
-/** Ayarlar, Genel: ücretsiz yapay zekâ anahtarı üç adımda. Hesabı kullanıcı açar, anahtarı kendisi yapıştırır. */
+/** Ayarlar, Serbest sohbet: ücretsiz yapay zekâ anahtarı üç adımda. Hesabı kullanıcı açar, anahtarı kendisi yapıştırır. */
 export function keyGuide(): HTMLElement {
   const to = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noopener" }, text);
   const step = (title: string, ...rest: (Node | string)[]) => h("li", {}, h("strong", {}, title), " ", ...rest);
