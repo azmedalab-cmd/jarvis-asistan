@@ -65,7 +65,7 @@ const script = (name: string) => path.join(__dirname, name).replace("app.asar" +
 const windows = new WindowsActions(script("agent.ps1"), (url) => shell.openExternal(url), middleOf);
 // Ayrı yardımcı: monitör yavaş cevap verirken uygulama açma ve ses komutları beklemesin.
 const deviceAgent = new Agent(script("devices.ps1"), undefined, () => devices.recover());
-const devices: DeviceActions = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"));
+const devices: DeviceActions = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"), path.join(app.getPath("userData"), "imlec"));
 
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
 const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings, () => powerMonitor.getSystemIdleTime());
@@ -511,6 +511,7 @@ if (!app.requestSingleInstanceLock()) {
     activity.set(false);
     pilot.close();
     windows.stop();
+    devices.close();
     deviceAgent.finish();
   });
   app.on("window-all-closed", () => {});
@@ -527,6 +528,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => origin.startsWith(ORIGIN) && allowed.has(permission));
     serveApp();
     registerIpc();
+    void devices.leftover().catch(() => {});
     createWindow();
     createTray();
     // Ekran çıkarılınca ya da çözünürlüğü değişince örtü yanlış yerde kalmasın.

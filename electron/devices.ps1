@@ -413,6 +413,18 @@ public static class Ring {
     return got == 0 ? 0 : b.width;
   }
 
+  // Is a ring still there from a run that was killed? It clicks in the exact middle of a square, coloured picture.
+  public static bool Left() {
+    foreach (uint kind in kinds) {
+      ICON i; BITMAP b;
+      if (!GetIconInfo(LoadCursor(IntPtr.Zero, new IntPtr(kind)), out i)) continue;
+      bool ours = i.color != IntPtr.Zero && GetObject(i.color, Marshal.SizeOf(typeof(BITMAP)), out b) != 0 && b.width == b.height && i.x == (b.width - 1) / 2 && i.y == i.x;
+      DeleteObject(i.mask); if (i.color != IntPtr.Zero) DeleteObject(i.color);
+      if (ours) return true;
+    }
+    return false;
+  }
+
   // As large as the person's own arrow. Old arrows keep their size on every screen, new ones grow with the screen's scale.
   static int SizeAt(int x, int y) {
     double scale = 1;
@@ -664,7 +676,7 @@ function Invoke-Request($r) {
       if ($null -ne $r.near -and $quiet -ge [int]$r.rest) { [Ring]::Show([double]$r.near, [Pointer]::Held, $script:guard) } else { [Ring]::Hide() }
       return $quiet
     }
-    'arrow' { [Ring]::Arrow(); return $true }
+    'arrow' { if (-not $r.left -or [Ring]::Left()) { [Ring]::Arrow() }; return $true }
     default { throw 'unknown command' }
   }
 }
