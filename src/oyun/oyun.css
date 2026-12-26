@@ -13,9 +13,9 @@ body[data-oyun] > :is(header, main) { display: none; }
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(90% 80% at 50% 45%, #12283a, var(--ground));
   user-select: none;
 }
+body:not([data-look="velmor"]) #oyun { background: radial-gradient(90% 80% at 50% 45%, #12283a, var(--ground)); }
 #oyun > :is(video, canvas), .oy-marks { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Ayna: kullanıcı sağ elini sağda görür. */
 #oyun > video { object-fit: cover; transform: scaleX(-1); }
@@ -23,49 +23,70 @@ body[data-oyun] > :is(header, main) { display: none; }
 #oyun > canvas, .oy-marks { pointer-events: none; }
 #oyun[data-phase="play"], #oyun[data-phase="count"] { cursor: none; }
 
-.oy-bar { position: absolute; inset: 0 0 auto; display: flex; gap: 8px; height: 55px; padding: 8px 12px; -webkit-app-region: drag; }
-.oy-bar button { -webkit-app-region: no-drag; border-color: var(--oy-edge); background: var(--oy-glass); font: 400 16px/1 var(--display); padding: 0 15px 0 11px; }
-.oy-bar .icon { width: 18px; height: 18px; color: var(--arc); }
-#oyun button:is(:hover, .aim) { border-color: var(--arc); background: var(--oy-lit); color: var(--ink); }
+#oyun .ghost:is(:hover, .aim) { background: var(--oy-lit); color: var(--ink); }
 #oyun button.aim { box-shadow: 0 0 0 3px var(--arc); }
 
-.oy-note { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; max-width: min(92%, 68ch); padding: 7px 14px; border-radius: 12px; background: var(--oy-glass); text-align: center; text-wrap: balance; }
-.oy-note:empty { display: none; }
+.oy-note { position: absolute; left: 50%; bottom: 22px; translate: -50% 0; max-width: min(92%, 68ch); padding: 8px 20px; border-radius: 22px; background: var(--oy-glass); text-align: center; text-wrap: balance; }
+.oy-note:empty, #oyun[data-phase="menu"] .oy-note { display: none; }
+.oy-foot { position: absolute; inset: auto 0 0; padding: 10px 32px 22px; }
+#oyun:not([data-phase="menu"]) .oy-foot { display: none; }
 
 .oy-lights { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Eli ışıklı çizgi gösterir; bu işaret yalnızca parmaklar birleşince, dokunulan yerde belirir. */
 .oy-hand:not([data-grip="down"]) { visibility: hidden; }
-.oy-hand { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgb(4 17 28 / 0.75), inset 0 0 0 2px rgb(4 17 28 / 0.55); }
+.oy-hand { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px var(--oy-glass), inset 0 0 0 2px var(--oy-glass); }
 .oy-hand[data-grip="down"] { border-color: #fff; background: var(--arc); scale: 0.72; }
 
 /* ---- Seçim, tanıtım ve sonuç ---- */
 
-.oy-panel { position: absolute; inset: 55px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: 8px 28px 56px; overflow: auto; background: rgb(4 13 22 / 0.8); text-align: center; }
-.oy-panel h2 { font: 400 clamp(26px, 4.4vh, 40px)/1.15 var(--display); }
-.oy-panel .how { color: var(--oy-soft); font-size: 17px; }
-.oy-panel .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
-.oy-panel .row button { min-height: 72px; min-width: 200px; padding: 0 30px; border: 1px solid var(--oy-edge); border-radius: 16px; font: 400 23px/1.2 var(--display); }
-.oy-panel .again { background: var(--arc); color: var(--arc-ink); }
-/* Son sıradaki az kart ortada durur. */
-.oy-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; width: min(100%, 1120px); }
-.oy-cards button { flex: 0 1 max(220px, 25% - 12px); display: grid; justify-items: start; gap: 2px; padding: 10px 10px 14px; border: 1px solid var(--oy-edge); border-radius: 18px; background: var(--oy-glass); color: var(--ink); text-align: left; }
-.oy-cards canvas { width: 100%; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 11px; background: #14344a; }
-.oy-cards strong { padding-inline: 4px; font: 400 21px/1.25 var(--display); }
-.oy-cards span { padding-inline: 4px; color: var(--oy-soft); font-size: 15px; font-weight: 400; }
-.demo { width: min(100%, 86vh, 720px); aspect-ratio: 16 / 9; border: 1px solid var(--oy-edge); border-radius: 20px; background: #14344a; }
-.oy-panel .line { max-width: 44ch; font-size: 21px; text-wrap: balance; }
-.oy-panel .total { font: 600 clamp(72px, 17vh, 150px)/1 var(--display); font-variant-numeric: tabular-nums; }
-.oy-wait { display: grid; justify-items: center; gap: 8px; color: var(--oy-soft); }
-.oy-wait > div, .oy-hud .time { width: 280px; height: 10px; border-radius: 5px; overflow: hidden; background: rgb(255 255 255 / 0.18); }
-.oy-wait i, .oy-hud .time i { display: block; height: 100%; background: var(--arc); transform: scaleX(0); transform-origin: left; }
+.oy-panel { position: absolute; inset: 72px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 8px 32px 72px; overflow: auto; text-align: center; }
+body[data-picture="on"] .oy-panel { background: color-mix(in srgb, var(--ground) 78%, transparent); }
+.oy-panel h2 { font: 400 clamp(34px, 6.2vh, 58px)/1.15 var(--voice); text-wrap: balance; }
+.oy-panel .line { max-width: 44ch; color: var(--oy-soft); font-size: 21px; text-wrap: balance; }
+.oy-panel .row { flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 18px; }
+/* Elle de basılır: büyük durur. */
+.oy-panel .row button { min-height: 58px; padding: 0 28px; border-radius: 29px; font-size: 18px; }
+.oy-panel .row .ghost { border-color: var(--oy-edge); background: var(--oy-glass); font-weight: 600; }
+.oy-panel .again { background: var(--gold, var(--solid)); color: var(--gold-ink, var(--solid-ink)); }
+.oy-panel .again:is(:hover, .aim) { filter: brightness(1.12); }
+.oy-panel .total { font: 400 clamp(90px, 21vh, 190px)/1 var(--voice); }
+.oy-eye { width: clamp(120px, 26vh, 240px); }
+body .oy-panel .oy-eye #orb { width: 100%; }
+.demo { width: min(100%, 78vh, 660px); aspect-ratio: 16 / 9; }
+
+#oyun[data-phase="menu"] .oy-panel { bottom: 118px; align-items: stretch; justify-content: flex-start; gap: 16px; padding: 8px 32px 12px; text-align: left; }
+#oyun[data-phase="menu"] h2 { font-size: clamp(32px, 5vh, 46px); }
+.oy-cards { flex: 1 1 0; min-height: 398px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(190px, 1fr); gap: 18px; max-height: 660px; }
+.oy-cards button { --sheen: var(--arc); display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: start; gap: 2px; min-width: 0; padding: 8px 22px 16px; border: 1px solid var(--line); border-radius: 24px; background: var(--oy-glass); color: var(--ink); text-align: left; }
+#oyun .oy-cards button:is(:hover, .aim) { border-color: var(--arc); background: var(--oy-lit); }
+.oy-cards canvas { justify-self: center; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.oy-cards strong { font: 400 24px/1.25 var(--voice); }
+.oy-cards span { color: var(--oy-soft); font-size: 15.5px; font-weight: 400; }
+.oy-wait { display: grid; justify-items: center; gap: 12px; margin-top: 12px; }
+.oy-wait > div, .oy-hud .time { height: 11px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--arc) 22%, var(--ground)); }
+.oy-wait > div { width: min(340px, 70vw); }
+.oy-wait i, .oy-hud .time i { display: block; height: 100%; background: var(--solid); transform: scaleX(0); transform-origin: left; }
 
 /* ---- Oyun sürerken ---- */
 
-/* En üst satırda durur: altında oyuncunun başı var. */
-.oy-hud { position: absolute; inset: 9px 0 auto; display: grid; justify-items: center; gap: 3px; pointer-events: none; text-shadow: 0 0 4px #04111c, 0 2px 12px #04111c; }
-.oy-hud > div:first-child { position: relative; }
-.oy-hud b { font: 600 52px/1 var(--display); font-variant-numeric: tabular-nums; }
-.oy-hud .chain { position: absolute; left: 100%; bottom: 6px; padding-left: 12px; color: #ffcf3f; font: 600 32px/1 var(--display); }
-.oy-hud .time { background: rgb(4 17 28 / 0.7); }
-.oy-hud .time i { background: #fff; }
-.oy-hud .hearts { position: absolute; left: calc(50% + 156px); bottom: -9px; color: #ff5d6c; font-size: 26px; letter-spacing: 4px; line-height: 1.1; white-space: nowrap; }
+/* Üst çubuğun hemen altında tek satır: altında oyuncunun başı var. */
+.oy-hud { position: absolute; inset: 72px 32px auto; display: grid; grid-template-columns: 1fr minmax(0, 520px) 1fr; align-items: center; gap: 24px; pointer-events: none; }
+.oy-hud b { font: 400 68px/1 var(--voice); }
+.oy-hud .chain { padding-left: 14px; color: var(--solid); font-size: 24px; }
+.oy-hud .hearts { display: flex; justify-content: flex-end; gap: 9px; color: var(--solid); }
+.oy-hud .hearts .icon { width: 34px; height: 34px; }
+body[data-picture="on"] .oy-hud { text-shadow: 0 0 4px var(--ground), 0 2px 12px var(--ground); }
+
+@media (max-width: 820px) {
+  .oy-foot { padding: 8px 16px 12px; }
+  #oyun[data-phase="menu"] .oy-panel, .oy-panel { padding-inline: 16px; }
+  #oyun[data-phase="menu"] .says-hint { display: none; }
+  .oy-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 12px; max-height: none; min-height: 0; flex: none; }
+  .oy-cards button { padding: 6px 14px 13px; border-radius: 20px; }
+  .oy-cards canvas { height: auto; aspect-ratio: 16 / 9; }
+  .oy-cards strong { font-size: 20px; }
+  .oy-hud { inset: 60px 16px auto; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; }
+  .oy-hud b { font-size: 46px; }
+  .oy-hud .hearts .icon { width: 24px; height: 24px; }
+}
+@media (max-height: 640px) { #oyun[data-phase="menu"] .oy-panel { bottom: 92px; } .oy-foot { padding-bottom: 12px; } }

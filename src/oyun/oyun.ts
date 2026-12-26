@@ -11,6 +11,7 @@ import { cursor, dropSprites, Effects, write } from "./resim";
 import { Sounds, type SoundDeps } from "./sesler";
 import { t } from "../i18n";
 import { showPicture } from "../camera/picture";
+import { barButton, lend, Says, workBar } from "../work";
 
 export interface OyunDeps {
   camera: Camera;
@@ -62,7 +63,12 @@ export class Oyun {
   private marks = h("div", { className: "oy-marks", "aria-hidden": "true" });
   private hud = { score: h("b", {}, "0"), chain: h("span", { className: "chain" }), hearts: h("span", { className: "hearts" }), time: h("i", {}) };
   private hudBox: HTMLElement;
-  private toMenu: HTMLButtonElement;
+  private toMenu = barButton(t("Oyunlar"), "oy-grid", () => this.menu());
+  private bar = workBar(this.toMenu, barButton(t("Kapat"), "close", () => this.close()));
+  /** Seçim ekranında sol altta Velmor ve sözü; öbür bölümlerde söz alttaki satırda yazar. */
+  private says = new Says();
+  /** Sonuçta göz, puanın üstüne geçer. */
+  private eyeBack?: (() => void) | undefined;
 
   private reader = new Reader();
   private effects = new Effects();
@@ -71,7 +77,7 @@ export class Oyun {
   private game?: Game | undefined;
   private round?: Round | undefined;
   private demo?: { g: CanvasRenderingContext2D; draw: Game["demo"]; from: number } | undefined;
-  private bar?: HTMLElement | undefined;
+  private fill?: HTMLElement | undefined;
 
   private wants?: StageWants | undefined;
   private wanted = 0;
@@ -90,6 +96,7 @@ export class Oyun {
   private counted = 0;
   private lastTick = 0;
   private shownScore = -1;
+  private lives = 0;
   private asleep = false;
   private closed = false;
   private off: (() => void)[] = [];
@@ -97,12 +104,11 @@ export class Oyun {
 
   constructor(private deps: OyunDeps) {
     this.sounds = new Sounds(deps.sound);
-    const button = (text: string, glyph: string, onclick: () => void) => h("button", { type: "button", className: "ghost", onclick }, icon(glyph), text);
-    this.toMenu = button(t("Oyunlar"), "oy-grid", () => this.menu());
     this.hudBox = h("div", { className: "oy-hud", hidden: true }, h("div", {}, this.hud.score, this.hud.chain), h("div", { className: "time" }, this.hud.time), this.hud.hearts);
+    this.says.tip(t("Seçmek için parmağınızı üstüne getirin, baş ve işaret parmağınızı birleştirin. Fareyle de seçebilirsiniz."));
     this.root = h("section", { id: "oyun", "aria-label": t("Oyun") },
       this.video, this.canvas, this.hudBox, this.panel,
-      h("div", { className: "oy-bar" }, button(t("Kapat"), "close", () => this.close()), this.toMenu),
+      this.bar.root, h("div", { className: "oy-foot" }, this.says.root),
       this.note, this.marks);
     this.marks.append(this.overlay.root);
     document.body.append(this.root);
@@ -217,7 +223,9 @@ export class Oyun {
     this.phase = phase;
     this.root.dataset.phase = phase;
     this.phaseAt = performance.now();
-    this.demo = this.bar = undefined;
+    this.demo = this.fill = undefined;
+    this.eyeBack?.();
+    this.eyeBack = undefined;
     this.aimed.clear();
     this.panel.hidden = phase === "count" || phase === "play";
     this.hudBox.hidden = phase !== "count" && phase !== "play";
@@ -237,9 +245,10 @@ export class Oyun {
       const best = records[g.id]?.best;
       return h("button", { type: "button", onclick: () => this.ready(g) }, picture, h("strong", {}, g.name), h("span", {}, best ? t`Rekorunuz ${best}` : t("Henüz oynamadınız")));
     };
-    this.panel.replaceChildren(h("h2", {}, t("Ne oynayalım?")),
-      h("div", { className: "oy-cards" }, ...GAMES.map(card)),
-      h("p", { className: "how" }, t("Seçmek için parmağınızı üstüne getirin, baş ve işaret parmağınızı birleştirin.")));
+    this.panel.replaceChildren(h("h2", {}, t("Ne oynayalım?")), h("div", { className: "oy-cards" }, ...GAMES.map(card)));
+    this.panel.scrollTop = 0;
+    const most = GAMES.filter((g) => records[g.id]?.best).sort((a, b) => records[b.id]!.plays - records[a.id]!.plays)[0];
+    this.says.idle(most ? t`${most.name} rekorunuz ${records[most.id]!.best}. Bugün kırar mısınız?` : t("İlk oyun sizden, alkış benden."));
   }
 
   /** Tanıtım: ne yapılacağı canlı çizimle gösterilir; oyuncu görününce oyun kendiliğinden başlar. */
@@ -248,8 +257,8 @@ export class Oyun {
     this.go("ready");
     void this.want(game.wants);
     const picture = h("canvas", { className: "demo", width: DEMO.w, height: DEMO.h });
-    this.bar = h("i", {});
-    this.panel.replaceChildren(h("h2", {}, game.name), picture, h("p", { className: "line" }, game.line), h("div", { className: "oy-wait" }, h("div", {}, this.bar), h("p", {}, "")));
+    this.fill = h("i", {});
+    this.panel.replaceChildren(h("h2", {}, game.name), picture, h("p", { className: "line" }, game.line), h("div", { className: "oy-wait" }, h("div", {}, this.fill), h("p", {}, "")));
     this.demo = { g: picture.getContext("2d")!, draw: game.demo, from: performance.now() };
     this.seenAt = Infinity;
   }
@@ -278,12 +287,14 @@ export class Oyun {
     this.sounds.play(best ? "win" : "end", { vary: 0 });
     // Vücut oyununda eller izlenmez; düğmelere basılabilsin diye ele geçilir.
     void this.want(MENU_WANTS);
-    const button = (text: string, className: string, run: () => void) => h("button", { type: "button", className, onclick: run }, text);
-    this.panel.replaceChildren(
+    const button = (text: string, className: string, glyph: string, run: () => void) => h("button", { type: "button", className, onclick: run }, icon(glyph), text);
+    const eye = h("div", { className: "oy-eye" });
+    this.eyeBack = lend("orb", eye);
+    this.panel.replaceChildren(eye,
       h("h2", {}, best && before?.best ? t("Yeni rekor!") : best ? t("İlk rekorunuz!") : t("Süre bitti")),
       h("p", { className: "total" }, String(round.score)),
-      h("p", { className: "line" }, [best ? before?.best && t`Eskisi ${before.best} idi` : t`Rekorunuz ${before!.best}`, round.bestChain > 2 && t`Art arda en çok ${round.bestChain}`].filter(Boolean).join(" · ")),
-      h("div", { className: "row" }, button(t("Yeniden oyna"), "again", () => this.ready(game)), button(t("Oyunlar"), "ghost", () => this.menu())));
+      h("p", { className: "line" }, [best ? before?.best && t`Eskisi ${before.best} idi` : t`Rekorunuz ${before!.best}`, round.bestChain > 2 && t`Art arda en çok ${round.bestChain}`].filter(Boolean).map((x) => `${x}.`).join(" ")),
+      h("div", { className: "row" }, button(t("Yeniden oyna"), "again", "reset", () => this.ready(game)), button(t("Oyunlar"), "ghost", "oy-grid", () => this.menu())));
   }
 
   close(): void {
@@ -292,6 +303,9 @@ export class Oyun {
     this.wanted++;
     cancelAnimationFrame(this.raf);
     this.off.forEach((fn) => fn());
+    this.eyeBack?.();
+    this.says.stop();
+    this.bar.off();
     clearTimeout(this.noteTimer);
     this.sounds.hush();
     if (!this.asleep) this.deps.camera.closeStage();
@@ -305,10 +319,11 @@ export class Oyun {
     this.deps.closed();
   }
 
-  /** Alttaki tek satır; sohbet arkada kaldığı için Velmor'un sözleri de burada görünür. */
+  /** Sohbet arkada kaldığı için Velmor'un sözleri de burada görünür: seçerken gözün yanında, oynarken alttaki satırda. */
   tell(text: string, ms = 5000): void {
     if (this.closed) return;
     clearTimeout(this.noteTimer);
+    this.says.tell(text, ms);
     this.note.textContent = text;
     if (text) this.noteTimer = setTimeout(() => (this.note.textContent = ""), ms);
   }
@@ -354,9 +369,9 @@ export class Oyun {
     if (!here) this.seenAt = Infinity;
     else if (this.seenAt === Infinity) this.seenAt = at;
     const k = here ? Math.min((at - this.seenAt) / READY_MS, (at - this.phaseAt) / INTRO_MS) : 0;
-    this.bar!.style.transform = `scaleX(${clamp(k).toFixed(3)})`;
+    this.fill!.style.transform = `scaleX(${clamp(k).toFixed(3)})`;
     const text = here ? t("Sizi görüyorum, başlıyoruz.") : this.game!.wants.body ? t("Başınız ve omuzlarınız görünsün: biraz geri çekilin.") : t("Elinizi kameraya gösterin.");
-    const line = this.bar!.parentElement!.nextElementSibling!;
+    const line = this.fill!.parentElement!.nextElementSibling!;
     if (line.textContent !== text) line.textContent = text;
     if (k >= 1) this.count();
   }
@@ -418,8 +433,13 @@ export class Oyun {
     if (round.score !== this.shownScore) score.textContent = String((this.shownScore = round.score));
     const times = round.times > 1 ? `×${round.times}` : "";
     if (chain.textContent !== times) chain.textContent = times;
-    const left = round.hearts === undefined ? "" : "♥".repeat(round.hearts);
-    if (hearts.textContent !== left) hearts.textContent = left;
+    // Giden can boş kalır; kaç taneydi, oyunun başında öğrenilir.
+    if (this.phase === "count") this.lives = round.hearts ?? 0;
+    const left = `${round.hearts ?? 0}/${this.lives}`;
+    if (hearts.dataset.left !== left) {
+      hearts.dataset.left = left;
+      hearts.replaceChildren(...Array.from({ length: this.lives }, (_, i) => icon(i < round.hearts! ? "heart" : "heart-off")));
+    }
     time.style.transform = `scaleX(${(round.left / round.length).toFixed(3)})`;
   }
 
@@ -455,7 +475,7 @@ export class Oyun {
   private under(p: Hand): HTMLButtonElement | undefined {
     const [x, y] = [p.x * this.size.h, p.y * this.size.h];
     for (const [dx, dy] of [[0, 0], [0, -SLACK], [0, SLACK], [-SLACK, 0], [SLACK, 0]] as const) {
-      const button = document.elementFromPoint(x + dx, y + dy)?.closest<HTMLButtonElement>("#oyun button");
+      const button = document.elementFromPoint(x + dx, y + dy)?.closest<HTMLButtonElement>("#oyun button:not(#orb)");
       if (button && !button.disabled) return button;
     }
     return undefined;
