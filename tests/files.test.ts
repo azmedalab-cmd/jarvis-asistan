@@ -1,13 +1,16 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { safeName, safeRoot, UserFiles } from "../electron/files";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { patient, safeName, safeRoot, UserFiles } from "../electron/files";
 import { describe as tarif, fileWish, kindOf, rank, tellFiles, type FileQuery, type FoundFile } from "../src/core/files";
 import { runLocal, understands } from "../src/core/local";
 import { initialState, Store } from "../src/core/store";
 import { newTalk } from "../src/core/talk";
 import type { ToolContext } from "../src/core/tools";
+
+// Buradaki testler gerçek diske yazar; bilgisayar yoğunken uzun sürebilir.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** 9 Aralık 2026 Çarşamba, 15.00 */
 const NOW = new Date(2026, 11, 9, 15, 0);
@@ -167,6 +170,17 @@ describe("toplama, taşıma, silme ve geri alma", () => {
     // Velmor kapanıp açılsa da geri alınabilir.
     expect(await make().undo()).toEqual({ done: 4, left: 0 });
     expect(await names(at("Downloads"))).toEqual(before);
+  });
+  it("bir an tutulan dosyada hemen vazgeçilmez, gerçek engelde vazgeçilir", async () => {
+    const failing = (code: string, times: number) => {
+      let n = 0;
+      return { work: async () => { if (n++ < times) throw Object.assign(new Error(code), { code }); return n; }, tries: () => n };
+    };
+    expect(await patient(failing("EBUSY", 2).work)).toBe(3);
+    const open = failing("EPERM", 9), gone = failing("ENOENT", 9);
+    await expect(patient(open.work)).rejects.toThrow("EPERM");
+    await expect(patient(gone.work)).rejects.toThrow("ENOENT");
+    expect([open.tries(), gone.tries()]).toEqual([3, 1]);
   });
   it("az önce inen dosya yerinde kalır", async () => {
     for (const n of ["a.pdf", "b.pdf"]) await put(at("Downloads", n), 0);
