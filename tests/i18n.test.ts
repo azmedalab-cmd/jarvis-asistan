@@ -14,7 +14,7 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
  * Claude'a ve Groq'a giden yönergeler, Türkçe arama sözlükleri.
  */
 const TURKISH_ONLY = new Set(["src/core/lexicon.ts", "src/core/typo.ts", 
-  ...["about", "actions", "agenda", "apps", "ask", "brain", "chat", "clip", "desktop", "facts", "feelings", "follow", "guess", "hear", "know", "knowledge", "local", "loose", "numbers", "onscreen", "pack", "pack-facts", "pack-more", "pack-why", "pack-world", "past", "past-talk", "persona", "persona-lines", "pilot", "reckon", "relations", "reminders", "repair",
+  ...["about", "actions", "agenda", "apps", "ask", "brain", "chat", "clip", "desktop", "facts", "feelings", "follow", "guess", "hear", "key-help", "know", "knowledge", "local", "loose", "numbers", "onscreen", "pack", "pack-facts", "pack-more", "pack-why", "pack-world", "past", "past-talk", "persona", "persona-lines", "pilot", "reckon", "relations", "reminders", "repair",
     "session", "sound", "split", "stage", "stage-run", "sums", "talk", "text", "tools", "types", "upkeep", "voice-wish", "wikidata", "world"].map((x) => `src/core/${x}.ts`),
   "src/atolye/dictionary.ts", "src/atolye/names.ts", "src/atolye/parts.ts", "src/atolye/words.ts", "src/voice/kulak.ts", "src/voice/pause.ts", "src/voice/tts-text.ts", "src/voice/tones.ts",
 ]);
@@ -25,7 +25,7 @@ const NOT_SHOWN = new Set([
   "Aç, kapat, başlat, etkinleştir, hatırlat, sesi yap", "zaman aşımı", "bağlanılamadı", "bağlantı kapandı",
 ]);
 const NOT_SHOWN_LIKE = [
-  /^Akıcı, doğal İstanbul Türkçesi/, /^\{0\}\n\nİnternette arama yapamazsın/, /^İyi akşamlar \{0\}\. Tüm sistemler/, /^“\{0\}” modunu$/, /^\{0\} üzerind?e$/,
+  /^Akıcı, doğal İstanbul Türkçesi/, /^\{0\}\n\nİnternette arama yapamazsın/, /^## (?:Önceki konuşmanın|Hafızan)$/, /^İyi akşamlar \{0\}\. Tüm sistemler/, /^“\{0\}” modunu$/, /^\{0\} üzerind?e$/,
   /^(?:Yarın hava nasıl|Günün haberleri|10 dakikalık sayaç kur|Neler yapabilirsin|Saat kaç)/, /^(?:Yarın sabah evden|Akşam yemeğinden sonra|Bugün eve dönünce)/, /^\{0\} \/ \{1\} GB dolu$/,
   /^(?:bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on)$/,
 ];

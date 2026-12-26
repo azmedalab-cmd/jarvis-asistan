@@ -28,6 +28,16 @@ type Out = { role: "system" | "user"; content: string } | { role: "assistant"; c
 
 function shortSystem(system: string): string {
   const parts = system.split(/\n\n(?=## )/).filter((p) => !p.startsWith("## Kurulu uygulamalar"));
+  // Sığmazsa en eskiler düşer: önce önceki konuşmanın, sonra hafızanın baştaki satırları. Son sözler hep kalır.
+  const size = () => parts.join("\n\n").length;
+  for (const [title, least] of [["## Önceki konuşmanın", 4], ["## Hafızan", 5]] as const) {
+    const at = parts.findIndex((p) => p.startsWith(title));
+    while (at >= 0 && size() > SYSTEM_CHARS) {
+      const [head, ...lines] = parts[at]!.split("\n");
+      if (lines.length <= least) break;
+      parts[at] = [head, ...lines.slice(1)].join("\n");
+    }
+  }
   const text = parts.join("\n\n").replace(" ya da internette ara.", ".");
   return `${text.length > SYSTEM_CHARS ? `${text.slice(0, SYSTEM_CHARS)}…` : text}\n\nİnternette arama yapamazsın; güncel bir bilgi istenirse bunu söyle.`;
 }

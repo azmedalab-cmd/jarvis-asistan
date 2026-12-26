@@ -127,9 +127,9 @@ Velmor anahtarsız çalışır. Her konuda sohbet isterseniz **Ayarlar, Serbest 
 
 ### Groq: ücretsiz kotalı
 
-- [console.groq.com](https://console.groq.com/keys) adresinden alınır, kart istemez. Hesap için 18 yaş gerekir; Groq bu hizmeti geliştiriciler için sunar.
+- [console.groq.com](https://console.groq.com/keys) adresinden alınır: hesabınızı açın, “Create API Key” ile anahtar oluşturun, Ayarlar, Genel bölümüne yapıştırın. Ödeme bilgisi yalnızca ücretli plana geçerken istenir. Hesap için 18 yaş gerekir; Groq bu hizmeti tüketiciler için değil, geliştiriciler için sunduğunu yazıyor.
 - Dakikalık ve günlük sınırı vardır. Sınır dolunca ücret kesilmez, Velmor o sırada kendi bildikleriyle cevap verir. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz.
-- Sorularınız, Hakkımda kutusu, konumunuz, modlarınız ve hafızadaki notlar Groq'a (ABD) gider. Groq bunları model eğitiminde kullanmadığını yazıyor. Ekrandaki yazı, pano, takvim, dosya adları ve kurulu uygulamalar gönderilmez.
+- Sorularınız, Hakkımda kutusu, konumunuz, modlarınız ve hafızadaki notlar Groq'a (ABD) gider. Eski konuşmalarınız yalnızca siz izin verirseniz gider. Groq'un sözleşmesine göre bunlar model eğitiminde kullanılmaz; hata ve kötüye kullanım incelemesinde en çok 30 gün saklanabilir. Ekrandaki yazı, pano, takvim, dosya adları ve kurulu uygulamalar gönderilmez.
 - İnternette arama yapmaz.
 
 ### Claude: ücretli
