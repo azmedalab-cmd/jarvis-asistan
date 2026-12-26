@@ -36,7 +36,7 @@ import type { Spor } from "./spor/spor";
 import { setupSettings } from "./settings";
 import { setupUiSounds } from "./ui-sounds";
 import { loadVoice, sttSize, voiceDownloaded } from "./voice-setup";
-import { lang, onLang, setLang, t } from "./i18n";
+import { lang, lowerFirst, onLang, setLang, t, upperFirst } from "./i18n";
 import { followPage } from "./i18n/page";
 
 if (window.jarvis) {
@@ -289,11 +289,11 @@ if (window.jarvis) {
 }
 showCamera();
 
-/** Geciken işler günde bir kez söylenir; oyunda, konuşurken ve Türkçe dışında susar. */
+/** Geciken işler günde bir kez söylenir; oyunda ve konuşurken susar. */
 function tellLate(): void {
-  if (!store.state.onboarded || activityPace !== "full" || s().lang !== "tr" || /^(thinking|speaking)$/.test(assistant.phase())) return;
+  if (!store.state.onboarded || activityPace !== "full" || /^(thinking|speaking)$/.test(assistant.phase())) return;
   const news = lateNews(store, new Date());
-  if (news) assistant.say(s().honorific ? `${s().honorific.charAt(0).toLocaleUpperCase("tr")}${s().honorific.slice(1)}, ${news.charAt(0).toLocaleLowerCase("tr")}${news.slice(1)}` : news);
+  if (news) assistant.say(s().honorific && lang() === "tr" ? `${upperFirst(s().honorific)}, ${lowerFirst(news)}` : news);
 }
 setTimeout(tellLate, 20_000);
 setInterval(tellLate, 3_600_000);

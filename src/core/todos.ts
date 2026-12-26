@@ -1,9 +1,12 @@
+import { locale, t, upperFirst } from "../i18n";
+import { mark } from "../i18n/mark";
 import type { CalendarEvent } from "./ical";
-import { clockIn, dayIn, hhmm, longDay, parseAlarm } from "./reckon";
+import { clockIn, dayIn, parseAlarm } from "./reckon";
 import { isReminder, thing } from "./reminders";
 import type { Store } from "./store";
 import { fold } from "./text";
 import type { Todo } from "./types";
+import { clock, leading } from "./wording";
 
 /**
  * Yapılacaklar ve günün planı: "yapılacaklara yarın matematik ödevi ekle", "ödevi bitirdim", "gecikenler neler", "günümü planla".
@@ -19,7 +22,6 @@ export type TodoWish =
 
 const DAY_MS = 86_400_000;
 const start = (d: Date | number, plus = 0) => ((x) => new Date(x.getFullYear(), x.getMonth(), x.getDate() + plus).getTime())(new Date(d));
-const upper = (s: string) => s.charAt(0).toLocaleUpperCase("tr") + s.slice(1);
 
 const LIST = "(?:yapilacak(?:lar)?(?:im|imi|imiz|i)?(?: is(?:ler)?(?:im|imi)?)?(?: liste(?:si|m|mi|sini)?)?|gorev(?:ler|leri|lerim|lerimi|lerimiz| listem| listesi))";
 const INTO = /^(?:yapilacak(?:lar|larim)?(?:'?[iy]?a|ima)|yapilacaklarima|gorevler(?:e|ime)|(?:yapilacak(?:lar)?|gorev(?:ler)?) liste(?:sine|me|mize))$/;
@@ -48,19 +50,19 @@ const object = (s: string) => (/[ıiuü]n[ıiuü]$/i.test(s) && !/['’]/.test(s
 
 /** Sözden günü ve saati ayırır; kalan söz işin adıdır. */
 function dated(said: string, now: Date): { text: string; due?: number; timed?: true } {
-  let words = said.replace(/(^|\s)yarına(?=\s|$)/i, "$1yarın").replace(/(^|\s)bugüne(?=\s|$)/i, "$1bugün").split(/\s+/).filter((x) => fold(x));
+  let words = said.replace(/(^|\s)(yarın)a(?=\s|$)/i, "$1$2").replace(/(^|\s)(bugün)e(?=\s|$)/i, "$1$2").split(/\s+/).filter((x) => fold(x));
   const cut = (from: number, to: number) => (words = [...words.slice(0, from), ...words.slice(/^kadar$/.test(fold(words[to] ?? "")) ? to + 1 : to)]);
   const day = dayIn(words.join(" "), now);
   if (day) cut(day.from, day.to);
-  const clock = clockIn(words.join(" "));
+  const hour = clockIn(words.join(" "));
   let due = day ? start(day.date) : undefined;
   let timed: true | undefined;
-  if (clock) {
-    const at = parseAlarm(`${day ? "yarın " : ""}${words.slice(clock.from, clock.to).join(" ")} hatırlat`, now)?.at;
+  if (hour) {
+    const at = parseAlarm(`${day ? "yarin " : ""}${words.slice(hour.from, hour.to).join(" ")} hatirlat`, now)?.at;
     if (at) {
       due = new Date(due ?? at).setHours(at.getHours(), at.getMinutes(), 0, 0);
       timed = true;
-      cut(clock.from - (fold(words[clock.from - 1] ?? "") === "saat" ? 1 : 0), clock.to);
+      cut(hour.from - (fold(words[hour.from - 1] ?? "") === "saat" ? 1 : 0), hour.to);
     }
   }
   const text = words.join(" ").replace(/^[:,\-–]\s*/, "").replace(/[,;:]+$/, "").trim();
@@ -89,7 +91,7 @@ export function todoWish(text: string, now: Date, todos: Todo[]): TodoWish | nul
   const add = colon ? colon[1]! : between(text, INTO, PUT);
   if (add !== null) {
     const x = dated(add.replace(/^(?:bir|yeni)\s+/i, ""), now);
-    return x.text && x.text.length <= 200 ? { ask: "add", ...x, text: upper(x.text) } : { ask: "how" };
+    return x.text && x.text.length <= 200 ? { ask: "add", ...x, text: upperFirst(x.text) } : { ask: "how" };
   }
   const drop = between(text, FROM, TAKE);
   if (drop) return { ask: "drop", which: matching(fold(drop), open) };
@@ -101,7 +103,7 @@ export function todoWish(text: string, now: Date, todos: Todo[]): TodoWish | nul
   if (plan && (plan[1] || plan[2] || plan[3] || plan[4])) return { ask: "plan", day: start(now, /yarin/.test(plan.slice(1).join(" ")) ? 1 : 0) };
 
   const span = /^(bugun|yarin|bu hafta) /.exec(t)?.[1];
-  const day = span && { from: start(now, span === "yarin" ? 1 : 0), to: span === "bu hafta" ? start(now, 7 - ((now.getDay() + 6) % 7)) : start(now, span === "yarin" ? 2 : 1), name: span === "yarin" ? "yarın" : span === "bugun" ? "bugün" : "bu hafta" };
+  const day = span && { from: start(now, span === "yarin" ? 1 : 0), to: span === "bu hafta" ? start(now, 7 - ((now.getDay() + 6) % 7)) : start(now, span === "yarin" ? 2 : 1), name: span === "yarin" ? mark("yarın") : span === "bugun" ? mark("bugün") : mark("bu hafta") };
   if (is(`(?:(?:bugun|yarin|bu hafta) (?:icin )?)?(?:benim )?(?:${LIST}(?:de|mde|sinde)?(?: (?:neler|ne|ne var|neler var|var mi|goster|oku|say|listele|bak))*|(?:ne|neler) yap(?:mam|malarim) (?:gerek|lazim|gerekiyor)|(?:ne|neler) yapmaliyim|yapilacak (?:ne|neler) var|yapacak (?:ne|neler) isim var|yapilacaklarimi? goster)`) && !/^gorevler$/.test(t))
     return { ask: "list", ...(day || {}) };
 
@@ -125,19 +127,19 @@ export function todoWish(text: string, now: Date, todos: Todo[]): TodoWish | nul
 
 function dayName(at: number, now: number): string {
   const days = Math.round((start(at) - start(now)) / DAY_MS);
-  return days === 0 ? "bugün" : days === 1 ? "yarın" : days === -1 ? "dün" : longDay(new Date(at), false);
+  return days === 0 ? t("bugün") : days === 1 ? t("yarın") : days === -1 ? t("dün") : new Date(at).toLocaleDateString(locale(), { day: "numeric", month: "long", weekday: "long" });
 }
 /** "yarın", "bugün 17.00", "dünden kaldı", "3 gün gecikti" */
 export function dueText(x: Todo, now: number): string {
   if (x.due === undefined) return "";
   const days = Math.round((start(now) - start(x.due)) / DAY_MS);
-  if (days > 0) return days === 1 ? "dünden kaldı" : `${days} gün gecikti`;
-  const clock = x.timed ? ` ${hhmm(new Date(x.due))}` : "";
-  return `${dayName(x.due, now)}${clock}${isLate(x, now) ? ", saati geçti" : ""}`;
+  if (days > 0) return days === 1 ? t("dünden kaldı") : t`${days} gün gecikti`;
+  return `${dayName(x.due, now)}${x.timed ? ` ${clock(x.due)}` : ""}${isLate(x, now) ? `, ${t("saati geçti")}` : ""}`;
 }
 const named = (x: Todo, now: number) => `${x.text}${x.due === undefined ? "" : ` (${dueText(x, now)})`}`;
 const SHOWN = 8;
-const lines = (list: Todo[], now: number) => list.slice(0, SHOWN).map((x, i) => `${i + 1}. ${named(x, now)}`).join("\n") + (list.length > SHOWN ? `\n… ve ${list.length - SHOWN} iş daha` : "");
+const more = (n: number) => (n > 0 ? t` ve ${n} iş daha` : "");
+const lines = (list: Todo[], now: number) => list.slice(0, SHOWN).map((x, i) => `${i + 1}. ${named(x, now)}`).join("\n") + (list.length > SHOWN ? `\n…${more(list.length - SHOWN)}` : "");
 
 export interface TodoContext {
   store: Store;
@@ -154,11 +156,11 @@ export async function tellTodos(wish: TodoWish, ctx: TodoContext, now: Date, sir
   const open = ordered(all());
   /** İşin saatine kurulan hatırlatma da işle birlikte gider. */
   const quiet = (gone: Todo[]) => store.setTimers(store.state.timers.filter((x) => !(x.remind && !x.every && gone.some((g) => g.timed && g.due === x.at && g.text === x.label))));
-  const which = (list: Todo[], verb: string) => `Hangisini ${verb}?\n${lines(list, ms)}`;
+  const which = (question: string, list: Todo[]) => `${question}\n${lines(list, ms)}`;
 
   switch (wish.ask) {
     case "how":
-      return sir("Ne ekleyeyim? Örneğin “yapılacaklara yarın matematik ödevi ekle” diyebilirsiniz");
+      return sir(t("Ne ekleyeyim? Örneğin “yapılacaklara yarın matematik ödevi ekle” diyebilirsiniz"));
     case "add": {
       const same = open.find((x) => fold(x.text) === fold(wish.text));
       const todo: Todo = { id: same?.id ?? Math.max(0, ...all().map((x) => x.id)) + 1, text: wish.text, at: same?.at ?? ms, ...(wish.due !== undefined ? { due: wish.due } : same?.due !== undefined && { due: same.due }), ...((wish.timed ?? (wish.due === undefined && same?.timed)) && { timed: true as const }) };
@@ -166,47 +168,47 @@ export async function tellTodos(wish: TodoWish, ctx: TodoContext, now: Date, sir
       store.setTodos([...all().filter((x) => x !== same), todo]);
       const rings = !!todo.timed && todo.due! > ms;
       if (rings) store.setTimers([...store.state.timers, { label: todo.text, at: todo.due!, remind: true }]);
-      return sir(`${same ? "Bu iş zaten vardı, güncelledim" : "Yapılacaklara ekledim"}: ${named(todo, ms)}${rings ? ". Saatinde hatırlatırım" : ""}`);
+      return sir(`${same ? t("Bu iş zaten vardı, güncelledim") : t("Yapılacaklara ekledim")}: ${named(todo, ms)}${rings ? `. ${t("Saatinde hatırlatırım")}` : ""}`);
     }
     case "done":
     case "undone":
     case "drop": {
-      if (!wish.which.length) return open.length ? `Listede öyle bir iş yok. Olanlar:\n${lines(open, ms)}` : sir("Yapılacaklar listeniz boş");
-      if (wish.which.length > 1) return which(wish.which, wish.ask === "drop" ? "sileyim" : wish.ask === "done" ? "bitirdiniz" : "yeniden açayım");
+      if (!wish.which.length) return open.length ? `${t("Listede öyle bir iş yok. Olanlar:")}\n${lines(open, ms)}` : sir(t("Yapılacaklar listeniz boş"));
+      if (wish.which.length > 1) return which(wish.ask === "drop" ? t("Hangisini sileyim?") : wish.ask === "done" ? t("Hangisini bitirdiniz?") : t("Hangisini yeniden açayım?"), wish.which);
       const x = wish.which[0]!;
       const { done: _, ...rest } = x;
       if (wish.ask !== "undone") quiet([x]);
       store.setTodos(wish.ask === "drop" ? all().filter((y) => y.id !== x.id) : all().map((y) => (y.id === x.id ? (wish.ask === "done" ? { ...rest, done: ms } : rest) : y)));
-      if (wish.ask === "drop") return sir(`“${x.text}” listeden çıktı`);
-      if (wish.ask === "undone") return sir(`“${x.text}” yeniden listede`);
+      if (wish.ask === "drop") return sir(t`“${x.text}” listeden çıktı`);
+      if (wish.ask === "undone") return sir(t`“${x.text}” yeniden listede`);
       const left = open.length - 1;
-      return sir(`“${x.text}” tamam. ${left ? `Geriye ${left} iş kaldı` : "Listede başka iş kalmadı"}`);
+      return sir(`${t`“${x.text}” tamam.`} ${left ? t`Geriye ${left} iş kaldı` : t("Listede başka iş kalmadı")}`);
     }
     case "later": {
-      if (wish.which.length > 1) return which(wish.which, "erteleyeyim");
+      if (wish.which.length > 1) return which(t("Hangisini erteleyeyim?"), wish.which);
       const x = wish.which[0]!;
       quiet([x]);
       const due = x.timed ? new Date(wish.due).setHours(new Date(x.due!).getHours(), new Date(x.due!).getMinutes(), 0, 0) : wish.due;
       store.setTodos(all().map((y) => (y.id === x.id ? { ...y, due } : y)));
       if (x.timed && due > ms) store.setTimers([...store.state.timers, { label: x.text, at: due, remind: true }]);
-      return sir(`“${x.text}” artık ${wish.name}`);
+      return sir(t`“${x.text}” artık ${wish.name}`);
     }
     case "clear": {
-      if (!open.length) return sir("Yapılacaklar listeniz zaten boş");
-      if (!(await ctx.confirm(`Yapılacaklar listesindeki ${open.length} iş silinsin mi?`, open.slice(0, SHOWN).map((x) => named(x, ms))))) return sir("Tamam, silmedim");
+      if (!open.length) return sir(t("Yapılacaklar listeniz zaten boş"));
+      if (!(await ctx.confirm(t`Yapılacaklar listesindeki ${open.length} iş silinsin mi?`, open.slice(0, SHOWN).map((x) => named(x, ms))))) return sir(t("Tamam, silmedim"));
       quiet(open);
       store.setTodos([]);
-      return sir("Yapılacaklar listesi boş");
+      return sir(t("Yapılacaklar listesi boş"));
     }
     case "late": {
       const late = open.filter((x) => isLate(x, ms));
-      return late.length ? `${late.length === 1 ? "Bir işiniz gecikti" : `${late.length} işiniz gecikti`}:\n${lines(late, ms)}` : sir("Geciken işiniz yok");
+      return late.length ? `${late.length === 1 ? t("Bir işiniz gecikti") : t`${late.length} işiniz gecikti`}:\n${lines(late, ms)}` : sir(t("Geciken işiniz yok"));
     }
     case "list": {
       const { from, to, name } = wish;
       const list = to === undefined ? open : open.filter((x) => x.due !== undefined && x.due < to && (x.due >= from! || (from! <= ms && isLate(x, ms))));
-      if (!list.length) return sir(name ? `${upper(name)} için bir iş yok${open.length ? `. Listede başka ${open.length} iş var` : ""}` : "Yapılacaklar listeniz boş. “Yapılacaklara matematik ödevi ekle” diyebilirsiniz");
-      return `${name ? `${upper(name)} için` : "Listenizde"} ${list.length} iş var:\n${lines(list, ms)}`;
+      if (!list.length) return sir(name ? `${t`${leading(name)} için bir iş yok`}${open.length ? `. ${t`Listede başka ${open.length} iş var`}` : ""}` : t("Yapılacaklar listeniz boş. “Yapılacaklara matematik ödevi ekle” diyebilirsiniz"));
+      return `${name ? t`${leading(name)} için ${list.length} iş var:` : t`Listenizde ${list.length} iş var:`}\n${lines(list, ms)}`;
     }
     case "plan":
       return planDay(wish.day, ctx, ms, sir);
@@ -248,23 +250,23 @@ async function planDay(day: number, ctx: TodoContext, now: number, sir: (s: stri
   // Hatırlatması kurulu iş zaten saatiyle görünür.
   const loose = [...mine.filter((x) => !fixed.includes(x)), ...open.filter((x) => x.due === undefined)].filter((x) => !reminders.some((r) => fold(r.label) === fold(x.text)));
   const rows = [
-    ...events.filter((e) => !e.allDay).map((e) => ({ at: Math.max(e.start, day), text: e.title, note: "takvim" })),
-    ...reminders.filter((x) => !fixed.some((y) => y.due === x.at && y.text === x.label)).map((x) => ({ at: x.at, text: upper(x.label), note: "hatırlatma" })),
-    ...fixed.map((x) => ({ at: x.due!, text: x.text, note: "yapılacak" })),
+    ...events.filter((e) => !e.allDay).map((e) => ({ at: Math.max(e.start, day), text: e.title, note: t("takvim") })),
+    ...reminders.filter((x) => !fixed.some((y) => y.due === x.at && y.text === x.label)).map((x) => ({ at: x.at, text: upperFirst(x.label), note: t("hatırlatma") })),
+    ...fixed.map((x) => ({ at: x.due!, text: x.text, note: t("yapılacak") })),
   ];
   const busy = [...events.filter((e) => !e.allDay).map((e) => ({ from: e.start, to: Math.max(e.end, e.start + STEP) })), ...fixed.map((x) => ({ from: x.due!, to: x.due! + HOUR }))];
   const placed = fit(loose.slice(0, 5), busy, Math.max(now + 10 * 60_000, new Date(day).setHours(FIRST_HOUR)), new Date(day).setHours(LAST_HOUR));
-  const name = today ? "Bugün" : "Yarın";
+  const name = leading(today ? mark("bugün") : mark("yarın"));
   const whole = events.filter((e) => e.allDay).map((e) => e.title);
-  if (!rows.length && !loose.length) return `${whole.length ? `${name} bütün gün: ${whole.join(", ")}. ` : ""}${sir(`${name} için planlanacak bir iş yok. “Yapılacaklara matematik ödevi ekle” diyebilirsiniz`)}`;
+  if (!rows.length && !loose.length) return `${whole.length ? `${upperFirst(t`${name} bütün gün: ${whole.join(", ")}.`)} ` : ""}${sir(t`${name} için planlanacak bir iş yok. “Yapılacaklara matematik ödevi ekle” diyebilirsiniz`)}`;
 
-  const plan = [...rows, ...placed.map((x) => ({ at: x.at, text: x.todo.text, note: `önerim${isLate(x.todo, now) ? `, ${dueText(x.todo, now)}` : ""}` }))].sort((a, b) => a.at - b.at);
+  const plan = [...rows, ...placed.map((x) => ({ at: x.at, text: x.todo.text, note: `${t("önerim")}${isLate(x.todo, now) ? `, ${dueText(x.todo, now)}` : ""}` }))].sort((a, b) => a.at - b.at);
   const over = loose.filter((x) => !placed.some((p) => p.todo === x));
   return [
-    `${name} için plan:${whole.length ? ` (bütün gün: ${whole.join(", ")})` : ""}`,
-    ...plan.map((x) => `${hhmm(new Date(x.at))} ${x.text} (${x.note})`),
-    ...(over.length ? [`${placed.length || rows.length ? "Saat bulamadıklarım" : "Bugüne saat kalmadı, bekleyenler"}: ${over.slice(0, 5).map((x) => x.text).join(", ")}${over.length > 5 ? ` ve ${over.length - 5} iş daha` : ""}.`] : []),
-    ...(placed.length ? ["Önerdiğim saatler birer saatliktir. “15'te matematik ödevini hatırlat” derseniz saatinde haber veririm."] : []),
+    `${t`${name} için plan:`}${whole.length ? ` ${t`(bütün gün: ${whole.join(", ")})`}` : ""}`,
+    ...plan.map((x) => `${clock(x.at)} ${x.text} (${x.note})`),
+    ...(over.length ? [`${placed.length || rows.length ? t("Saat bulamadıklarım") : t("Bugüne saat kalmadı, bekleyenler")}: ${over.slice(0, 5).map((x) => x.text).join(", ")}${more(over.length - 5)}.`] : []),
+    ...(placed.length ? [t("Önerdiğim saatler birer saatliktir. “15'te matematik ödevini hatırlat” derseniz saatinde haber veririm.")] : []),
   ].join("\n");
 }
 
@@ -273,8 +275,8 @@ export function todoLine(todos: Todo[], now: number): string {
   const open = ordered(todos);
   const late = open.filter((x) => isLate(x, now));
   const today = open.filter((x) => !late.includes(x) && x.due !== undefined && x.due < start(now, 1));
-  const say = (list: Todo[]) => list.slice(0, 4).map((x) => `${x.text}${x.timed && !isLate(x, now) ? ` ${hhmm(new Date(x.due!))}` : ""}`).join(", ") + (list.length > 4 ? ` ve ${list.length - 4} iş daha` : "");
-  return [late.length ? `Geciken ${late.length === 1 ? "bir" : late.length} iş var: ${say(late)}.` : "", today.length ? `Bugün yapılacaklar: ${say(today)}.` : ""].filter(Boolean).join(" ");
+  const say = (list: Todo[]) => list.slice(0, 4).map((x) => `${x.text}${x.timed && !isLate(x, now) ? ` ${clock(x.due!)}` : ""}`).join(", ") + more(list.length - 4);
+  return [late.length === 1 ? t`Geciken bir iş var: ${say(late)}.` : late.length ? t`Geciken ${late.length} iş var: ${say(late)}.` : "", today.length ? t`Bugün yapılacaklar: ${say(today)}.` : ""].filter(Boolean).join(" ");
 }
 
 /** Günde bir kez, kendiliğinden söylenen gecikme haberi; gerek yoksa boş */
@@ -284,5 +286,5 @@ export function lateNews(store: Store, now: Date): string {
   const late = ordered(store.state.todos).filter((x) => x.due !== undefined && x.due < today);
   if (!late.length) return "";
   store.setTodoTold(today);
-  return `${late.length === 1 ? `Bir işiniz gecikti: ${late[0]!.text}` : `${late.length} işiniz gecikti: ${late.slice(0, 3).map((x) => x.text).join(", ")}${late.length > 3 ? ` ve ${late.length - 3} iş daha` : ""}`}. “Yarına ertele” ya da “bitirdim” diyebilirsiniz.`;
+  return `${late.length === 1 ? t("Bir işiniz gecikti") : t`${late.length} işiniz gecikti`}: ${late.slice(0, 3).map((x) => x.text).join(", ")}${more(late.length - 3)}. ${t("“Yarına ertele” ya da “bitirdim” diyebilirsiniz.")}`;
 }

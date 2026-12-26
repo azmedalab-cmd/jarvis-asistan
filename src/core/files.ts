@@ -1,7 +1,9 @@
+import { locale, t } from "../i18n";
+import { mark } from "../i18n/mark";
 import { spokenNumber } from "./numbers";
 import { fold } from "./text";
 import type { Desk } from "./tools";
-import { bytes } from "./upkeep";
+import { num, size } from "./wording";
 
 /**
  * Dosyaları bulma, açma, taşıma, silme ve klasör toplama. Yalnızca kullanıcının altı klasörüne bakılır (`electron/files.ts`).
@@ -89,9 +91,9 @@ export interface Shown {
   at: number;
 }
 
-export const FOLDER_NAMES: Record<Folder, string> = { desktop: "Masaüstü", documents: "Belgeler", downloads: "İndirilenler", pictures: "Resimler", videos: "Videolar", music: "Müzik" };
-const AT: Record<Folder, string> = { desktop: "Masaüstünde", documents: "Belgeler'de", downloads: "İndirilenler'de", pictures: "Resimler'de", videos: "Videolar'da", music: "Müzik'te" };
-const TO: Record<Folder, string> = { desktop: "Masaüstüne", documents: "Belgeler'e", downloads: "İndirilenler'e", pictures: "Resimler'e", videos: "Videolar'a", music: "Müzik'e" };
+export const FOLDER_NAMES: Record<Folder, string> = { desktop: mark("Masaüstü"), documents: mark("Belgeler"), downloads: mark("İndirilenler"), pictures: mark("Resimler"), videos: mark("Videolar"), music: mark("Müzik") };
+const AT: Record<Folder, string> = { desktop: mark("Masaüstünde"), documents: mark("Belgeler'de"), downloads: mark("İndirilenler'de"), pictures: mark("Resimler'de"), videos: mark("Videolar'da"), music: mark("Müzik'te") };
+const TO: Record<Folder, string> = { desktop: mark("Masaüstüne"), documents: mark("Belgeler'e"), downloads: mark("İndirilenler'e"), pictures: mark("Resimler'e"), videos: mark("Videolar'a"), music: mark("Müzik'e") };
 
 const EXTENSIONS: Record<Exclude<FileKind, "folder" | "other">, string> = {
   pdf: "pdf",
@@ -111,10 +113,10 @@ export const extensionOf = (name: string): string => /[^.\s]\.([a-z0-9]{1,12})$/
 export const kindOf = (name: string): FileKind => KIND_OF.get(extensionOf(name)) ?? "other";
 const PAPERS: FileKind[] = ["pdf", "doc", "sheet", "slides", "text"];
 
-/** Klasör toplanırken türlerin gittiği alt klasör; yazılmayan tür yerinde kalır. */
+/** Klasör toplanırken türlerin gittiği alt klasör (adı o anki dilde açılır); yazılmayan tür yerinde kalır. */
 export const GROUPS: Partial<Record<FileKind, string>> = {
-  pdf: "Belgeler", doc: "Belgeler", sheet: "Belgeler", slides: "Belgeler", text: "Belgeler",
-  image: "Resimler", video: "Videolar", audio: "Sesler", archive: "Arşivler", installer: "Kurulum dosyaları",
+  pdf: mark("Belgeler"), doc: mark("Belgeler"), sheet: mark("Belgeler"), slides: mark("Belgeler"), text: mark("Belgeler"),
+  image: mark("Resimler"), video: mark("Videolar"), audio: mark("Sesler"), archive: mark("Arşivler"), installer: mark("Kurulum dosyaları"),
 };
 
 // ---- Dosya adı eşleştirme ----
@@ -202,30 +204,29 @@ const WEEK = ["pazar", "pazartesi", "sali", "carsamba", "persembe", "cuma", "cum
 const start = (now: Date, days = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).getTime();
 
 /** "dünkü", "geçen haftaki", "üç gün önceki", "pazartesi günkü": aralık ve sözü çıkarılmış hâli */
-function timeIn(t: string, now: Date): { from: number; to: number; rest: string; name: string } | null {
-  const cut = (m: RegExpExecArray, from: number, to: number, name: string) => ({ from, to, name, rest: `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, " ").trim() });
+function timeIn(t: string, now: Date): { from: number; to: number; rest: string } | null {
+  const cut = (m: RegExpExecArray, from: number, to: number) => ({ from, to, rest: `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, " ").trim() });
   let m = /\b(evvelsi gun|onceki gun|dun|bugun)(?:ku|den|un)?\b/.exec(t);
-  if (m) return cut(m, start(now, { bugun: 0, dun: -1 }[m[1]!] ?? -2), start(now, { bugun: 1, dun: 0 }[m[1]!] ?? -1), { bugun: "bugün", dun: "dün" }[m[1]!] ?? "evvelsi gün");
+  if (m) return cut(m, start(now, { bugun: 0, dun: -1 }[m[1]!] ?? -2), start(now, { bugun: 1, dun: 0 }[m[1]!] ?? -1));
   m = /\b(gecen|bu|onceki) (hafta|ay|yil|sene)(?:ki|dan|nin)?\b/.exec(t);
   if (m) {
     const past = m[1] !== "bu";
     const monday = -((now.getDay() + 6) % 7);
     const [y, mo] = [now.getFullYear(), now.getMonth()];
-    const name = `${past ? "geçen" : "bu"} ${{ hafta: "hafta", ay: "ay" }[m[2]!] ?? "yıl"}`;
-    if (m[2] === "hafta") return cut(m, start(now, monday - (past ? 7 : 0)), start(now, monday + (past ? 0 : 7)), name);
-    if (m[2] === "ay") return cut(m, new Date(y, mo - (past ? 1 : 0), 1).getTime(), new Date(y, mo + (past ? 0 : 1), 1).getTime(), name);
-    return cut(m, new Date(y - (past ? 1 : 0), 0, 1).getTime(), new Date(y + (past ? 0 : 1), 0, 1).getTime(), name);
+    if (m[2] === "hafta") return cut(m, start(now, monday - (past ? 7 : 0)), start(now, monday + (past ? 0 : 7)));
+    if (m[2] === "ay") return cut(m, new Date(y, mo - (past ? 1 : 0), 1).getTime(), new Date(y, mo + (past ? 0 : 1), 1).getTime());
+    return cut(m, new Date(y - (past ? 1 : 0), 0, 1).getTime(), new Date(y + (past ? 0 : 1), 0, 1).getTime());
   }
   m = /\b(\d+|[a-z]+) (gun|hafta) once(?:ki|den|sinin)?\b/.exec(t);
   const n = m && (Number(m[1]) || spokenNumber(m[1]!));
-  if (m && n && n < 400) return m[2] === "gun" ? cut(m, start(now, -n), start(now, 1 - n), `${n} gün önce`) : cut(m, start(now, -7 * n - 3), start(now, -7 * n + 4), `${n} hafta önce`);
+  if (m && n && n < 400) return m[2] === "gun" ? cut(m, start(now, -n), start(now, 1 - n)) : cut(m, start(now, -7 * n - 3), start(now, -7 * n + 4));
   m = /\bson (\d+|[a-z]+) (gun|hafta)(?:un|nin|de|deki|da|daki|luk|lik)?\b/.exec(t);
   const k = m && (Number(m[1]) || spokenNumber(m[1]!));
-  if (m && k && k < 400) return cut(m, start(now, 1 - k * (m[2] === "gun" ? 1 : 7)), start(now, 1), `son ${k} ${m[2] === "gun" ? "gün" : "hafta"}`);
+  if (m && k && k < 400) return cut(m, start(now, 1 - k * (m[2] === "gun" ? 1 : 7)), start(now, 1));
   m = new RegExp(`\\b(?:gecen )?(${WEEK.join("|")})(?: gun(?:u|ku))?(?:ki|nin)?\\b`).exec(t);
   if (m) {
     const back = (now.getDay() - WEEK.indexOf(m[1]!) + 7) % 7 || 7;
-    return cut(m, start(now, -back), start(now, 1 - back), new Date(start(now, -back)).toLocaleDateString("tr-TR", { weekday: "long" }));
+    return cut(m, start(now, -back), start(now, 1 - back));
   }
   return null;
 }
@@ -360,19 +361,19 @@ export function fileWish(text: string, now: Date, shown = false): FileWish | nul
 
 export function ago(at: number, now: number): string {
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / DAY);
-  if (days <= 0) return "bugün";
-  if (days === 1) return "dün";
-  if (days < 7) return `${days} gün önce`;
+  if (days <= 0) return t("bugün");
+  if (days === 1) return t("dün");
+  if (days < 7) return t`${days} gün önce`;
   const d = new Date(at);
-  return d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", ...(d.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
+  return d.toLocaleDateString(locale(), { day: "numeric", month: "long", ...(d.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
 }
-const where = (f: FoundFile) => (f.inside ? `${FOLDER_NAMES[f.place]}, ${f.inside.replaceAll("\\", " › ")}` : FOLDER_NAMES[f.place]);
+const where = (f: FoundFile) => (f.inside ? `${t(FOLDER_NAMES[f.place])}, ${f.inside.replaceAll("\\", " › ")}` : t(FOLDER_NAMES[f.place]));
 /** İndirilen dosyada indiği an, ötekilerde son değiştiği an (kopyalanan ödev "bugün" görünmesin) */
 const newest = (f: FoundFile) => (f.place === "downloads" ? Math.max(f.changed, f.made) : f.changed);
-const count = (n: number) => `${n.toLocaleString("tr-TR")} dosya`;
+const count = (n: number) => t`${num(n)} dosya`;
 const SHOWN = 6;
 const listed = (files: FoundFile[], now: number, big: boolean) =>
-  files.slice(0, SHOWN).map((f, i) => `${i + 1}. ${f.name} (${where(f)}, ${big ? bytes(f.size) : ago(newest(f), now)})`).join("\n");
+  files.slice(0, SHOWN).map((f, i) => `${i + 1}. ${f.name} (${where(f)}, ${big ? size(f.size) : ago(newest(f), now)})`).join("\n");
 
 export interface FilesContext {
   files?: FileHands;
@@ -381,70 +382,69 @@ export interface FilesContext {
   say(text: string): void;
 }
 
-/** "… geri alınsın mı?" */
-function jobName(j: LastJob): string {
+function undoQuestion(j: LastJob): string {
   switch (j.do) {
-    case "tidy": return `${FOLDER_NAMES[j.name as Folder] ?? "Klasör"} toplaması`;
-    case "folder": return `“${j.name}” klasörü`;
-    case "rename": return `“${j.name}” dosyasının yeni adı`;
-    case "move": return j.name ? `“${j.name}” dosyasını taşımam` : "Dosyaları taşımam";
-    default: return j.name ? `“${j.name}” dosyasını silmem` : "Dosyaları silmem";
+    case "tidy": return t`${t(FOLDER_NAMES[j.name as Folder] ?? mark("Klasör"))} toplaması geri alınsın mı?`;
+    case "folder": return t`“${j.name}” klasörü geri alınsın mı?`;
+    case "rename": return t`“${j.name}” dosyasının yeni adı geri alınsın mı?`;
+    case "move": return j.name ? t`“${j.name}” dosyasını taşımam geri alınsın mı?` : t("Dosyaları taşımam geri alınsın mı?");
+    default: return j.name ? t`“${j.name}” dosyasını silmem geri alınsın mı?` : t("Dosyaları silmem geri alınsın mı?");
   }
 }
 
-const BACK = "“Geri al” derseniz eski yerine döner.";
 const PROBLEMS: Record<NonNullable<FilePlan["problem"]>, string> = {
-  name: "Bu ad Windows'ta kullanılamıyor",
-  taken: "Orada bu adda bir şey zaten var, üzerine yazmıyorum",
-  gone: "Dosya artık yerinde değil",
-  folder: "Orada böyle bir klasör bulamadım",
-  disk: "Klasörleri başka bir diske taşımıyorum; dosyaları tek tek taşıyabilirim",
+  name: mark("Bu ad Windows'ta kullanılamıyor"),
+  taken: mark("Orada bu adda bir şey zaten var, üzerine yazmıyorum"),
+  gone: mark("Dosya artık yerinde değil"),
+  folder: mark("Orada böyle bir klasör bulamadım"),
+  disk: mark("Klasörleri başka bir diske taşımıyorum; dosyaları tek tek taşıyabilirim"),
 };
 
 export async function tellFiles(wish: FileWish, ctx: FilesContext, sir: (s: string) => string, now = Date.now()): Promise<string | null> {
   const pc = ctx.files;
-  if (!pc) return "Dosyalara yalnızca bilgisayardaki Velmor bakabilir.";
+  if (!pc) return t("Dosyalara yalnızca bilgisayardaki Velmor bakabilir.");
   const desk = (ctx.desk ??= {});
 
   const open = async (f: FoundFile): Promise<string> => {
     const r = await pc.open(f.id);
-    if (r === "shown") return sir(`“${f.name}” bir program ya da bilmediğim bir dosya. Kendiliğimden çalıştırmıyorum, klasöründe gösterdim`);
-    return sir(r === "open" ? `“${f.name}” açılıyor` : r === "gone" ? PROBLEMS.gone : `“${f.name}” açılamadı; bu türü açan bir program olmayabilir`);
+    if (r === "shown") return sir(t`“${f.name}” bir program ya da bilmediğim bir dosya. Kendiliğimden çalıştırmıyorum, klasöründe gösterdim`);
+    return sir(r === "open" ? t`“${f.name}” açılıyor` : r === "gone" ? t(PROBLEMS.gone) : t`“${f.name}” açılamadı; bu türü açan bir program olmayabilir`);
   };
   const apply = async (plan: FilePlan, question: string, lines: string[], done: (n: number) => string): Promise<string> => {
-    if (plan.problem) return sir(PROBLEMS[plan.problem]);
-    if (!(await ctx.confirm(question, lines))) return sir("Tamam, hiçbir şeye dokunmadım");
+    if (plan.problem) return sir(t(PROBLEMS[plan.problem]));
+    if (!(await ctx.confirm(question, lines))) return sir(t("Tamam, hiçbir şeye dokunmadım"));
     const r = await pc.apply(plan.id);
     if (r.done) desk.done = { kind: "files", at: now };
-    if (!r.done) return sir("Windows buna izin vermedi; dosya açık olabilir");
-    return `${sir(done(r.done))}${r.left ? ` ${count(r.left)} açık olduğu ya da değiştiği için yerinde kaldı.` : ""}`;
+    if (!r.done) return sir(t("Windows buna izin vermedi; dosya açık olabilir"));
+    return `${sir(done(r.done))}${r.left ? ` ${t`${num(r.left)} dosya açık olduğu ya da değiştiği için yerinde kaldı.`}` : ""}`;
   };
   const trash = async (files: FoundFile[]): Promise<string> => {
     const plan = await pc.plan({ do: "trash", ids: files.map((f) => f.id) });
-    const one = files.length === 1;
+    const one = files.length === 1 ? files[0]! : null;
     return apply(
       plan,
-      one ? `“${files[0]!.name}” silinsin mi? Geri Dönüşüm Kutusu'na gider.` : `${count(files.length)} silinsin mi? Geri Dönüşüm Kutusu'na gider.`,
-      one ? [`${where(files[0]!)}, ${bytes(files[0]!.size)}`] : names(files.map((f) => f.name)),
-      (n) => (one ? `“${files[0]!.name}” Geri Dönüşüm Kutusu'nda. “Geri al” derseniz geri getiririm` : `${count(n)} Geri Dönüşüm Kutusu'nda. “Geri al” derseniz geri getiririm`),
+      one ? t`“${one.name}” silinsin mi? Geri Dönüşüm Kutusu'na gider.` : t`${num(files.length)} dosya silinsin mi? Geri Dönüşüm Kutusu'na gider.`,
+      one ? [`${where(one)}, ${size(one.size)}`] : names(files.map((f) => f.name)),
+      (n) => (one ? t`“${one.name}” Geri Dönüşüm Kutusu'nda. “Geri al” derseniz geri getiririm` : t`${num(n)} dosya Geri Dönüşüm Kutusu'nda. “Geri al” derseniz geri getiririm`),
     );
   };
   const move = async (files: FoundFile[], to: Folder, folder?: string): Promise<string> => {
     const plan = await pc.plan({ do: "move", ids: files.map((f) => f.id), to, ...(folder && { folder }) });
-    const target = folder ? `${folder} klasörüne` : TO[to];
-    if (!plan.count && !plan.problem) return sir(`Zaten ${folder ? `${folder} klasöründe` : AT[to]}`);
+    const target = folder ? t`${folder} klasörüne` : t(TO[to]);
+    if (!plan.count && !plan.problem) return sir(t`Zaten ${folder ? t`${folder} klasöründe` : t(AT[to])}`);
+    const one = files.length === 1 ? files[0]! : null;
     return apply(
       plan,
-      files.length === 1 ? `“${files[0]!.name}” ${target} taşınsın mı?` : `${count(files.length)} ${target} taşınsın mı?`,
-      files.length === 1 ? [`Şu an: ${where(files[0]!)}`] : names(files.map((f) => f.name)),
-      (n) => (files.length === 1 ? `“${files[0]!.name}” ${target} taşındı` : `${count(n)} ${target} taşındı`),
+      one ? t`“${one.name}” ${target} taşınsın mı?` : t`${num(files.length)} dosya ${target} taşınsın mı?`,
+      one ? [t`Şu an: ${where(one)}`] : names(files.map((f) => f.name)),
+      (n) => (one ? t`“${one.name}” ${target} taşındı` : t`${num(n)} dosya ${target} taşındı`),
     );
   };
   const act = (verb: Shown["verb"], f: FoundFile, to?: Shown["to"]): Promise<string> | string =>
     verb === "open" ? open(f)
       : verb === "trash" ? trash([f])
         : verb === "move" && to ? move([f], to.place, to.folder)
-          : pc.reveal(f.id).then((ok) => sir(ok ? `“${f.name}”: ${where(f)}. Klasöründe gösterdim` : PROBLEMS.gone));
+          : pc.reveal(f.id).then((ok) => sir(ok ? t`“${f.name}”: ${where(f)}. Klasöründe gösterdim` : t(PROBLEMS.gone)));
 
   /** Arananı bulur; adıyla ya da gününde yoksa en yakınını söyler. */
   const search = async (query: FileQuery): Promise<{ list: FoundFile[]; total: number; near: string }> => {
@@ -453,10 +453,10 @@ export async function tellFiles(wish: FileWish, ctx: FilesContext, sir: (s: stri
     const { from: _f, to: _t, ...always } = query;
     const dated = query.from !== undefined;
     const other = dated ? await pc.find(always) : hit;
-    if (other.files.length) return { list: other.files, total: other.total, near: "O günden değil ama adı uyan" };
+    if (other.files.length) return { list: other.files, total: other.total, near: t("O günden değil ama adı uyan") };
     // Adı uymasa da o gün değişen belgeler: "dünkü ödev" başka bir adla kaydedilmiş olabilir.
     const day = dated ? await pc.find({ ...query, words: [], kinds: query.kinds ?? PAPERS }) : hit;
-    return { list: day.files, total: day.total, near: day.files.length ? "Bu adda bir dosya yok; o günün belgeleri" : "" };
+    return { list: day.files, total: day.total, near: day.files.length ? t("Bu adda bir dosya yok; o günün belgeleri") : "" };
   };
 
   switch (wish.ask) {
@@ -464,49 +464,61 @@ export async function tellFiles(wish: FileWish, ctx: FilesContext, sir: (s: stri
       const last = desk.shown;
       if (!last || now - last.at > 5 * 60_000) return null;
       const found = wish.words ? rank(last.files, { words: wish.words, order: "new" })[0] : last.files.at(wish.index!);
-      if (!found) return sir(`Listede ${count(last.files.length)} vardı, onu bulamadım`);
+      if (!found) return sir(t`Listede ${num(last.files.length)} dosya vardı, onu bulamadım`);
       return act(wish.verb ?? last.verb, found, last.to);
     }
     case "undo": {
       const last = await pc.last();
-      if (!last) return sir("Geri alabileceğim bir dosya işi yok");
-      if (!(await ctx.confirm(`${jobName(last)} geri alınsın mı?`, [[last.count ? count(last.count) : "", ago(last.at, now)].filter(Boolean).join(", ")]))) return sir("Tamam, böyle kalsın");
+      if (!last) return sir(t("Geri alabileceğim bir dosya işi yok"));
+      if (!(await ctx.confirm(undoQuestion(last), [[last.count ? count(last.count) : "", ago(last.at, now)].filter(Boolean).join(", ")]))) return sir(t("Tamam, böyle kalsın"));
       const r = await pc.undo();
       desk.done = undefined;
-      if (!r.done) return sir("Geri alamadım; dosyalar sonradan taşınmış ya da silinmiş olabilir");
-      if (last.do === "folder") return sir(`“${last.name}” klasörünü kaldırdım`);
-      if (last.do === "rename") return sir(`Eski adı geri geldi: “${last.name}”`);
-      return `${sir(`${count(r.done)} eski yerinde`)}${r.left ? ` ${count(r.left)} artık bulunamadı ya da eski yerinde başka bir dosya var.` : ""}`;
+      if (!r.done) return sir(t("Geri alamadım; dosyalar sonradan taşınmış ya da silinmiş olabilir"));
+      desk.undone = now;
+      if (last.do === "folder") return sir(t`“${last.name}” klasörünü kaldırdım`);
+      if (last.do === "rename") return sir(t`Eski adı geri geldi: “${last.name}”`);
+      return `${sir(t`${num(r.done)} dosya eski yerinde`)}${r.left ? ` ${t`${num(r.left)} dosya artık bulunamadı ya da eski yerinde başka bir dosya var.`}` : ""}`;
     }
     case "place":
-      return sir((await pc.openPlace(wish.place)) ? `${FOLDER_NAMES[wish.place]} klasörünü açtım` : "Klasör açılamadı");
+      return sir((await pc.openPlace(wish.place)) ? t`${t(FOLDER_NAMES[wish.place])} klasörünü açtım` : t("Klasör açılamadı"));
     case "folder": {
       const plan = await pc.plan({ do: "folder", place: wish.place, name: wish.name });
-      if (plan.problem) return sir(PROBLEMS[plan.problem]);
-      if (!(await pc.apply(plan.id)).done) return sir("Klasör oluşturulamadı");
+      if (plan.problem) return sir(t(PROBLEMS[plan.problem]));
+      if (!(await pc.apply(plan.id)).done) return sir(t("Klasör oluşturulamadı"));
       desk.done = { kind: "files", at: now };
-      return sir(`${AT[wish.place]} “${wish.name}” klasörünü oluşturdum`);
+      return sir(t`${t(AT[wish.place])} “${wish.name}” klasörünü oluşturdum`);
     }
     case "tidy": {
       const plan = await pc.plan({ do: "tidy", place: wish.place });
-      if (plan.problem) return sir(PROBLEMS[plan.problem]);
-      if (!plan.count) return sir(`${AT[wish.place]} toplanacak bir şey yok`);
+      if (plan.problem) return sir(t(PROBLEMS[plan.problem]));
+      if (!plan.count) return sir(t`${t(AT[wish.place])} toplanacak bir şey yok`);
+      const folder = t(FOLDER_NAMES[wish.place]);
       return apply(
         plan,
-        `${FOLDER_NAMES[wish.place]} toplansın mı? ${count(plan.count)} türüne göre alt klasörlere taşınır, hiçbiri silinmez. ${BACK}`,
+        t`${folder} toplansın mı? ${num(plan.count)} dosya türüne göre alt klasörlere taşınır, hiçbiri silinmez. “Geri al” derseniz eski yerine döner.`,
         plan.groups.map((g) => `${g.to}: ${count(g.count)}`),
-        (n) => `${FOLDER_NAMES[wish.place]} toplandı, ${count(n)} yerini buldu. “Geri al” derseniz eski hâline döner`,
+        (n) => t`${folder} toplandı, ${num(n)} dosya yerini buldu. “Geri al” derseniz eski hâline döner`,
       );
     }
     case "installers": {
       const plan = await pc.plan({ do: "installers" });
-      if (!plan.count) return sir("İndirilenler'de bir aydan eski kurulum dosyası yok");
-      return apply(plan, `${count(plan.count)} silinsin mi? ${bytes(plan.size)} yer kaplıyor. Bir aydan eski kurulum dosyaları; kurulu programlara dokunulmaz.`, names(plan.names), (n) => `${count(n)} Geri Dönüşüm Kutusu'nda. Yer, kutuyu boşaltınca açılır`);
+      if (!plan.count) return sir(t("İndirilenler'de bir aydan eski kurulum dosyası yok"));
+      return apply(
+        plan,
+        t`${num(plan.count)} dosya silinsin mi? ${size(plan.size)} yer kaplıyor. Bir aydan eski kurulum dosyaları; kurulu programlara dokunulmaz.`,
+        names(plan.names),
+        (n) => t`${num(n)} dosya Geri Dönüşüm Kutusu'nda. Yer, kutuyu boşaltınca açılır`,
+      );
     }
   }
 
   const { list, total, near } = await search(wish.query);
-  if (!list.length) return sir(`${wish.query.place ? `${AT[wish.query.place]} böyle` : "Böyle"} bir dosya bulamadım. Masaüstü, Belgeler, İndirilenler, Resimler, Videolar ve Müzik klasörlerine baktım`);
+  if (!list.length)
+    return sir(
+      wish.query.place
+        ? t`${t(AT[wish.query.place])} böyle bir dosya bulamadım. Masaüstü, Belgeler, İndirilenler, Resimler, Videolar ve Müzik klasörlerine baktım`
+        : t("Böyle bir dosya bulamadım. Masaüstü, Belgeler, İndirilenler, Resimler, Videolar ve Müzik klasörlerine baktım"),
+    );
   const big = wish.query.order === "big";
   const verb: Shown["verb"] = wish.ask === "list" ? "open" : wish.ask === "rename" ? "show" : wish.ask;
   const to = wish.ask === "move" ? { place: wish.to, ...(wish.folder && { folder: wish.folder }) } : undefined;
@@ -515,17 +527,17 @@ export async function tellFiles(wish: FileWish, ctx: FilesContext, sir: (s: stri
     if (wish.ask !== "rename") return act(verb, list[0]!, to);
     const f = list[0]!;
     const plan = await pc.plan({ do: "rename", id: f.id, name: wish.name });
-    return apply(plan, `“${f.name}” dosyasının adı “${plan.names[0] ?? wish.name}” olsun mu?`, [where(f)], () => `Yeni adı “${plan.names[0]}”`);
+    return apply(plan, t`“${f.name}” dosyasının adı “${plan.names[0] ?? wish.name}” olsun mu?`, [where(f)], () => t`Yeni adı “${plan.names[0] ?? wish.name}”`);
   }
   // Açıkça çoğul istenmiş silme ve taşıma: hepsi, listesi gösterilerek
   const every = !near && total === list.length && /(?:lar|ler)(?:i|im|imi|ini)?$/.test(flat(wish.what));
   if (every && wish.ask === "trash") return trash(list);
   if (every && wish.ask === "move") return move(list, wish.to, wish.folder);
   desk.shown = { files: list.slice(0, SHOWN), verb, ...(to && { to }), at: now };
-  const head = near ? `${near}: ` : `${total > SHOWN ? `${count(total)} buldum, ${big ? "en büyükleri" : "en yenileri"}` : count(list.length)}:`;
-  const ends = { open: "Hangisini açayım? “İkincisini aç” gibi söyleyebilirsiniz", show: "Hangisini göstereyim?", trash: "Hangisini sileyim?", move: "Hangisini taşıyayım?" }[verb];
-  return `${head.trim()}\n${listed(list, now, big)}\n${sir(ends).replace(/\?\.$/, "?")}`;
+  const head = near ? `${near}:` : total <= SHOWN ? `${count(list.length)}:` : big ? t`${num(total)} dosya buldum, en büyükleri:` : t`${num(total)} dosya buldum, en yenileri:`;
+  const ends = { open: t("Hangisini açayım? “İkincisini aç” gibi söyleyebilirsiniz"), show: t("Hangisini göstereyim?"), trash: t("Hangisini sileyim?"), move: t("Hangisini taşıyayım?") }[verb];
+  return `${head}\n${listed(list, now, big)}\n${sir(ends).replace(/\?\.$/, "?")}`;
 }
 
 /** Onay penceresinde gösterilen adlar */
-const names = (list: string[]): string[] => [...list.slice(0, 8), ...(list.length > 8 ? [`ve ${list.length - 8} dosya daha`] : [])];
+const names = (list: string[]): string[] => [...list.slice(0, 8), ...(list.length > 8 ? [t`ve ${list.length - 8} dosya daha`] : [])];

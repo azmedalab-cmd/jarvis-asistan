@@ -4,6 +4,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir,
 import path from "node:path";
 import { extensionOf, FOLDER_NAMES, GROUPS, kindOf, rank, type FileHands, type FileKind, type FileOrder, type FilePlan, type FileQuery, type Folder, type Found, type FoundFile, type LastJob } from "../src/core/files";
 import { fold } from "../src/core/text";
+import { t } from "../src/i18n";
 
 /** Windows'un yaptığı işler; denemelerde yerine sahtesi konur. */
 export interface FileShell {
@@ -208,7 +209,8 @@ export class UserFiles implements FileHands {
         if (!root) return none("folder");
         const items: Plan["items"] = [];
         for (const e of await readdir(root, { withFileTypes: true })) {
-          const group = e.isFile() && !SKIP.test(e.name) && !HALF.test(e.name) ? GROUPS[kindOf(e.name)] : undefined;
+          const kind = e.isFile() && !SKIP.test(e.name) && !HALF.test(e.name) ? GROUPS[kindOf(e.name)] : undefined;
+          const group = kind && t(kind);
           const s = group && (await stat(path.join(root, e.name)));
           if (!s || this.now() - Math.max(s.mtimeMs, s.birthtimeMs) < FRESH_MS) continue;
           items.push({ seen: { path: path.join(root, e.name), size: s.size, changed: s.mtimeMs, kind: kindOf(e.name) }, to: path.join(root, group!, e.name) });
@@ -339,7 +341,7 @@ export class UserFiles implements FileHands {
       if (job.trashed.length) done += (await this.shell.restore(job.trashed).catch(() => [])).length;
       // Yalnızca bu işin açtığı ve boş kalan klasörler kapanır.
       let closed = 0;
-      for (const dir of job.made.toReversed()) await rmdir(dir).then(() => closed++, () => {});
+      for (const dir of job.made.toReversed()) await patient(() => rmdir(dir)).then(() => closed++, () => {});
       const total = job.moves.length + job.trashed.length;
       if (stuck.length) jobs.push({ ...job, moves: stuck, trashed: [] });
       await this.save(jobs);
@@ -402,10 +404,22 @@ async function free(full: string): Promise<string> {
   throw new Error("dolu");
 }
 
+/** Virüs tarayıcısı ya da Gezgin dosyayı bir an tutabilir: hemen vazgeçilmez, iki kez daha denenir. */
+export async function patient<T>(work: () => Promise<T>): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await work();
+    } catch (e) {
+      if (i === 3 || !/^(?:EBUSY|EPERM|EACCES|ENOTEMPTY)$/.test((e as NodeJS.ErrnoException).code ?? "")) throw e;
+      await new Promise((done) => setTimeout(done, i * 60));
+    }
+  }
+}
+
 /** Taşır. Başka diskteyse önce kopyası çıkarılır, kopya tamamsa aslı kalkar. */
 async function shift(from: string, to: string): Promise<void> {
   try {
-    await rename(from, to);
+    await patient(() => rename(from, to));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
     const s = await lstat(from);
