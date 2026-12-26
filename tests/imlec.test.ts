@@ -3,14 +3,15 @@ import { Pointer, type Nest } from "../electron/pilot";
 import { FLIGHT_MS, type Spot } from "../electron/flight";
 
 /** Sahte Windows: fare durur, pencere yalnızca nereye konduğunu, duruşunu ve görünüp görünmediğini yazar. */
-const desk = vi.hoisted(() => ({ mouse: { x: 500, y: 400 }, win: undefined as unknown as { spot: Spot; pose: string; visible: boolean; gone: boolean } }));
+const desk = vi.hoisted(() => ({ mouse: { x: 500, y: 400 }, page: Promise.resolve(), win: undefined as unknown as { spot: Spot; pose: string; visible: boolean; gone: boolean } }));
 vi.mock("electron", () => {
   class BrowserWindow {
     spot: Spot = { x: 0, y: 0 };
     pose = "";
     visible = false;
     gone = false;
-    webContents = { executeJavaScript: async (code: string) => void (this.pose = /b\.className="([^"]*)"\}$/.exec(code)![1]!) };
+    closed: (() => void)[] = [];
+    webContents = { executeJavaScript: async (code: string) => ((this.pose = /b\.className="([^"]*)"\}$/.exec(code)![1]!), desk.page) };
     constructor() {
       desk.win = this;
     }
@@ -18,14 +19,14 @@ vi.mock("electron", () => {
     setBounds = ({ x, y }: Spot) => void (this.spot = { x: x + 80, y: y + 80 });
     showInactive = () => void (this.visible = true);
     hide = () => void (this.visible = false);
-    destroy = () => void ((this.gone = true), (this.visible = false));
+    destroy = () => ((this.gone = true), (this.visible = false), this.closed.forEach((tell) => tell()));
     isVisible = () => this.visible;
     isDestroyed = () => this.gone;
     loadURL = async () => {};
     setIgnoreMouseEvents() {}
     setAlwaysOnTop() {}
     moveTop() {}
-    on() {}
+    on = (_: "closed", tell: () => void) => void this.closed.push(tell);
   }
   return { BrowserWindow, screen: { getCursorScreenPoint: () => desk.mouse, screenToDipPoint: (at: Spot) => at } };
 });
@@ -41,7 +42,7 @@ describe("Pilot'un imleci", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     orb = { at: HOME, heard: [] };
-    answer = Promise.resolve();
+    answer = desk.page = Promise.resolve();
     const nest: Nest = {
       at: () => orb.at,
       leave: async () => (orb.heard.push("çıktı"), await answer, orb.at),
@@ -97,6 +98,16 @@ describe("Pilot'un imleci", () => {
     come();
     expect(await there).toBe("left");
     expect(orb.heard).toHaveLength(2);
+  });
+
+  it("sayfası cevap verirken kapanırsa iş askıda kalmaz", async () => {
+    desk.page = new Promise(() => {});
+    const there = pointer.glide({ x: 300, y: 200 });
+    await run(5);
+    expect(desk.win).toMatchObject({ pose: "fly rise", visible: false });
+    await pointer.close(false);
+    expect(await there).toBe("left");
+    expect(orb.heard).toEqual(["çıktı", "söndü"]);
   });
 
   it("işteyken durdurulursa olduğu yerde söner, sonra penceresi kapanır", async () => {

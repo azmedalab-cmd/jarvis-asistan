@@ -232,6 +232,8 @@ export interface Nest {
  */
 export class Pointer {
   private win?: BrowserWindow | undefined;
+  /** Penceresi kapanınca biter. */
+  private shut?: Promise<void>;
   /** Durduğu ya da uçarken geçtiği yer; ekranda değilse boştur. */
   private at?: Spot | undefined;
   /** Küreye dönüşün neresinde (0-1); dönmüyorsa 0 */
@@ -255,6 +257,7 @@ export class Pointer {
     }));
     w.setIgnoreMouseEvents(true);
     w.setAlwaysOnTop(true, "screen-saver");
+    this.shut = new Promise((done) => w.on("closed", done));
     w.on("closed", () => this.win === w && ((this.win = this.at = undefined), (this.homing = 0)));
     void w.loadURL("app://jarvis/imlec.html").catch(() => {});
     return w;
@@ -325,7 +328,8 @@ export class Pointer {
     const turns = path ? `b.style.setProperty("--from","${path.from}deg");b.style.setProperty("--to","${path.to}deg");b.style.setProperty("--up","${path.up}deg");` : "";
     // Rengi seçilen görünüşündür; ayar arada değişmiş olabilir (`src/look-settings.ts`).
     const code = `{const b=document.body,c=localStorage.getItem("jarvis.renk")||"";b.style.setProperty("--c",c);b.toggleAttribute("data-own",!!c);${turns}b.className="";void b.offsetWidth;b.className="${name}"}`;
-    return this.win?.webContents.executeJavaScript(code).catch(() => {}) ?? Promise.resolve();
+    // Kapanan pencerenin sayfası hiç cevap vermez: o an durdurulan iş askıda kalmasın.
+    return Promise.race([this.win?.webContents.executeJavaScript(code).catch(() => {}), this.shut]);
   }
 
   /** İş bitti: kısa süre olduğu yerde bekler, sıradaki gelmezse küreye döner. `wrote`: kalem yeniden kanatlanır. */
