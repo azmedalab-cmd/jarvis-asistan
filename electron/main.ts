@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
-import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { copyFile, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keyProblem, streamMessage, toClaudeError, type Params, type Provider } from "../src/core/claude";
@@ -18,7 +19,7 @@ import { Calendars } from "./calendar";
 import { clearCopied, copied } from "./clip";
 import { PcUpkeep } from "./upkeep";
 import { DeviceActions, isDevice, type HandMove, type Panel } from "./devices";
-import { dataFolder, fromJarvis, OLD_NAME } from "./home";
+import { dataFolder, fromJarvis, mendLinks, OLD_NAME } from "./home";
 import { Models } from "./models";
 import { Arranger } from "./arrange";
 import { UserFiles } from "./files";
@@ -256,11 +257,25 @@ async function keepOldRecords(): Promise<void> {
 // ---- Windows ile başlama ----
 
 const HIDDEN = ["--hidden"];
+const APP_ID = "com.jarvis.asistan";
+/** Velmor'un üstüne kurulduğu eski program */
+const oldExe = () => path.join(path.dirname(process.execPath), `${OLD_NAME}.exe`);
 /** Eski kayıt silinen JARVIS.exe'yi gösterir; açıksa yeni programa çevrilir. */
 function moveAutostart(): void {
   if (!app.isPackaged) return;
-  const old = path.join(path.dirname(process.execPath), `${OLD_NAME}.exe`);
+  const old = oldExe();
   if (app.getLoginItemSettings({ path: old, args: HIDDEN }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true, args: HIDDEN });
+}
+
+/** Görev çubuğuna sabitlenmiş eski simge ve adı değiştirilmiş kısayollar da Velmor'u açar. */
+async function moveLinks(): Promise<void> {
+  if (!app.isPackaged || existsSync(oldExe())) return;
+  const folders = [path.join(app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), app.getPath("desktop")];
+  const files = await Promise.all(folders.map((d) => readdir(d).then((all) => all.filter((x) => /\.lnk$/i.test(x)).map((x) => path.join(d, x)), () => [])));
+  mendLinks(files.flat(), oldExe(), process.execPath, {
+    read: (file) => shell.readShortcutLink(file),
+    update: (file, target) => shell.writeShortcutLink(file, "update", { target, icon: target, iconIndex: 0, appUserModelId: APP_ID }),
+  });
 }
 
 // ---- Ekranlar ----
@@ -487,7 +502,7 @@ function registerIpc(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.setAppUserModelId("com.jarvis.asistan");
+  app.setAppUserModelId(APP_ID);
   app.on("second-instance", show);
   app.on("before-quit", () => (quitting = true));
   app.on("will-quit", () => {
@@ -503,6 +518,7 @@ if (!app.requestSingleInstanceLock()) {
     await keepOldRecords().catch(console.error);
     followLang(await readFile(recordsFile(), "utf8").catch(() => null));
     moveAutostart();
+    void moveLinks();
     const allowed = new Set(["media", "speaker-selection", "clipboard-sanitized-write", "persistent-storage", "screen-wake-lock"]);
     session.defaultSession.setPermissionRequestHandler((wc, permission, done) =>
       done(wc.getURL().startsWith(`${ORIGIN}/`) && allowed.has(permission)),
