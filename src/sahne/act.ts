@@ -164,9 +164,17 @@ export class Player {
     this.since = 0;
     Object.assign(this, { act, size, speed, side, at: 0, held: act.hold !== undefined });
   }
-  /** Bekleyen hareketi bırakır. */
+  /** Bekleyen hareketi bırakır. Daha bekleyeceği yere varmadıysa aradaki yolu atlar, olduğu hâlden dönmeye başlar. */
   release(): void {
+    const { act, now, at } = this;
+    if (!this.held) return;
     this.held = false;
+    const from = act!.hold! + 0.01;
+    if (at >= act!.hold!) return;
+    this.left = { ...now };
+    for (const key in act!.keys) this.left[key as Lever] = (now[key as Lever] ?? 0) - this.share(key as Lever, from);
+    this.since = 0;
+    this.at = from;
   }
   stop(): void {
     this.act = undefined;
@@ -177,6 +185,11 @@ export class Player {
   }
   value(lever: Lever): number {
     return this.now[lever] ?? 0;
+  }
+
+  /** Süren hareketin bir kola verdiği pay */
+  private share(k: Lever, at: number): number {
+    return valueAt(this.act!.keys[k]!, at) * (FIXED.includes(k) ? 1 : this.size) * (SIDED.includes(k) ? this.side : 1);
   }
 
   step(dt: number, hand: Stagehand): void {
@@ -191,7 +204,7 @@ export class Player {
     if (this.held) this.at = Math.min(this.at, act.hold!);
     for (const key in act.keys) {
       const k = key as Lever;
-      now[k] = (now[k] ?? 0) + valueAt(act.keys[k]!, this.at) * (FIXED.includes(k) ? 1 : this.size) * (SIDED.includes(k) ? this.side : 1);
+      now[k] = (now[k] ?? 0) + this.share(k, this.at);
     }
     const due = (at: number) => at >= before && at < this.at;
     for (const [at, w] of act.waves ?? []) if (due(at)) hand.wave({ ...w, power: w.power * this.size, push: w.push * this.size, line: (w.line ?? 0) * this.size });

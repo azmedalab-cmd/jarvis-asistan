@@ -115,10 +115,10 @@
   body[data-scene] > :is(header, main) { transition: opacity 420ms ease-out, scale 600ms var(--arrive); }
   body:is([data-opening], [data-pass]) > main, body:is([data-opening="all"], [data-pass]) > header { transition: opacity 240ms ease-out, scale 600ms ease-in; }
   /* Modun yazısı, gözün geçişine göre gelir (`Velmor.textIn`). */
-  body[data-scene]:not([data-talk]) #moment :is(h2, .state) { animation-delay: var(--mode-in, 0s); }
-  body[data-scene]:not([data-talk]) #moment::before, body[data-scene]:not([data-talk]) #moment::after { content: none; }
+  body[data-scene] #moment :is(h2, .state) { animation-delay: var(--mode-in, 0s); }
+  body[data-scene] #moment::before, body[data-scene] #moment::after { content: none; }
   /* İkisi de gözün altındadır: biri gitmeden öbürü gelmez. */
-  body[data-scene]:not([data-talk]) #moment[hidden] { transition-duration: 110ms; }
+  body[data-scene] #moment[hidden] { transition-duration: 110ms; }
   body[data-scene] :is(#said, #status) { transition: opacity var(--smooth) ease-out 110ms; }
   body[data-scene] main:has(#moment:not([hidden])) :is(#said, #status) { transition: opacity 80ms; }
   #orb { transition: transform 600ms var(--arrive); }
@@ -229,6 +229,15 @@
   }
   #confirm { --away: scale(0.9); }
   #confirm[open] { transition-timing-function: ease-out, var(--spring), ease, ease; }
+  /* Gözün altındaki soru: ana ekranın yazıları söner, soru ve düğmeler onların yerine gelir; kıvılcım inince aydınlanırlar. */
+  #confirm[data-eye] { --away: none; }
+  #confirm[data-eye][open] :is(p, button) { animation: rise 400ms var(--arrive) 90ms backwards; }
+  #confirm[data-eye][open] #confirm-no { animation-delay: 150ms; }
+  #confirm[data-eye][open] #confirm-yes { animation-delay: 200ms; }
+  #confirm[data-eye] button { transition: transform var(--grand) var(--spring), color 140ms 50ms, border-color 200ms; }
+  #confirm[data-eye][data-lit] button::before { transition: clip-path 380ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+  body[data-scene] :is(main > *, .stage > :not(#orb)) { transition: opacity var(--smooth) ease-out 60ms; }
+  body:has(#confirm[data-eye][open]) :is(main > *, .stage > :not(#orb)) { transition: opacity 100ms ease-out; }
   /* Telefonda ayarlar alttan gelir ve alta iner. */
   @media (max-width: 820px) { #settings { --away: translateY(48px); } }
 

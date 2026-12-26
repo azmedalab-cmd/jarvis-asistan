@@ -2,6 +2,7 @@ import type { Phase } from "./assistant";
 import type { Pace } from "./core/activity";
 import type { Persona } from "./core/persona";
 import { $, h } from "./dom";
+import type { Platform } from "./platform";
 import type { Tone } from "./sahne/feelings";
 import { createVelmor, type Box, type Door, type Feeling, type Mood, type Spot, type Theme, type Velmor } from "./sahne/velmor";
 
@@ -28,7 +29,18 @@ const FADE_MS = 100;
 const SET_OUT_MS = 260;
 /** Gidilen ekranın parçaları bu süre içinde yerine gelir (motion.css, `data-arrive`). */
 const ARRIVE_MS = 1300;
+/** Arama bundan uzun sürerse Velmor oltasını atar; çabuk gelen cevapta göz kıpırdamaz. */
+const SEEK_MS = 250;
+/** Biten aramanın ardından bu sürede yenisi başlarsa (önce şehir, sonra hava) aynı aramadır. */
+const SOUGHT_MS = 30;
+/** Atılan iplik bu sürede gerilir; daha önce biten aramanın ipliği yalnızca geri sarılır. */
+const CAST_MS = 500;
+/** Bundan uzun süren iş bitince göz onaylar; kısasında "Evet"in kendi işareti yeter. */
+const LONG_MS = 2500;
+/** Sesle sorulan soruda gözbebeği en çok bu kadar soru işareti kalır. */
+const WONDER_MS = 15_000;
 type Voice = Exclude<Persona, "auto">;
+type Point = { x: number; y: number };
 /** Seçilen kişilik duyguyu nasıl yaşar */
 const TONE: Record<Voice, Tone> = { steward: "manager", friend: "friend", formal: "serious", coach: "coach" };
 /** İlk açılış imzası uzundur; gösterildiyse burada yazar. */
@@ -44,6 +56,8 @@ export interface HomeState {
   able: boolean;
   /** Pilot çalışıyor: iris döner. */
   working: boolean;
+  /** Velmor'un cevap beklediği sözlü soru ("Göstereyim mi?") */
+  question?: object | undefined;
   theme: Theme | null;
 }
 
@@ -68,7 +82,7 @@ export function whereIs(data: DOMStringMap | Record<string, string | undefined>,
 export const covered = (data: DOMStringMap | Record<string, string | undefined>): boolean => data.picture === "on" && ("atolye" in data || "oyun" in data);
 
 /** Parçanın yerleşimdeki kutusu; büyüme, basma ve giriş hareketleri sayılmaz. Görünmüyorsa `undefined` */
-function boxOf(el: HTMLElement): Box | undefined {
+export function boxOf(el: HTMLElement): Box | undefined {
   const { offsetWidth: w, offsetHeight: h } = el;
   if (!w || !h) return undefined;
   let [x, y] = [0, 0];
@@ -88,8 +102,9 @@ const same = (a: Box, b: Box | undefined) => !!b && Math.abs(a.x - b.x) + Math.a
 /** Ana ekranda göz, kutusunun ortasındadır. */
 const spotOf = ({ x, y, w, h }: Box): Spot => ({ x: x + w / 2, y: y + h / 2, unit: Math.min(w / 800, h / 460) });
 
-/** Gözün hâli. Uyku ve mahcupluk yalnızca Velmor boştayken görünür; iş her zaman önce gelir. */
-export function moodOf(phase: Phase, { working, sorry, asleep }: { working: boolean; sorry: boolean; asleep: boolean }): Mood {
+/** Gözün hâli. Uyku ve mahcupluk yalnızca Velmor boştayken görünür; iş her zaman önce gelir. `asking`: onay bekleniyor */
+export function moodOf(phase: Phase, { working, sorry, asleep, asking }: { working: boolean; sorry: boolean; asleep: boolean; asking?: boolean }): Mood {
+  if (asking && phase === "thinking") return "waiting";
   if (phase === "hearing" || phase === "thinking" || phase === "speaking") return phase;
   if (working) return "thinking";
   if (sorry) return "error";
@@ -140,7 +155,13 @@ export class HomeScene {
   private touched = performance.now();
   private left = 0;
   private gaze?: { x: number; y: number } | undefined;
-  private timers: Record<"feed" | "sleep" | "sorry" | "away" | "dark" | "arrive", ReturnType<typeof setTimeout> | undefined> = { feed: undefined, sleep: undefined, sorry: undefined, away: undefined, dark: undefined, arrive: undefined };
+  /** Onay penceresinin sorusu: kıvılcımın ineceği yer ve indiği haberi. Sahne hazır olunca bir kez oynar. */
+  private asking: { at: Point; lit: () => void; shown: boolean } | undefined;
+  private question: object | undefined;
+  /** Süren aramalar ve oltanın atıldığı an; atılmadıysa 0 */
+  private seeking = 0;
+  private thrown = 0;
+  private timers: Partial<Record<"feed" | "sleep" | "sorry" | "away" | "dark" | "arrive" | "seek" | "sought" | "wonder", ReturnType<typeof setTimeout> | undefined>> = {};
   private done!: () => void;
   private watch: (host: Element | null | undefined) => void;
 
@@ -205,12 +226,13 @@ export class HomeScene {
     }
     velmor.theme = theme;
     body.style.setProperty("--mode-in", `${velmor.textIn}s`);
-    velmor.mood = moodOf(phase, { working, sorry: now < this.sorry.until, asleep: this.asleep });
+    velmor.mood = moodOf(phase, { working, sorry: now < this.sorry.until, asleep: this.asleep, asking: !!this.asking });
     const pace = (body.dataset.pace || "full") as Pace;
     // Başka programa bakılırken boşta duran göz seyrek çizilir; konuşurken ve dinlerken olağan.
     const aside = pace === "full" && !document.hasFocus() && now - this.left >= AWAY_MS && (velmor.mood === "waiting" || velmor.mood === "off" || velmor.mood === "lost");
     velmor.pace = aside ? "light" : pace;
     if (!this.started || this.closed) this.open(pace);
+    this.wonder(state.question);
     this.feed();
     if (this.timers.sleep === undefined) this.watchSleep();
   }
@@ -239,6 +261,101 @@ export class HomeScene {
     this.velmor!.tone = TONE[this.voice()];
     this.velmor!.feel(name);
   }
+
+  // ---- İş anları (`sahne/work.ts`) ----
+
+  /** Hatırlatma çaldı. */
+  remind(): void {
+    if (this.on) void this.velmor!.work("remind");
+  }
+  /** Onay penceresinin yeri: ana ekrandaki gözün alt kenarı. Göz orada değilse boştur. */
+  get under(): number | undefined {
+    if (!this.on || this.door || this.velmor!.pace === "game" || "pass" in document.body.dataset) return undefined;
+    const box = boxOf($("orb"));
+    return box && box.y + box.h;
+  }
+  /** Soru gözün altında soruldu: `at` noktasına kıvılcım iner, inince `lit` çağrılır. */
+  ask(at: Point, lit: () => void): void {
+    this.asking = { at, lit, shown: false };
+    this.update();
+    // Sahne o arada kapandıysa düğmeler yine aydınlanır.
+    if (!this.on) lit();
+  }
+  /** Onay cevaplandı; `at`: "Evet" düğmesi. */
+  answered(yes: boolean, at?: Point): void {
+    const { asking } = this;
+    this.asking = undefined;
+    if (asking?.shown && this.on) void this.velmor!.work(yes ? "yes" : "no", at);
+    this.update();
+  }
+  /** Bekleyen soruyu gözde gösterir: onay penceresininki kıvılcımla, sözlü olan yalnızca işaretle. */
+  private wonder(question: object | undefined): void {
+    const velmor = this.velmor!;
+    const { asking } = this;
+    if (asking && !asking.shown && !this.opening) {
+      asking.shown = true;
+      void velmor.work("ask", asking.at).then(() => this.asking === asking && asking.lit());
+    }
+    if (asking || question === this.question) return;
+    this.question = question;
+    this.later("wonder");
+    if (!question) return velmor.release();
+    void velmor.work("ask");
+    this.later("wonder", WONDER_MS, () => this.on && velmor.release());
+  }
+  /**
+   * Aynı platform, ama işleri gözde de görünür: internette, dosyalarda ve takvimde uzayan arama, biten uzun iş. Cevap göze
+   * bakmaz, hemen verilir.
+   */
+  watched(platform: Platform): Platform {
+    const { get, files, events, upkeep } = platform;
+    return {
+      ...platform,
+      get: (url) => this.seek(get(url)),
+      ...(events && { events: (from, to) => this.seek(events(from, to), (list) => typeof list !== "string" && !!list.length) }),
+      ...(files && {
+        files: {
+          ...files,
+          find: (query) => this.seek(files.find(query), ({ total }) => !!total),
+          apply: (plan) => this.finish(files.apply(plan), ({ done, left }) => !!done && !left),
+          undo: () => this.finish(files.undo(), ({ done, left }) => !!done && !left),
+        },
+      }),
+      ...(upkeep && { upkeep: { ...upkeep, cleanTemp: () => this.finish(upkeep.cleanTemp(), ({ count }) => !!count), emptyBin: () => this.finish(upkeep.emptyBin(), (ok) => ok) } }),
+    };
+  }
+  /** `ok`: iş bütünüyle yapıldı mı; yarım kalan iş onaylanmaz. */
+  private finish<T>(job: Promise<T>, ok: (result: T) => boolean): Promise<T> {
+    const from = performance.now();
+    job.then((x) => ok(x) && performance.now() - from > LONG_MS && this.on && void this.velmor!.work("done"), () => {});
+    return job;
+  }
+  /** `hit`: aranan bulundu mu; bulunan sayfa göze gelir. İnternetten gelenin ne olduğu daha bilinmez, iplik yalnızca toplanır. */
+  private seek<T>(job: Promise<T>, hit: (found: T) => boolean = () => false): Promise<T> {
+    this.later("sought");
+    this.seeking++;
+    if (!this.timers.seek && !this.thrown) this.later("seek", SEEK_MS, () => this.cast());
+    const end = (found: boolean) => void (--this.seeking || this.later("sought", SOUGHT_MS, () => this.reel(found)));
+    job.then((x) => end(hit(x)), () => end(false));
+    return job;
+  }
+  private cast(): void {
+    // Yalnızca sorulan söz için. Bölümlerin kendi bekleyişi vardır, oradaki göz de küçüktür.
+    if (!this.on || (this.door && this.door !== "sohbet") || this.read().phase !== "thinking") return;
+    this.thrown = performance.now();
+    // Sohbette iplik yazıların arkasından geçmesin diye boş yana atılır.
+    void this.velmor!.work("search", undefined, this.door ? -1 : 1);
+  }
+  private reel(found: boolean): void {
+    this.later("seek");
+    const { thrown } = this;
+    this.thrown = 0;
+    if (!thrown || !this.on) return;
+    if (found && performance.now() - thrown > CAST_MS) void this.velmor!.work("found");
+    else this.velmor!.release();
+  }
+
+  // ---- Kapılar ----
 
   /**
    * Bölümün kapısı: göz açılırken `make` o ekranı kurar, ekran kapı bitene kadar görünmez (`data-pass`). Söz, ekran kurulunca
@@ -391,6 +508,7 @@ export class HomeScene {
       lit();
       this.opening = false;
       this.done();
+      if (this.asking) this.update();
     };
     if (velmor.calm || pace === "game") return ended();
     this.opening = true;
@@ -432,6 +550,7 @@ export class HomeScene {
       this.closed ||= this.closing || this.opening;
       this.closing = this.opening = false;
       for (const name of ["feed", "sleep", "sorry", "away"] as const) this.later(name);
+      if (this.asking) this.asking.shown = false;
       this.velmor?.stop();
       this.later("arrive");
       for (const name of ["opening", "pass", "arrive"]) delete document.body.dataset[name];

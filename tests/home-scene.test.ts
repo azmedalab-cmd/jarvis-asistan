@@ -31,6 +31,8 @@ describe("ana ekranın canlı sahnesi", () => {
     const sleepy = { working: false, sorry: false, asleep: true };
     expect([moodOf("waiting", sleepy), moodOf("off", sleepy), moodOf("lost", sleepy)]).toEqual(["asleep", "asleep", "lost"]);
     expect(moodOf("off", { ...sleepy, asleep: false })).toBe("off");
+    // Onay beklerken göz düşünür gibi dönmez, kullanıcıya bakar.
+    expect([moodOf("thinking", { ...sleepy, asking: true }), moodOf("speaking", { ...sleepy, asking: true })]).toEqual(["waiting", "speaking"]);
   });
 
   it("modun geçişi adından bilinir, tanınmayan mod genel geçişle gelir", () => {

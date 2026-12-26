@@ -21,6 +21,7 @@ import { voiceNow } from "./core/persona";
 import { appName } from "./core/diary";
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
+import { setupConfirm } from "./confirm";
 import { setupLook, setupSaid, showStatus } from "./look";
 import { applySkin, colorOf } from "./look-settings";
 import { Aurora } from "./aurora";
@@ -93,7 +94,7 @@ function sourcesOf(reply: Reply): HTMLElement | null {
 
 const aurora = new Aurora();
 /** Ana ekranın canlı sahnesi. O varken kutup ışığı ve eski göz çizimi durur, yokken onlar sürer. */
-const home = new HomeScene(() => ({ ...reactorState(), visible: windowVisible, able: !!window.jarvis && s().look === "velmor", working: document.body.dataset.pilot === "on", theme: openModeTheme(store.state) }), (on) => {
+const home = new HomeScene(() => ({ ...reactorState(), visible: windowVisible, able: !!window.jarvis && s().look === "velmor", working: document.body.dataset.pilot === "on", theme: openModeTheme(store.state), question: assistant.question }), (on) => {
   aurora.show(s().look === "velmor" && !on);
   if (!on) reactor.wake();
 });
@@ -152,21 +153,9 @@ function showSettings(): void {
   showPhase(assistant.phase());
 }
 
-const confirmDialog = $<HTMLDialogElement>("confirm");
-const confirmLines = h("ul", { id: "confirm-lines" });
-$("confirm-text").after(confirmLines);
-function askConfirm(question: string, lines: string[] = []): Promise<boolean> {
-  $("confirm-text").textContent = question;
-  confirmLines.hidden = !lines.length;
-  confirmLines.replaceChildren(...lines.map((x) => h("li", {}, x)));
-  confirmDialog.returnValue = "";
-  confirmDialog.showModal();
-  return new Promise((resolve) => confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "yes"), { once: true }));
-}
-$("confirm-yes").addEventListener("click", () => confirmDialog.close("yes"));
-$("confirm-no").addEventListener("click", () => confirmDialog.close(""));
+const askConfirm = setupConfirm(home);
 
-const assistant: Assistant = new Assistant(store, platform, {
+const assistant: Assistant = new Assistant(store, home.watched(platform), {
   phase: showPhase,
   user: (text) => {
     live = undefined;
@@ -183,6 +172,7 @@ const assistant: Assistant = new Assistant(store, platform, {
       live = message("assistant", "");
       live.classList.add("live");
       append(live);
+      said.next();
     }
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     live.append(text);
@@ -210,7 +200,10 @@ const assistant: Assistant = new Assistant(store, platform, {
   },
   confirm: askConfirm,
   mode: (routine, step, ok) => look.mode(routine, step, ok),
-  alarm: () => sounds.alarm(),
+  alarm: () => {
+    sounds.alarm();
+    home.remind();
+  },
   teachVoice: () => void platform.show().then(() => settings.teachVoice()),
 });
 

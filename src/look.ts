@@ -27,9 +27,11 @@ function greeting(honorific: string): string {
 const LONG = 90;
 /** Cevaptan bu kadar (ms) sonra gelen sorun, cevabı silmez; altına yazılır. */
 const FRESH_MS = 8000;
+/** Bu kadar (ms) arayla gelen iki söz yan yana yazılır; sonra gelen, öncekinin yerine geçer. */
+const TOGETHER_MS = 1000;
 
 /** Gözün altındaki söz: Velmor'un son cevabı, henüz yoksa selamı. Sığmayan cevabın tamamı Sohbet'tedir. */
-export function setupSaid(store: Store, openTalk: () => void): { heard(text: string): void; write(text: string, bad?: boolean): void; add(text: string): void } {
+export function setupSaid(store: Store, openTalk: () => void): { heard(text: string): void; write(text: string, bad?: boolean): void; next(): void; add(text: string): void } {
   const [box, heard, line, more] = [$("said"), $("heard"), $("said-text"), $("said-more")];
   const note = $("said-note");
   let empty = true;
@@ -63,6 +65,11 @@ export function setupSaid(store: Store, openTalk: () => void): { heard(text: str
     heard(text) {
       heard.textContent = `“${text}”`;
       write("");
+    },
+    /** Yeni bir söz başlıyor. */
+    next() {
+      if (performance.now() - answered < TOGETHER_MS) line.append(" ");
+      else write("");
     },
     add(text) {
       line.append(text);
