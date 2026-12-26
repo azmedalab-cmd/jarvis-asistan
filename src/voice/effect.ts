@@ -3,7 +3,7 @@ import { loudness, scale } from "./pcm";
 
 export type Effect = "" | "jarvis" | "ultron" | "velmor";
 
-/** Velmor'un imzası; kullanıcı kulağıyla seçene kadar ayarlarda yoktur. */
+/** Velmor'un kendi seslerinin (`identity.ts`) imzası */
 const VELMOR = {
   /** Gövde, boğukluk, netlik ve en tiz yer (dB) */
   warm: 1.5,
@@ -14,9 +14,10 @@ const VELMOR = {
   room: 0.6,
   wet: 0.14,
   glow: 0.06,
-  /** Cümlenin son anlarında (sn) ses bu orana kadar yavaşça iner */
+  /** Cümlenin son anlarında (sn) ses bu orana kadar yavaşça iner; soruda yükselir */
   landing: 0.45,
   fall: 0.955,
+  rise: 1.05,
 };
 
 /** Velmor efektinin yankısı (sn) */
@@ -36,8 +37,8 @@ export const paceOf = (effect: Effect): number => (effect === "ultron" ? 0.88 : 
 /** Cümleler arasındaki nefes (sn); Velmor acele etmez. */
 export const breathOf = (effect: Effect): number => (effect === "velmor" ? 0.3 : 0.15);
 
-/** Efekti işlenmiş ses; efekt yoksa sesin kendisi */
-export async function withEffect(pcm: Float32Array, rate: number, effect: Effect): Promise<Float32Array[]> {
+/** Efekti işlenmiş ses; efekt yoksa sesin kendisi. `asks`: soru cümlesi */
+export async function withEffect(pcm: Float32Array, rate: number, effect: Effect, asks = false): Promise<Float32Array[]> {
   if (!effect) return [pcm];
   const deep = effect === "ultron";
   const velmor = effect === "velmor";
@@ -51,7 +52,7 @@ export async function withEffect(pcm: Float32Array, rate: number, effect: Effect
     // Cümlenin sonu yumuşak iner: perde bir yarım sesten az düşer, son hece azıcık uzar.
     const end = pcm.length / rate;
     source.playbackRate.setValueAtTime(1, Math.max(0, end - VELMOR.landing));
-    source.playbackRate.linearRampToValueAtTime(VELMOR.fall, end);
+    source.playbackRate.linearRampToValueAtTime(asks ? VELMOR.rise : VELMOR.fall, end);
   }
   source.start();
   const out = await ctx.startRendering();

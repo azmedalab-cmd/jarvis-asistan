@@ -1,6 +1,7 @@
 import type { Lang, Settings } from "../core/types";
 import { LANG_PROFILES } from "../core/store";
 import { breathOf, paceOf, pitchOf, withEffect, type Effect } from "./effect";
+import { ULTRON_BASE, isOwn } from "./identity";
 import { Output } from "./output";
 import { envelope, wav } from "./pcm";
 import { spokenParts } from "./tts-text";
@@ -19,8 +20,11 @@ export interface SpeakerEvents {
 /** Yalnızca adı söylenince verdiği yanıt. */
 export const readyPhrase = (s: Settings) => `${[LANG_PROFILES[s.lang].ready, s.honorific].filter(Boolean).join(", ")}.`;
 
-/** Hazır sese uygulanan efekt; Ultron sesi seçiliyken Velmor'unki kullanılmaz. */
-export const effectOf = (s: Settings): Effect => (s.ultronVoice ? "ultron" : s.jarvisEffect ? "jarvis" : "");
+/** Sese uygulanan efekt; Ultron sesi seçiliyken Velmor'unki kullanılmaz. Velmor'un kendi seslerinin kendi imzası vardır. */
+export const effectOf = (s: Settings): Effect => (s.ultronVoice ? "ultron" : !s.jarvisEffect ? "" : isOwn(s.voice) ? "velmor" : "jarvis");
+
+/** Konuşan ses; onaylanan Ultron tınısı Velmor'un kendi sesi seçiliyken de değişmez. */
+export const voiceOf = (s: Settings): string => (s.ultronVoice && isOwn(s.voice) ? ULTRON_BASE : s.voice);
 
 /** Reaktör için saniyedeki ses düzeyi sayısı */
 const LEVELS = 50;
@@ -121,7 +125,7 @@ export class Speaker {
   private utterance(text: string): Utterance {
     const s = this.settings();
     const effect = effectOf(s);
-    return { text, lang: s.lang, voice: s.voice, speed: (1.05 * s.speechRate * LANG_PROFILES[s.lang].rate * paceOf(effect)) / pitchOf(effect), effect };
+    return { text, lang: s.lang, voice: voiceOf(s), speed: (1.05 * s.speechRate * LANG_PROFILES[s.lang].rate * paceOf(effect)) / pitchOf(effect), effect };
   }
 
   private send(m: TtsIn): void {
@@ -211,9 +215,9 @@ export class Speaker {
     void this.output.route();
   }
 
-  private async prepare({ id, pcm, sampleRate, effect }: Extract<TtsOut, { type: "audio" }>): Promise<void> {
+  private async prepare({ id, pcm, sampleRate, effect, asks }: Extract<TtsOut, { type: "audio" }>): Promise<void> {
     if (!this.outstanding.has(id)) return;
-    const channels = await withEffect(pcm, sampleRate, effect);
+    const channels = await withEffect(pcm, sampleRate, effect, asks);
     if (!this.outstanding.has(id)) return;
     const el = this.free.pop() ?? this.output.element();
     const url = URL.createObjectURL(wav(channels, sampleRate));

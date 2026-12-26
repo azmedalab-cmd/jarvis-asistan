@@ -1,3 +1,4 @@
+import { OWN_VOICES, PRESETS } from "../voice/identity";
 import type { ActionResult, Countdown, DeviceAction, Routine, Settings, Step } from "./types";
 import { DEVICE_ACTIONS, STEP_ACTIONS } from "./types";
 import type { ToolUnion } from "./claude";
@@ -591,7 +592,7 @@ const TOOLS: Tool[] = [
       userName: { type: "string", description: "Kullanıcının adı" },
       honorific: { type: "string", description: "Hitap, ör. efendim, patron" },
       lang: { type: "string", enum: ["tr", "de", "en"] },
-      voice: { type: "string", enum: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"], description: "M erkek, F kadın" },
+      voice: { type: "string", enum: [...OWN_VOICES, ...PRESETS], description: "Kendi seslerin: gece derin ve sıcak (her zamanki), altin orta kalın ve canlı, kadife yumuşak ve sakin, isilti açık ve parlak. Hazır sesler: M erkek, F kadın" },
       speechRate: { type: "number", description: "0.7 yavaş, 1 normal, 1.5 hızlı" },
       volume: { type: "number", description: "Kendi sesinin düzeyi, 0-1" },
       effort: { type: "string", enum: ["low", "medium", "high"], description: "Düşünme derinliği" },

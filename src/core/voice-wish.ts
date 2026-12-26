@@ -1,5 +1,25 @@
 import type { ToolContext } from "./tools";
 import type { Settings, UltronColor } from "./types";
+import { BY_DEPTH, OWN_VOICES, isOwn, type OwnVoice } from "../voice/identity";
+
+const NAMES: Record<OwnVoice, string> = { gece: "Gece", altin: "Altın", kadife: "Kadife", isilti: "Işıltı" };
+
+/** "Sesini Kadife yap", "daha derin konuş", "sesini değiştir". Dönen: yeni ses, zaten uçtaysa "deepest" ya da "lightest" */
+function personWish(said: string, { voice, ultronVoice }: Settings): OwnVoice | "deepest" | "lightest" | null {
+  const one = "(gece|altin|kadife|isilti)";
+  const named = new RegExp(`^(?:(?:senin |kendi )?ses(?:in|ini) ${one}(?: yap| olsun| sec| sesine gecir)|${one} ses(?:i|ini|ine|iyle|le) (?:kullan|sec|gec|konus|ac|don|al))$`).exec(said);
+  if (named) return (named[1] ?? named[2]) as OwnVoice;
+  if (/^(?:(?:kendi )?sesini (?:degistir|degis)|(?:baska|farkli)(?: bir)? ses(?:le konus|e gec| kullan| dene| sec)|(?:sonraki|siradaki|oteki|diger) ses(?:e gec|ini kullan|le konus|ine gec)?)$/.test(said)) {
+    return isOwn(voice) ? OWN_VOICES[(OWN_VOICES.indexOf(voice) + 1) % OWN_VOICES.length]! : OWN_VOICES[0];
+  }
+  const deeper = /^(?:sesini )?(?:biraz )?daha (?:derin|kalin|tok|pes|bas)(?: bir ses(?:le)?)? (?:konus|yap|olsun)$|^sesini (?:biraz )?(?:kalinlastir|derinlestir)$/.test(said);
+  const lighter = /^(?:sesini )?(?:biraz )?daha (?:ince|acik|parlak|tiz)(?: bir ses(?:le)?)? (?:konus|yap|olsun)$|^sesini (?:biraz )?incelt$/.test(said);
+  if (!deeper && !lighter) return null;
+  // Ultron zaten hepsinden derindir.
+  if (ultronVoice) return deeper ? "deepest" : isOwn(voice) ? voice : "gece";
+  if (!isOwn(voice)) return deeper ? BY_DEPTH.at(-1)! : BY_DEPTH[0]!;
+  return BY_DEPTH[BY_DEPTH.indexOf(voice) + (deeper ? 1 : -1)] ?? (deeper ? "deepest" : "lightest");
+}
 
 const COLORS: Record<string, UltronColor> = { kirmizi: "red", turuncu: "orange", altin: "gold", sari: "gold", yesil: "green", mavi: "blue", mor: "purple", gumus: "silver", gri: "silver" };
 
@@ -44,6 +64,15 @@ export function voiceWish(t: string, { store, teachVoice }: ToolContext, sir: (s
   if (/^(?:ultron (?:sesini|sesi) (?:kapat|birak)|(?:jarvis|velmor|normal|eski|kendi) (?:sesine|sesinle|sesini) (?:don|gec|konus|kullan)|ultron gibi konusma)$/.test(said)) {
     store.patchSettings({ ultronVoice: false });
     return sir("Kendi sesime döndüm");
+  }
+  const { settings } = store.state;
+  const person = personWish(said, settings);
+  if (person === "deepest") return sir(settings.ultronVoice ? "Ultron sesindeyim, bundan derini yok" : "En derin sesim bu. Daha derini için “Ultron sesini aç” diyebilirsiniz");
+  if (person === "lightest") return sir("En açık sesim bu");
+  if (person) {
+    store.patchSettings({ voice: person, ultronVoice: false });
+    if (settings.ttsEngine !== "jarvis") return sir(`${NAMES[person]} sesini seçtim, ama şu an cihazın kendi sesiyle konuşuyorum. Ayarlar, Ses bölümünden Velmor sesine geçebilirsiniz`);
+    return sir(`Artık ${NAMES[person]} sesimle konuşuyorum`);
   }
   const look = lookWish(said);
   if (look) {

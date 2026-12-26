@@ -17,7 +17,8 @@ import type { Provider } from "./core/claude";
 import { postureSettings } from "./spor/durus-settings";
 import { browserSpeechAvailable } from "./voice/listener";
 import { onDevices } from "./voice/output";
-import { effectOf, systemVoices } from "./voice/speaker";
+import { isOwn } from "./voice/identity";
+import { systemVoices } from "./voice/speaker";
 import { isikliEl } from "./camera/isikli-el";
 import { keyGuide } from "./key-guide";
 import { pastSettings } from "./past-settings";
@@ -74,6 +75,10 @@ const STEP_CHOICES: Partial<Record<StepAction, [string, string][]>> = translated
 const VOICES: [string, string][] = translated([
   ["M1", "Erkek 1"], ["M2", "Erkek 2"], ["M3", "Erkek 3"], ["M4", "Erkek 4"], ["M5", "Erkek 5"],
   ["F1", "Kadın 1"], ["F2", "Kadın 2"], ["F3", "Kadın 3"], ["F4", "Kadın 4"], ["F5", "Kadın 5"],
+]);
+/** Velmor'un kendi sesleri; adlarıyla konuşarak da seçilir (`src/core/voice-wish.ts`). */
+const OWN: [string, string][] = translated([
+  ["gece", "1 Gece: derin ve sıcak"], ["altin", "2 Altın: orta kalın ve canlı"], ["kadife", "3 Kadife: yumuşak ve sakin"], ["isilti", "4 Işıltı: açık ve parlak"],
 ]);
 const SAMPLE: Record<Lang, (h: string) => string> = {
   tr: (x) => `İyi akşamlar ${x}. Tüm sistemler çalışıyor, emrinize hazırım.`,
@@ -363,7 +368,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         check("speakReplies", t("Sesli cevap ver"), t("Kapalıyken cevaplar yalnızca yazılır.")),
         h("div", { className: "two" },
           select("ttsEngine", t("Konuşma motoru"), [["jarvis", t("Velmor sesi")], ["system", t("Cihazın kendi sesi")]], undefined, () => void render()),
-          jarvis ? select("voice", t("Ses¦kişi"), VOICES)
+          jarvis ? person()
             : select("systemVoice", t("Ses¦kişi"), [["", t("Otomatik")], ...ownVoices], ownVoices.length ? undefined : t`Bu cihazda ${LANG_PROFILES[s().lang].label} ses kurulu değil.`)),
         jarvis && !assistant.speaker.jarvisReady && downloadVoice(() => void render()),
         h("div", { className: "two" },
@@ -383,11 +388,26 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     ];
   }
 
-  /** Sesin tınısı; tek seçimdir ama iki ayrı ayarda durur (`effectOf`). */
+  /** Kim konuşsun: önce Velmor'un kendi sesleri, altında hazır sesler */
+  function person(): HTMLElement {
+    const list = (label: string, voices: [string, string][]) => h("optgroup", { label }, ...voices.map(([value, name]) => h("option", { value }, name)));
+    const el = h("select", { onchange: () => {
+      set({ voice: el.value });
+      void render();
+    } }, list(t("Velmor'un sesleri"), OWN), list(t("Hazır sesler"), VOICES));
+    el.value = s().voice;
+    return field(t("Ses¦kişi"), el, s().ultronVoice && isOwn(s().voice) ? t("Ultron tınısının kendi sesi var; bu seçim öteki tınılarda duyulur.") : undefined);
+  }
+
+  /** Sesin tınısı; tek seçimdir ama iki ayrı ayarda durur (`speaker.ts`, `effectOf`). */
   function effect(): HTMLElement {
-    const el = h("select", { onchange: () => set({ ultronVoice: el.value === "ultron", ...(el.value !== "ultron" && { jarvisEffect: el.value === "jarvis" }) }) },
-      ...[["", t("Sade")], ["jarvis", t("Velmor: hafif hoparlör yankısı")], ["ultron", t("Ultron: derin ve metalik")]].map(([value, name]) => h("option", { value: value! }, name!)));
-    el.value = effectOf(s());
+    const own = isOwn(s().voice);
+    const el = h("select", { onchange: () => {
+      set({ ultronVoice: el.value === "ultron", ...(el.value !== "ultron" && { jarvisEffect: el.value === "jarvis" }) });
+      if (own) void render();
+    } },
+      ...[["", t("Sade")], ["jarvis", own ? t("Velmor: kendi imzası, sıcak ve yumuşak") : t("Velmor: hafif hoparlör yankısı")], ["ultron", t("Ultron: derin ve metalik")]].map(([value, name]) => h("option", { value: value! }, name!)));
+    el.value = s().ultronVoice ? "ultron" : s().jarvisEffect ? "jarvis" : "";
     return field(t("Sesin tınısı"), el, t("Denemek için “Sesi dinle”ye basın."));
   }
 

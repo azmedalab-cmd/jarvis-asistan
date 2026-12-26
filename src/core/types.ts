@@ -79,7 +79,7 @@ export interface Settings {
   speakReplies: boolean;
   sttEngine: SttEngine;
   ttsEngine: TtsEngine;
-  /** "jarvis" motoru için M1–M5 / F1–F5. */
+  /** "jarvis" motoru için Velmor'un kendi sesi (`src/voice/identity.ts`) ya da M1–M5 / F1–F5. */
   voice: string;
   /** "system" motoru için speechSynthesis ses adı. */
   systemVoice: string;
@@ -256,7 +256,7 @@ export interface Layout {
 
 export interface AppState {
   /** 1: uygulamanın adı Jarvis iken; 2: Velmor (`store.ts`, `renamed`) */
-  version: 2;
+  version: 3;
   /** Son kaydın zamanı (ms). */
   savedAt: number;
   /** Mikrofon en son açık mı bırakıldı; açılışta aynı durumdan sürer. */
