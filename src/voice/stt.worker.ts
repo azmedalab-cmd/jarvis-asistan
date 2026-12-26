@@ -8,6 +8,7 @@ import { cached } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
 import { KULAK, Kulak, type Encoded } from "./kulak";
 import type { Hearing } from "../core/repair";
+import { splitWeights } from "./onnx";
 import { pauseAfter } from "./pause";
 import { SAMPLE_RATE, SILENCE, Gate, Segmenter, VadInput } from "./vad";
 import { LEARN, LOOK, onlyVoice, unit, type Heard } from "./who";
@@ -111,14 +112,23 @@ async function load(model: SttModel): Promise<void> {
   }
 
   openOn = async (on: Device) => {
-    const p = (await pipeline("automatic-speech-recognition", `onnx-community/${model}`, {
-      dtype: on === "webgpu" ? { encoder_model: "fp16", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" },
-      device: on,
-      progress_callback,
-    })) as AutomaticSpeechRecognitionPipeline;
-    // Isınma: ilk çalıştırma birkaç saniye sürer, bunu kullanıcının ilk cümlesi beklemesin.
-    await decode(p, new Float32Array(SAMPLE_RATE));
-    return p;
+    const gpu = on === "webgpu";
+    const parts = gpu && !TRY.includes("eski") ? await whisperParts(model, progress_callback) : undefined;
+    const mode = TRY.find((x) => ["disabled", "lazyRelease", "simple", "bucket"].includes(x)) as "lazyRelease" | undefined;
+    if (parts) Object.assign(env, { useCustomCache: true, customCache: parts.cache });
+    try {
+      const p = (await pipeline("automatic-speech-recognition", `onnx-community/${model}`, {
+        dtype: gpu ? { encoder_model: "fp16", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" },
+        device: on,
+        progress_callback,
+        session_options: gpu ? { externalData: parts?.weights, executionProviders: [{ name: "webgpu", ...(mode && { storageBufferCacheMode: mode }) }] } : {},
+      })) as AutomaticSpeechRecognitionPipeline;
+      // Isınma: ilk çalıştırma birkaç saniye sürer, bunu kullanıcının ilk cümlesi beklemesin.
+      await decode(p, new Float32Array(SAMPLE_RATE));
+      return p;
+    } finally {
+      Object.assign(env, { useCustomCache: false, customCache: null });
+    }
   };
   if (device === "webgpu") {
     asr = await openOn("webgpu").catch((e) => {
@@ -130,6 +140,39 @@ async function load(model: SttModel): Promise<void> {
   }
   asr ??= await openOn("wasm");
   resetVad();
+}
+
+/** Deneme: hangi yolun ölçüleceği işçinin adından gelir. */
+const TRY = self.name.split(",");
+
+/** Kütüphanenin model dosyalarını sakladığı önbellek; aynı ad kalmalı ki indirilmiş model yeniden inmesin. */
+const LIBRARY_CACHE = "transformers-cache";
+/** Ekran kartında çalışan dosyalar ve boyutları (bayt); indirme çubuğu toplamı baştan bilsin. */
+const WHISPER_FILES: Record<Exclude<SttModel, "kulak">, Record<string, number>> = {
+  "whisper-small": { encoder_model_fp16: 176_607_756, decoder_model_merged_q4: 233_149_327 },
+  "whisper-base": { encoder_model_fp16: 41_332_612, decoder_model_merged_q4: 123_602_419 },
+};
+
+/** Whisper'ın ağırlıklarını modelden ayırır (`onnx.ts`); kütüphane küçük modeli `cache` içinden alır, ağırlıklar doğrudan ekran kartına gider. */
+async function whisperParts(model: Exclude<SttModel, "kulak">, progress: (p: unknown) => void) {
+  const small = new Map<string, Uint8Array>();
+  const weights: { path: string; data: Uint8Array }[] = [];
+  for (const [name, total] of Object.entries(WHISPER_FILES[model])) {
+    const url = `https://huggingface.co/onnx-community/${model}/resolve/main/onnx/${name}.onnx`;
+    let loaded = 0;
+    const bytes = await cached(LIBRARY_CACHE, url, (n) => progress({ status: "progress", file: name, loaded: (loaded += n), total }));
+    const { model: graph, data } = splitWeights(bytes, name);
+    small.set(url, graph);
+    weights.push({ path: name, data });
+  }
+  const cache = await caches.open(LIBRARY_CACHE);
+  return {
+    weights,
+    cache: {
+      match: async (key: string) => (small.has(key) ? new Response(small.get(key) as BodyInit) : cache.match(key)),
+      put: (key: string, res: Response) => cache.put(key, res),
+    },
+  };
 }
 
 async function openKulak(onProgress: (loaded: number) => void): Promise<Kulak> {

@@ -69,14 +69,15 @@ const wrap = (id: number, parts: Uint8Array[]): Uint8Array[] => [Uint8Array.from
 const text = (id: number, s: string) => wrap(id, [new TextEncoder().encode(s)]);
 const entry = (key: string, value: string) => wrap(TENSOR_EXTERNAL, [...text(1, key), ...text(2, value)]);
 
-export function splitWeights(data: Uint8Array): { model: Uint8Array; data: Uint8Array } {
+/** `name`: ağırlıkların küçük modelde yazan adı; iki model aynı anda açılırken adları ayrı olmalı. */
+export function splitWeights(data: Uint8Array, name = WEIGHTS): { model: Uint8Array; data: Uint8Array } {
   const tensor = (f: Field): Uint8Array[] => {
     const raw = [...fields(data, f.from, f.to)].find((x) => x.id === TENSOR_RAW && x.wire === BYTES);
     if (!raw || raw.to - raw.from < LARGE) return [data.subarray(f.at, f.to)];
     return wrap(GRAPH_INITIALIZER, [
       data.subarray(f.from, raw.at),
       data.subarray(raw.to, f.to),
-      ...entry("location", WEIGHTS),
+      ...entry("location", name),
       ...entry("offset", String(raw.from)),
       ...entry("length", String(raw.to - raw.from)),
       Uint8Array.from([TENSOR_LOCATION * 8, 1]),
