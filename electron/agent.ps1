@@ -122,6 +122,124 @@ public static class Native {
       return MonitorFromWindow(h, 2) == target;
     } finally { SetThreadDpiAwarenessContext(old); }
   }
+
+  [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref PLACEMENT p);
+  [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref PLACEMENT p);
+  [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmFrame(IntPtr h, int attr, out RECT r, int size);
+  [StructLayout(LayoutKind.Sequential)] struct PLACEMENT { public int size, flags, show; public POINT min, max; public RECT normal; }
+
+  public class Placed { public string hwnd, title, state; public uint pid; public int mx, my; public double x, y, w, h; public int[] place; }
+  // Where every window is: its share of the usable area of its monitor, and the raw placement for going back.
+  public static List<Placed> Placements() {
+    var list = new List<Placed>();
+    IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+    try {
+      foreach (var win in Windows()) {
+        IntPtr h = new IntPtr(long.Parse(win.hwnd));
+        var p = new PLACEMENT(); p.size = Marshal.SizeOf(typeof(PLACEMENT));
+        var info = new MONITORINFO(); info.size = Marshal.SizeOf(typeof(MONITORINFO));
+        RECT r;
+        IntPtr monitor = MonitorFromWindow(h, 2);
+        if (!GetMonitorInfo(monitor, ref info)) continue;
+        // The placement is read and given back in the units of the window itself (see Place).
+        SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(h));
+        bool known = GetWindowPlacement(h, ref p);
+        MONITORINFO own = InfoOf(monitor);
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        if (!known) continue;
+        RECT work = info.work;
+        if (IsIconic(h) || DwmFrame(h, 9, out r, 16) != 0) { r = p.normal; work = own.work; }
+        double W = work.R - work.L, H = work.B - work.T;
+        list.Add(new Placed {
+          hwnd = win.hwnd, title = win.title, pid = win.pid, state = IsIconic(h) ? "min" : IsZoomed(h) ? "max" : "normal",
+          mx = (info.all.L + info.all.R) / 2, my = (info.all.T + info.all.B) / 2,
+          x = Share(r.L - work.L, W), y = Share(r.T - work.T, H), w = Share(r.R - r.L, W), h = Share(r.B - r.T, H),
+          place = new int[] { p.flags, p.show, p.min.X, p.min.Y, p.max.X, p.max.Y, p.normal.L, p.normal.T, p.normal.R, p.normal.B }
+        });
+      }
+    } finally { SetThreadDpiAwarenessContext(old); }
+    return list;
+  }
+  static double Share(double part, double all) { return Math.Round(Math.Max(0, Math.Min(1, part / all)), 4); }
+
+  [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
+  // Puts the visible frame of the window on a share of the monitor that contains (x, y). Windows draws an invisible border around it.
+  // The rectangle is given in the units of the window itself: Windows converts every corner on its own, so an old program next to
+  // a monitor with another scale would get a wrong size.
+  public static bool Place(long hwnd, int x, int y, double[] s) {
+    IntPtr h = new IntPtr(hwnd);
+    IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+    try {
+      IntPtr monitor = MonitorFromPoint(new POINT { X = x, Y = y }, 2);
+      if (IsIconic(h) || IsZoomed(h)) ShowWindow(h, 9);
+      bool ok = false;
+      // Twice: the first move can rescale the window for the new monitor.
+      for (int i = 0; i < 2; i++) {
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        double[] b = Border(h);
+        SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(h));
+        MONITORINFO info = InfoOf(monitor), now = InfoOf(MonitorFromWindow(h, 2));
+        double W = info.work.R - info.work.L, H = info.work.B - info.work.T, unit = now.all.R - now.all.L;
+        int l = (int)Math.Round(s[0] * W - b[0] * unit), t = (int)Math.Round(s[1] * H - b[1] * unit);
+        int r = (int)Math.Round((s[0] + s[2]) * W + b[2] * unit), d = (int)Math.Round((s[1] + s[3]) * H + b[3] * unit);
+        ok = SetWindowPos(h, IntPtr.Zero, info.work.L + l, info.work.T + t, r - l, d - t, 0x0010);
+      }
+      return ok;
+    } finally { SetThreadDpiAwarenessContext(old); }
+  }
+  static MONITORINFO InfoOf(IntPtr monitor) {
+    var info = new MONITORINFO(); info.size = Marshal.SizeOf(typeof(MONITORINFO));
+    GetMonitorInfo(monitor, ref info);
+    return info;
+  }
+  // Invisible border on each side as a share of the width of the monitor. Right after a move the visible frame is still
+  // the old one; it counts once two readings agree.
+  static double[] Border(IntPtr h) {
+    int[] last = null;
+    var info = InfoOf(MonitorFromWindow(h, 2));
+    double width = Math.Max(1, info.all.R - info.all.L);
+    for (int i = 0; i < 20; i++) {
+      RECT all, seen;
+      if (!GetWindowRect(h, out all) || DwmFrame(h, 9, out seen, 16) != 0) break;
+      int[] b = { seen.L - all.L, seen.T - all.T, all.R - seen.R, all.B - seen.B };
+      bool good = true;
+      for (int k = 0; k < 4; k++) if (b[k] < 0 || b[k] > 40 || last == null || last[k] != b[k]) good = false;
+      if (good) return new double[] { b[0] / width, b[1] / width, b[2] / width, b[3] / width };
+      last = b;
+      System.Threading.Thread.Sleep(20);
+    }
+    return new double[4];
+  }
+  public static bool ShowAs(long hwnd, int x, int y, string state) {
+    IntPtr h = new IntPtr(hwnd);
+    if (state == "min") { ShowWindow(h, 7); return IsIconic(h); }
+    if (state == "normal") { ShowWindow(h, 9); return !IsIconic(h) && !IsZoomed(h); }
+    IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+    IntPtr target = MonitorFromPoint(new POINT { X = x, Y = y }, 2);
+    bool there = MonitorFromWindow(h, 2) == target;
+    SetThreadDpiAwarenessContext(old);
+    if (!there) Move(hwnd, x, y);
+    ShowWindow(h, 3);
+    return IsZoomed(h);
+  }
+  public static bool Unplace(long hwnd, int[] v) {
+    IntPtr old = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(new IntPtr(hwnd)));
+    try {
+      var p = new PLACEMENT(); p.size = Marshal.SizeOf(typeof(PLACEMENT));
+      p.flags = v[0]; p.show = v[1] == 2 ? 7 : v[1] == 3 ? 3 : 4;
+      p.min = new POINT { X = v[2], Y = v[3] }; p.max = new POINT { X = v[4], Y = v[5] };
+      p.normal = new RECT { L = v[6], T = v[7], R = v[8], B = v[9] };
+      IntPtr h = new IntPtr(hwnd);
+      // A maximised window first goes back to its last place; only the second call moves it.
+      if (IsZoomed(h) && p.show == 4) SetWindowPlacement(h, ref p);
+      return SetWindowPlacement(h, ref p);
+    } finally { SetThreadDpiAwarenessContext(old); }
+  }
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, string l, uint flags, uint ms, out IntPtr result);
+  // Tells open windows that the colours of Windows have changed.
+  public static void ThemeChanged() { IntPtr r; SendMessageTimeout(new IntPtr(0xffff), 0x001A, IntPtr.Zero, "ImmersiveColorSet", 2, 500, out r); }
+
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
@@ -219,6 +337,32 @@ function Get-StartupItems {
   }
 }
 
+# ---- Windows settings: only the five below can be changed. ----
+$themeKey = "HKCU:\$cv\Themes\Personalize"
+function Wait-Async($operation, [Type]$type) {
+  $method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+  $task = $method.MakeGenericMethod($type).Invoke($null, @($operation))
+  if (-not $task.Wait(6000)) { throw 'windows did not answer' }
+  return $task.Result
+}
+function Get-Radio([string]$kind) {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $null = [Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType = WindowsRuntime]
+  $all = Wait-Async ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
+  return $all | Where-Object { [string]$_.Kind -eq $kind } | Select-Object -First 1
+}
+function Test-OnBattery {
+  $b = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
+  return [bool]($b -and $b.BatteryStatus -eq 1)
+}
+# The texts of powercfg follow the language of Windows; the last two numbers are always the plugged-in and the battery value.
+function Get-IdleMinutes([string]$group, [string]$name, [bool]$battery) {
+  $n = [regex]::Matches((& powercfg.exe /q SCHEME_CURRENT $group $name | Out-String), '0x([0-9a-fA-F]{8})')
+  if ($n.Count -lt 2) { return $null }
+  return [int][Math]::Round([Convert]::ToInt64($n[$n.Count - $(if ($battery) { 1 } else { 2 })].Groups[1].Value, 16) / 60)
+}
+
 function Invoke-Request($r) {
   switch ($r.cmd) {
     'apps' { return @(Get-StartApps | ForEach-Object { @{ name = $_.Name; id = $_.AppID } }) }
@@ -239,6 +383,55 @@ function Invoke-Request($r) {
     }
     'close' { Import-Native; foreach ($h in $r.hwnds) { [Native]::Close([long]$h) }; return $true }
     'move' { Import-Native; return [Native]::Move([long]$r.hwnd, [int]$r.x, [int]$r.y) }
+    'placements' {
+      Import-Native
+      $cache = @{}
+      return @([Native]::Placements() | ForEach-Object {
+        $id = [int]$_.pid
+        if (-not $cache.ContainsKey($id)) {
+          $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+          $description = ''
+          try { $description = [string]$p.Description } catch { }
+          $cache[$id] = @{ process = [string]$p.ProcessName; description = $description }
+        }
+        @{ hwnd = $_.hwnd; pid = $id; title = $_.title; process = $cache[$id].process; description = $cache[$id].description; state = $_.state; mx = $_.mx; my = $_.my; x = $_.x; y = $_.y; w = $_.w; h = $_.h; place = @($_.place) }
+      })
+    }
+    'place' { Import-Native; return [Native]::Place([long]$r.hwnd, [int]$r.x, [int]$r.y, [double[]]$r.spot) }
+    'showas' { Import-Native; return [Native]::ShowAs([long]$r.hwnd, [int]$r.x, [int]$r.y, [string]$r.as) }
+    'unplace' { Import-Native; return [Native]::Unplace([long]$r.hwnd, [int[]]$r.place) }
+    'getsettings' {
+      $battery = Test-OnBattery
+      $radio = { param($kind) try { $x = Get-Radio $kind; if ($x) { [string]$x.State -eq 'On' } else { $null } } catch { $null } }
+      return @{
+        theme = $(if ((Get-ItemProperty -LiteralPath $themeKey -ErrorAction SilentlyContinue).AppsUseLightTheme -eq 0) { 'dark' } else { 'light' })
+        bluetooth = & $radio 'Bluetooth'; wifi = & $radio 'WiFi'; battery = $battery
+        screenOff = Get-IdleMinutes 'SUB_VIDEO' 'VIDEOIDLE' $battery; sleep = Get-IdleMinutes 'SUB_SLEEP' 'STANDBYIDLE' $battery
+      }
+    }
+    'setsetting' {
+      switch ($r.name) {
+        'theme' {
+          $light = [int]($r.value -eq 'light')
+          foreach ($n in 'AppsUseLightTheme', 'SystemUsesLightTheme') { $null = New-ItemProperty -LiteralPath $themeKey -Name $n -Value $light -PropertyType DWord -Force }
+          Import-Native; [Native]::ThemeChanged()
+          return $true
+        }
+        { $_ -in 'bluetooth', 'wifi' } {
+          $x = Get-Radio $(if ($r.name -eq 'wifi') { 'WiFi' } else { 'Bluetooth' })
+          if (-not $x) { return $false }
+          $status = [Windows.Devices.Radios.RadioAccessStatus]
+          if ([string](Wait-Async ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) $status) -ne 'Allowed') { return $false }
+          return [string](Wait-Async ($x.SetStateAsync($(if ($r.value) { 'On' } else { 'Off' }))) $status) -eq 'Allowed'
+        }
+        { $_ -in 'screenOff', 'sleep' } {
+          $what = $(if ($r.name -eq 'sleep') { 'standby' } else { 'monitor' }) + '-timeout-' + $(if (Test-OnBattery) { 'dc' } else { 'ac' })
+          & powercfg.exe /change $what ([int]$r.value) | Out-Null
+          return $LASTEXITCODE -eq 0
+        }
+      }
+      return $false
+    }
     'browsers' {
       $progId = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId
       $default = ''
@@ -294,6 +487,20 @@ function Invoke-Request($r) {
     }
     'bin' { Import-Native; $b = [Native]::Bin(); return @{ size = $b[0]; count = $b[1] } }
     'emptybin' { Import-Native; return [Native]::EmptyBin() }
+    'undelete' {
+      # Only paths that Velmor itself has put into the bin (its own journal). Nothing is overwritten.
+      $wanted = @($r.paths | Select-Object -First 500 | Where-Object { -not (Test-Path -LiteralPath $_) })
+      $items = @((New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object {
+        @{ item = $_; from = (Join-Path ([string]$_.ExtendedProperty('System.Recycle.DeletedFrom')) ([string]$_.ExtendedProperty('System.FileName'))); at = $_.ExtendedProperty('System.Recycle.DateDeleted') }
+      })
+      foreach ($p in $wanted) {
+        $hit = $items | Where-Object { $_.from -eq $p } | Sort-Object { $_.at } -Descending | Select-Object -First 1
+        if ($hit) { $hit.item.InvokeVerb('undelete') }
+      }
+      $until = [DateTime]::Now.AddSeconds(8)
+      while ([DateTime]::Now -lt $until -and @($wanted | Where-Object { -not (Test-Path -LiteralPath $_) }).Count) { Start-Sleep -Milliseconds 150 }
+      return @($wanted | Where-Object { Test-Path -LiteralPath $_ })
+    }
     'temperature' {
       # Tenths of a kelvin. Many computers do not report it at all; then there is no value.
       $t = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | ForEach-Object { $_.HighPrecisionTemperature / 10 - 273.15 } | Where-Object { $_ -gt 5 -and $_ -lt 120 })

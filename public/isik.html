@@ -18,7 +18,7 @@
         --a: color-mix(in srgb, var(--c) 78%, transparent); --b: color-mix(in srgb, var(--c) 60%, transparent); --e: color-mix(in srgb, var(--c) 37%, transparent);
         --f: color-mix(in srgb, var(--c) 20%, transparent); --g: color-mix(in srgb, var(--c) 8%, transparent); --h: color-mix(in srgb, var(--c) 1.5%, transparent);
         --in: var(--c), var(--a) 10%, var(--b) 20%, var(--e) 35%, var(--f) 50%, var(--g) 67%, var(--h) 84%, transparent;
-        --out: transparent, var(--h) 11.3%, var(--g) 23.3%, var(--f) 35.4%, var(--e) 46%, var(--b) 56.6%, var(--a) 63.6%, var(--c) 70.7%, var(--b);
+        --out: transparent, var(--h) 11.3%, var(--g) 23.3%, var(--f) 35.4%, var(--e) 46%, var(--b) 56.6%, var(--a) 63.6%, var(--c) 70.7%, var(--a);
       }
       i:nth-child(-n + 2) { left: 0; right: 0; height: var(--d); background: radial-gradient(circle calc(1.4142 * var(--d)) at 100% var(--y), var(--out)) 0 0 / var(--d) 100% no-repeat, radial-gradient(circle calc(1.4142 * var(--d)) at 0 var(--y), var(--out)) 100% 0 / var(--d) 100% no-repeat, linear-gradient(var(--to), var(--in)) 50% 0 / calc(100% - 2 * var(--d)) 100% no-repeat; }
       i:nth-child(1) { --y: 100%; --to: to bottom; top: 0; }

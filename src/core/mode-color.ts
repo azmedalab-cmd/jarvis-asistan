@@ -21,6 +21,8 @@ export const MODE_COLORS = {
   teal: { light: [24, 196, 222], power: 0.8 },
 } as const satisfies Record<string, ModeLight>;
 export type ModeColor = keyof typeof MODE_COLORS;
+/** CSS için */
+export const rgbOf = ({ light }: ModeLight): string => `rgb(${light.join(" ")})`;
 
 export const MODE_COLOR_NAMES: Record<ModeColor, string> = translated({ purple: "Mor", magenta: "Mor-pembe", amber: "Kehribar", blue: "Mavi", teal: "Turkuaz" });
 

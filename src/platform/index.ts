@@ -1,6 +1,9 @@
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../core/types";
 import type { Setup } from "../core/devices";
 import type { Copied } from "../core/clip";
+import type { FileHands } from "../core/files";
+import type { WindowHands } from "../core/layout";
+import type { SettingsHands } from "../core/pc-settings";
 import type { Upkeep } from "../core/upkeep";
 import type { CalendarEvent } from "../core/ical";
 import type { ScreenText } from "../core/onscreen";
@@ -39,6 +42,9 @@ export interface Platform {
   pilot?: PilotHands & { watch(fn: (on: boolean, why?: "idle" | "stop") => void): void };
   /** Bilgisayar bakımı ve pano. Yalnızca masaüstünde. */
   upkeep?: Upkeep;
+  files?: FileHands;
+  windows?: WindowHands;
+  settings?: SettingsHands;
   clipboard?: { read(): Promise<Copied>; clear(): Promise<void> };
   /** Takvimdeki etkinlikler; okunamadıysa nedeni. Yalnızca masaüstünde. */
   events?(from: number, to: number): Promise<CalendarEvent[] | string>;

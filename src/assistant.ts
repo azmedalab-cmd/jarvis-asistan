@@ -7,6 +7,7 @@ import { L, answersNow, runLocal, unclear, misheard, understands } from "./core/
 import { expectedWords, type Hearing } from "./core/repair";
 import { matchRoutine, speechHints } from "./core/routines";
 import { isReminder, ringing } from "./core/reminders";
+import { deedText } from "./core/diary";
 import { arrange, resolveScreen } from "./core/screens";
 import { isQuestion } from "./core/facts";
 import { alike, withoutMisheardName } from "./core/sound";
@@ -34,7 +35,8 @@ export interface AssistantUi {
   done(reply: Reply | null): void;
   info(text: string): void;
   error(text: string, kind?: string): void;
-  confirm(question: string): Promise<boolean>;
+  /** `lines`: sorunun altında gösterilecek ayrıntı, ör. taşınacak dosyalar */
+  confirm(question: string, lines?: string[]): Promise<boolean>;
   mode?(routine: Routine, step?: number, ok?: boolean): void;
   /** "Sesimi öğren" dendi: ayarlarda öğrenme başlasın. */
   teachVoice?(): void;
@@ -119,19 +121,24 @@ export class Assistant {
         if (typeof known === "string") return { ok: false, message: known };
         const result = await platform.act(known);
         if (a.type === "mouse_light" && result.ok) store.setLight(a.value);
+        if (result.ok && !/^(?:snapshot|status|device_state|restore_devices|undo)$/.test(a.type)) store.deed(deedText(result.message));
         return result;
       },
       get: (url) => platform.get(url),
-      confirm: async (q) => {
+      confirm: async (q, lines) => {
         await platform.show();
-        return ui.confirm(q);
+        return ui.confirm(q, lines);
       },
-      say: (t) => this.say(t),
+      say: (t) => this.say(t, [], !!this.tools.desk?.secret),
       teachVoice: () => ui.teachVoice?.(),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       showMode: (routine, step, ok) => ui.mode?.(routine, step, ok),
       events: platform.events,
       upkeep: platform.upkeep,
+      files: platform.files,
+      windows: platform.windows,
+      settings: platform.settings,
+      desk: {},
       clipboard: platform.clipboard,
       pilot: platform.pilot,
       readScreen: platform.readScreen,
@@ -426,10 +433,10 @@ export class Assistant {
     this.update();
   }
 
-  say(text: string, sources: Source[] = []): void {
+  say(text: string, sources: Source[] = [], secret = false): void {
     this.ui.delta(text);
     this.ui.done({ text, sources });
-    this.store.log("assistant", text);
+    this.store.log("assistant", text, secret);
     if (this.store.state.settings.speakReplies) this.speaker.speak(text);
   }
 
@@ -481,6 +488,8 @@ export class Assistant {
       // Beklerken yeni bir söz geldiyse eskisi artık çalışmaz; yoksa ikisi birbirine karışır.
       if (abort.signal.aborted) return;
       const sources: Source[] = [];
+      const desk = this.tools.desk!;
+      desk.secret = false;
       const local = await runLocal(this.studio?.about(text) ?? text, {
         tools: this.tools,
         apps: this.apps,
@@ -501,12 +510,12 @@ export class Assistant {
         this.ui.info(limit);
         const context = { tools: this.tools, apps: this.apps, screens: this.screens, sources, alone: true, talk: this.talkState, studio: this.studioLink(), start: (r: Routine) => this.start(r) };
         const own = await runLocal(text, context);
-        if (!abort.signal.aborted && own !== "") this.say(own ?? this.cannot(text), sources);
+        if (!abort.signal.aborted && own !== "") this.say(own ?? this.cannot(text), sources, desk.secret);
         return;
       }
       this.store.log("user", text);
       // Boş cevap: mod kendi sözünü söyledi.
-      if (local !== "") this.say(local ?? this.cannot(text), sources);
+      if (local !== "") this.say(local ?? this.cannot(text), sources, desk.secret);
     } catch (e) {
       this.ui.error(e instanceof Error ? e.message : String(e));
     } finally {

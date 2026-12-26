@@ -6,7 +6,7 @@ import { $, h, icon } from "./dom";
 import { isBrowser } from "./core/apps";
 import { DEVICE_CHOICES, DEVICE_LABEL, outputTitle, type SoundOutput } from "./core/devices";
 import { cleanRoutine } from "./core/routines";
-import { colorOfMode, MODE_COLORS, MODE_COLOR_NAMES, type ModeColor } from "./core/mode-color";
+import { colorOfMode, MODE_COLORS, MODE_COLOR_NAMES, rgbOf, type ModeColor } from "./core/mode-color";
 import { screenTitle } from "./core/screens";
 import { lookFields } from "./look-settings";
 import { findPlaces } from "./core/world";
@@ -407,7 +407,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
       } }, icon("plus"), t("Yeni mod"))),
       h("div", { className: "list" }, ...store.state.routines.map((r) =>
         h("div", { className: "item" },
-          h("div", {}, h("h3", { className: "mode", style: `--c: ${modeRgb(colorOfMode(r))}` }, r.name), h("div", { className: "steps" }, ...r.steps.map((x) => h("span", {}, icon(stepIcon(x.action)), describe(x))))),
+          h("div", {}, h("h3", { className: "mode", style: `--c: ${rgbOf(MODE_COLORS[colorOfMode(r)])}` }, r.name), h("div", { className: "steps" }, ...r.steps.map((x) => h("span", {}, icon(stepIcon(x.action)), describe(x))))),
           h("div", { className: "row" },
             h("button", { type: "button", className: "ghost", "aria-label": t`${r.name} düzenle`, onclick: () => {
               editing = structuredClone(r);
@@ -421,7 +421,6 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     ]);
   }
 
-  const modeRgb = (id: ModeColor): string => `rgb(${MODE_COLORS[id].light.join(" ")})`;
   const describe = (x: Step): string => stepParts(x).filter(Boolean).join(": ");
 
   async function editor(r: Routine): Promise<Node[]> {
@@ -433,7 +432,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     let color = colorOfMode(r);
     const colors = h("fieldset", { className: "field colors few" }, h("legend", {}, t("Işığın rengi")),
       h("div", {}, ...(Object.keys(MODE_COLORS) as ModeColor[]).map((id) =>
-        h("label", { style: `--c: ${modeRgb(id)}` }, h("input", { type: "radio", className: "sr", name: "mode-color", value: id, checked: id === color, onchange: () => (color = id) }), h("i", {}), h("span", {}, MODE_COLOR_NAMES[id])))),
+        h("label", { style: `--c: ${rgbOf(MODE_COLORS[id])}` }, h("input", { type: "radio", className: "sr", name: "mode-color", value: id, checked: id === color, onchange: () => (color = id) }), h("i", {}), h("span", {}, MODE_COLOR_NAMES[id])))),
       desktop && h("p", { className: "hint" }, t`Bu mod açıkken ${store.state.settings.assistantName} konuşunca ekranın kenarları bu renkte ışır.`));
     const steps = h("div", {});
     const error = h("p", { className: "hint", role: "alert" });

@@ -5,7 +5,8 @@ import { aboutEvent, birthday, clarify, forbids, listen, solve, unfinished, wron
 import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
 import { agenda, agendaWish, briefing, wantsBriefing } from "./agenda";
-import { desktopWish } from "./desktop";
+import { desktopWish, rehearsal } from "./desktop";
+import { tellTodos, todoWish } from "./todos";
 import { parseDevice } from "./devices";
 import type { Source } from "./brain";
 import { askFact, asksSecret, current, forgets, isQuestion, keyOf, learned, mentions, secret } from "./facts";
@@ -627,6 +628,7 @@ async function effectOf(text: string, ctx: LocalContext): Promise<Effect> {
     ...(ctx.tools.upkeep && {
       upkeep: { programs: async () => (touched(), []), memory: async () => (touched(), []), startup: async () => (touched(), []), setStartup: async () => (touched(), false), temp: async () => (touched(), { size: 0, count: 0 }), cleanTemp: async () => (touched(), { size: 0, count: 0 }), bin: async () => (touched(), { size: 0, count: 0 }), emptyBin: async () => (touched(), false), open: async () => touched() },
     }),
+    ...rehearsal(ctx.tools, touched),
     ...(ctx.tools.events && { events: async () => (touched(), []) }),
     ...(ctx.tools.readScreen && { readScreen: async () => (touched(), "") }),
     ...(ctx.tools.pilot && {
@@ -735,6 +737,8 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     const kept = await remind(text, store, (ctx.talk ??= newTalk()), now, ctx.tools.confirm, sir);
     if (kept) return kept;
     if (wantsBriefing(text)) return briefing(ctx.tools, now, honorific, ctx.sources);
+    const todo = todoWish(text, now, store.state.todos);
+    if (todo) return tellTodos(todo, ctx.tools, now, sir);
     const plan = agendaWish(text, now);
     if (plan) return agenda(plan, ctx.tools, now, sir);
   }
@@ -1199,6 +1203,7 @@ async function forgetting(what: string[] | "all" | "last", ctx: LocalContext, si
 export const HELP =
   "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, öndeki programda sizin yerinize tıklayıp yazarım. " +
   "Ekranınızdaki ya da kopyaladığınız yazıyı okur, hatırlatma ve sayaç kurar, takviminize bakar, sabah özeti veririm. " +
+  "Dosyalarınızı bulur, indirilenleri toplar, pencerelerinizi dizer, yapılacaklarınızı tutar ve gününüzü planlarım. " +
   "Havayı ve haberleri okur, hesap yapar, not alır, bilgisayarda yer açar, parlaklığı ve ışıkları ayarlar, film, oyun ve mod önerir, merak ettiğiniz konuları araştırırım. Bilgisayarda birlikte spor yapabilir, “oyun ekranını aç” deyince elle oynananları açabilirim";
 
 /** "Ders modu oluştur, VS Code'u aç, sesi 20 yap" */
