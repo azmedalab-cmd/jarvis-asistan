@@ -37,6 +37,8 @@ export function setupSaid(store: Store, openTalk: () => void): { heard(text: str
   /** Uzun söz küçük yazılır; ona da sığmayanın tamamı Sohbet'te okunur. */
   const fit = () => {
     line.dataset.size = line.textContent!.length > LONG ? "small" : "";
+    // Birkaç satırlık liste ortalanmaz, soldan hizalanır.
+    line.toggleAttribute("data-list", line.textContent!.trim().includes("\n"));
     more.hidden = line.scrollHeight <= line.clientHeight + 2;
   };
   const greet = () => {

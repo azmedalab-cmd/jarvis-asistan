@@ -229,7 +229,8 @@ body:not([data-talk]) #status strong { color: var(--soft); font: inherit; }
 body[data-talk] #said { display: none; }
 #heard { color: var(--faint); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 #heard:empty, #said-text:empty, #said-note:empty { display: none; }
-#said-text { display: -webkit-box; max-width: 21em; overflow: hidden; font: 400 clamp(22px, 4.1vh, 37px)/1.25 var(--voice); -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; text-wrap: balance; }
+#said-text { display: -webkit-box; max-width: 21em; overflow: hidden; font: 400 clamp(22px, 4.1vh, 37px)/1.25 var(--voice); -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; text-wrap: balance; white-space: pre-line; }
+#said-text[data-list] { font-size: clamp(18px, 2.5vh, 23px); line-height: 1.45; -webkit-line-clamp: 7; text-align: left; text-wrap: pretty; }
 #said-text[data-size="small"] { max-width: 32em; font-size: clamp(19px, 2.7vh, 25px); line-height: 1.36; }
 #said[data-bad="true"] #said-text { color: var(--bad); }
 #said-note { max-width: 46ch; color: var(--bad); font-size: 15px; text-wrap: balance; }
@@ -284,7 +285,7 @@ body:is([data-atolye], [data-oyun], [data-spor]) .aurora { opacity: 0.55; }
 .says-eye { flex: none; width: 128px; }
 body .says .says-eye #orb { width: 100%; }
 .says-text { display: grid; gap: 5px; min-width: 0; }
-.says-line { max-width: 27em; font: 400 23px/1.32 var(--voice); overflow-wrap: anywhere; text-wrap: balance; }
+.says-line { max-width: 27em; white-space: pre-line; font: 400 23px/1.32 var(--voice); overflow-wrap: anywhere; text-wrap: balance; }
 .says-line[data-size="small"] { display: -webkit-box; max-width: 36em; overflow: hidden; font-size: 18.5px; line-height: 1.4; -webkit-line-clamp: 5; -webkit-box-orient: vertical; text-wrap: pretty; }
 .says-hint { max-width: 62ch; color: var(--soft); font-size: 14.5px; text-wrap: pretty; }
 .says-hint:empty { display: none; }

@@ -180,6 +180,10 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         check("gameSummary", t("Oyun özeti"), t("Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir.")),
         // Süreyi soran sözler şimdilik yalnızca Türkçedir; başka dilde yalnızca kapatmak için görünür.
         (s().lang === "tr" || s().appTime) && check("appTime", t("Kullanım süresi"), t("Hangi programda ne kadar kaldığınızı sayar: yalnızca program adları, yalnızca bu bilgisayarda. “Bugün bilgisayarda ne kadar kaldım?” diye sorun.")),
+        Object.keys(store.state.usage).length > 0 && h("div", { className: "row" }, h("button", { type: "button", className: "ghost", onclick: () => {
+          store.clearUsage();
+          void render();
+        } }, t("Süreleri sil"))),
         check("pilot", t("Pilot"), t("“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur."))),
       group(t("Ayarları taşı"),
         h("p", { className: "hint" }, t("Ad, modlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz.")),
