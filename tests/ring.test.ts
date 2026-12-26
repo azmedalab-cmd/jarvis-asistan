@@ -10,4 +10,6 @@ it("dairenin değiştirdiği her imleci bekçi de tanır", () => {
   const kept = /uint\[\] kinds = \{ ([^}]+) \}/.exec(read("cursor.ps1"))![1]!.split(", ").map((id) => id.trim());
   expect(used).toHaveLength(11);
   expect(used).toEqual(kept);
+  // Windows'un kendi genişletme okları da tam ortadan tıklar; kalan daire yalnızca bu üçünde aranır.
+  expect(/bool Left\(\) \{\s+foreach \(uint kind in new\[\] \{ ([^}]+) \}/.exec(ring)![1]!.trim()).toBe("NORMAL, TEXT, LINK");
 });

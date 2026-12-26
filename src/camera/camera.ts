@@ -1,14 +1,17 @@
 import type { Pace } from "../core/activity";
+import type { ScreenText } from "../core/onscreen";
 import type { ActionResult, Settings } from "../core/types";
 import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
 import { shrink } from "./flow";
+import { Focus, type FocusNews } from "./focus";
 import { Gaze, type GazePoint, type HeadSeen } from "./gaze";
 import type { LitHand } from "./light";
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
 import { Hush } from "./hush";
 import { boxOf, describeDesk, describeHeld, describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Glance, type Look as Glancing } from "./see";
 import { BodyTrack, Lips, StageHands, type StageFrame, type StageWants } from "./stage";
+import { PAPER_SIZE, readPaper, sharpness, type PaperRead } from "./paper";
 import { postureOf, typical, type Posture } from "./posture";
 import { StudioHands, type StudioFrame } from "./studio";
 import type { Look, Model, Sight } from "./vision.worker";
@@ -27,6 +30,8 @@ export interface CameraDeps {
   hand(move: HandAsk & { screen?: string }): Promise<number>;
   /** Çalan müziği ve videoyu durdurur; "resume" yalnızca durdurduğunu sürdürür, "ready" hazırlanır. */
   media(what: "pause" | "resume" | "ready"): Promise<"done" | "none" | "unknown">;
+  /** Kağıdın resmini (JPEG) Windows'a okutur. */
+  paper?(jpeg: Uint8Array, turn: number): Promise<PaperRead | string>;
   /** Ayardaki ekran numarasını Windows kimliğine çevirir. */
   screen(number: string): string | undefined;
   say(text: string): void;
@@ -54,6 +59,13 @@ const HAND_TEXT: Record<HandState, string> = translated({
 const nameOf = (id: Gesture): string => [...HAND_GESTURES, ...FACE_GESTURES].find((g) => g.id === id)?.name ?? "";
 const FACES = new Set<string>(FACE_GESTURES.map((g) => g.id));
 
+const USUAL = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
+/** Kağıt okunurken kamera büyük kareye geçince ışığı yeniden ayarlanır; en net kare bu sürede aranır. */
+const PAPER_LOOK_MS = 1300;
+const PAPER_WAIT_MS = 5000;
+/** Odak süresinde yüze ve farenin kullanılıp kullanılmadığına en geç bu aralıkla bakılır. */
+const FOCUS_FACE_MS = 2500;
+const FOCUS_USED_MS = 3000;
 const LEAVE_MS = 20_000;
 const MEDIA_MS = 10 * 60_000;
 const SCAN_FRAMES = 3;
@@ -174,6 +186,8 @@ export class Camera {
   private cameAt = 0;
   private flowing = false;
   private raw = new Uint8Array(0);
+  /** Kağıt okunurken kareler buraya da gelir. */
+  private paging?: (frame: VideoFrame) => void;
   /** Son karelerin araları (ms) */
   private gaps: number[] = [];
   /** Ortak ekran için pozlaması kısaltılan kamera */
@@ -266,6 +280,7 @@ export class Camera {
     return () => this.listeners.delete(fn);
   }
   private changed(): void {
+    if (this.state !== "on") this.refocus(performance.now());
     this.listeners.forEach((fn) => fn());
   }
 
@@ -311,6 +326,35 @@ export class Camera {
   onPosture(fn: (p: Posture | null) => void): () => void {
     this.postures.add(fn);
     return () => this.postures.delete(fn);
+  }
+
+  /**
+   * Odak süresi için: ekrana mı, masasına mı, telefona mı bakıyor, masada mı (`focus.ts`)? Hâl değişince çağrılır, emin
+   * olunmayan "unknown" gelir. Kamerayı açmaz; kamera kapalıyken, oyunda, Atölye'de ve ortak ekranlarda "unknown" kalır.
+   * Dinleyen yokken hiçbir şeye bakılmaz, hiçbir şey kaydedilmez. Geri dönen işlev dinlemeyi bitirir.
+   */
+  onFocus(fn: (news: FocusNews) => void): () => void {
+    if (!this.focus) {
+      this.focus = new Focus(performance.now());
+      this.unseat = this.onPresence(() => {});
+    }
+    this.focused.add(fn);
+    return () => {
+      if (!this.focused.delete(fn) || this.focused.size) return;
+      this.unseat?.();
+      this.focus = this.unseat = undefined;
+    };
+  }
+  private focus?: Focus | undefined;
+  private unseat?: (() => void) | undefined;
+  private focused = new Set<(news: FocusNews) => void>();
+  private refocus(now: number): void {
+    const { focus } = this;
+    if (!focus) return;
+    const blind = this.state !== "on" || !!this.stage || !!this.studio || this.pace === "game";
+    if (!blind && now - this.quietAt > FOCUS_USED_MS) void this.ask({});
+    const news = focus.update(now, this.here, blind);
+    if (news) this.focused.forEach((fn) => fn(news));
   }
 
   /** Şimdiki duruş: dik oturuşu örnek almak için ~1 saniye sık bakılır, ortancası döner. Bakılamıyorsa ya da kişi görünmüyorsa `null`. */
@@ -569,6 +613,76 @@ export class Camera {
     return ready();
   }
 
+  /**
+   * Kameraya tutulan kağıdın yazısı; okunamadıysa nedeni. `act` ile yapılmaz: yazı kullanıcınındır, Claude'a ancak
+   * ona sorulup gönderilebilir (ekrandaki yazı gibi).
+   */
+  async paper(): Promise<ScreenText | string> {
+    const { paper } = this.deps;
+    if (!paper) return t("Kağıdı yalnızca bilgisayardaki Velmor okuyabilir.");
+    if (this.state !== "on") return t("Kamera kapalı. Önce “kamerayı aç” deyin.");
+    if (this.paging) return t("Kağıda zaten bakıyorum.");
+    const { run } = this;
+    const closed = () => run !== this.run;
+    const jpeg = await this.sheet();
+    if (!jpeg && !closed()) return t("Kağıdı okuyamadım. Tekrar deneyin.");
+    // Kullanıcı kamerayı kapattıysa alınan kare de okunmaz.
+    const seen = await readPaper(async (turn) => (closed() ? t("Kamera kapandı.") : paper(jpeg!, turn)));
+    return closed() ? t("Kamera kapandı.") : seen;
+  }
+
+  /** Kamera bir an en yüksek çözünürlüğe çıkar, en net kare alınır, eski çözünürlüğe dönülür. */
+  private async sheet(): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    const track = this.stream?.getVideoTracks()[0];
+    if (!track) return undefined;
+    let best: { frame: VideoFrame; sharp: number } | undefined;
+    let reading = false;
+    let wide = Infinity;
+    let since = 0;
+    // Çözünürlük değişirken gelen eski ve küçük kareler sayılmaz.
+    this.paging = (frame) => {
+      if (reading || frame.displayWidth < wide) return;
+      since ||= performance.now();
+      reading = true;
+      const copy = frame.clone();
+      void this.gray(copy)
+        .then(({ data, offset, stride, step, width, height }) => {
+          const sharp = sharpness(data, offset, stride, step, width, height);
+          if (best && best.sharp >= sharp) return copy.close();
+          best?.frame.close();
+          best = { frame: copy, sharp };
+        })
+        .catch(() => copy.close())
+        .finally(() => (reading = false));
+    };
+    try {
+      const { width, height } = PAPER_SIZE;
+      await track.applyConstraints({ width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30 } }).catch(() => {});
+      wide = track.getSettings().width ?? 0;
+      const from = performance.now();
+      while (this.stream && performance.now() - from < PAPER_WAIT_MS && !(since && performance.now() - since > PAPER_LOOK_MS)) await sleep(40);
+      while (reading) await sleep(10);
+      if (!best) return undefined;
+      const { frame } = best as { frame: VideoFrame };
+      const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
+      canvas.getContext("2d")!.drawImage(frame, 0, 0);
+      return new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 })).arrayBuffer());
+    } finally {
+      this.paging = undefined;
+      (best as { frame: VideoFrame } | undefined)?.frame.close();
+      void track.applyConstraints(USUAL).catch(() => {});
+    }
+  }
+
+  /** Karenin parlaklığı. Kameralar onu ayrı katmanda verir (I420, NV12); renkli biçimlerde yeşil kanal yeterlidir. */
+  private async gray(frame: VideoFrame): Promise<{ data: Uint8Array; offset: number; stride: number; step: number; width: number; height: number }> {
+    const data = new Uint8Array(frame.allocationSize());
+    const [plane] = await frame.copyTo(data);
+    const step = /^(RGB|BGR)/.test(frame.format ?? "") ? 4 : 1;
+    const { width, height } = frame.visibleRect!;
+    return { data, offset: plane!.offset + (step > 1 ? 1 : 0), stride: plane!.stride, step, width, height };
+  }
+
   private look(of: Glancing): Promise<ActionResult> {
     this.scan?.done(no(t("Tarama yeniden başladı.")));
     return new Promise((resolve) => {
@@ -687,7 +801,7 @@ export class Camera {
     const model = this.eyes[this.first].load();
     model.catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { ...(camera.deviceId && { deviceId: { exact: camera.deviceId } }), width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+      video: { ...(camera.deviceId && { deviceId: { exact: camera.deviceId } }), ...USUAL },
     });
     if (run !== this.run) {
       stream.getTracks().forEach((t) => t.stop());
@@ -796,6 +910,7 @@ export class Camera {
       }
       this.held?.close();
       this.held = frame;
+      this.paging?.(frame);
       const now = performance.now();
       this.gaps = [...this.gaps.slice(-14), now - this.cameAt];
       this.cameAt = now;
@@ -906,14 +1021,15 @@ export class Camera {
       // İmleç gezerken araya giren yüz okuması eli bekletir ve imleci takar.
       const pointing = this.studio !== undefined || (near && this.hands.solo && this.hands.pause(now) === 0);
       const awake = this.visible || this.seat.here === false;
-      const wait = this.question(now) || now < this.faceUntil ? 80 : this.presence.away ? 6000 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 * this.slow : pointing ? 4000 : near || (stirred && !awake) ? 1500 : now - this.trailAt < TRAIL_LOST_MS ? (stirred ? 2500 : 5000) : stirred ? 700 : 3000;
+      const usual = this.question(now) || now < this.faceUntil ? 80 : this.presence.away ? 6000 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 * this.slow : pointing ? 4000 : near || (stirred && !awake) ? 1500 : now - this.trailAt < TRAIL_LOST_MS ? (stirred ? 2500 : 5000) : stirred ? 700 : 3000;
+      const wait = this.focus && !this.presence.away ? Math.min(usual, pointing ? 4000 : FOCUS_FACE_MS) : usual;
       if (now - this.faceAt < wait) return [];
       this.faceAt = now;
       return ["face"];
     }
 
     const lost = this.seats.size > 0 && this.quiet >= REST_MS && this.seat.doubtful(now);
-    if (!this.scan && !lost) {
+    if (!this.scan && !lost && !this.focus?.wants(now)) {
       // İlk bakış, el kalkmadan yapılır; ilk hareket onu beklemesin.
       if (!this.steering || this.studio || (!near && this.deskKnown) || now - this.deskAt < (this.desk.length > 1 ? DESK_SURE_MS : DESK_MS)) return [];
     }
@@ -1066,6 +1182,7 @@ export class Camera {
     }
     if (s.face !== undefined) {
       this.read(s.face, s.at);
+      this.focus?.face(s.face && { yaw: s.face.yaw, pitch: s.face.pitch, eyes: ((s.face.shapes.eyeLookDownLeft ?? 0) + (s.face.shapes.eyeLookDownRight ?? 0)) / 2 }, s.at);
       if (s.face && !this.stage) {
         const { box } = s.face;
         const now = performance.now();
@@ -1076,6 +1193,7 @@ export class Camera {
       }
     }
     if (s.things) {
+      this.focus?.things(s.things, s.at);
       if (this.scan) {
         const { of, frames, hands } = this.scan;
         if (of !== "held" || hands) frames.push({ things: s.things, hands: hands ?? [] });
@@ -1096,6 +1214,7 @@ export class Camera {
     if (this.stage) this.present(this.stage, s);
     // Elindekini gösteren kişi o sırada bilgisayarı yönetmiyordur.
     else if (s.hands && (this.studio || this.scan?.of !== "held")) await this.follow(s.hands, s);
+    this.refocus(performance.now());
     if (this.text !== before) this.changed();
   }
 
@@ -1324,8 +1443,10 @@ export class Camera {
     const move = inside && event.button !== "up" ? {} : event;
     const { handControl, handCursor } = this.deps.settings();
     const near = !inside && handControl && handCursor ? this.hands.near : undefined;
-    this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }), ...(near !== undefined && { near }) }).catch(() => 0);
+    let known = true;
+    this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }), ...(near !== undefined && { near }) }).catch(() => ((known = false), 0));
     this.quietAt = performance.now();
+    if (known) this.focus?.used(this.quietAt - this.quiet);
     const { studio, stage } = this;
     const busy = this.quiet < REST_MS;
     if (stage?.wants.hands && stage.busy !== busy) {

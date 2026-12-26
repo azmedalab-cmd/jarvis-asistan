@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -107,6 +108,7 @@ public static class Pilot {
     if (cmd == "read") return Read(Wanted(body));
     Lang = Get(body, "lang", "");
     if (cmd == "picture") return Picture(Wanted(body));
+    if (cmd == "paper") return Paper(Get(body, "data", ""), Get(body, "turn", 0));
     stopped = false;
     GetCursorPos(out start);
     var h = new IntPtr(long.Parse(Get(body, "hwnd", "0")));
@@ -530,7 +532,7 @@ public static class Pilot {
 
   // ---- Picture of one window for Windows' own text recognition; kept in memory only ----
 
-  public static byte[] Pixels;
+  public static byte[] Pixels, Small;
   public static int PixelWidth, PixelHeight;
   public static string Lang = "";
 
@@ -546,14 +548,43 @@ public static class Pilot {
         g.ReleaseHdc(dc);
         if (!ok) throw new Trouble("blocked");
       }
-      var data = bmp.LockBits(new Rectangle(0, 0, w, t), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-      Pixels = new byte[w * t * 4];
-      Marshal.Copy(data.Scan0, Pixels, 0, Pixels.Length);
-      bmp.UnlockBits(data);
-      for (int i = 3; i < Pixels.Length; i += 4) Pixels[i] = 255;
+      Pixels = Bytes(bmp);
     }
     PixelWidth = w; PixelHeight = t;
     return reply;
+  }
+
+  static byte[] Bytes(Bitmap bmp) {
+    var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+    var bytes = new byte[bmp.Width * bmp.Height * 4];
+    Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+    bmp.UnlockBits(data);
+    for (int i = 3; i < bytes.Length; i += 4) bytes[i] = 255;
+    return bytes;
+  }
+
+  static byte[] Scaled(Image from, int w, int t) {
+    using (var bmp = new Bitmap(w, t, PixelFormat.Format32bppArgb)) {
+      using (var g = Graphics.FromImage(bmp)) {
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+        g.DrawImage(from, 0, 0, w, t);
+      }
+      return Bytes(bmp);
+    }
+  }
+
+  // A sheet of paper held up to the camera, read twice: as it is and twice as large. Only true letters come out the same.
+  static object Paper(string data, int turn) {
+    using (var bytes = new MemoryStream(Convert.FromBase64String(data)))
+    using (var sheet = Image.FromStream(bytes)) {
+      if (sheet.Width < 40 || sheet.Height < 40 || sheet.Width > 4096 || sheet.Height > 4096) throw new Trouble("gone");
+      if (turn != 0) sheet.RotateFlip(turn == 90 ? RotateFlipType.Rotate90FlipNone : turn == 180 ? RotateFlipType.Rotate180FlipNone : RotateFlipType.Rotate270FlipNone);
+      Small = Scaled(sheet, sheet.Width, sheet.Height);
+      PixelWidth = sheet.Width * 2; PixelHeight = sheet.Height * 2;
+      Pixels = Scaled(sheet, PixelWidth, PixelHeight);
+    }
+    return new Dictionary<string, object>();
   }
 }
 '@
@@ -566,7 +597,7 @@ function Wait-Result($operation, [Type]$type) {
   if (-not $task.Wait(10000)) { throw 'slow' }
   $task.Result
 }
-function Read-Picture {
+function Read-Picture([byte[]]$pixels, [int]$wide, [int]$high) {
   if (-not $script:engines) {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     [void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
@@ -582,9 +613,8 @@ function Read-Picture {
     if (-not $script:engines[$lang]) { $script:engines[$lang] = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
     if (-not $script:engines[$lang]) { throw 'noocr' }
   }
-  $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer([Pilot]::Pixels)
-  [Pilot]::Pixels = $null
-  $picture = [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($buffer, [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Pilot]::PixelWidth, [Pilot]::PixelHeight)
+  $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($pixels)
+  $picture = [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($buffer, [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, $wide, $high)
   try {
     $found = Wait-Result ($script:engines[$lang].RecognizeAsync($picture)) ([Windows.Media.Ocr.OcrResult])
     @(foreach ($line in $found.Lines) {
@@ -602,11 +632,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     # The window's picture was taken: answer with the text in it.
     $about = $reply | ConvertFrom-Json
     try {
-      $lines = @(Read-Picture)
+      $lines = @(Read-Picture ([Pilot]::Pixels) ([Pilot]::PixelWidth) ([Pilot]::PixelHeight))
       $about.result | Add-Member -NotePropertyName parts -NotePropertyValue $lines
+      if ([Pilot]::Small) { $about.result | Add-Member -NotePropertyName again -NotePropertyValue @(Read-Picture ([Pilot]::Small) ([Pilot]::PixelWidth / 2) ([Pilot]::PixelHeight / 2)) }
       $reply = Out-Ascii ($about | ConvertTo-Json -Depth 6 -Compress)
     } catch { $reply = Out-Ascii (@{ id = $about.id; ok = $false; error = "$($_.Exception.Message)" } | ConvertTo-Json -Compress) }
-    [Pilot]::Pixels = $null
+    [Pilot]::Pixels = [Pilot]::Small = $null
   }
   [Console]::Out.WriteLine($reply)
 }

@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { answer } from "../electron/obs";
 import { DeviceActions, type Panel } from "../electron/devices";
@@ -235,5 +238,41 @@ describe("parlaklık", () => {
     await r.devices.hand({ x: 0.5, y: 0.5, button: "down", wheel: 1e9, key: "shutdown" as never });
     await r.devices.hand({ x: 7, y: 0.5, button: "x" as never });
     expect(r.calls).toEqual([{ cmd: "pointer", rest: 1500, x: 5, y: 6, button: "down", wheel: 600 }, { cmd: "pointer", rest: 1500 }]);
+  });
+});
+
+describe("elin dairesi çöküşten sonra kalmaz", () => {
+  const start = (marker: string) => {
+    const calls: { cmd: string; left?: boolean }[] = [];
+    const agent = { call: async (body: { cmd: string }) => (calls.push(body), 60_000) };
+    return { calls, devices: new DeviceActions(agent as never, () => [], () => {}, () => ({ x: 5, y: 6 }), "", marker) };
+  };
+
+  it("işaret yalnızca daire görününce konur, düzgün kapanınca silinir; çökmüşse açılışta ok geri yüklenir", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "imlec-"));
+    const marker = path.join(folder, "imlec");
+    try {
+      const first = start(marker);
+      await first.devices.leftover();
+      await first.devices.hand({ x: 0.5, y: 0.5 });
+      expect(existsSync(marker)).toBe(false);
+      expect(first.calls.map((c) => c.cmd)).toEqual(["pointer"]);
+      await first.devices.hand({ x: 0.5, y: 0.5, near: 0 });
+      await first.devices.hand({});
+      expect(existsSync(marker)).toBe(true);
+
+      // Kapanmadan öldürüldü: sonraki açılış bakar, bir sonraki bakmaz.
+      const second = start(marker);
+      await second.devices.leftover();
+      expect(second.calls).toEqual([{ cmd: "arrow", left: true }]);
+      expect(existsSync(marker)).toBe(false);
+
+      await second.devices.hand({ near: 1 });
+      expect(existsSync(marker)).toBe(true);
+      second.devices.close();
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

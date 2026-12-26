@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { INPUTS, findOutput, outputTitle, parseColor, parseInput, parseLevel, type Setup, type SoundOutput } from "../src/core/devices";
 import type { ActionResult, DeviceAction, DeviceState, DeviceStep } from "../src/core/types";
@@ -68,6 +69,7 @@ export class DeviceActions {
   private paused?: string[] | "key" | undefined;
   private playing?: boolean | undefined;
   private mediaTurn: Promise<unknown> = Promise.resolve();
+  private marked = false;
 
   constructor(
     private agent: Agent,
@@ -77,6 +79,8 @@ export class DeviceActions {
     private point: (screen: string | undefined, x: number, y: number) => { x: number; y: number } | null,
     /** OBS ayarlarının durduğu klasör (%APPDATA%) */
     private appData: string,
+    /** Bu dosya, daire ilk göründüğünden Velmor kapanana kadar durur; açılışta duruyorsa Velmor çökmüştür. */
+    private marker?: string,
   ) {}
 
   async act(a: Device | AskState): Promise<ActionResult> {
@@ -100,6 +104,10 @@ export class DeviceActions {
     const wheel = typeof m.wheel === "number" && Number.isFinite(m.wheel) ? Math.round(Math.max(-600, Math.min(600, m.wheel))) : 0;
     this.ring = inside(m.near);
     if (m.key === "play_pause" && this.playing !== undefined) this.playing = !this.playing;
+    if (this.ring && !this.marked && this.marker) {
+      this.marked = true;
+      this.mark(() => writeFileSync(this.marker!, ""));
+    }
     return this.agent.call<number>({
       cmd: "pointer",
       rest: HANDS_REST_MS,
@@ -147,6 +155,26 @@ export class DeviceActions {
   recover(): void {
     if (this.ring) void this.agent.call({ cmd: "arrow" }).catch(() => {});
     this.ring = false;
+  }
+
+  /** Yardımcı ve `cursor.ps1` birlikte öldürüldüyse daire masaüstünde kalır; sonraki açılışta ok geri yüklenir. */
+  async leftover(): Promise<void> {
+    if (!this.marker || !existsSync(this.marker)) return;
+    await this.agent.call({ cmd: "arrow", left: true });
+    if (!this.marked) this.mark(() => rmSync(this.marker!, { force: true }));
+  }
+
+  /** Velmor kapanıyor; oku yardımcı kendisi geri getirir. */
+  close(): void {
+    if (this.marked) this.mark(() => rmSync(this.marker!, { force: true }));
+  }
+
+  private mark(change: () => void): void {
+    try {
+      change();
+    } catch {
+      // Yazılamayan işaret yalnızca bu ek güvenceyi kaldırır.
+    }
   }
 
   private async outputs(): Promise<SoundOutput[]> {
