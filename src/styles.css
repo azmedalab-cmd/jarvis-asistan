@@ -288,6 +288,7 @@ button.toggle[aria-pressed="true"]::before { background: var(--arc); }
 #voice[aria-pressed="true"] { --icon: var(--i-speaker); }
 #talk-open { --icon: var(--i-chat); }
 #modes-open { --icon: var(--i-modes); }
+#telefon-open { --icon: var(--i-camera); }
 body[data-talk] #talk-open { --icon: var(--i-home); order: -1; }
 body[data-talk] .to-talk, body:not([data-talk]) .to-home { display: none; }
 #camera[aria-pressed="false"] .icon { --icon: var(--i-camera-off) !important; }

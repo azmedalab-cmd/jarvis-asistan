@@ -1,0 +1,32 @@
+/** Telefonda elle gezinme: Türkçe cümle, Almancası, İngilizcesi. */
+import type { Words } from "./index";
+
+export default {
+  "Elle": ["Hand", "Hand"],
+  "Elle gezinme": ["Mit der Hand steuern", "Hand navigation"],
+  "Elle gezinme açılamadı: {0}": ["Die Handsteuerung ließ sich nicht öffnen: {0}", "Hand navigation could not be opened: {0}"],
+  "Bu tarayıcı kamerayı açamıyor.": ["Dieser Browser kann die Kamera nicht öffnen.", "This browser cannot open the camera."],
+  "Kamera izni verilmedi. Tarayıcının site ayarlarından izin verebilirsiniz; parmağınızla kaydırarak da gezebilirsiniz.": ["Die Kamera wurde nicht erlaubt. Sie können sie in den Website-Einstellungen des Browsers freigeben oder einfach mit dem Finger wischen.", "The camera was not allowed. You can allow it in the browser's site settings, or simply swipe with your finger."],
+  "Mikrofonu açar": ["Schaltet das Mikrofon ein", "Turns the microphone on"],
+  "Hava": ["Wetter", "Weather"],
+  "Yarın nasıl olacak?": ["Wie wird es morgen?", "How will tomorrow be?"],
+  "Yarın hava nasıl?": ["Wie wird das Wetter morgen?", "What is the weather tomorrow?"],
+  "Saat¦kart": ["Uhrzeit", "Time"],
+  "Şimdi kaç?": ["Wie spät ist es?", "What is it now?"],
+  "Saat kaç?": ["Wie spät ist es?", "What time is it?"],
+  "Haberler": ["Nachrichten", "News"],
+  "Günün başlıkları": ["Schlagzeilen des Tages", "Today's headlines"],
+  "Beni güldür": ["Bring mich zum Lachen", "Make me laugh"],
+  "Bana bir şaka yap": ["Erzähl mir einen Witz", "Tell me a joke"],
+  "Yeniden dene": ["Erneut versuchen", "Try again"],
+  "Yardım": ["Hilfe", "Help"],
+  "Neler yapabilirim?": ["Was kann ich?", "What can I do?"],
+  "Neler yapabilirsin?": ["Was kannst du?", "What can you do?"],
+  "Modu başlatır": ["Startet den Modus", "Starts the mode"],
+  "Uygulamalar": ["Apps", "Apps"],
+  "Telefonda açar": ["Öffnet die App", "Opens the app"],
+  "{0} uygulamasını aç": ["{0} öffnen", "Open {0}"],
+  "Telefon, başka uygulamayı açmak için bir kez dokunmanızı istiyor.": ["Zum Öffnen einer anderen App verlangt das Handy eine Berührung.", "Your phone needs one tap to open another app."],
+  "Elinizi yana götürün, açmak için baş ve işaret parmağınızı birleştirin.": ["Bewegen Sie die Hand zur Seite. Zum Öffnen führen Sie Daumen und Zeigefinger zusammen.", "Move your hand sideways. To open, bring your thumb and index finger together."],
+  "Elinizi kameraya doğru kaldırın.": ["Heben Sie die Hand vor die Kamera.", "Raise your hand in front of the camera."],
+} satisfies Words;

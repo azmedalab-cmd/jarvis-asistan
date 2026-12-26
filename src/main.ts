@@ -3,6 +3,7 @@ import "./cursor.css";
 import "./atolye/atolye.css";
 import "./oyun/oyun.css";
 import "./spor/spor.css";
+import "./telefon/telefon.css";
 import { Assistant, UNUSED_MS, type Phase } from "./assistant";
 import type { Atolye } from "./atolye/atolye";
 import { CLOSED, spoken } from "./atolye/words";
@@ -41,6 +42,7 @@ import { pendingLink } from "./platform/web";
 import { startReactor, type ReactorState } from "./reactor";
 import { followPosture } from "./spor/durus";
 import type { Spor } from "./spor/spor";
+import type { Telefon } from "./telefon/telefon";
 import { setupSettings } from "./settings";
 import { setupUiSounds } from "./ui-sounds";
 import { loadVoice, sttSize, voiceDownloaded } from "./voice-setup";
@@ -167,6 +169,7 @@ const assistant: Assistant = new Assistant(store, home.watched(platform), {
     atolye?.tell(`“${text}”`, 4000);
     oyun?.tell(`“${text}”`, 4000);
     spor?.tell(`“${text}”`, 4000);
+    telefon?.tell(`“${text}”`, 4000);
     append(message("user", text));
     log.scrollTop = log.scrollHeight;
     said.heard(text);
@@ -186,19 +189,20 @@ const assistant: Assistant = new Assistant(store, home.watched(platform), {
   done: (reply) => {
     live?.classList.remove("live");
     // Sohbet, Atölye'nin arkasında kalır; cevap orada da yazar.
-    if (reply?.text) (atolye ?? oyun ?? spor)?.tell(reply.text, 6000 + reply.text.length * 60);
+    if (reply?.text) (atolye ?? oyun ?? spor ?? telefon)?.tell(reply.text, 6000 + reply.text.length * 60);
     const sources = reply && sourcesOf(reply);
     if (sources) live?.append(sources);
     live = undefined;
   },
   info: (text) => {
-    (atolye ?? oyun ?? spor)?.tell(text);
+    (atolye ?? oyun ?? spor ?? telefon)?.tell(text);
     tell("info", text);
   },
   error: (text, kind) => {
     reactor.alert();
     home.regret();
     (atolye ?? oyun ?? spor)?.tell(text);
+    telefon?.tell(text, 6000, true);
     tell("error", text);
     if (kind === "auth") append(message("info", t("Anahtarı Ayarlar, Serbest sohbet bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.")));
   },
@@ -321,7 +325,7 @@ setInterval(tellLate, 3_600_000);
 onLang(() => {
   showCamera();
   // Bu ekranlar yazılarını açılırken alır.
-  for (const open of [atolye, spor, oyun]) open?.close();
+  for (const open of [atolye, spor, oyun, telefon]) open?.close();
   void refreshSetup();
 });
 cameraButton.addEventListener("click", async () => {
@@ -429,6 +433,31 @@ const openSpor = (): Promise<Spor> => home.through("spor", async () => {
 });
 early(sporButton, () => import("./spor/spor"));
 sporButton.addEventListener("click", () => void openSpor().catch((e) => tell("error", t`Spor açılamadı: ${e instanceof Error ? e.message : e}`)));
+
+// ---- Telefon: elle karttan karta geçilen ekran; kodu yalnızca açılınca yüklenir ----
+
+let telefon: Telefon | undefined;
+const telefonButton = $<HTMLButtonElement>("telefon-open");
+telefonButton.hidden = platform.kind === "desktop";
+telefonButton.addEventListener("click", async () => {
+  // Dokunuş, sesin de iznidir; kart elle açılınca cevap duyulsun.
+  assistant.speaker.unlock();
+  try {
+    const { Telefon } = await import("./telefon/telefon");
+    telefon ??= new Telefon({
+      lang,
+      modes: () => store.state.routines,
+      ask: (text) => void assistant.submit(text),
+      listen: () => void talk(),
+      closed: () => {
+        telefon = undefined;
+        telefonButton.focus();
+      },
+    });
+  } catch (e) {
+    tell("error", t`Elle gezinme açılamadı: ${e instanceof Error ? e.message : String(e)}`);
+  }
+});
 
 /** Kısa sözün anlamı açık ekrana bağlıdır: "geri al", "kaç oldu", "devam". */
 const stageView = (): StageView => ({

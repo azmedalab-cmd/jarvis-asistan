@@ -1,0 +1,72 @@
+/*
+ * Telefonda elle gezinme: yatay kart sıraları. Seçili kart öne çıkar, ışığı üstüne düşer ve ele doğru eğilir; öbürleri
+ * geride, koyuda kalır. Renk yalnızca kartın kendi ışığıdır (--c).
+ */
+#telefon {
+  position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; outline: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: radial-gradient(120% 60% at 50% 0, color-mix(in srgb, var(--arc) 15%, transparent), transparent 70%), var(--ground);
+  --w: min(54vw, 29dvh, 240px);
+}
+.tf-bar { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 6px 8px 0 18px; }
+.tf-camera { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 14.5px; visibility: hidden; }
+.tf-camera .icon { color: var(--arc); }
+#telefon[data-seeing] .tf-camera { visibility: visible; }
+
+.tf-rows { position: relative; display: flex; flex-direction: column; padding-top: 18px; overflow: hidden; mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); }
+.tf-row { flex: none; opacity: 0.42; transition: opacity 260ms; }
+.tf-row:first-child { margin-top: auto; }
+.tf-row:last-child { margin-bottom: auto; }
+.tf-row[data-on] { opacity: 1; }
+.tf-row h2 { position: relative; z-index: 1; padding: 0 20px; font: 400 21px/1.2 var(--voice); transform-origin: 20px 100%; transition: transform 260ms; }
+.tf-row[data-on] h2 { transform: scale(1.18); }
+/* Büyüyen kart ve gölgesi kesilmesin diye üstte ve altta yer kalır. */
+.tf-rail { position: relative; display: flex; gap: 16px; margin: -26px 0 -22px; padding: 46px calc(50% - var(--w) / 2) 56px; overflow: auto hidden; scroll-snap-type: x proximity; scrollbar-width: none; perspective: 900px; }
+.tf-rail::-webkit-scrollbar { display: none; }
+
+button.tf-card { flex: none; display: block; width: var(--w); height: calc(var(--w) * 0.68); min-height: 0; padding: 0; border: 0; border-radius: 20px; background: none; color: #fff; scroll-snap-align: center; transform-style: preserve-3d; transition: transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1.12); }
+button.tf-card[aria-current] { z-index: 1; transform: scale(1.14); }
+.tf-face {
+  position: relative; display: grid; grid-template-rows: 1fr auto auto; justify-items: start; width: 100%; height: 100%; padding: 14px 16px 13px; overflow: hidden; border-radius: inherit; text-align: left;
+  background: radial-gradient(90% 110% at 82% 8%, color-mix(in srgb, var(--c) 62%, transparent), transparent 72%), linear-gradient(160deg, color-mix(in srgb, var(--c) 34%, #150a2c), color-mix(in srgb, var(--c) 10%, #0a0418));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), inset 0 -14px 26px rgb(0 0 0 / 0.32), 0 6px 14px rgb(0 0 0 / 0.4);
+}
+.tf-card[aria-current] .tf-face {
+  transform: rotateX(calc(var(--rx, 0) * 1deg)) rotateY(calc(var(--ry, 0) * 1deg));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.46), inset 0 -14px 26px rgb(0 0 0 / 0.22), 0 18px 34px rgb(0 0 0 / 0.6), 0 0 34px color-mix(in srgb, var(--c) 42%, transparent);
+}
+/* Işık, kart eğildikçe yüzeyde kayar. */
+.tf-shine { position: absolute; inset: -40%; opacity: 0; background: radial-gradient(closest-side, rgb(255 255 255 / 0.32), transparent 62%); transform: translate(calc(var(--ry, 0) * 2.6%), calc(-22% - var(--rx, 0) * 2.6%)); transition: opacity 260ms; }
+.tf-card[aria-current] .tf-shine { opacity: 1; }
+.tf-face .icon { position: relative; width: 34px; height: 34px; background: linear-gradient(#fff, color-mix(in srgb, var(--c) 42%, #fff)); transform: translate(calc(var(--ry, 0) * 0.35px), calc(var(--rx, 0) * -0.35px)); }
+.tf-name { position: relative; max-width: 100%; overflow: hidden; font-size: 17px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.tf-about { position: relative; max-width: 100%; overflow: hidden; color: rgb(255 255 255 / 0.76); font-size: 14px; font-weight: 400; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.tf-pressed .tf-face { animation: tf-press 380ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes tf-press { 35% { scale: 0.9; filter: brightness(1.5); } }
+
+.tf-foot { display: flex; align-items: center; gap: 14px; min-height: 124px; padding: 0 18px 12px; }
+.tf-foot > div:last-child { display: grid; flex: 1; gap: 8px; justify-items: start; min-width: 0; }
+.tf-hand { position: relative; flex: none; height: 104px; aspect-ratio: var(--aspect, 0.75); border-radius: 16px; background: color-mix(in srgb, var(--arc) 8%, transparent); }
+.tf-note { color: var(--soft); font-size: 14.5px; line-height: 1.42; text-wrap: pretty; }
+.tf-said { display: -webkit-box; overflow: hidden; font: 400 19px/1.32 var(--voice); -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; white-space: pre-line; }
+.tf-said:empty, .tf-said:not(:empty) ~ .tf-note, .tf-link:not([hidden]) ~ .tf-note { display: none; }
+.tf-link { display: grid; gap: 6px; }
+.tf-link a { justify-self: start; padding: 14px 22px; border-radius: 27px; background: var(--gold, var(--solid)); color: var(--gold-ink, var(--solid-ink)); font-weight: 600; text-decoration: none; }
+.tf-link small { color: var(--soft); font-size: 14px; }
+
+/* Yan çevrilmiş telefon: bir sıra ortada, öbürlerinin ucu görünür. */
+@media (max-height: 520px) {
+  #telefon { --w: min(30vw, 44dvh); }
+  .tf-bar { position: absolute; inset: 0 0 auto; z-index: 2; pointer-events: none; }
+  .tf-bar button { pointer-events: auto; }
+  .tf-rows { grid-row: 1 / 3; }
+  .tf-foot { min-height: 74px; padding-bottom: 6px; }
+  .tf-hand { height: 64px; }
+  .tf-said { -webkit-line-clamp: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.tf-card, .tf-row, .tf-row h2, .tf-shine { transition: none; }
+  .tf-card[aria-current] .tf-face { transform: none; }
+  .tf-pressed .tf-face { animation: none; }
+}
+@media (forced-colors: active) { button.tf-card[aria-current] { outline: 3px solid Highlight; } }
