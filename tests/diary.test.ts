@@ -27,7 +27,7 @@ it("yapılanlar saatiyle söylenir; kayıt yoksa soru sohbete kalır", () => {
   store.deed("Chrome açıldı.");
   store.deed("Chrome açıldı.");
   store.deed(deedText("İndirilenler toplandı, 9 dosya yerini buldu. “Geri al” derseniz eski hâline döner, efendim."));
-  expect(store.state.deeds.map((x) => x.text)).toEqual(["Chrome açıldı.", "İndirilenler toplandı, 9 dosya yerini buldu."]);
+  expect(store.state.deeds.map((x) => x.text)).toEqual(["Chrome açıldı.", "İndirilenler toplandı, 9 dosya yerini buldu"]);
   expect(ask("bugün neler yaptın", store)).toMatch(/^Bugün 2 iş yaptım:\n\d\d:\d\d Chrome açıldı\.\n/);
 });
 

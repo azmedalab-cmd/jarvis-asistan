@@ -94,5 +94,5 @@ export function tellDiary(wish: DiaryWish, store: Store, sir: (s: string) => str
 }
 
 /** İlk cümle: günlükte "Geri al derseniz…" gibi öneriler durmaz. */
-export const deedText = (said: string): string => said.split("\n")[0]!.split(/(?<=[.!?])\s+(?=[“"A-ZÇĞİÖŞÜ0-9])/)[0]!.replace(/, (?:efendim|sir|sör|patron)\.?$/i, "").trim().slice(0, 160);
+export const deedText = (said: string): string => said.split("\n")[0]!.split(/(?<=[.!?])\s+(?=[“"A-ZÇĞİÖŞÜ0-9])/)[0]!.replace(/(?:, (?:efendim|sir|sör|patron))?\.?$/i, "").trim().slice(0, 160);
 export const DEED_DAYS = 7 * DAY_MS;
