@@ -6,13 +6,13 @@ const put = (...items: [string, string][]) => ({ ask: "put", items: items.map(([
 
 describe("pencere sözleri", () => {
   it.each([
-    ["Chrome'u sola al", put(["chrome", "sola"])],
-    ["Chrome'u sola, Discord'u sağa al", put(["chrome", "sola"], ["discord", "sağa"])],
-    ["Chrome'u sola Discord'u sağa koy", put(["chrome", "sola"], ["discord", "sağa"])],
-    ["Chrome'u sola al ve Discord'u sağa al", put(["chrome", "sola"], ["discord", "sağa"])],
-    ["Spotify'ı sağ üste koy", put(["spotify", "sağ üste"])],
-    ["not defterini sol alt köşeye al", put(["not defterini", "sol alta"])],
-    ["Discord'u ortaya al", put(["discord", "ortaya"])],
+    ["Chrome'u sola al", put(["chrome", "solda"])],
+    ["Chrome'u sola, Discord'u sağa al", put(["chrome", "solda"], ["discord", "sağda"])],
+    ["Chrome'u sola Discord'u sağa koy", put(["chrome", "solda"], ["discord", "sağda"])],
+    ["Chrome'u sola al ve Discord'u sağa al", put(["chrome", "solda"], ["discord", "sağda"])],
+    ["Spotify'ı sağ üste koy", put(["spotify", "sağ üstte"])],
+    ["not defterini sol alt köşeye al", put(["not defterini", "sol altta"])],
+    ["Discord'u ortaya al", put(["discord", "ortada"])],
     ["Chrome ile Discord'u yan yana koy", { ask: "side", apps: ["chrome", "discord"] }],
     ["Chrome'u ve Word'ü yan yana aç", { ask: "side", apps: ["chrome", "word"] }],
     ["pencereleri yan yana diz", { ask: "tile" }],
@@ -57,6 +57,7 @@ describe("pencere yerleştirme", () => {
   it("iki pencere aynı ekranda yan yana durur", async () => {
     const p = setup([win("1", "Chrome", "a"), win("2", "Discord", "b")]);
     expect(await p.say("Chrome'u sola, Discord'u sağa al")).toBe("Chrome solda, Discord sağda.");
+    expect(await p.say("Chrome'u ortaya, Discord'u sol alta al")).toBe("Chrome ortada, Discord sol altta.");
     expect(p.moved[0]).toEqual([
       { hwnd: "1", screen: "a", to: { x: 0, y: 0, w: 0.5, h: 1 } },
       { hwnd: "2", screen: "a", to: { x: 0.5, y: 0, w: 0.5, h: 1 } },

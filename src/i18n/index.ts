@@ -13,6 +13,7 @@ import ekran from "./ekran";
 import kamera from "./kamera";
 import { keyOf, SEAM } from "./mark";
 import masaustu from "./masaustu";
+import menajer from "./menajer";
 import ortak from "./ortak";
 import oyun from "./oyun";
 import ses from "./ses";
@@ -22,7 +23,7 @@ import spor from "./spor";
 export type Words = Record<string, readonly [de: string, en: string]>;
 type Value = string | number;
 
-export const AREAS: Record<string, Words> = { ortak, ekran, ses, ayarlar, kamera, spor, oyun, atolye, masaustu };
+export const AREAS: Record<string, Words> = { ortak, ekran, ses, ayarlar, kamera, spor, oyun, atolye, masaustu, menajer };
 const WORDS = new Map(Object.values(AREAS).flatMap((area) => Object.entries(area)));
 const LOCALE: Record<Lang, string> = { tr: "tr-TR", de: "de-DE", en: "en-GB" };
 

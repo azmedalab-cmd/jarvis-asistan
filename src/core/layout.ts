@@ -1,3 +1,5 @@
+import { locale, t } from "../i18n";
+import { mark } from "../i18n/mark";
 import { windowsOf, type OpenWindow } from "./apps";
 import type { Store } from "./store";
 import { fold } from "./text";
@@ -35,16 +37,17 @@ export interface WindowHands {
 }
 
 const HALF = 0.5;
+/** Yerin cevaptaki adı, alanı, söylenişi */
 const SPOTS: [string, Spot | "max" | "min", RegExp][] = [
-  ["sol üste", { x: 0, y: 0, w: HALF, h: HALF }, /^sol ust\w*(?: kose\w*)?$/],
-  ["sağ üste", { x: HALF, y: 0, w: HALF, h: HALF }, /^sag ust\w*(?: kose\w*)?$/],
-  ["sol alta", { x: 0, y: HALF, w: HALF, h: HALF }, /^sol alt\w*(?: kose\w*)?$/],
-  ["sağ alta", { x: HALF, y: HALF, w: HALF, h: HALF }, /^sag alt\w*(?: kose\w*)?$/],
-  ["sola", { x: 0, y: 0, w: HALF, h: 1 }, /^(?:sola|sol(?: tarafa| yariya| yana)|soluma|sol tarafima)$/],
-  ["sağa", { x: HALF, y: 0, w: HALF, h: 1 }, /^(?:saga|sag(?: tarafa| yariya| yana)|sagima|sag tarafima)$/],
-  ["üste", { x: 0, y: 0, w: 1, h: HALF }, /^(?:uste|ust(?: tarafa| yariya)|yukari(?:ya)?)$/],
-  ["alta", { x: 0, y: HALF, w: 1, h: HALF }, /^(?:alta|alt(?: tarafa| yariya)|asagi(?:ya)?)$/],
-  ["ortaya", { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, /^(?:ortaya|ekranin ortasina)$/],
+  [mark("sol üstte"), { x: 0, y: 0, w: HALF, h: HALF }, /^sol ust\w*(?: kose\w*)?$/],
+  [mark("sağ üstte"), { x: HALF, y: 0, w: HALF, h: HALF }, /^sag ust\w*(?: kose\w*)?$/],
+  [mark("sol altta"), { x: 0, y: HALF, w: HALF, h: HALF }, /^sol alt\w*(?: kose\w*)?$/],
+  [mark("sağ altta"), { x: HALF, y: HALF, w: HALF, h: HALF }, /^sag alt\w*(?: kose\w*)?$/],
+  [mark("solda"), { x: 0, y: 0, w: HALF, h: 1 }, /^(?:sola|sol(?: tarafa| yariya| yana)|soluma|sol tarafima)$/],
+  [mark("sağda"), { x: HALF, y: 0, w: HALF, h: 1 }, /^(?:saga|sag(?: tarafa| yariya| yana)|sagima|sag tarafima)$/],
+  [mark("üstte"), { x: 0, y: 0, w: 1, h: HALF }, /^(?:uste|ust(?: tarafa| yariya)|yukari(?:ya)?)$/],
+  [mark("altta"), { x: 0, y: HALF, w: 1, h: HALF }, /^(?:alta|alt(?: tarafa| yariya)|asagi(?:ya)?)$/],
+  [mark("ortada"), { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, /^(?:ortaya|ekranin ortasina)$/],
 ];
 const SPOT = "(?:sol|sag) (?:ust|alt)(?:e|a|teki|taki)?(?: kose\\w*)?|sola|saga|soluma|sagima|(?:sol|sag|ust|alt) (?:tarafa|yariya|yana|tarafima)|uste|alta|yukari(?:ya)?|asagi(?:ya)?|ortaya|ekranin ortasina";
 const PUT = "al|koy|yerlestir|yasla|tasi|diz|getir|gonder|cek";
@@ -127,21 +130,21 @@ export interface LayoutContext {
   sleep(ms: number): Promise<void>;
 }
 
-const BACK = "“Geri al” derseniz pencereler eski yerine döner";
-const titled = (s: string) => s.replace(/(^|\s)\p{L}/gu, (c) => c.toLocaleUpperCase("tr"));
+const titled = (s: string) => s.replace(/(^|\s)\p{L}/gu, (c) => c.toLocaleUpperCase(locale()));
+const and = (list: string[]) => list.join(t(" ve "));
 const nameOf = (w: OpenWindow) => (w.description && w.description.length <= 40 && fold(w.process) !== "applicationframehost" ? w.description : fold(w.process) === "applicationframehost" ? w.title : w.process);
 
 export async function tellLayout(wish: LayoutWish, ctx: LayoutContext, sir: (s: string) => string, now = Date.now()): Promise<string> {
   const pc = ctx.windows;
-  if (!pc) return "Pencereleri yalnızca bilgisayardaki Velmor yerleştirebilir.";
+  if (!pc) return t("Pencereleri yalnızca bilgisayardaki Velmor yerleştirebilir.");
   const desk = (ctx.desk ??= {});
   const { store } = ctx;
   const screens = store.state.screens;
   const apply = async (moves: WindowMove[], done: string): Promise<string> => {
     const r = await pc.apply(moves);
-    if (!r.done) return sir("Windows bu pencereleri taşımaya izin vermedi");
+    if (!r.done) return sir(t("Windows bu pencereleri taşımaya izin vermedi"));
     desk.done = { kind: "windows", at: now };
-    return `${sir(done)}${r.left ? ` ${r.left} pencereye Windows izin vermedi; yönetici olarak açılmış olabilir.` : ""}`;
+    return `${sir(done)}${r.left ? ` ${t`${r.left} pencereye Windows izin vermedi; yönetici olarak açılmış olabilir.`}` : ""}`;
   };
   const find = (name: string, list: PlacedWindow[]) => windowsOf(name, list)[0];
 
@@ -149,18 +152,19 @@ export async function tellLayout(wish: LayoutWish, ctx: LayoutContext, sir: (s: 
     case "undo": {
       const n = await pc.undo();
       desk.done = undefined;
-      return sir(n ? "Pencereler eski yerinde" : "Geri alabileceğim bir pencere değişikliği yok");
+      if (n) desk.undone = now;
+      return sir(n ? t("Pencereler eski yerinde") : t("Geri alabileceğim bir pencere değişikliği yok"));
     }
     case "list": {
       const list = store.state.layouts;
-      return sir(list.length ? `Kayıtlı düzenler: ${list.map((x) => x.name).join(", ")}. “${list[0]!.name} düzenini aç” diyebilirsiniz` : "Kayıtlı bir pencere düzeni yok. Pencereleri yerleştirip “bu düzeni ders diye kaydet” diyebilirsiniz");
+      return sir(list.length ? t`Kayıtlı düzenler: ${list.map((x) => x.name).join(", ")}. “${list[0]!.name} düzenini aç” diyebilirsiniz` : t("Kayıtlı bir pencere düzeni yok. Pencereleri yerleştirip “bu düzeni ders diye kaydet” diyebilirsiniz"));
     }
     case "drop": {
       const hit = store.state.layouts.find((x) => fold(x.name) === fold(wish.name));
-      if (!hit) return sir("Bu adda kayıtlı bir düzen yok");
-      if (!(await ctx.confirm(`“${hit.name}” pencere düzeni silinsin mi?`))) return sir("Tamam, silmedim");
+      if (!hit) return sir(t("Bu adda kayıtlı bir düzen yok"));
+      if (!(await ctx.confirm(t`“${hit.name}” pencere düzeni silinsin mi?`))) return sir(t("Tamam, silmedim"));
       store.setLayouts(store.state.layouts.filter((x) => x !== hit));
-      return sir(`“${hit.name}” düzenini sildim`);
+      return sir(t`“${hit.name}” düzenini sildim`);
     }
   }
 
@@ -172,45 +176,46 @@ export async function tellLayout(wish: LayoutWish, ctx: LayoutContext, sir: (s: 
       const used = new Set<string>();
       const found = items.map((x) => ({ ...x, win: find(x.app, open.filter((w) => !used.has(w.hwnd))) })).map((x) => (x.win && used.add(x.win.hwnd), x));
       const missing = found.filter((x) => !x.win).map((x) => titled(x.app));
-      if (missing.length === found.length) return sir(`${missing.join(" ve ")} açık değil`);
+      if (missing.length === found.length) return sir(t`${and(missing)} açık değil`);
       // Yan yana istenenler aynı ekranda buluşur.
       const together = found.length > 1 ? found.find((x) => x.win)!.win!.screen : undefined;
       const moves = found.flatMap((x) => (x.win ? [{ hwnd: x.win.hwnd, to: x.to, ...(together && { screen: together }) }] : []));
       const there = found.filter((x) => x.win);
-      const done = wish.ask === "side" ? `${there.map((x) => titled(x.app)).join(" ve ")} yan yana` : there.map((x) => `${titled(x.app)} ${x.at.replace(/a$/, "da").replace(/e$/, "te")}`).join(", ");
-      return `${await apply(moves, done)}${missing.length ? ` ${missing.join(" ve ")} açık değildi.` : ""}`;
+      const done = wish.ask === "side" ? t`${and(there.map((x) => titled(x.app)))} yan yana` : there.map((x) => `${titled(x.app)} ${t(x.at)}`).join(", ");
+      return `${await apply(moves, done)}${missing.length ? ` ${t`${and(missing)} açık değildi.`}` : ""}`;
     }
     case "one": {
       const win = find(wish.app, open);
-      if (!win) return sir(`${titled(wish.app)} açık değil`);
-      return apply([{ hwnd: win.hwnd, to: wish.to }], `${titled(wish.app)} ${{ min: "küçüldü", max: "ekranı kapladı", normal: "eski boyutunda" }[wish.to]}`);
+      if (!win) return sir(t`${titled(wish.app)} açık değil`);
+      const name = titled(wish.app);
+      return apply([{ hwnd: win.hwnd, to: wish.to }], { min: t`${name} küçüldü`, max: t`${name} ekranı kapladı`, normal: t`${name} eski boyutunda` }[wish.to]);
     }
     case "hide": {
       const list = open.filter((w) => w.state !== "min");
-      return list.length ? apply(list.map((w) => ({ hwnd: w.hwnd, to: "min" })), `${list.length} pencereyi küçülttüm. “Pencereleri geri getir” derseniz döner`) : sir("Zaten açık duran pencere yok");
+      return list.length ? apply(list.map((w) => ({ hwnd: w.hwnd, to: "min" })), t`${list.length} pencereyi küçülttüm. “Pencereleri geri getir” derseniz döner`) : sir(t("Zaten açık duran pencere yok"));
     }
     case "tile": {
       const seen = open.filter((w) => w.state !== "min");
-      if (!seen.length) return sir("Dizilecek açık pencere yok");
+      if (!seen.length) return sir(t("Dizilecek açık pencere yok"));
       const moves = [...new Set(seen.map((w) => w.screen))].flatMap((screen) => {
         const mine = seen.filter((w) => w.screen === screen).slice(0, 4);
         return mine.map((w, i) => ({ hwnd: w.hwnd, screen, to: mine.length === 1 ? ("max" as const) : tiles(mine.length)[i]! }));
       });
-      return apply(moves, `${moves.length} pencereyi dizdim. ${BACK}`);
+      return apply(moves, t`${moves.length} pencereyi dizdim. “Geri al” derseniz pencereler eski yerine döner`);
     }
     case "save": {
       const windows = open.filter((w) => w.state !== "min").slice(0, 12);
-      if (!windows.length) return sir("Kaydedilecek açık pencere yok");
-      const name = titled(wish.name) || `Düzen ${store.state.layouts.length + 1}`;
+      if (!windows.length) return sir(t("Kaydedilecek açık pencere yok"));
+      const name = titled(wish.name) || t`Düzen ${store.state.layouts.length + 1}`;
       const old = store.state.layouts.find((x) => fold(x.name) === fold(name));
-      if (old && !(await ctx.confirm(`“${old.name}” düzeni zaten var. Yerine bu kaydedilsin mi?`))) return sir("Tamam, eskisi kaldı");
+      if (old && !(await ctx.confirm(t`“${old.name}” düzeni zaten var. Yerine bu kaydedilsin mi?`))) return sir(t("Tamam, eskisi kaldı"));
       const layout: Layout = { name, windows: windows.map((w) => ({ app: nameOf(w).slice(0, 60), process: w.process.slice(0, 60), screen: Math.max(1, screens.findIndex((s) => s.id === w.screen) + 1), max: w.state === "max", ...w.spot })) };
       store.setLayouts([...store.state.layouts.filter((x) => x !== old), layout]);
-      return sir(`${windows.length} pencerelik düzeni “${name}” adıyla kaydettim. “${name} düzenini aç” deyince kurarım`);
+      return sir(t`${windows.length} pencerelik düzeni “${name}” adıyla kaydettim. “${name} düzenini aç” deyince kurarım`);
     }
     case "use": {
       const layout = store.state.layouts.find((x) => fold(x.name) === fold(wish.name));
-      if (!layout) return sir(`Bu adda kayıtlı bir düzen yok${store.state.layouts.length ? `. Olanlar: ${store.state.layouts.map((x) => x.name).join(", ")}` : ""}`);
+      if (!layout) return sir(`${t("Bu adda kayıtlı bir düzen yok")}${store.state.layouts.length ? `. ${t`Olanlar: ${store.state.layouts.map((x) => x.name).join(", ")}`}` : ""}`);
       const claim = (list: PlacedWindow[]) => {
         const used = new Set<string>();
         return layout.windows.map((x) => {
@@ -230,8 +235,8 @@ export async function tellLayout(wish: LayoutWish, ctx: LayoutContext, sir: (s: 
       }
       const moves = pairs.flatMap(({ x, win }) => (win ? [{ hwnd: win.hwnd, to: x.max ? ("max" as const) : { x: x.x, y: x.y, w: x.w, h: x.h }, ...(screens[x.screen - 1] && { screen: screens[x.screen - 1]!.id }) }] : []));
       const missing = [...new Set(pairs.filter((p) => !p.win).map((p) => p.x.app))];
-      if (!moves.length) return sir("Bu düzendeki uygulamaları açamadım");
-      return `${await apply(moves, `“${layout.name}” düzeni kuruldu`)}${missing.length ? ` ${missing.join(", ")} açılmadı.` : ""}`;
+      if (!moves.length) return sir(t("Bu düzendeki uygulamaları açamadım"));
+      return `${await apply(moves, t`“${layout.name}” düzeni kuruldu`)}${missing.length ? ` ${t`${missing.join(", ")} açılmadı.`}` : ""}`;
     }
   }
 }
