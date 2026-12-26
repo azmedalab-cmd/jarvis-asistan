@@ -101,17 +101,21 @@ Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da an
 ## Ayarlarda neler var
 
 - **Genel:** ad, dil, hitap, takvim, Windows ile başlatma ve isteğe bağlı konum. Konum yalnızca hava, gün doğumu, gün batımı ve yerel haberler içindir.
+- **Kişilik:** Velmor'un konuşma tarzı. Beş kişilikten birini seçin (Uyumlu, Sadık menajer, Şakacı dost, Ciddi asistan, Koç); şakasını, resmiyetini ve konuşkanlığını ayarlayın. "Şakacı dost ol" demeniz de yeter.
 - **Görünüş:** Velmor'un dört görünüşü, masaüstündeki küre ve ekran kenarı ışığı.
 - **Ses:** mikrofon, hoparlör, Velmor'un sesi ve hızı.
 - **Modlar:** kendi komutlarınız.
 - **Ekranlar:** hangi ekranın kaç numara olduğu ve adı. **Hangisi hangisi, göster** düğmesi her ekranda numarasını gösterir.
 - **Kamera:** kamera seçimi, el kontrolü ve el hareketleri.
 - **Hakkımda:** sizin hakkınızda bilmesi gerekenler ve konuşurken öğrendikleri.
+- **Geçmiş:** önceki konuşmalarınızı arayın, okuyun, silin. "Dün ne konuştuk?" diye de sorabilirsiniz.
 - **Serbest sohbet:** isteğe bağlı Groq ya da Claude anahtarı.
 
 ## Kayıtlarınız
 
 Ayarlar, modlar, hafıza ve son 500 mesaj yalnızca kendi cihazınızda durur ve uygulama kapanınca silinmez. Başka cihaza taşımak için **Ayarlar, Genel, Dışa aktar** ve **İçe aktar** düğmelerini kullanın.
+
+Konuşma geçmişi de yalnızca o cihazda, yazı olarak saklanır ve yedek dosyasına girmez. Parola ve kart numarası ile ekrandan, panodan ve takvimden okunanlar geçmişe yazılmaz. Saklamayı **Ayarlar, Geçmiş** bölümünden kapatabilir, tek konuşmayı ya da hepsini silebilirsiniz.
 
 Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Haberler ve Bing'den alınır. Bilgi soruları Vikipedi'den, döviz kurları Frankfurter'dan cevaplanır. 3D modeller Sketchfab ve Objaverse'te aranır. Bu kaynaklara yalnızca sorduğunuz yer ya da konu gönderilir.
 

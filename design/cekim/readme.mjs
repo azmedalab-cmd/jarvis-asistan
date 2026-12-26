@@ -8,8 +8,10 @@ export default async ({ run, shot, click, wait }) => {
   await run("document.activeElement?.blur()"); await wait(6000); await shot("r-ana-ekran");
   await click("#open-settings"); await wait(500); await click("[data-tab=look]"); await wait(1200); await run("document.activeElement?.blur()"); await wait(300); await shot("r-gorunus"); await click("#close-settings"); await wait(400);
   await click("#talk-open"); await wait(400); await click("#new-chat"); await wait(500);
-  for (const s of ["12 çarpı 7 kaç eder?", "10 dakikalık sayaç kur", "Ne kadar kaldı?", "Yapılacaklara yarın matematik ödevi ekle"]) await type(s);
-  await run("document.activeElement?.blur()"); await wait(1500); await shot("r-sohbet"); await click("#talk-open"); await wait(300);
+  for (const s of ["12 çarpı 7 kaç eder?", "10 dakikalık sayaç kur", "Ne kadar kaldı?", "Yapılacaklara yarın matematik ödevi ekle", "Yüz kilometre kaç mil?"]) await type(s);
+  await run("document.activeElement?.blur()"); await wait(1500);
+  // Kaydırma yüzünden üstte yarım kalan satır resimde görünmesin.
+  await run("(()=>{const l=document.querySelector('#log'),t=l.getBoundingClientRect().top;for(const e of l.children){const r=e.getBoundingClientRect();if(r.top<t&&r.bottom>t)e.style.visibility='hidden'}})()"); await shot("r-sohbet"); await click("#talk-open"); await wait(300);
   await click("#oyun-open"); await wait(7000); await shot("r-oyunlar"); await close("#oyun"); await wait(500);
   await click("#atolye-open"); await wait(1500); await run("[...document.querySelectorAll('#atolye .at-quick button')].find(b=>b.offsetWidth&&b.textContent.includes('motor')).click()"); await wait(6000); await run("[...document.querySelectorAll('#atolye .at-quick button')].find(b=>b.offsetWidth&&b.textContent.includes('Parçala'))?.click()"); await wait(3500); await shot("r-atolye"); await close("#atolye"); await wait(600);
   await click("#spor-open"); await wait(900); await run("document.querySelectorAll('.sp-pick button')[2].click()"); const t0 = Date.now();

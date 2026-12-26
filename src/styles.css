@@ -552,7 +552,7 @@ fieldset[hidden] { display: none; }
 .people input:checked { border-color: var(--arc); background: radial-gradient(circle, var(--arc) 46%, transparent 52%); }
 .people label > span { display: grid; gap: 1px; min-width: 0; }
 .people label span span { color: var(--soft); font-size: 14.5px; }
-.dials { gap: 0 28px; }
+.dials { gap: 18px 28px; }
 .dials input { margin-inline: 0; width: 100%; }
 .ends { display: flex; justify-content: space-between; margin: 2px 0 0; color: var(--faint); font-size: 14.5px; }
 
