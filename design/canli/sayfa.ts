@@ -21,10 +21,11 @@ const SAY: Partial<Record<Mood, [string, string, string]>> = {
 
 /** Görsel'in onaylanan modları (tasarim.md, "Mod açıkken"). Uygulamada bunlar mod kaydından gelir. */
 const MODES: Record<string, Theme & { title: string; line: string; since: string }> = {
-  Oyun: { title: "Oyun modu", line: "Discord ve Steam hazır. Kazanmak size kalmış, efendim.", since: "25 dakikadır açık", light: [226, 44, 236], power: 0.95, lid: 0, pupil: 1.14 },
-  Film: { title: "Film modu", line: "Ekranı kıstım. Sonunu biliyorum ama söylemem.", since: "1 saat 10 dakikadır açık", light: [255, 138, 38], power: 0.6, lid: 0.42, pupil: 1 },
-  Developer: { title: "Developer modu", line: "Editör açık, bildirimler kapalı. Noktalı virgüllere ben bakarım.", since: "3 saattir açık, bir mola iyi gelir", light: [38, 112, 255], power: 0.95, lid: 0.1, pupil: 0.74 },
-  Yemek: { title: "Yemek modu", line: "Afiyet olsun efendim. Klavyeyi kırıntıdan uzak tutun.", since: "8 dakikadır açık", light: [24, 196, 222], power: 0.8, lid: 0.24, pupil: 1 },
+  Oyun: { title: "Oyun modu", line: "Discord ve Steam hazır. Kazanmak size kalmış, efendim.", since: "25 dakikadır açık", light: [226, 44, 236], power: 0.95, lid: 0, pupil: 1.14, style: "burst" },
+  Film: { title: "Film modu", line: "Ekranı kıstım. Sonunu biliyorum ama söylemem.", since: "1 saat 10 dakikadır açık", light: [255, 138, 38], power: 0.6, lid: 0.42, pupil: 1, style: "dim" },
+  Developer: { title: "Developer modu", line: "Editör açık, bildirimler kapalı. Noktalı virgüllere ben bakarım.", since: "3 saattir açık, bir mola iyi gelir", light: [38, 112, 255], power: 0.95, lid: 0.1, pupil: 0.74, style: "grid" },
+  Yemek: { title: "Yemek modu", line: "Afiyet olsun efendim. Klavyeyi kırıntıdan uzak tutun.", since: "8 dakikadır açık", light: [24, 196, 222], power: 0.8, lid: 0.24, pupil: 1, style: "flow" },
+  Kitap: { title: "Kitap modu", line: "Telefonu susturdum efendim. Sayfa çevirmek serbest.", since: "az önce açıldı", light: [255, 138, 38], power: 0.6, lid: 0.24, pupil: 1 },
 };
 
 const began = performance.now();
@@ -40,6 +41,7 @@ const pressed = (kind: "mode" | "mood", value: string) => {
 function mode(name: string | null): void {
   const m = name ? MODES[name]! : null;
   velmor.theme = m;
+  document.body.style.setProperty("--gelis", `${velmor.textIn}s`);
   edge.color = (m ?? PLAIN).dust ?? m!.light;
   body.remove("acilis", "modda");
   $("#mod").replaceChildren();
@@ -201,17 +203,15 @@ if (film) {
       ],
     },
     mod: {
-      length: 25,
+      length: 19.5,
       plan: [
         [0, () => set("waiting")],
-        [1.5, () => (mode("Oyun"), title("Oyun modu açılıyor"))],
-        [4, () => (velmor.mood = "speaking", title("Oyun modunda konuşma"))],
-        [6.4, () => (velmor.mood = "waiting")],
-        [6.8, () => (mode("Film"), title("Film modu açılıyor"))],
-        [9.6, () => (mode("Developer"), title("Developer modu açılıyor"))],
-        [12, () => (mode("Yemek"), title("Yemek modu açılıyor"))],
-        [14.2, () => (mode("Oyun"), title("Oyun modu"))],
-        [22.6, () => (mode(null), title("Mod bitti"))],
+        [1, () => (mode("Oyun"), title("Oyun: enerjiyi içine çeker, patlar"))],
+        [4, () => (mode("Film"), title("Film: ışıklar söner, göz projektör olur"))],
+        [7.4, () => (mode("Developer"), title("Developer: göz okudukça satırlar yazılır"))],
+        [10.6, () => (mode("Yemek"), title("Yemek: keyifle kapanan göz ve buhar"))],
+        [13.8, () => (mode("Kitap"), title("Sizin modlarınız: göz biçiminde bir yankı"))],
+        [16.4, () => (mode(null), title("Mod bitti: renk göze toplanır"))],
       ],
     },
     imza: {

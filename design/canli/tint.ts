@@ -1,4 +1,5 @@
 import { clamp } from "./look";
+import { SHIFTS, type Shift, type Style } from "./shifts";
 
 export type Rgb = readonly [number, number, number];
 
@@ -13,6 +14,8 @@ export interface Theme {
   pupil: number;
   /** Tozların ışıması; verilmezse ışığın rengi */
   dust?: Rgb;
+  /** Geçişin biçimi (`shifts.ts`); verilmezse her renge uyan `bloom` */
+  style?: Style;
 }
 
 /** Mod açık değilken: Velmor'un moru */
@@ -20,19 +23,24 @@ export const PLAIN: Theme = { light: [128, 48, 255], dust: [139, 92, 246], power
 
 const same = (a: Theme, b: Theme) => a === b || (a.power === b.power && a.lid === b.lid && a.pupil === b.pupil && a.light.every((x, i) => x === b.light[i]));
 
-/** Bir renkten öbürüne geçiş. Süren geçiş yarıda kesilmez; o sırada istenen renk ardından gelir. */
+/** Bir moddan öbürüne geçiş. Renk yayılırken yarıda kesilmez; o sırada istenen mod ardından gelir. */
 export class Tint {
   from: Theme;
   to: Theme;
+  shift: Shift = SHIFTS.bloom;
   /** Geçişin saniyesi */
   at = Infinity;
   private next?: Theme | undefined;
 
-  constructor(first: Theme, private time: number) {
+  constructor(first: Theme) {
     this.from = this.to = first;
   }
   get busy(): boolean {
-    return this.at < this.time;
+    return this.at < this.shift.time;
+  }
+  /** Renk ve göz henüz yeni hâline varmadı. */
+  private get turning(): boolean {
+    return this.at < Math.max(this.shift.light[1], this.shift.eye[1]);
   }
   /** Görünmüyorken: geçişsiz */
   jump(theme: Theme): void {
@@ -42,27 +50,27 @@ export class Tint {
   }
   /** Yeni geçiş başladıysa `true` */
   set(theme: Theme): boolean {
-    if (this.busy) {
+    if (this.turning) {
       this.next = theme;
       return false;
     }
     if (same(theme, this.to)) return false;
     this.from = this.to;
     this.to = theme;
+    this.shift = theme === PLAIN ? SHIFTS.back : SHIFTS[theme.style ?? "bloom"];
     this.at = 0;
     return true;
   }
   /** Sıradaki renge geçiş başladıysa `true` */
   step(dt: number): boolean {
-    if (!this.busy) return false;
-    this.at += dt;
-    if (this.busy || !this.next) return false;
+    if (this.busy) this.at += dt;
+    if (this.turning || !this.next) return false;
     const next = this.next;
     this.next = undefined;
     return this.set(next);
   }
   /** Geçişin `start` ile `end` saniyeleri arasındaki payı, 0-1 */
-  part(start: number, end: number): number {
+  part([start, end]: readonly [number, number]): number {
     return clamp((this.at - start) / (end - start));
   }
 }

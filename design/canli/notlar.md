@@ -11,7 +11,8 @@ Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ek
 | Kol | Ne |
 |---|---|
 | `mood` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` (`assistant.ts` içindeki `Phase` ile aynı adlar) ve `error`. Geçiş kendiliğinden yumuşaktır |
-| `theme` | Açık modun ışığı ve göz hâli: `{ light: [r, g, b], power, lid, pupil }`, `tasarim.md` "Mod açıkken" tablosundan; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
+| `theme` | Açık modun ışığı, göz hâli ve geçişinin biçimi: `{ light: [r, g, b], power, lid, pupil, style }`, `tasarim.md` "Mod açıkken" tablosundan; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
+| `textIn` | Son istenen modun yazısı kaç saniye sonra gelmeli (0,34-0,5; az harekette 0) |
 | `level` | 0-1 ses gücü; dinlerken kullanıcının, konuşurken Velmor'un sesi |
 | `look(x, y)`, `lookAt(px, py)`, `lookAway()` | Bakılacak yer (-1..1 ya da tuvaldeki piksel). Kamera kullanıcının yerini `look` ile verir; kişi gidince `lookAway` |
 | `open()`, `open("short")`, `close()` | Açılış imzası 3,5 sn, kısası 1,3 sn, kapanış 1,4 sn. İlk açılışta uzunu, sonrakilerde kısası. Az harekette hemen biter. Komutlar bu sırada da çalışır; kapanış istenirse beklenmeden kesilebilir |
@@ -22,7 +23,22 @@ Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ek
 | `calm` | Az hareket. Verilmezse Windows'un ayarına uyar; yalnızca renk ve kapak geçişleri kalır |
 | `stop()`, `start()`, `dispose()` | Durdurma, sürdürme, belleği boşaltma |
 
-**Moda giriş** 0,78 sn sürer: göz bir kez ağırca kırpar, renk gözden dışarı yayılır, göz açılınca ışıklar yeni renktedir. Modun yazısı 0,42. saniyede gelmeli. Geçiş sürerken istenen başka mod ardından gelir. Uygulama açık bir modla başlıyorsa `theme`, `open()`'dan önce verilir; o zaman kırpma olmaz. Seslenilince uykulu göz (Film) açılır (`look.ts`, `bond`).
+## Mod geçişleri
+
+Her modun kendi hareketi vardır (`shifts.ts`); hepsi Velmor'un kendi maddesiyle anlatır: göz, iplikler, kutup ışığı, toz. Hangi modun hangisini kullandığını uygulama `style` ile verir.
+
+| `style` | Mod | Ne olur |
+|---|---|---|
+| `burst` | Oyun | Göz kısılır, ışığı ve tozları içine çeker, patlar; çizgileri üç dalga hâlinde dışarı fırlar |
+| `dim` | Film | Işıklar dıştan göze doğru söner, göz projektör olur: ışığı başlığa düşer, içinde tozlar parlar; renk sonra yayılır |
+| `grid` | Developer | Tozlar satırlara dizilir, göz üç sıçrayışta okudukça sözcükler yazılır, renk soldan sağa yürür |
+| `flow` | Yemek | Göz keyifle kapanır, buhar kıvrılarak yükselir, renk alttan gelir |
+| yok | Kullanıcının kendi modları | Göz bir kez kırpar, renk göz biçiminde bir yankıyla yayılır; beş renge de uyar |
+| (`null`) | Mod bitti | Yankı ve renk dıştan göze toplanır |
+
+Göz ve renk en çok 1,6 saniyede yerine oturur, yazı beklemez. Geçiş sürerken istenen başka mod, renk yerine oturunca başlar; arada istenenlerden yalnızca sonuncusu gelir. Uygulama açık bir modla başlıyorsa `theme`, `open()`'dan önce verilir; o zaman geçiş olmaz. Seslenilince uykulu göz (Film) açılır (`look.ts`, `bond`).
+
+Yeni bir hareket yazmak, bir çizelge yazmaktır (`act.ts`, `Act`): her kolun hangi saniyede ne kadar oynayacağı. Kollar olağan hâlin üstüne eklenir ve 0'a döner; o yüzden hareket her hâlde ve her modda çalışır, iz bırakmaz.
 
 ## Göz ya da logo değişirse
 
@@ -41,7 +57,7 @@ Başka program öndeyken Velmor konuşunca dört kenar eşit ve ince yanar (`edg
 | `calm` | Az hareket: ışık sesle oynamaz, sabit ve kısık yanar |
 | `step(dt)` | Saniyede `EDGE.frames` kez çağrılır (oyunda `EDGE.slow`); bütünüyle sönünce `true` döner, pencere o zaman gizlenir. Işık değişmediyse çizmez |
 
-Ses alt ortadan çıkıp iki yandan dolaşır; payı küçüktür (`echo.share`), ışık her an dört kenarda eşit görünür.
+Ses alt ortadan çıkıp iki yandan dolaşır; payı küçüktür (`echo.share`), ışık her an dört kenarda eşit görünür. Sekiz küçük resim bir kez boyanır, sonra yalnızca saydamlıkları değişir; her karede yeniden boyamayın.
 
 ## Bozulmaması gerekenler
 

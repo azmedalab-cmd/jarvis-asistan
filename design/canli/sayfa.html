@@ -72,10 +72,10 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
   @keyframes gel{from{opacity:0;translate:0 .7rem}}
   #soz span{display:inline-block;animation:gel .5s var(--gel) backwards;animation-delay:calc(var(--i)*var(--ara,28ms) + var(--bekle,0ms))}
   #masa{transition:opacity .25s ease-out,visibility .25s}
-  /* Modun yazısı göz açılırken gelir. */
-  body.modda #mod>*{animation:gel .6s var(--gel) backwards .42s}
-  body.modda #mod>:nth-child(2){animation-delay:.49s}
-  body.modda #mod>:nth-child(3){animation-delay:.56s}
+  /* Modun yazısı, geçişin istediği anda gelir (velmor.textIn). */
+  body.modda #mod>*{animation:gel .6s var(--gel) backwards var(--gelis,0s)}
+  body.modda #mod>:nth-child(2){animation-delay:calc(var(--gelis,0s) + .07s)}
+  body.modda #mod>:nth-child(3){animation-delay:calc(var(--gelis,0s) + .14s)}
   /* Yazılar kanat çırpışının dalgasıyla gelir: önce söz, sonra ona yakınlık sırasıyla ötekiler. */
   body.acilis #soz{--bekle:260ms}
   body.acilis :is(header,form,nav button,#soz small){animation:gel .8s var(--gel) backwards .5s}

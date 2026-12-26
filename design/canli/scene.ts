@@ -13,7 +13,7 @@ export const QUALITY = [
   { scale: 0.5, sky: 240, dust: 50 },
 ] as const;
 /** Aynı anda çizilebilecek iplik sayısı */
-export const SLOTS = 8;
+export const SLOTS = 10;
 
 /** Ekran kartı tarafı: programlar, resimler, köşeler ve sırayla çizilen katmanlar. Ne çizileceğini `velmor.ts` söyler. */
 export class Scene {
@@ -48,6 +48,8 @@ export class Scene {
     this.textures = paint.map(() => gl.createTexture()!);
     this.chores = paint.map((make, i) => () => {
       const image = make();
+      // Her resim kendi biriminde kalır; çizerken yeniden bağlanmaz.
+      gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, this.textures[i]!);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, image instanceof HTMLCanvasElement);
       if (image instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
@@ -67,7 +69,7 @@ export class Scene {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textures[0]!, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    const make = (vertex: string, fragment: string, samplers: Record<string, number>) => program(gl, vertex, fragment, samplers, () => this.textures);
+    const make = (vertex: string, fragment: string, samplers: Record<string, number>) => program(gl, vertex, fragment, samplers);
     this.programs = {
       sky: make(glsl.FULL, glsl.SKY, { uNoise: 1 }),
       back: make(glsl.FULL, glsl.BACK, { uSky: 0, uNoise: 1 }),
@@ -135,7 +137,7 @@ export class Scene {
     const size = { w: Math.round(sky * Math.min(1, this.w / this.h)), h: Math.round(sky * Math.min(1, this.h / this.w)) };
     if (size.w === this.size.w && size.h === this.size.h) return;
     this.size = size;
-    gl.bindTexture(gl.TEXTURE_2D, this.textures[0]!);
+    gl.activeTexture(gl.TEXTURE0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size.w, size.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   }
 

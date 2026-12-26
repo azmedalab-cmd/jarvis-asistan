@@ -32,6 +32,7 @@ export class Life {
   /** Mahcupken kaçamak bakıyor */
   private peeking = false;
   private clock = 0;
+  private steadyUntil = 0;
   /** Uzun süre kimse seslenmeyince büyür: bakışı daha seyrek gezinir. */
   rest = 0;
 
@@ -78,6 +79,10 @@ export class Life {
     this.jump.at = this.jump.time;
     this.hold = 1.6;
   }
+  /** Bir hareket sürerken araya kendiliğinden kırpma girmez; başlamış kırpma tamamlanır. */
+  steady(seconds: number): void {
+    this.steadyUntil = this.clock + seconds;
+  }
   /** Bir sonraki kırpma en erken `seconds` sonra */
   hush(seconds: number): void {
     this.blinkAt = -1;
@@ -101,7 +106,7 @@ export class Life {
     // Gözbebeği ışıkta çabuk küçülür, karanlıkta ağır büyür.
     this.pupil += (want - this.pupil) * reach(dt, want < this.pupil ? 0.13 : 0.3);
     const rest = look.lid + (this.y / GAZE.y) * 0.07 - level * 0.035 * look.voice;
-    this.lid = 1 - (1 - rest) * (1 - this.shut(dt, look)) - this.startle(dt);
+    this.lid = Math.min(1, 1 - (1 - rest) * (1 - this.shut(dt, look))) - this.startle(dt);
   }
 
   private startle(dt: number): number {
@@ -116,7 +121,7 @@ export class Life {
   private shut(dt: number, look: Look): number {
     if (this.blinkAt < 0) {
       this.nextBlink -= dt * look.blink;
-      if (this.nextBlink > 0) return 0;
+      if (this.nextBlink > 0 || this.clock < this.steadyUntil) return 0;
       this.blink();
       if (this.gentle) this.slow = 1.6;
       this.gentle = false;
@@ -124,7 +129,7 @@ export class Life {
     this.blinkAt += dt / this.slow;
     if (this.blinkAt >= BLINK.open) {
       this.blinkAt = -1;
-      this.nextBlink = this.random() < DOUBLE ? 0.12 : Math.min(9, 1.6 - Math.log(1 - this.random()) * 2.8);
+      this.nextBlink = this.slow < 1.3 && this.random() < DOUBLE ? 0.12 : Math.min(9, 1.6 - Math.log(1 - this.random()) * 2.8);
       return 0;
     }
     return this.closed();
