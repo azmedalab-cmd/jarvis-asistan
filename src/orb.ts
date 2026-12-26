@@ -3,6 +3,7 @@ import type { Bridge } from "../electron/preload";
 import type { ReactorState } from "./reactor";
 import { colorOf } from "./look-settings";
 import { ORB, OrbFace, type OrbTask } from "./sahne/orb";
+import { ownOf } from "./sahne/orb-own";
 import type { Rgb } from "./sahne/stone";
 import { translated } from "./i18n";
 
@@ -13,6 +14,8 @@ import { translated } from "./i18n";
  * çok `ORB.frames` kez; hareketi bitince saati durur.
  */
 const PLACE_KEY = "jarvis.kure";
+/** `true` olursa Ultron ve reaktör görünüşünde taşın yerinde onların eski küçük çizimi durur (`sahne/orb-own.ts`). */
+const OWN_LOOKS: boolean = false;
 /** Bundan az oynayan basış tıklamadır (nokta). */
 const DRAG = 5;
 /** Reaktörün rengi ve konuşurken aldığı renk (`styles.css`, --arc ve --ember) */
@@ -209,6 +212,7 @@ export class Orb {
     const { skin, camera, light } = this.state();
     button.title = HINT[this.phase];
     this.face.camera = camera;
+    this.face.own = OWN_LOOKS ? ownOf(skin) : undefined;
     this.face.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (skin.look === "velmor") this.face.wear(undefined, light);
     else if (skin.look === "reactor") this.face.wear(ICE, light, EMBER);

@@ -179,7 +179,7 @@ export class Ultron {
   private random = dice(21);
   private bins: number[][] = BINS.map(() => []);
 
-  /** `small`: yüzen küre gibi küçük yerde daha az uçla çizilir */
+  /** `small`: yüzen küre gibi küçük yerde daha az uçla çizilir (`sahne/orb-own.ts`) */
   constructor(readonly shape: Shape, readonly color: UltronColor, private small = false) {}
 
   alert(): void {

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { flight, FLIGHT_MS } from "../electron/flight";
 import { Orb } from "../src/orb";
 import { ORB, OrbFace, type OrbPhase, type OrbTask, type Pose } from "../src/sahne/orb";
+import { ownOf } from "../src/sahne/orb-own";
 import { dipOf, dressOf, Stone, type Rgb } from "../src/sahne/stone";
 import type { OrbLight } from "../electron/orb";
 
@@ -185,6 +186,35 @@ describe("gece taşı", () => {
     expect(front.y).toBeCloseTo(0.6, 1);
     expect(dipOf({ yaw: 0.4, pitch: 0, roll: 0 }).x).toBeGreaterThan(0.25);
     expect(dipOf({ yaw: 0, pitch: 0.3, roll: 0 }).y).toBeLessThan(front.y);
+  });
+});
+
+describe("Ultron ve reaktörün eski küçük çizimi", () => {
+  it("istenince her hâlde taşın yerine çizilir; kamera açıkken işareti yanar", () => {
+    let calls: unknown[][] = [];
+    const g = new Proxy({}, { get: (_, key) => (...args: unknown[]) => (calls.push([key, ...args]), { addColorStop() {} }), set: () => true }) as CanvasRenderingContext2D;
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => g }) });
+    for (const look of ["face", "sphere", "reactor"] as const)
+      for (const phase of PHASES)
+        for (const camera of [false, true]) {
+          const face = shown(phase);
+          face.own = ownOf({ look, ultronColor: "red" });
+          face.camera = camera;
+          // Taş resmini hazır koyar, eski çizim kalemle çizer.
+          calls = [];
+          face.draw(g, ORB.size);
+          const names = calls.map(([name]) => name);
+          expect(names).not.toContain("putImageData");
+          expect(names.filter((name) => name === "stroke").length).toBeGreaterThan(1);
+          expect(calls.some(([name, x, y]) => name === "arc" && x === 23.5 && y === -23.5)).toBe(camera);
+        }
+  });
+
+  it("Velmor'da yoktur; görünüş değişmedikçe aynı çizim sürer", () => {
+    expect(ownOf({ look: "velmor", ultronColor: "red" })).toBeUndefined();
+    const face = ownOf({ look: "face", ultronColor: "red" });
+    expect(ownOf({ look: "face", ultronColor: "red" })).toBe(face);
+    expect(ownOf({ look: "face", ultronColor: "blue" })).not.toBe(face);
   });
 });
 

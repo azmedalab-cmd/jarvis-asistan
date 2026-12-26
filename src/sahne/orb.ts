@@ -26,6 +26,10 @@ export interface Pose extends Light {
   toll: number;
 }
 export type OrbPhase = Exclude<Mood, "error" | "asleep">;
+/** Taşın yerine konabilen başka bir çizim (`orb-own.ts`). `rested`: hareketi bitti, sonra çizilmeyecek */
+export interface OrbOwn {
+  draw(g: CanvasRenderingContext2D, size: number, pose: Pose, now: { phase: OrbPhase; level: number; camera: boolean; calm: boolean; rested: boolean }): void;
+}
 
 const WAITING: Pose = {
   yaw: 0.12, pitch: 0.105, roll: 0, sink: 0, lo: -0.525, hi: 0.525, soft: 0.25, heat: 0.75, ring: 0.75, arc: 0.45, chase: 0, turn: 0, halo: 0.25, warm: 0, life: 1, born: 1, squash: 0, rise: 0, toll: 0,
@@ -136,12 +140,14 @@ export class OrbFace {
   calm = false;
   /** Kamera açık: taşa gömülü mercek yanar. */
   camera = false;
+  own?: OrbOwn | undefined;
 
   private dress: Dress = dressOf();
   private dressed = "";
   private stone = new Stone();
   private sheet: Sheet = [];
   private at = 0;
+  private rested = false;
   /** Geçişin başladığı duruş */
   private from: Pose = { ...WAITING, born: 0 };
   private now: Pose = { ...WAITING, born: 0 };
@@ -315,24 +321,27 @@ export class OrbFace {
     // Gittiği yöne yuvarlanır; ışığı geride kalan kola yığılır.
     if (dragged > 0.02) Object.assign(now, { yaw: 0.6 * pull.x, pitch: -0.5 * pull.y, roll: now.roll - 0.16 * pull.x, lo: now.lo - 0.45 * pull.x, hi: now.hi - 0.45 * pull.x });
     // Son duruştan sonra hâlin kendisi de bir kez çizilir.
-    const rested = !moving && !loud && !turning && (!this.roams || this.calm) && !waves.length && !echo.some((v) => v > 0.02) && this.held >= 0 && dragged < 0.02;
+    this.rested = !moving && !loud && !turning && (!this.roams || this.calm) && !waves.length && !echo.some((v) => v > 0.02) && this.held >= 0 && dragged < 0.02;
     if (this.held < 0) this.held = 0;
-    return rested;
+    return this.rested;
   }
 
   // ---- Çizim ----
 
   /** `size`: tuvalin eni (piksel); küre ortasındadır. */
   draw(g: CanvasRenderingContext2D, size: number): void {
-    const { now, stone } = this;
+    const { now, stone, own, phase, camera, calm, rested } = this;
     const paper = this.sheetOf(size);
     if (now.born <= 0 && now.heat <= 0) return g.clearRect(0, 0, size, size);
-    stone.draw(paper.image.data, size, now, this.dress, this.phase === "hearing" ? this.echo : [], this.waves, this.camera);
     const { x, y } = this.pull;
     const far = Math.hypot(x, y);
-    if (!now.squash && !now.rise && far <= 0.02) return g.putImageData(paper.image, 0, 0);
+    if (own) own.draw(paper.g, size, now, { phase, level: this.echo[0]!, camera, calm, rested });
+    else {
+      stone.draw(paper.image.data, size, now, this.dress, phase === "hearing" ? this.echo : [], this.waves, camera);
+      if (!now.squash && !now.rise && far <= 0.02) return g.putImageData(paper.image, 0, 0);
+      paper.g.putImageData(paper.image, 0, 0);
+    }
     // Esnerken: resim ara tuvalden çekilerek çizilir.
-    paper.g.putImageData(paper.image, 0, 0);
     g.clearRect(0, 0, size, size);
     g.save();
     g.translate(size / 2, size / 2 - now.rise * (size / 2) * FILL);

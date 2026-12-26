@@ -14,7 +14,7 @@ export interface Figure {
 export type Skin = Pick<Settings, "look" | "ultronColor">;
 export const skinKey = ({ look, ultronColor }: Skin): string => `${look} ${ultronColor}`;
 
-/** Seçilen görünüşün yüzü; reaktörde yoktur. `small`: Ultron yüzen küre gibi küçük yerde (Velmor'unki: `sahne/orb.ts`) */
+/** Seçilen görünüşün yüzü; reaktörde yoktur. `small`: Ultron yüzen küre gibi küçük yerde (`sahne/orb-own.ts`) */
 export function figureOf({ look, ultronColor }: Skin, small = false): Figure | undefined {
   if (look === "reactor") return undefined;
   if (look === "velmor") return new VelmorEye();
