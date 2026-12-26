@@ -29,6 +29,7 @@ import { findRoutine, matchRoutine, toAction } from "./routines";
 import { screenTitle, takeScreen } from "./screens";
 import { despair, feeling } from "./feelings";
 import { guess } from "./guess";
+import { hasKey, KEY_TYPED, keyWish, tellKey } from "./key-help";
 import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
 import { isWord } from "./lexicon";
@@ -333,6 +334,8 @@ export async function runLocal(raw: string, given: LocalContext): Promise<string
 }
 
 async function heard(raw: string, ctx: LocalContext): Promise<string | null> {
+  // Sohbete yazılan anahtar saklanmaz, yapay zekâya da gitmez.
+  if (hasKey(raw)) return KEY_TYPED[ctx.tools.store.state.settings.lang];
   // Uzun hafıza ilk sözde açılır, sonra sohbet kaydını kendisi izler.
   pastOf(ctx.tools.store);
   const text = (ctx.tools.store.state.settings.lang === "tr" && loosely(raw, ctx.now)) || raw;
@@ -947,6 +950,12 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
   };
   const manner = mannerWish(text, lang);
   if (manner) return applyManner(manner, store);
+  const key = keyWish(text, lang);
+  if (key && ctx.alone) {
+    const { text: told, next } = tellKey(key, lang);
+    (ctx.talk ??= newTalk()).offer = { kind: "do", text: next };
+    return told;
+  }
   const back = pastWish(text, lang, now);
   if (back) return hide(await tellPast(back, { store, lang, now, talk: ctx.talk, confirm: ctx.tools.confirm, sir }));
   const before = asksOwnPast(text, lang) ? fromPast(text, { store, lang, now, sir }) : null;

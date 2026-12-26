@@ -74,7 +74,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 ## Bozulmaması gerekenler
 
 - **Konuşma geçmişi yalnızca sona eklenir** (`src/core/brain.ts`). Opus 5.6, değiştirilmiş geçmişi reddeder. Sistem metni ve araç listesi konuşma boyunca sabit kalır; değişen ayarlar yeni turda bildirilir.
-- **API anahtarı** masaüstünde ana süreçte şifreli durur ve arayüze verilmez. Ayar kaydına, yedek dosyasına, loga ya da git'e yazılmaz.
+- **API anahtarı** masaüstünde ana süreçte şifreli durur ve arayüze verilmez. Ayar kaydına, yedek dosyasına, loga ya da git'e yazılmaz. Sohbete yazılan anahtar da saklanmaz ve yapay zekâya gitmez (`src/core/key-help.ts`).
 - **Modelden gelen araç girdisi güvenilmezdir:** `validate` ve `safeUrl` atlanmaz. Bilgisayarı kapatma, yeniden başlatma ve uyutma ekranda onay ister.
 - **Ekrana yazılan metin** `h()` ile metin olarak eklenir, `innerHTML` kullanılmaz.
 - **Ücretsiz kullanım esastır.** Kullanıcı projeye para harcamak istemiyor: API anahtarı isteğe bağlıdır, anahtar yokken `src/core/local.ts` komutları karşılar ve hiçbir akış anahtar istemez.

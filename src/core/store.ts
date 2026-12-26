@@ -1,3 +1,4 @@
+import { maskKeys } from "./key-help";
 import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, Layout, LogEntry, Place, Routine, SavedScreen, Settings, Todo } from "./types";
 import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
@@ -575,7 +576,7 @@ export class Store {
   }
 
   log(who: LogEntry["who"], text: string, secret = false): void {
-    this.state.log = [...this.state.log, { who, text, at: new Date().toISOString(), ...(secret && { secret: true as const }) }].slice(-LOG_LIMIT);
+    this.state.log = [...this.state.log, { who, text: maskKeys(text), at: new Date().toISOString(), ...(secret && { secret: true as const }) }].slice(-LOG_LIMIT);
     this.save();
   }
 

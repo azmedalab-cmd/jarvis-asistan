@@ -84,6 +84,19 @@ describe("ücretsiz sohbet (Groq)", () => {
     const out = toGroq({ model: "x", max_tokens: 1, messages, system: "sistem" }).messages as { role: string }[];
     expect(out.map((m) => m.role)).toEqual(["system", "user"]);
   });
+  it("dolu hafızada istek kısalırken en eski sözler düşer, son sözler ve üslup kalır", async () => {
+    const x = talk(says("Tamam."));
+    x.store.patchSettings({ about: "Okula gidiyorum. ".repeat(30) });
+    for (let i = 0; i < 40; i++) x.store.remember(`${i}. not: ${"uzun bir ayrıntı ".repeat(6)}`);
+    for (let i = 0; i < 12; i++) x.store.log(i % 2 ? "assistant" : "user", `${i}. söz, ${"biraz uzunca ".repeat(8)}`);
+    await x.ask("devam edelim");
+    const system = x.sent[0].messages[0].content as string;
+    expect(system.length).toBeLessThan(6200);
+    expect(system).toContain("11. söz");
+    expect(system).toContain("39. not");
+    expect(system).not.toContain("] 0. not");
+    expect(system).toContain("Kişiliğin");
+  });
   it("anahtar başından tanınır ve yalnızca Groq'a gönderilir", async () => {
     expect([isGroqKey("gsk_abc"), isGroqKey("sk-ant-abc")]).toEqual([true, false]);
     const get = vi.fn(async () => fails(401)) as unknown as typeof fetch;
