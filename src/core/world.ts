@@ -20,6 +20,7 @@ export const WORLD_HOSTS = [
   "tr.wikipedia.org",
   "de.wikipedia.org",
   "en.wikipedia.org",
+  "www.wikidata.org",
   "api.frankfurter.dev",
 ];
 

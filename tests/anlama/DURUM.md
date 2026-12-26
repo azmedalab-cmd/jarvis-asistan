@@ -75,3 +75,20 @@ Uygulamada denendi (güvenli kopya, yazarak, kamera kapalı): spor, oyun, boyama
 | Tuzak: iş yapılan ya da boşuna sorulan (80) | 5 | 1 | 0 |
 
 Gerçek kullanıma en yakın sayı "ilk karşılaşma" sütunudur; düzeltmelerden sonra yeni bir tarafsız liste denenmedi. Sözler `yazim.json` içindedir, `tests/yazim.test.ts` her koşuda üçte birini, `YAZIM=tam` ile hepsini dener.
+
+## 4. tur: bilgi (26 Aralık 2026)
+
+560 soru, üç dilde (`sinav.json`); kodu görmeyen yazdı. Kaynak sırası: hesap, birim ve tarih; internetsiz paket; Vikiveri; Vikipedi. Puanlayıcı (`sinav-olc.ts`) cevapta beklenen sözü arar, cevabın tamamını okumaz.
+
+| Açılmamış 176 soru, ilk karşılaşma | Doğru | Bilmiyorum | Yanlış |
+|---|---|---|---|
+| Türkçe (90) | 65 | 18 | 7 |
+| Almanca (43) | 28 | 9 | 6 |
+| İngilizce (43) | 25 | 13 | 5 |
+| Toplam | 118 (%67) | 40 (%23) | 18 (%10) |
+
+18 yanlış tek tek okundu: 4'ü doğru cevaptı, puanlayıcının sözü dardı ("İsviçre frangı" için "frank" bekliyordu). 11'i soruyu karşılamıyordu: tanım ya da konuyla ilgili başka bir cümle. 3'ü yanlış bilgiydi (Usedom, Kaiserreich 1815, Walter Frosch).
+
+Bu liste görüldükten sonra cümle seçimi sıkılaştırıldı ve eksik sorular pakete eklendi; bundan sonra aynı listeyle alınan sonuç kör değildir: 155 doğru, 15 bilmiyorum, 6 yanlış; kalan yanlışlarda yanlış bilgi yoktur (dördü puanlayıcının dar sözü). Eski kod, geliştirme listesinin 104 sorusunda 29 doğru, 67 bilmiyorum, 8 yanlış almıştı; iki liste farklı olduğu için sayılar doğrudan karşılaştırılamaz.
+
+Paket 237 KB metindir, elle yazılmıştır, hiçbir yerden indirilmemiştir.

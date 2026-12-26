@@ -57,7 +57,7 @@ export const ANA: Record<string, Soz[]> = {
   "bilgi soruları": [
     s("Türkiye'nin başkenti neresi", /Ankara/),
     s("fransanın başkenti neresi", /Paris/),
-    s("everest kaç metre", /8\.848/),
+    s("everest kaç metre", /8\.84[89]/),
     s("fransanın nüfusu kaç", /68 milyon/),
     s("istanbulu kim fethetti", /Mehmed|Fatih/),
     s("telefonu kim icat etti", /Bell/),

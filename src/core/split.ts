@@ -58,7 +58,7 @@ export function clauses(text: string): string[] {
     if (x === "once" && !now.length) continue;
     const token = tokens[i]!;
     // "7. sınıf", "19.30" ve "Dr." cümle sonu değildir.
-    const ends = /[,;]$/.test(token) || (/[!?…]$/.test(token) || (/\.$/.test(token) && !/^\d+\.$/.test(token) && token.length > 4));
+    const ends = /[,;]$/.test(token) || (/[!?…]$/.test(token) || (/\.$/.test(token) && !/^(?:\d+|prof|doç|yrd|mrs|bkz)\.$/i.test(token) && token.length > 4));
     now.push(ends ? token.replace(/[,;.!…]+$/, "") : token);
     if (ends) cut();
   }

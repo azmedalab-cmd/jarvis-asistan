@@ -518,7 +518,7 @@ export function clarify(text: string, c: ChatContext): string {
   }
 
   const act = /^(.+?) (?:uygulamasini |oyununu |programini )?(ac|kapat|baslat|calistir|indir|kaldir|kilitle|yak|sondur|as)$/.exec(core);
-  if (HOME.test(core) && (act || /\b(ac|kapat|yak|sondur|kis|calistir|kilitle|temizle)\w*\b/.test(core))) {
+  if (HOME.test(core) && (act || /\b(?!yakla|yakin|acikla|acik\b|kisa|kisi|kisin)(ac|kapat|yak|sondur|kis|calistir|kilitle|temizle)\w*\b/.test(core))) {
     const at = said.split(/\s+/).findIndex((x) => HOME.test(fold(x)));
     const thing = said.split(/\s+/).slice(0, at + 1).filter((x) => !EMPTY.test(fold(x))).join(" ");
     return ask(`Evdeki eşyalara bağlı değilim, bu yüzden “${thing}” kısmını yapamam. Bilgisayardaki uygulamaları, sesi ve parlaklığı yönetebilirim`);
@@ -542,7 +542,7 @@ export function clarify(text: string, c: ChatContext): string {
   if (/\?\s*$/.test(text) || /\b(ne|nedir|kim|kimdir|nerede|neresi|kac|nasil|neden|niye|nicin|hangi|hangisi|ne zaman|mi|mu|midir)\b/.test(exclaimed(t))) {
     if (/\b(sence|bence)\b/.test(t)) return ask("Bu konuda sağlam bir fikrim yok, uydurmak da istemem. Siz ne düşünüyorsunuz?", TELL);
     if (/\b(yapayim mi|yapmali miyim|edeyim mi|gideyim mi|alayim mi)\b/.test(t)) return ask("Karar sizin; ben olsam en iyi ve en kötü ihtimali yan yana yazardım. Sizi en çok düşündüren ne?", TELL);
-    return search("Bunun cevabını bilmiyorum, uydurmak da istemem. İnternette arayayım mı?");
+    return search(talk.looked ? "Bunun cevabını bilmiyorum. Vikipedi ile Vikiveri'ye baktım, kesin bir şey bulamadım; uydurmak da istemem. İnternette arayayım mı?" : "Bunun cevabını bilmiyorum, uydurmak da istemem. İnternette arayayım mı?");
   }
   if (core.split(" ").length === 1 && core.length >= 3) {
     talk.expects = undefined;

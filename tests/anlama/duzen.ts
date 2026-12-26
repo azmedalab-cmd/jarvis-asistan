@@ -132,7 +132,7 @@ export interface Olan {
   info: string[];
 }
 
-export async function soyle(say: string[], lang: Lang = "tr"): Promise<Olan> {
+export async function soyle(say: string[], lang: Lang = "tr", get = internet): Promise<Olan> {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   const random = vi.spyOn(Math, "random").mockReturnValue(0.01);
   try {
@@ -159,7 +159,7 @@ export async function soyle(say: string[], lang: Lang = "tr"): Promise<Olan> {
         if (a.type !== "snapshot" && a.type !== "device_state") acts.push(a.type === "open_app" || a.type === "close_app" ? `${a.type}:${a.name}${"url" in a && a.url ? `>${a.url}` : ""}` : a.type === "open_url" ? `open_url:${decodeURIComponent(a.url)}` : a.type === "status" ? "status" : `${a.type}:${"value" in a ? a.value : ""}`);
         return { ok: true, message: a.type === "volume" ? `Ses düzeyi ${a.value}` : a.type === "snapshot" ? "" : a.type === "status" ? "Pil yüzde 80." : "Tamam" };
       },
-      get: internet,
+      get,
     } as unknown as Platform;
     const jarvis = new Assistant(store, platform, ui);
     await jarvis.loadApps();

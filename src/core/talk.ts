@@ -2,6 +2,7 @@ import { toYou } from "./about";
 import { findApp, isBrowser } from "./apps";
 import { askRiddle, chat, pick, serious, tellFact, type Expect } from "./chat";
 import { keyOf } from "./facts";
+import type { Known } from "./know";
 import { fold } from "./text";
 import type { Routine, Step } from "./types";
 
@@ -24,6 +25,10 @@ export interface Talk {
   wantsTime?: boolean;
   /** Zamanı söylenmeden hatırlatma istendi: neyin hatırlatılacağı */
   remind?: string;
+  /** Son bilgi cevabı: "daha fazla anlat", "özetle" */
+  known?: Known;
+  /** Son soru için internette Vikipedi ve Vikiveri'ye bakıldı mı? */
+  looked?: boolean;
   /** Bu oturumda söylenenler tekrar edilmesin. */
   used: Set<string>;
 }
@@ -407,7 +412,7 @@ export async function smallTalk(text: string, c: TalkContext): Promise<string | 
   }
   // "En sevdiğin yemek ne?" öneri değil, Velmor'a sorulan bir sorudur.
   const topic = /\ben (cok )?sevdigin\b|\bhediye\w*\b/.test(t) ? undefined : TOPICS.find(([re]) => re.test(t))?.[1];
-  if (topic && (topic === "activity" || ASKS.test(t)) && !/\b(nedir|kimdir|kac|nasil|neden|niye|kim)\b/.test(t)) return suggest(topic);
+  if (topic && (topic === "activity" || ASKS.test(t)) && !/\b(nedir|kimdir|kac|nasil|neden|niye|kim|kimin|adi|ismi|nerede|ne zaman|en unlu|hangi (?:yil|ulke|sehir|takim|grup|yuzyil|donem|dil)\w*)\b/.test(t)) return suggest(topic);
 
   const writing = /\b(yaz\w*|mesaj\w*|soz\w*|anlat\w*|oku\w*|soyle\w*|hazirla\w*)\b/.test(t) && TEXTS.find(([re]) => re.test(t))?.[1];
   if (writing) {

@@ -91,20 +91,23 @@ describe("önceki soruyu aklında tutma", () => {
     [["Dolar kaç TL?", "100 dolar?"], "100 dolar 4.000 lira ediyor, efendim."],
     [["100 dolar kaç TL?", "Kaç euro?"], "100 dolar 4.000 euro ediyor, efendim."],
     [["Dolar kaç TL?", "Peki 50?"], "50 dolar 2.000 lira ediyor, efendim."],
-    [["Atatürk kimdir?", "Ne zaman doğdu?"], "Mustafa Kemal Atatürk, 1881 doğumlu."],
-    [["Atatürk kimdir?", "O ne zaman öldü?"], "Mustafa Kemal Atatürk 10 Kasım 1938 tarihinde vefat etti."],
-    [["Atatürk kimdir?", "Ne zaman doğdu?", "Nerede doğdu?"], "Mustafa Kemal Atatürk, doğum yeri: Selanik."],
+    [["Atatürk kimdir?", "Ne zaman doğdu?"], "Mustafa Kemal Atatürk, 1881 yılında Selanik'te doğdu."],
+    [["Atatürk kimdir?", "O ne zaman öldü?"], "Mustafa Kemal Atatürk, 10 Kasım 1938 tarihinde öldü."],
+    [["Atatürk kimdir?", "Ne zaman doğdu?", "Nerede doğdu?"], "Mustafa Kemal Atatürk Selanik'te doğdu (1881)."],
     [["Atatürk kimdir?", "Kaç yaşında öldü?", "Peki Einstein?"], "einstein 18 Nisan 1955 tarihinde, 76 yaşındayken vefat etti."],
-    [["Ne zaman doğdum?", "Atatürk kimdir?", "ne zaman doğdu"], "Mustafa Kemal Atatürk, 1881 doğumlu."],
+    [["Ne zaman doğdum?", "Atatürk kimdir?", "ne zaman doğdu"], "Mustafa Kemal Atatürk, 1881 yılında Selanik'te doğdu."],
   ])("hesap, döviz ve bilgi: %s", async (q, a) => expect(await setup().ask(...q)).toBe(a));
 
   it("konunun devamını anlatır, söylediğini yinelemez", async () => {
     const x = setup();
     const first = (await x.ask("Kara delik nedir?"))!;
     const more = (await x.ask("Daha fazla anlat"))!;
-    expect(first).toContain("gök cismidir");
-    expect(more).toContain("Işık bile");
-    expect(more).not.toContain("gök cismidir");
+    const rest = (await x.ask("Devam et"))!;
+    expect(first).toContain("Kara delik");
+    expect(more).toContain("gök cismidir");
+    expect(rest).toContain("Işık bile");
+    expect(rest).not.toContain("gök cismidir");
+    expect(await x.ask("Daha fazla anlat")).toContain("internette arayayım mı");
   });
 
   it("hava ve haberde günü, yeri ve konuyu değiştirir", async () => {

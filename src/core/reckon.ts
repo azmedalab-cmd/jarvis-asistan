@@ -6,7 +6,7 @@ import { fold } from "./text";
 
 // ---- Hesap ----
 
-const NOISE = /^(kac|kactir|eder|yapar|ediyor|yapiyor|ne|sonucu|sonuc|hesapla|hesaplar|misin|esittir|esit|peki|acaba|was|ist|what|is|what's|durch)$/;
+const NOISE = /^(kac|kadar|kactir|eder|yapar|ediyor|yapiyor|ne|sonucu|sonuc|hesapla|hesaplar|misin|esittir|esit|peki|acaba|was|ist|what|is|what's|durch)$/;
 const PRODUCT: Record<string, (a: number, b: number) => number> = {
   carpi: (a, b) => a * b, kere: (a, b) => a * b, defa: (a, b) => a * b, bolu: (a, b) => a / b,
   mal: (a, b) => a * b, times: (a, b) => a * b, geteilt: (a, b) => a / b,
