@@ -1,9 +1,12 @@
 /// <reference lib="webworker" />
-import { AutoModel, Tensor, WeSpeakerFeatureExtractor, env, pipeline } from "@huggingface/transformers";
+import { Tensor, WeSpeakerFeatureExtractor, env, pipeline } from "@huggingface/transformers";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
+import * as calmOrt from "onnxruntime-web/wasm";
+import calmMjs from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
+import calmWasm from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import * as ort from "onnxruntime-web/webgpu";
-import type { AutomaticSpeechRecognitionPipeline, PreTrainedModel } from "@huggingface/transformers";
+import type { AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
 import { cached } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
 import { KULAK, Kulak, type Encoded } from "./kulak";
@@ -44,7 +47,7 @@ export type SttOut =
 
 const post = (m: SttOut) => self.postMessage(m);
 
-let vad: PreTrainedModel | undefined;
+let vad: ort.InferenceSession | undefined;
 let asr: AutomaticSpeechRecognitionPipeline | undefined;
 let kulak: Kulak | undefined;
 let language = "turkish";
@@ -54,21 +57,45 @@ let last: Encoded | null = null;
 let sentence = 0;
 let lastAudio: Float32Array | undefined;
 let patient = false;
-let state: Tensor | undefined;
-const rate = new Tensor("int64", BigInt64Array.from([BigInt(SAMPLE_RATE)]), []);
+let state: ort.Tensor;
+const rate = new ort.Tensor("int64", BigInt64Array.from([BigInt(SAMPLE_RATE)]), []);
 const vadInput = new VadInput();
 const gate = new Gate();
 const segmenter = new Segmenter(() => post({ type: "speech" }));
 
 function resetVad(): void {
-  state = new Tensor("float32", new Float32Array(2 * 1 * 128), [2, 1, 128]);
+  state = new ort.Tensor("float32", new Float32Array(2 * 1 * 128), [2, 1, 128]);
   segmenter.reset();
   vadInput.reset();
   gate.reset();
 }
 
 let device: Device = "wasm";
-let openOn: (on: Device) => Promise<AutomaticSpeechRecognitionPipeline>;
+let openOn: (on: Way) => Promise<AutomaticSpeechRecognitionPipeline>;
+
+/** split: sesi ekran kartı dinler, yazıya işlemci çevirir */
+type Way = Device | "split";
+const WAYS = {
+  webgpu: { dtype: { encoder_model: "fp16", decoder_model_merged: "q4" }, device: "webgpu" },
+  split: { dtype: { encoder_model: "fp16", decoder_model_merged: "q8" }, device: { encoder_model: "webgpu", decoder_model_merged: "wasm" } },
+  wasm: { dtype: { encoder_model: "q8", decoder_model_merged: "q8" }, device: "wasm" },
+} as const;
+/** Ekran kartını kullanan yolların dosyaları ve boyutları (bayt); indirme çubuğu toplamı baştan bilsin. */
+const WHISPER_FILES: Record<Exclude<SttModel, "kulak">, Record<Exclude<Way, "wasm">, Record<string, number>>> = {
+  "whisper-small": {
+    webgpu: { encoder_model_fp16: 176_607_756, decoder_model_merged_q4: 233_149_327 },
+    split: { encoder_model_fp16: 176_607_756, decoder_model_merged_quantized: 156_750_845 },
+  },
+  "whisper-base": {
+    webgpu: { encoder_model_fp16: 41_332_612, decoder_model_merged_q4: 123_602_419 },
+    split: { encoder_model_fp16: 41_332_612, decoder_model_merged_quantized: 53_693_315 },
+  },
+};
+/**
+ * Tarayıcı belleği yuvarlayarak söyler; 8, on küsur GB'a kadar olan bilgisayardır. 10 GB'lı, kartı belleği paylaşan
+ * bilgisayarda Whisper bütünüyle kartta çalışınca Velmor 2,5 GB'ı, bölününce 1,5 GB'ı buluyor; cümle ~1 sn geç çözülür.
+ */
+const LITTLE_MEMORY = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 8;
 
 async function load(model: SttModel): Promise<void> {
   env.allowLocalModels = false;
@@ -80,8 +107,9 @@ async function load(model: SttModel): Promise<void> {
   // Türkçe model küçüktür: işlemcide hızlı çalışır, oyun ya da video ekran kartını doldurunca da yavaşlamaz.
   const turkish = model === "kulak";
   device = turkish ? "wasm" : await bestDevice();
-  // Konuşma algılama durmadan çalışır ve parçacıklar işler arasında boşta döner: tanıma ekran kartındaysa tek parçacık yeter.
-  wasm.numThreads = device === "wasm" && !turkish ? CORES : 1;
+  let way: Way = device === "wasm" ? "wasm" : LITTLE_MEMORY ? "split" : "webgpu";
+  // Tanımanın hepsi ekran kartındaysa tek parçacık yeter.
+  wasm.numThreads = way === "webgpu" || turkish ? 1 : CORES;
 
   const files = new Map<string, { loaded: number; total: number }>();
   const progress_callback = (p: any) => {
@@ -96,12 +124,7 @@ async function load(model: SttModel): Promise<void> {
     post({ type: "progress", loaded, total });
   };
 
-  vad ??= await AutoModel.from_pretrained("onnx-community/silero-vad", {
-    config: { model_type: "custom" } as any,
-    dtype: "fp32",
-    device: "wasm",
-    progress_callback,
-  });
+  vad ??= await openVad(wasm.numThreads > 1);
   await asr?.dispose();
   asr = undefined;
   await kulak?.release();
@@ -111,53 +134,64 @@ async function load(model: SttModel): Promise<void> {
     return resetVad();
   }
 
-  openOn = async (on: Device) => {
-    const gpu = on === "webgpu";
-    const parts = gpu && !TRY.includes("eski") ? await whisperParts(model, progress_callback) : undefined;
-    const mode = TRY.find((x) => ["disabled", "lazyRelease", "simple", "bucket"].includes(x)) as "lazyRelease" | undefined;
+  openOn = async (on: Way) => {
+    const { dtype, device: place } = WAYS[on];
+    const parts = on === "wasm" ? undefined : await whisperParts(model, on, progress_callback);
     if (parts) Object.assign(env, { useCustomCache: true, customCache: parts.cache });
     try {
       const p = (await pipeline("automatic-speech-recognition", `onnx-community/${model}`, {
-        dtype: gpu ? { encoder_model: "fp16", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" },
-        device: on,
+        dtype,
+        device: place as Device,
         progress_callback,
-        session_options: gpu ? { externalData: parts?.weights, executionProviders: [{ name: "webgpu", ...(mode && { storageBufferCacheMode: mode }) }] } : {},
+        session_options: { ...REST, ...(parts && { externalData: parts.weights }) },
       })) as AutomaticSpeechRecognitionPipeline;
       // Isınma: ilk çalıştırma birkaç saniye sürer, bunu kullanıcının ilk cümlesi beklemesin.
       await decode(p, new Float32Array(SAMPLE_RATE));
       return p;
     } finally {
+      parts?.drop();
       Object.assign(env, { useCustomCache: false, customCache: null });
     }
   };
-  if (device === "webgpu") {
-    asr = await openOn("webgpu").catch((e) => {
-      console.warn("Ses tanıma ekran kartında açılamadı, işlemciye geçiliyor:", e);
+  // Bölünmüş yolun dosyası eski sürümden gelen kullanıcıda yoktur; internetsizken elindeki dosyalarla dinleme sürsün.
+  for (; way !== "wasm" && !asr; way = way === "split" ? "webgpu" : "wasm") {
+    asr = await openOn(way).catch((e) => {
+      console.warn("Ses tanıma bu yolla açılamadı, sıradaki deneniyor:", way, e);
       files.clear();
-      device = "wasm";
       return undefined;
     });
   }
+  if (!asr) device = "wasm";
   asr ??= await openOn("wasm");
   resetVad();
 }
 
-/** Deneme: hangi yolun ölçüleceği işçinin adından gelir. */
-const TRY = self.name.split(",");
+/**
+ * Kütüphanenin parçacıkları iş bitince uyumaz, sıradaki işi boşta dönerek bekler. Konuşma algılama durmadan çalıştığı için
+ * odada ses varken üç çekirdek boşuna doluyordu. Çözüm ikisi birden: tanıma işini bitirince parçacıklar durdurulur (`REST`),
+ * algılama da kütüphanenin tek parçacıklı ayrı kopyasında, kendi dosyasıyla açılır (`openVad`). Biri tek başına yetmiyor.
+ */
+const REST = { extra: { session: { force_spinning_stop: "1" } } };
+
+async function openVad(apart: boolean): Promise<ort.InferenceSession> {
+  const own = apart ? (calmOrt as unknown as typeof ort) : ort;
+  if (apart) Object.assign(own.env.wasm, { numThreads: 1, wasmPaths: { mjs: new URL(calmMjs, self.location.href).href, wasm: new URL(calmWasm, self.location.href).href } });
+  return own.InferenceSession.create(await cached(LIBRARY_CACHE, VAD_URL), { executionProviders: ["wasm"], ...REST });
+}
+
+const VAD_URL = "https://huggingface.co/onnx-community/silero-vad/resolve/main/onnx/model.onnx";
 
 /** Kütüphanenin model dosyalarını sakladığı önbellek; aynı ad kalmalı ki indirilmiş model yeniden inmesin. */
 const LIBRARY_CACHE = "transformers-cache";
-/** Ekran kartında çalışan dosyalar ve boyutları (bayt); indirme çubuğu toplamı baştan bilsin. */
-const WHISPER_FILES: Record<Exclude<SttModel, "kulak">, Record<string, number>> = {
-  "whisper-small": { encoder_model_fp16: 176_607_756, decoder_model_merged_q4: 233_149_327 },
-  "whisper-base": { encoder_model_fp16: 41_332_612, decoder_model_merged_q4: 123_602_419 },
-};
 
-/** Whisper'ın ağırlıklarını modelden ayırır (`onnx.ts`); kütüphane küçük modeli `cache` içinden alır, ağırlıklar doğrudan ekran kartına gider. */
-async function whisperParts(model: Exclude<SttModel, "kulak">, progress: (p: unknown) => void) {
+/**
+ * Whisper'ın ağırlıklarını modelden ayırır (`onnx.ts`): kütüphane yalnızca küçük modeli kendi belleğine alır, ağırlıklar
+ * verildiği yerden yüklenir. `drop` buradaki kopyayı bırakır; bırakılmazsa yüzlerce MB dinleme boyunca durur.
+ */
+async function whisperParts(model: Exclude<SttModel, "kulak">, way: Exclude<Way, "wasm">, progress: (p: unknown) => void) {
   const small = new Map<string, Uint8Array>();
   const weights: { path: string; data: Uint8Array }[] = [];
-  for (const [name, total] of Object.entries(WHISPER_FILES[model])) {
+  for (const [name, total] of Object.entries(WHISPER_FILES[model][way])) {
     const url = `https://huggingface.co/onnx-community/${model}/resolve/main/onnx/${name}.onnx`;
     let loaded = 0;
     const bytes = await cached(LIBRARY_CACHE, url, (n) => progress({ status: "progress", file: name, loaded: (loaded += n), total }));
@@ -171,6 +205,10 @@ async function whisperParts(model: Exclude<SttModel, "kulak">, progress: (p: unk
     cache: {
       match: async (key: string) => (small.has(key) ? new Response(small.get(key) as BodyInit) : cache.match(key)),
       put: (key: string, res: Response) => cache.put(key, res),
+    },
+    drop() {
+      for (const w of weights) w.data = new Uint8Array();
+      small.clear();
     },
   };
 }
@@ -301,11 +339,12 @@ async function handle(m: SttIn): Promise<void> {
 /** Bir ses parçasına bakar; cümle bittiyse yazıya çevirir. */
 async function listen(chunk: Float32Array): Promise<void> {
   const samples = vadInput.next(chunk);
-  const input = new Tensor("float32", samples, [1, samples.length]);
-  const { stateN, output } = await (vad as any)({ input, sr: rate, state });
-  state = stateN;
-  gate.heard(chunk, output.data[0]);
-  const audio = segmenter.push(chunk, output.data[0]);
+  const input = new ort.Tensor("float32", samples, [1, samples.length]);
+  const { stateN, output } = await vad!.run({ input, sr: rate, state });
+  state = stateN!;
+  const speech = (output!.data as Float32Array)[0]!;
+  gate.heard(chunk, speech);
+  const audio = segmenter.push(chunk, speech);
   const t = performance.now();
   if (!audio) {
     // Türkçe model saniyenin çok altında çözer: konuşma durunca bak, cümle bitmişse hemen cevapla, bitmemişse sözünü kesme.

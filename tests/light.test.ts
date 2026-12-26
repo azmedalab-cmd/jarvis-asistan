@@ -27,6 +27,12 @@ describe("model ağırlıklarını ayırma", () => {
     expect(splitWeights(model).model).toEqual(model);
   });
 
+  it("aynı anda açılan iki modelin ağırlıkları kendi adını taşır", () => {
+    const text = new TextDecoder("latin1").decode(splitWeights(file, "encoder_model_fp16").model);
+    expect(text).toContain("encoder_model_fp16");
+    expect(text).not.toContain(WEIGHTS);
+  });
+
   it("yarım dosyayı kabul etmez", () => expect(() => splitWeights(file.subarray(0, 900))).toThrow());
 });
 

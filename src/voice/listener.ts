@@ -72,8 +72,10 @@ export class WhisperEngine {
 
   load(model: SttModel, onProgress: (ratio: number) => void): Promise<void> {
     if (this.model === model && this.loading) return this.loading;
+    // Kütüphanenin belleği küçülmez: dil değişince eski modelin yeri ancak işçiyle birlikte geri gelir.
+    this.unload();
     this.model = model;
-    this.worker ??= new Worker(new URL("./stt.worker.ts", import.meta.url), { type: "module" });
+    this.worker = new Worker(new URL("./stt.worker.ts", import.meta.url), { type: "module" });
     const worker = this.worker;
     this.loading = new Promise<void>((resolve, reject) => {
       worker.onmessage = (e: MessageEvent<SttOut>) => {
