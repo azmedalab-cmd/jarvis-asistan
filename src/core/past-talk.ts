@@ -20,6 +20,7 @@ export type PastWish =
   | { ask: "show" }
   | { ask: "erase"; what: "all" | "last" | Span | string }
   | { ask: "keep"; on: boolean }
+  | { ask: "days"; days: number }
   | { ask: "share"; on: boolean };
 
 const LEFT: Record<Lang, RegExp> = {
@@ -41,12 +42,27 @@ const MODEL = "(?:yapay zekaya|yapay zeka'ya|claude'?a|claude'?ye|groq'?a|groq'?
 /** Baştaki ve sondaki ekleri atar: "fizik sınavı hakkında" → "fizik sınavı" */
 const bare = (s: string) => s.replace(/^(?:sana|bana|seninle|biz|ben|sen|en son|daha once|gecen|peki|acaba) /g, "").replace(/ (?:hakkinda|ile ilgili|konusunda|konusu|uzerine|icin)$/, "").replace(/^(?:sana|seninle|biz|ben) /, "").trim();
 
+const COUNT: Record<string, number> = { bir: 1, iki: 2, uc: 3, dort: 4, alti: 6, ein: 1, eine: 1, einen: 1, zwei: 2, drei: 3, sechs: 6, a: 1, one: 1, two: 2, three: 3, six: 6 };
+const unitDays = (u: string) => (/^(?:gun|tag|day)/.test(u) ? 1 : /^(?:hafta|woche|week)/.test(u) ? 7 : /^(?:ay|monat|month)/.test(u) ? 30 : 365);
+/** "Konuşmaları 30 gün sakla", "behalte unsere Gespräche ein Jahr"; süresiz için 0 */
+function daysIn(t: string, lang: Lang): number | null {
+  const span = by(lang, "(\\d+|bir|iki|uc|dort|alti) (gun|hafta|ay|yil)", "(\\d+|eine?n?|zwei|drei|sechs) (tage?|wochen?|monate?|jahre?)", "(\\d+|a|one|two|three|six) (days?|weeks?|months?|years?)");
+  const m = new RegExp(by(lang,
+    `^${PAST} (?:(?:en (?:cok|fazla) )?${span}(?: boyunca)?|(hep|suresiz|sonsuza kadar|sinirsiz)) (?:sakla|tut)(?:yin|r misin)?$`,
+    `^(?:speicher\\w*|behalte) (?:unsere |meine |die )?(?:gesprache|chats) (?:(?:hochstens |nur )?${span}(?: lang)?|(fur immer|unbegrenzt|dauerhaft))$`,
+    `^(?:keep|save|store) (?:our |my |the )?(?:conversations|chats|history|chat history) (?:for )?(?:(?:up to |only )?${span}|(forever|for good|indefinitely))$`)).exec(t);
+  if (!m) return null;
+  return m[3] ? 0 : (COUNT[m[1]!] ?? Number(m[1])) * unitDays(m[2]!);
+}
+
 export function pastWish(text: string, lang: Lang, now: Date): PastWish | null {
   const t = fold(text).replace(/^(?:velmor|jarvis) | (?:velmor|jarvis|efendim|lutfen|bitte|please|acaba|sir)$/g, "").trim();
   if (LEFT[lang].test(t)) return { ask: "left" };
   if (GO[lang].test(t)) return { ask: "go" };
   // Az önceki söz ve "beni hatırlıyor musun" bu konuşmaya aittir (`follow.ts`, `chat.ts`).
   if (/^(?:az once|az evvel|demin|simdi|biraz once|vorhin|gerade eben|just now)\b(?!.*\b(?:sil|unut|losch\w*|vergiss|delete|erase|forget)\b)/.test(t) || /^(?:beni|bizi) (?:hala )?(?:hatirl|taniyor)/.test(t)) return null;
+  const days = daysIn(t, lang);
+  if (days !== null) return { ask: "days", days };
   const span = spanOf(t, lang, now) ?? undefined;
   const rest = span?.rest ?? t;
   let m: RegExpExecArray | null;
@@ -128,6 +144,16 @@ export async function tellPast(wish: PastWish, x: PastTools): Promise<string> {
       return wish.on
         ? `${sir(say("Bundan sonra konuştuklarımızı bu cihazda saklayacağım", "Ab jetzt speichere ich unsere Gespräche auf diesem Gerät", "From now on I will keep our conversations on this device"))}`
         : `${sir(say("Bundan sonra konuştuklarımızı saklamayacağım", "Ab jetzt speichere ich unsere Gespräche nicht mehr", "I will no longer keep our conversations"))}${past.lines.length ? say(" Eskiler duruyor; silmek için “konuşma geçmişini sil” deyin.", " Die alten sind noch da; zum Löschen sagen Sie „lösche den Gesprächsverlauf“.", " The old ones are still there; say “delete the conversation history” to remove them.") : ""}`;
+    case "days": {
+      if (!wish.days) {
+        past.set({ days: 0, on: true });
+        return sir(say("Konuşmalarımızı süresiz saklıyorum; istediğinizde silebilirsiniz", "Ich behalte unsere Gespräche unbegrenzt; löschen können Sie sie jederzeit", "I will keep our conversations without a limit; you can delete them whenever you like"));
+      }
+      const old = past.expiring(wish.days, now.getTime());
+      if (old && !(await x.confirm(say(`${wish.days} günden eski ${old} söz şimdi silinsin mi? Bu geri alınamaz.`, `${old} Sätze sind älter als ${wish.days} Tage. Jetzt löschen? Das lässt sich nicht rückgängig machen.`, `${old} lines are older than ${wish.days} days. Delete them now? This cannot be undone.`)))) return sir(say("Saklama süresini değiştirmedim", "Ich habe die Dauer nicht geändert", "I did not change how long they are kept"));
+      past.set({ days: wish.days, on: true });
+      return sir(say(`Konuşmalarımızı ${wish.days} gün saklayacağım, sonra kendiliğinden silinecekler`, `Ich behalte unsere Gespräche ${wish.days} Tage, danach werden sie von selbst gelöscht`, `I will keep our conversations for ${wish.days} days, then they are deleted automatically`));
+    }
     case "share":
       past.set({ share: wish.on });
       return wish.on

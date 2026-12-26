@@ -14,9 +14,9 @@ export const hasKey = (text: string): boolean => text.search(KEY) >= 0;
 export const maskKeys = (text: string): string => text.replace(KEY, "•••");
 
 export const KEY_TYPED: Record<Lang, string> = {
-  tr: "Bu bir anahtar; sohbete yazmayın. Kaydetmedim ve kimseye göndermedim. Ayarlar, Genel bölümündeki “Kendi anahtarınız” kutusuna yapıştırın, orada saklanır.",
-  de: "Das ist ein Schlüssel; schreiben Sie ihn nicht in den Chat. Ich habe ihn weder gespeichert noch weitergegeben. Fügen Sie ihn unter Einstellungen, Allgemein, bei „Ihr eigener Schlüssel“ ein, dort wird er aufbewahrt.",
-  en: "That is a key; please do not type it into the chat. I have neither saved it nor passed it on. Paste it under Settings, General, into “Your own key”, where it is kept safely.",
+  tr: "Bu bir anahtar; sohbete yazmayın. Kaydetmedim ve kimseye göndermedim. Ayarlar, Serbest sohbet bölümündeki “Kendi anahtarınız” kutusuna yapıştırın, orada saklanır.",
+  de: "Das ist ein Schlüssel; schreiben Sie ihn nicht in den Chat. Ich habe ihn weder gespeichert noch weitergegeben. Fügen Sie ihn unter Einstellungen, Freies Gespräch, bei „Ihr eigener Schlüssel“ ein, dort wird er aufbewahrt.",
+  en: "That is a key; please do not type it into the chat. I have neither saved it nor passed it on. Paste it under Settings, Open conversation, into “Your own key”, where it is kept safely.",
 };
 
 type Wish = "how" | "need";
@@ -41,9 +41,9 @@ export function keyWish(text: string, lang: Lang): Wish | null {
 }
 
 const HOW: Record<Lang, string> = {
-  tr: "Üç adım. Bir: console.groq.com/keys sayfasında kendi hesabınızı açın; Groq 18 yaş ister. İki: “Create API Key” ile yeni bir anahtar oluşturup kopyalayın, gsk_ ile başlar. Üç: Ayarlar, Genel bölümündeki “Kendi anahtarınız” kutusuna yapıştırıp kaydedin. Ücretsiz planda kalın, ödeme bilgisi eklemeyin. Sayfayı açayım mı?",
-  de: "Drei Schritte. Erstens: Legen Sie auf console.groq.com/keys Ihr eigenes Konto an; Groq verlangt ein Alter von 18 Jahren. Zweitens: Erstellen Sie mit „Create API Key“ einen Schlüssel und kopieren Sie ihn, er beginnt mit gsk_. Drittens: Fügen Sie ihn unter Einstellungen, Allgemein, bei „Ihr eigener Schlüssel“ ein und speichern Sie. Bleiben Sie im kostenlosen Tarif und hinterlegen Sie keine Zahlungsdaten. Soll ich die Seite öffnen?",
-  en: "Three steps. One: create your own account at console.groq.com/keys; Groq requires you to be 18. Two: make a key with “Create API Key” and copy it, it starts with gsk_. Three: paste it under Settings, General, into “Your own key” and save. Stay on the free plan and do not add payment details. Shall I open the page?",
+  tr: "Üç adım. Bir: console.groq.com/keys sayfasında kendi hesabınızı açın; Groq 18 yaş ister. İki: “Create API Key” ile yeni bir anahtar oluşturup kopyalayın, gsk_ ile başlar. Üç: Ayarlar, Serbest sohbet bölümündeki “Kendi anahtarınız” kutusuna yapıştırıp kaydedin. Ücretsiz planda kalın, ödeme bilgisi eklemeyin. Sayfayı açayım mı?",
+  de: "Drei Schritte. Erstens: Legen Sie auf console.groq.com/keys Ihr eigenes Konto an; Groq verlangt ein Alter von 18 Jahren. Zweitens: Erstellen Sie mit „Create API Key“ einen Schlüssel und kopieren Sie ihn, er beginnt mit gsk_. Drittens: Fügen Sie ihn unter Einstellungen, Freies Gespräch, bei „Ihr eigener Schlüssel“ ein und speichern Sie. Bleiben Sie im kostenlosen Tarif und hinterlegen Sie keine Zahlungsdaten. Soll ich die Seite öffnen?",
+  en: "Three steps. One: create your own account at console.groq.com/keys; Groq requires you to be 18. Two: make a key with “Create API Key” and copy it, it starts with gsk_. Three: paste it under Settings, Open conversation, into “Your own key” and save. Stay on the free plan and do not add payment details. Shall I open the page?",
 };
 const NEED: Record<Lang, string> = {
   tr: "Hayır, ücretsizim ve anahtarsız çalışırım. Anahtar yalnızca her konuda serbest sohbet isterseniz gerekir; Groq'un ücretsiz bir kotası var. Nasıl alınacağını anlatayım mı?",

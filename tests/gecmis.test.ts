@@ -164,6 +164,105 @@ describe("silme", () => {
   });
 });
 
+describe("önceki konuşmalar", () => {
+  const ago = (days: number, min = 0) => new Date(Date.now() - days * 86_400_000 + min * 60_000).toISOString();
+  it("konuşmalar başlığı, tarihi ve sözleriyle en yenisinden sıralanır", () => {
+    const x = setup(WEEK);
+    const talks = x.past.talks("tr");
+    expect(talks.map((t) => t.title)).toEqual(["Fizik sınavına çalışıyorum, daha optik kaldı", "Hafta sonu Yıldızlararası filmini izleyeceğim", "Bilim projemi mikroplastikler üzerine yapmaya karar verdim"]);
+    expect(talks[0]!.lines).toHaveLength(8);
+    expect(talks[0]!.id).toBe(Date.parse(at(1, 21)));
+    expect(x.past.talks("tr", "yildizlar").map((t) => t.title)).toEqual([talks[1]!.title]);
+    expect(x.past.talks("tr", "olmayan söz")).toEqual([]);
+  });
+  it("başlık selamı ve komutu atlar, uzunsa kısalır", () => {
+    const x = setup([[at(1), "merhaba", "Merhaba."], [at(1, 20, 1), "sesi kıs", "Ses 30."], [at(1, 20, 2), "tarih ödevim için Kurtuluş Savaşı'nın cephelerini ve komutanlarını karşılaştırıyorum", "Güzel."], [at(0, 10), "sesi kıs", "Ses 20."]]);
+    const [second, first] = x.past.talks("tr");
+    expect(second!.title).toBe("Sesi kıs");
+    expect(first!.title).toMatch(/^Tarih ödevim için Kurtuluş Savaşı'nın.*…$/);
+    expect(first!.title.length).toBeLessThanOrEqual(61);
+  });
+  it("“Yeni konuşma” düğmesi araya sessizlik girmese de konuşmayı ayırır; yeniden açılınca da ayrıdır", () => {
+    const x = setup([]);
+    x.store.state.log = [{ who: "user", text: "Satranç turnuvasına hazırlanıyorum", at: ago(0, -10) }];
+    x.store.save();
+    x.store.state.log = [];
+    x.store.save();
+    x.store.state.log = [{ who: "user", text: "Akşam yemeği için tarif arıyorum", at: ago(0, -8) }];
+    x.store.save();
+    expect(x.past.talks("tr").map((t) => t.lines.length)).toEqual([1, 1]);
+    expect(new Past(new Store("desktop", x.mine), x.mine).talks("tr")).toHaveLength(2);
+  });
+  it("silinen konuşma hafızadan, sohbet kaydından ve depodan da silinir", async () => {
+    const x = setup(WEEK);
+    const [fizik] = x.past.talks("tr");
+    expect(x.past.dropTalk(fizik!.id)).toBe(8);
+    expect(x.past.dropTalk(fizik!.id)).toBe(0);
+    expect(await x.ask("nerede kalmıştık")).not.toMatch(/fizik|optik/i);
+    expect(await x.ask("sana fizik sınavından bahsetmiş miydim")).toMatch(/^Hayır/);
+    expect([...x.mine.data.values()].join()).not.toMatch(/Fizik|optik/);
+    expect(x.past.talks("tr")).toHaveLength(2);
+  });
+  it("saklama süresi dolan silinir; seçmeden önce kaç söz gideceği bilinir", () => {
+    const x = setup([[ago(40), "Eski gitar kursuma başladım", "Hayırlı olsun."], [ago(3), "Yeni kitabımı okuyorum", "İyi okumalar."]]);
+    expect(x.past.days).toBe(0);
+    expect(x.past.expiring(30)).toBe(2);
+    expect(x.past.lines).toHaveLength(4);
+    x.past.set({ days: 30 });
+    expect(x.past.lines.map((l) => l.text)).toEqual(["Yeni kitabımı okuyorum", "İyi okumalar."]);
+    expect(x.store.state.log).toHaveLength(2);
+    // Uygulama uzun süre kapalı kalsa da açılışta bakılır.
+    const again = new Past(new Store("desktop", x.mine), x.mine);
+    expect(again.days).toBe(30);
+    again.sweep(Date.now() + 40 * 86_400_000);
+    expect(again.lines).toEqual([]);
+    for (const bad of [-5, 1.5, NaN, "30"]) (x.past.set({ days: bad as number }), expect(x.past.days).toBe(0));
+  });
+  it("süre sesle değişir; eski söz silinecekse önce sorulur", async () => {
+    const x = setup([[ago(400), "Eski gitar kursuma başladım", "Hayırlı olsun."]]);
+    x.refuse();
+    expect(await x.ask("konuşmalarımızı bir yıl sakla")).toContain("değiştirmedim");
+    expect([x.past.days, x.past.lines.length]).toEqual([0, 2]);
+    const y = setup([]);
+    expect(await y.ask("konuşmaları 30 gün sakla")).toContain("30 gün");
+    expect([y.past.days, y.asked]).toEqual([30, []]);
+    await y.ask("konuşmalarımızı süresiz sakla");
+    expect(y.past.days).toBe(0);
+  });
+  it.each<[Lang, string, unknown]>([["tr", "konuşmaları 2 hafta sakla", 14], ["de", "Behalte unsere Gespräche sechs Monate", 180], ["en", "keep our conversations for 90 days", 90], ["en", "keep our conversations forever", 0]])("%s: %s", (lang, say, days) => expect(pastWish(say, lang, NOW)).toEqual({ ask: "days", days }));
+});
+
+describe("eski kayıtlar", () => {
+  it("Jarvis'in son sözleri uzun hafızaya bir kez alınır, eski kayıt bozulmaz", () => {
+    const mine = shelf();
+    const log = [{ who: "user", text: "Tarih sunumumu bitiremedim", at: at(2) }, { who: "assistant", text: "Kolay gelsin, efendim.", at: at(2, 20, 1) }, { who: "user", text: "tarihi bozuk satır", at: "dün" }];
+    mine.setItem("jarvis.state", JSON.stringify({ version: 1, savedAt: 5, onboarded: true, settings: { assistantName: "Jarvis", lang: "tr" }, memory: [{ id: "a", text: "Kedisinin adı Pamuk", at: at(9) }], log }));
+    for (let i = 0; i < 2; i++) {
+      const store = new Store("desktop", mine);
+      const past = new Past(store, mine);
+      expect(store.state.memory.map((m) => m.text)).toEqual(["Kedisinin adı Pamuk"]);
+      expect(store.state.log).toHaveLength(3);
+      expect(past.lines.map((l) => l.text)).toEqual(["Tarih sunumumu bitiremedim", "Kolay gelsin, efendim."]);
+      expect(past.talks("tr").map((t) => t.title)).toEqual(["Tarih sunumumu bitiremedim"]);
+    }
+  });
+  it("süresi ve sınırları olmayan ilk biçim, bozuk ay ve bozuk ayar da açılır", () => {
+    const mine = shelf();
+    mine.setItem("velmor.past", JSON.stringify({ on: true, share: true, months: ["2026-11", "2026-12", "çöp"], seen: Date.parse(at(1)) }));
+    mine.setItem("velmor.past.2026-12", JSON.stringify([[Date.parse(at(1)), 1, "Fizik sınavına çalışıyorum"], "bozuk", [null, 1, "x"]]));
+    mine.setItem("velmor.past.2026-11", "{bozuk");
+    const past = new Past(new Store("desktop", mine), mine);
+    expect([past.on, past.share, past.days, past.lines.length, past.talks("tr").length]).toEqual([true, true, 0, 1, 1]);
+    // Ayar bozulsa da saklanmış aylar bulunur ve yeni söz onların üstüne yazmaz.
+    mine.setItem("velmor.past", "{bozuk");
+    const store = new Store("desktop", mine);
+    const again = new Past(store, mine);
+    expect([again.on, again.share, again.lines.length]).toEqual([true, false, 1]);
+    store.log("user", "Yeni bir projeye başladım");
+    expect(new Past(new Store("desktop", mine), mine).lines.map((l) => l.text)).toEqual(["Fizik sınavına çalışıyorum", "Yeni bir projeye başladım"]);
+  });
+});
+
 describe("sözleri tanıma", () => {
   it.each<[Lang, string, string]>([
     ["tr", "Nerde kalmıştık Velmor", "left"], ["tr", "yarım kalan iş neydi", "left"], ["tr", "kaldığımız yerden devam edelim", "left"], ["tr", "geçen hafta neler konuştuk", "talked"], ["tr", "geçmişimi göster", "show"],
