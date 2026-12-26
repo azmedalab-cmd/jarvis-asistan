@@ -4,7 +4,7 @@ import { colorOfMode, MODE_COLORS, rgbOf } from "../core/mode-color";
 import type { Lang, Routine } from "../core/types";
 import { h, icon } from "../dom";
 import { t } from "../i18n";
-import { Shelf, Steps } from "./gezinme";
+import { handSeen, Shelf, Steps } from "./gezinme";
 import { litOf, PhoneEye } from "./goz";
 
 export interface TelefonDeps {
@@ -239,7 +239,7 @@ export class Telefon {
   private see(hand: StudioHand | undefined, aspect: number, at: number): void {
     const before = !!this.hand;
     this.hand = hand;
-    const move = this.steps.update(hand && { x: hand.x, y: hand.y, size: hand.size, aspect, grip: hand.grip, at, lost: hand.lost });
+    const move = this.steps.update(hand && handSeen(hand, aspect, at));
     this.lean = move.lean;
     if (before !== !!hand) this.tellCamera();
     if (move.dx || move.dy) this.move(move.dx, move.dy);

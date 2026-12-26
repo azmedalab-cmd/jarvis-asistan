@@ -1,4 +1,5 @@
 import type { Grip } from "../camera/hands";
+import { middle, type StudioHand } from "../camera/studio";
 
 /**
  * Telefonda elle gezinme: imleç yoktur, el nereye giderse seçim o yöndeki karta geçer (Apple TV'nin kumandası gibi).
@@ -17,6 +18,12 @@ export interface HandSeen {
   at: number;
   lost: boolean;
 }
+
+/**
+ * Avucun ortası alınır, tutma noktası değil: o, parmaklar birleşince parmak ucuna gider, ayrılınca avuca döner ve
+ * yavaş kamerada bu dönüş yandaki karta geçiş sanılırdı.
+ */
+export const handSeen = (hand: StudioHand, aspect: number, at: number): HandSeen => ({ ...middle(hand), size: hand.size, aspect, grip: hand.grip, at, lost: hand.lost });
 
 export interface Move {
   /** Kaç kart sağa (artı) ya da sola */
@@ -46,7 +53,7 @@ const AFTER_PINCH_MS = 220;
 const BACK_MS = 650;
 /** El görüntünün kenarına dayanınca gidecek yeri kalmaz; orada durdukça seçim yürümeyi sürdürür. */
 const EDGE = 0.13;
-const EDGE_FIRST_MS = 520;
+const EDGE_FIRST_MS = 700;
 const EDGE_NEXT_MS = 330;
 /** Tek karede en çok bu kadar kart geçilir. */
 const MOST = 2;
@@ -54,6 +61,9 @@ const MOST = 2;
 const still = (): Move => ({ dx: 0, dy: 0, lean: { x: 0, y: 0 }, press: false, back: false });
 
 export class Steps {
+  /** Elin gezdiği yol, kendi boyu cinsinden. Kare kare toplanır: el yaklaşıp uzaklaşınca yalnızca boyu değişir, yeri kaymaz. */
+  private spot = { x: 0, y: 0 };
+  private last?: { x: number; y: number } | undefined;
   /** Son geçişten bu yana elin başladığı yer */
   private from?: { x: number; y: number } | undefined;
   private since = 0;
@@ -67,7 +77,7 @@ export class Steps {
   private edge?: { side: number; next: number } | undefined;
 
   reset(): void {
-    this.from = this.edge = undefined;
+    this.from = this.edge = this.last = undefined;
     this.free = this.backed = false;
     this.grip = "none";
   }
@@ -79,8 +89,12 @@ export class Steps {
       return move;
     }
     const { at, grip } = hand;
-    // Elin yeri, kendi boyu cinsinden
-    const spot = { x: (hand.x * hand.aspect) / hand.size, y: hand.y / hand.size };
+    const last = this.last ?? hand;
+    if (!hand.lost) {
+      this.spot = { x: this.spot.x + ((hand.x - last.x) * hand.aspect) / hand.size, y: this.spot.y + (hand.y - last.y) / hand.size };
+      this.last = { x: hand.x, y: hand.y };
+    }
+    const { spot } = this;
     if (!this.from) {
       this.from = spot;
       this.since = this.gripAt = at;
@@ -127,7 +141,7 @@ export class Steps {
     if (!side) return void (this.edge = undefined);
     if (this.edge?.side !== side) return void (this.edge = { side, next: hand.at + EDGE_FIRST_MS });
     // Kenardan dönmeye başlayan el beklemeden bırakır.
-    if (x * side < -0.3) return void (this.edge.next = hand.at + EDGE_FIRST_MS);
+    if (x * side < -0.1) return void (this.edge.next = hand.at + EDGE_FIRST_MS);
     if (hand.at < this.edge.next) return;
     this.edge.next = hand.at + EDGE_NEXT_MS;
     move.dx = side;
