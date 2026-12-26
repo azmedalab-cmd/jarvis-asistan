@@ -66,6 +66,8 @@ const PAPER_WAIT_MS = 5000;
 /** Odak süresinde yüze ve farenin kullanılıp kullanılmadığına en geç bu aralıkla bakılır. */
 const FOCUS_FACE_MS = 2500;
 const FOCUS_USED_MS = 3000;
+/** El bu kadar süredir görünmüyorsa yeni model yüklenebilir: yükleme ekran kartını doldurur, havadaki eli dondurur. */
+const LOWERED_MS = 700;
 const LEAVE_MS = 20_000;
 const MEDIA_MS = 10 * 60_000;
 const SCAN_FRAMES = 3;
@@ -878,12 +880,20 @@ export class Camera {
     // Tek ele bakan model ilk el görününce hazırlanır: elini kullanmayanda 230 MB boşuna durmasın.
     for (const model of ["face", "things"] as const) {
       if (this.stage || this.lent) return;
-      const wanted = this.state === "on" && (model === "face" || this.steering);
+      while (this.state === "on" && !this.stage && !this.lowered(performance.now())) await sleep(150);
+      const wanted = this.state === "on" && !this.stage && !this.lent && (model === "face" || this.steering);
       if (wanted) await this.eyes[model].load().catch(() => {});
       // Yüklenirken ortak ekran açıldıysa ona gerekmeyen model bellekte kalmasın.
       if (this.stage && model !== "face") this.eyes[model].stop();
     }
   }
+
+  /** Havada el yok; o sırada yüklenen model kimseyi bekletmez. Atölye'de el hiç inmeyebilir, orada beklenmez. */
+  private lowered(now: number): boolean {
+    return this.studio !== undefined || now - this.handAt > LOWERED_MS;
+  }
+  /** Tek ele bakan model gerekti; el inince yüklenir. */
+  private soloWanted = false;
 
   /** Uzun süre el görünmediyse yalnızca ele gereken modeller bellekten çıkar; el görününce arkada yeniden hazırlanır. */
   private tidy(now: number): void {
@@ -1019,7 +1029,8 @@ export class Camera {
 
     if (eye.model === "hand") {
       // Uzun süre kullanılmayınca bellekten çıkmıştır; hazırlanırken el, iki ele bakan modelle izlenir.
-      if (!eye.loaded && tracked && this.steering) void eye.load().catch(() => {});
+      if (eye.loaded) this.soloWanted = false;
+      else if (this.steering && (this.soloWanted ||= tracked) && this.lowered(now)) void eye.load().catch(() => {});
       if (!solo || !this.handsOn || this.eyes.hands.busy || this.quiet < REST_MS) return [];
       if (!this.studio && now - this.handSentAt < this.hands.pause(now)) return [];
       this.handSentAt = now;
@@ -1072,7 +1083,7 @@ export class Camera {
       if (!this.steering || this.studio || (!near && this.deskKnown) || now - this.deskAt < (this.desk.length > 1 ? DESK_SURE_MS : DESK_MS)) return [];
     }
     if (!eye.loaded) {
-      void eye.load().catch(() => {});
+      if (this.scan || this.lowered(now)) void eye.load().catch(() => {});
       return [];
     }
     this.deskAt = now;
