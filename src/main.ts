@@ -511,6 +511,9 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.querySelector("dialog[open]")) assistant.interrupt();
 });
 $("open-settings").addEventListener("click", () => void settings.open());
+// Telefonda Atölye, Spor ve Oyunlar yoktur; yerlerinde modlar durur.
+$("modes-open").hidden = platform.kind === "desktop";
+$("modes-open").addEventListener("click", () => void settings.open("commands"));
 $("new-chat").addEventListener("click", () => {
   assistant.interrupt();
   assistant.brain.reset();
