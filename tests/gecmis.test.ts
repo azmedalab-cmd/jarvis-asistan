@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forModel, openWork, Past, spanOf, toldBefore, unfit, whenName, type Line } from "../src/core/past";
+import { forModel, openWork, Past, spanOf, toldBefore, unfit, whenName, type Line, saysWork } from "../src/core/past";
 import { pastWish } from "../src/core/past-talk";
 import { Brain } from "../src/core/brain";
 import { runLocal, understands } from "../src/core/local";
@@ -176,6 +176,40 @@ describe("sözleri tanıma", () => {
     expect(spanOf("salı günü ne konuştuk", "tr", NOW)).toMatchObject({ from: new Date(2026, 11, 22).getTime(), rest: "ne konustuk" });
     expect(whenName(new Date(2026, 11, 3).getTime(), "tr", NOW)).toBe("3 Aralık'ta");
     expect(whenName(new Date(2026, 11, 23, 23).getTime(), "de", NOW)).toBe("gestern");
+  });
+});
+
+describe("yarım kalan iş söylenince", () => {
+  it.each<[string]>([["Bilim projem için mikroplastikleri araştırıyorum, sunumu bitiremedim"], ["Fizik sınavına çalışıyorum"], ["ödevimin son kısmı kaldı"]])("%s: ilgili bir karşılık verir", async (say) => {
+    const x = setup([]);
+    expect(await x.ask(say)).toMatch(/aklımda|kolay gelsin|güzel iş|küçük parça/i);
+    expect(x.acts).toEqual([]);
+  });
+  it("saklama kapalıyken aklında tuttuğunu söylemez", async () => {
+    for (let i = 0; i < 6; i++) {
+      const x = setup([]);
+      x.past.set({ on: false });
+      expect(await x.ask("sunumumu bitiremedim daha")).not.toMatch(/aklımda/i);
+      expect(await x.ask("fizik sunumumu bitiremedim")).not.toMatch(/aklımda/i);
+    }
+  });
+  it("“devam edelim” başlatmayı önerir, “evet” süre tutar", async () => {
+    const x = setup(WEEK);
+    await x.ask("nerede kalmıştık");
+    expect(await x.ask("devam edelim")).toContain("süre tutayım mı");
+    await x.ask("evet");
+    expect(x.store.state.timers.length).toBe(1);
+  });
+  it("sorular ve başka sözler iş sayılmaz", () => {
+    for (const s of ["yarın kaçta kalkmam lazım", "eve gitmem lazım", "kaç saat kaldı", "maç bitti", "ne yapıyorsun"]) expect(saysWork(s, "tr"), s).toBeNull();
+    for (const s of ["ich muss los", "was fehlt noch"]) expect(saysWork(s, "de"), s).toBeNull();
+    for (const s of ["I have to go", "are you done"]) expect(saysWork(s, "en"), s).toBeNull();
+  });
+  it("selam, kişilik ve anahtar sözleri konuşulan konular arasında sayılmaz", async () => {
+    const x = setup([[at(1), "Fizik sınavına çalışıyorum ama optik kaldı", "Peki."], [at(1), "şakacı dost ol", "Tamam."], [at(1), "groq anahtarı nasıl alınır", "Üç adım."]]);
+    const said = await x.ask("dün ne konuştuk");
+    expect(said).toContain("optik");
+    expect(said).not.toMatch(/şakacı dost|groq/i);
   });
 });
 

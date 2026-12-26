@@ -1,5 +1,8 @@
-import { openWork, isAsking, keywords, lastTalk, lastTopic, pastOf, search, spanOf, toldBefore, topicsIn, whenName, type Line, type Span } from "./past";
+import { openWork, isAsking, keywords, lastTalk, lastTopic, pastOf, saysWork, search, spanOf, toldBefore, topicsIn, unfit, whenName, type Line, type Span } from "./past";
+import { address, pick } from "./chat";
 import type { Known } from "./know";
+import { keyWish } from "./key-help";
+import { mannerWish, momentOf } from "./persona";
 import type { Store } from "./store";
 import type { Talk } from "./talk";
 import { fold } from "./text";
@@ -10,6 +13,7 @@ const by = <T>(lang: Lang, tr: T, de: T, en: T): T => ({ tr, de, en })[lang];
 
 export type PastWish =
   | { ask: "left" }
+  | { ask: "go" }
   | { ask: "talked"; span?: Span; topic: string; whose: "both" | "user" | "velmor" }
   | { ask: "whether"; topic: string }
   | { ask: "when"; topic: string }
@@ -23,6 +27,12 @@ const LEFT: Record<Lang, RegExp> = {
   de: /^(?:(?:also|na|und|okay|ok|gut) )*(?:wo (?:waren|sind) wir(?: (?:stehen ?geblieben|gerade|gewesen|zuletzt))*|woran (?:haben wir|habe ich|hab ich)(?: zuletzt)? (?:gearbeitet|gesessen)|woruber haben wir zuletzt (?:gesprochen|geredet)|was (?:war|ist) noch offen|(?:machen|mach) (?:wir )?(?:da )?weiter wo wir (?:aufgehort haben|waren|stehen ?geblieben sind)|was habe ich nicht fertig (?:gemacht|bekommen))$/,
   en: /^(?:(?:so|ok|okay|now|well) )*(?:where (?:were we|did we (?:leave off|stop|get to))|what were we (?:talking about|doing|working on|discussing)(?: last(?: time)?)?|(?:let's |lets |can we )?(?:pick up|continue|carry on|go on)(?: from)? where we (?:left off|stopped)|what (?:was|is|did i leave) unfinished|what was i (?:working on|doing))$/,
 };
+/** "Nerede kalmıştık"ın ardından */
+const GO: Record<Lang, RegExp> = {
+  tr: /^(?:(?:hadi|peki|tamam|o zaman|evet) )*(?:devam edelim|surdurelim|baslayalim|oradan devam(?: edelim)?)$/,
+  de: /^(?:(?:ok|okay|gut|also|ja|dann) )*(?:machen wir (?:da )?weiter|lass uns (?:weitermachen|anfangen)|weiter geht's|fangen wir an)$/,
+  en: /^(?:(?:ok|okay|yes|well|then) )*(?:let(?:'s| us) (?:continue|carry on|go on|start|get started)|carry on)$/,
+};
 const PAST = "(?:(?:eski |onceki |butun |tum )*(?:konusma\\w*|sohbet\\w*|mesaj\\w*|yazisma\\w*|konustuk\\w*)|(?:butun |tum )?(?:konusma |sohbet )?gecmisi?(?:m|mi|miz|mizi|ni)?)";
 /** Silinecek olan bütün konuşmadır: "mesajı sil" başka bir uygulamadaki mesaj da olabilir. */
 const OURS = "(?:(?:eski |onceki |butun |tum )*(?:konusma(?:lar\\w*|m[iu]z\\w*|yi)|sohbet(?:ler\\w*|imiz\\w*|i)|mesajlasma\\w*|mesajlar[iu]m[iu]z\\w*|yazisma\\w*|konustuk\\w*)|(?:butun |tum )?(?:konusma |sohbet )?gecmisi?(?:m|mi|miz|mizi|ni)?)";
@@ -34,6 +44,7 @@ const bare = (s: string) => s.replace(/^(?:sana|bana|seninle|biz|ben|sen|en son|
 export function pastWish(text: string, lang: Lang, now: Date): PastWish | null {
   const t = fold(text).replace(/^(?:velmor|jarvis) | (?:velmor|jarvis|efendim|lutfen|bitte|please|acaba|sir)$/g, "").trim();
   if (LEFT[lang].test(t)) return { ask: "left" };
+  if (GO[lang].test(t)) return { ask: "go" };
   // Az önceki söz ve "beni hatırlıyor musun" bu konuşmaya aittir (`follow.ts`, `chat.ts`).
   if (/^(?:az once|az evvel|demin|simdi|biraz once|vorhin|gerade eben|just now)\b(?!.*\b(?:sil|unut|losch\w*|vergiss|delete|erase|forget)\b)/.test(t) || /^(?:beni|bizi) (?:hala )?(?:hatirl|taniyor)/.test(t)) return null;
   const span = spanOf(t, lang, now) ?? undefined;
@@ -43,7 +54,7 @@ export function pastWish(text: string, lang: Lang, now: Date): PastWish | null {
     if (new RegExp(`^${PAST} ${MODEL} (?:gonder|ver|goster|ilet)\\w*$|^${MODEL} ${PAST} (?:gonder|ver|goster|ilet)\\w*$`).test(t)) return { ask: "share", on: !/(?:gonderme|verme|gosterme|iletme)(?:yin)?$/.test(t) };
     if (new RegExp(`^${PAST} (?:kaydetme|saklama|tutma|hatirlama|kapat|kapa|durdur)(?:yin|r misin)?$`).test(t)) return { ask: "keep", on: false };
     if (new RegExp(`^${PAST} (?:kaydet|sakla|tut|hatirla|yeniden ac|kaydetmeye basla)$|^konusma gecmisini ac$`).test(t)) return { ask: "keep", on: true };
-    if (/^(?:benimle )?(?:son|az onceki|demin ?ki) (?:soyledigim\w*|dedigim\w*|konusma\w*|mesaj\w*|soz\w*|yazdigim\w*)(?: seyi)? (?:sil|unut)$/.test(t)) return { ask: "erase", what: "last" };
+    if (/^(?:(?:gecmisteki|sohbetteki|benimle) )?(?:son|az onceki|demin ?ki) (?:soyledigim\w*|dedigim\w*|konusma\w*|mesaj\w*|soz\w*|yazdigim\w*)(?: seyi)? (?:sil|unut)$/.test(t)) return { ask: "erase", what: "last" };
     m = new RegExp(`^(?:(.+?) )?${OURS}(?: her seyi| seyleri)? (?:sil|unut|temizle)(?:er misin)?$|^(.+?) (?:soylediklerim\\w*|dediklerim\\w*|anlattiklarim\\w*)(?: her seyi)? (?:sil|unut|temizle)$`).exec(rest);
     if (m) {
       const topic = bare(m[1] ?? m[2] ?? "").replace(/^(?:(?:butun|tum|eski|onceki) ?)+/, "");
@@ -127,14 +138,22 @@ export async function tellPast(wish: PastWish, x: PastTools): Promise<string> {
     case "show": {
       if (!past.lines.length) return sir(say("Saklanmış bir konuşma yok", "Es ist kein Gespräch gespeichert", "There is no saved conversation")) + off;
       if (past.open()) return sir(say("Konuşmalarımız burada; istediğinizi silebilirsiniz", "Hier sind unsere Gespräche; Sie können einzelne löschen", "Here are our conversations; you can delete any of them"));
-      const list = topicsIn(past.lines, { from: 0, to: Infinity }, lang, 6);
+      const list = topicsIn(past.lines, { from: 0, to: Infinity }, lang, 6, (s) => chatter(s, lang));
       return `${sir(say(`${past.lines.length} söz saklı. Son konular`, `${past.lines.length} Sätze sind gespeichert. Zuletzt`, `${past.lines.length} lines are saved. Most recent`)).replace(/\.$/, "")}: ${list.map((l) => quote(l, 70)).join(", ")}.`;
     }
+    case "go":
+      if (x.talk?.used.has(TOLD_LEFT)) {
+        x.talk.used.delete(TOLD_LEFT);
+        x.talk.offer = timer(lang);
+        return `${sir(say("Başlayalım", "Fangen wir an", "Let us begin"))} ${say("En küçük parçadan gidelim; 25 dakika süre tutayım mı?", "Nehmen wir das kleinste Stück; soll ich 25 Minuten stoppen?", "Take the smallest piece first; shall I time 25 minutes?")}`;
+      }
+      return tellPast({ ask: "left" }, x);
     case "left": {
       const talked = past.lines.filter((l) => l.at < now.getTime() + 1000);
       const work = openWork(talked, lang, now);
       const last = lastTopic(talked, lang);
       if (!work && !last) return sir(say("Yarım kalan bir iş hatırlamıyorum", "Ich erinnere mich an nichts Offenes", "I do not recall anything unfinished")) + off;
+      x.talk?.used.add(TOLD_LEFT);
       const parts: string[] = [];
       if (work) parts.push(sir(upper(say(`${when(work.at)} ${quote(work)} demiştiniz, bittiğini söylemediniz`, `${when(work.at)} sagten Sie ${quote(work)}, und dass es fertig ist, habe ich nicht gehört`, `${when(work.at)} you said ${quote(work)}, and I have not heard that it is finished`), lang)));
       if (last && last.said !== work) {
@@ -153,7 +172,7 @@ export async function tellPast(wish: PastWish, x: PastTools): Promise<string> {
       const pool = past.lines.filter((l) => l.at < now.getTime() + 1000 && (!span || (l.at >= span.from && l.at < span.to)));
       const nothing = () => sir(upper(say(`${span ? `${span.name} ` : ""}${topic ? `“${topic}” üzerine ` : ""}konuştuğumuzu hatırlamıyorum`, `${span ? `${span.name} haben wir` : "Wir haben"}${topic ? ` über „${topic}“` : ""} nicht gesprochen, soweit ich weiß`, `I do not recall us talking${topic ? ` about “${topic}”` : ""}${span ? ` ${span.name}` : ""}`), lang)) + off;
       if (!topic) {
-        const list = topicsIn(pool, { from: 0, to: Infinity }, lang);
+        const list = topicsIn(pool, { from: 0, to: Infinity }, lang, 5, (s) => chatter(s, lang));
         return list.length ? `${sir(upper(say(`${span?.name ?? "son konuşmamızda"} şunları konuştuk`, `${span?.name ?? "zuletzt"} ging es um Folgendes`, `${span?.name ?? "last time"} we talked about the following`), lang)).replace(/\.$/, "")}: ${list.map((l) => quote(l, 90)).join(", ")}.` : nothing();
       }
       const found = search(pool, topic, lang, 0.6).filter((f) => !sameAsNow(f.line, now) && (whose === "both" || (f.line.who === "user") === (whose === "user")));
@@ -177,6 +196,37 @@ export async function tellPast(wish: PastWish, x: PastTools): Promise<string> {
       return upper(sir(`${when(l.at)}, ${say("saat", "um", "at")} ${new Date(l.at).toLocaleTimeString(LOCALE[lang], { hour: "2-digit", minute: "2-digit" })}: ${quote(l)}`), lang);
     }
   }
+}
+
+const TOLD_LEFT = "geçmiş:nerede kaldık";
+const timer = (lang: Lang) => ({ kind: "do" as const, text: by(lang, "25 dakikalık sayaç kur", "stelle einen Timer auf 25 Minuten", "set a timer for 25 minutes") });
+/** Selam, kişilik ve anahtar sözleri konuşulan bir konu değildir. */
+const chatter = (text: string, lang: Lang): boolean => !!(momentOf(text, lang) || mannerWish(text, lang) || keyWish(text, lang));
+
+const WORK: Record<Lang, Record<"left" | "busy", string[]>> = {
+  tr: {
+    left: ["Aklımda tutuyorum. Hangi kısmı kaldı?", "Kalanı küçük parçalara bölelim. 25 dakika süre tutayım mı?", "Aklımda; “nerede kalmıştık” derseniz hatırlatırım"],
+    busy: ["Kolay gelsin. Nerede kaldığınızı aklımda tutuyorum", "Kolay gelsin. 25 dakika süre tutayım mı?", "Güzel iş. Takıldığınız yeri sorun, birlikte bakalım"],
+  },
+  de: {
+    left: ["Ich merke es mir. Welcher Teil fehlt noch?", "Teilen wir den Rest in kleine Stücke. Soll ich 25 Minuten stoppen?", "Ich merke es mir; fragen Sie einfach „Wo waren wir stehen geblieben?“"],
+    busy: ["Viel Erfolg. Ich merke mir, wo Sie gerade sind", "Viel Erfolg. Soll ich 25 Minuten stoppen?", "Schönes Vorhaben. Fragen Sie, wenn Sie irgendwo hängen"],
+  },
+  en: {
+    left: ["I will keep it in mind. Which part is left?", "Let us split the rest into small pieces. Shall I time 25 minutes?", "I will keep it in mind; just ask “where did we leave off?”"],
+    busy: ["Good luck with it. I will remember where you are", "Good luck with it. Shall I time 25 minutes?", "Fine work. Ask me whenever you get stuck"],
+  },
+};
+/** "Sunumu bitiremedim", "fizik sınavına çalışıyorum": karşılık verir; saklanmıyorsa aklında tuttuğunu söylemez. */
+export function noteWork(text: string, x: Pick<PastTools, "store" | "lang"> & { talk: Talk; random: () => number }): string | null {
+  const { lang, talk, store } = x;
+  const work = saysWork(text, lang);
+  if (!work) return null;
+  const keeps = pastOf(store).on && !unfit(text);
+  const said = pick(WORK[lang][work].filter((s) => keeps || !/aklımda|merke|keep it in mind|remember/i.test(s)), talk, x.random);
+  talk.offer = /25/.test(said) ? timer(lang) : undefined;
+  talk.expects = lang === "tr" && !talk.offer && /\?$/.test(said) ? { kind: "tell" } : undefined;
+  return address(said, store.state.settings.honorific);
 }
 
 /** Sorunun kendisi de kayda girebilir; az önce söylenen, eski söz sayılmaz. */
@@ -230,11 +280,11 @@ export const withReplies = (all: readonly Line[], some: readonly Line[]): Line[]
     return next?.who === "assistant" && next.at - l.at < 5 * 60_000 ? [l, next] : [l];
   });
 
-/** Kullanıcının kendi işiyle ilgili, notlarda cevabı olmayan soru: eskiden söylediği bulunursa alıntılanır. */
 /** "Hangi filmi izleyecektim", "projeyi neyle yazıyordum", "what was I going to buy": eskiden söylediğini soruyor. */
 export const asksOwnPast = (text: string, lang: Lang): boolean =>
   isAsking(text, lang) && by(lang, /\b\w+(?:[ae]c[ae]kt[iu]m|m[iu]st[iu]m|[iu]yordum|m[ae]l[iu]yd[iu]m)\b/, /\b(?:wollte ich|hatte ich|habe ich dir|was war mein\w*)\b/, /\b(?:was i (?:going to|supposed to|\w+ing)|did i (?:say|tell|want|plan))\b/).test(fold(text));
 
+/** Kullanıcının kendi işiyle ilgili, notlarda cevabı olmayan soru: eskiden söylediği bulunursa alıntılanır. */
 export function fromPast(text: string, x: Pick<PastTools, "store" | "lang" | "now" | "sir">): string | null {
   if (!isAsking(text, x.lang)) return null;
   const l = toldBefore(pastOf(x.store).lines.filter((y) => !sameAsNow(y, x.now)), text, x.lang);

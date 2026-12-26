@@ -331,7 +331,7 @@ export const LINES: Record<Lang, Record<Voice, Record<Moment, string[]>>> = {
         Glückwunsch! Was kommt als Nächstes?
         Großartig! Merken Sie sich das für schwere Tage`,
       study: `Los! Handy weg, 25 Minuten nur ein Thema. Soll ich die Zeit stoppen?
-        Beginnen Sie mit dem Schwersten, danach geht es bergab
+        Beginnen Sie mit dem Schwersten, danach wird es leichter
         Anfangen ist die halbe Arbeit. Schlagen Sie jetzt die erste Seite auf`,
       who: `Ich bin Velmor. Ich erinnere Sie an Ihr Ziel und gehe den Weg mit
         Velmor: Ihr Manager und, wenn nötig, der kleine Schubs
@@ -497,7 +497,7 @@ export const LINES: Record<Lang, Record<Voice, Record<Moment, string[]>>> = {
         Congratulations! What is next?
         Excellent! Write it down for the hard days`,
       study: `Go! Phone away, twenty-five minutes on one subject. Shall I keep the time?
-        Start with the hardest part, it is downhill from there
+        Start with the hardest part, it gets easier from there
         Starting is half the work. Open the first page now`,
       who: `I am Velmor. I remind you of your goal and walk the road with you
         Velmor: your manager and, when needed, the gentle push

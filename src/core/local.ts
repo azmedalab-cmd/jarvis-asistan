@@ -4,7 +4,7 @@ import { AGREED, asksFact, carried, type Known as Told, isName, isOwn, REFUSED, 
 import { aboutPerson, fromPack } from "./pack";
 import { applyManner, aside, mannerWish, rehearseManner, social } from "./persona";
 import { keywords, pastOf, rehearsePast, search } from "./past";
-import { asksOwnPast, fromPast, pastWish, resumeWith, tellPast, withReplies } from "./past-talk";
+import { asksOwnPast, fromPast, noteWork, pastWish, resumeWith, tellPast, withReplies } from "./past-talk";
 import { wantedOf } from "./relations";
 import { reckoned } from "./sums";
 import { fromWikidata } from "./wikidata";
@@ -1447,7 +1447,7 @@ async function alone(
     }
   }
   if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|^(sen |jarvis |velmor )*(ne ise|neye) yar\w*$|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir(HELP);
-  return null;
+  return noteWork(text, { store, lang: settings.lang, talk: (ctx.talk ??= newTalk()), random: ctx.random ?? Math.random });
 }
 
 /** Hafızadan ve kullanıcı açıkça istediği için Hakkımda kutusundan siler. */

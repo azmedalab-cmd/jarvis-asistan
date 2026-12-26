@@ -329,10 +329,21 @@ export function whenName(at: number, lang: Lang, now: Date): string {
 
 /** Süren ya da sonraya bırakılan iş */
 const OPEN: Record<Lang, RegExp> = {
-  tr: /\b(?:bitmedi|bitiremedim|bitirem\w*|yarim (?:kaldi|birakt\w*|biraktim)|yetismedi|yetistiremedim|devam (?:edecegim|edecegiz|ederiz|edeyim|edelim)|sonra (?:bakar\w*|hallede\w*|yapar\w*|devam\w*|bitir\w*)|(?:yarin|aksama|haftaya|sonra) (?:bitir\w*|devam\w*|tamamla\w*)|kaldigim|(?:uzerinde|uzerine|icin) calisiyor\w*|calisiyorum|hazirliyor(?:um|uz)|yaziyor(?:um|uz)|tasarliyor(?:um|uz)|gelistiriyor(?:um|uz)|ogreniyorum|yapmaya (?:calisiyor\w*|basladi\w*)|\w+meye basladi[mk]|\w+maya basladi[mk]|bitirmem (?:lazim|gerek)|yapmam (?:lazim|gerek)|\w{3,}m[ae]m (?:lazim|gerek\w*)|\w{3,}m[ae]liyim)\b/,
-  de: /\b(?:noch nicht fertig|nicht geschafft|halb fertig|mache? (?:ich )?(?:morgen|spater) weiter|spater weiter|morgen weiter|arbeite (?:gerade |noch )?an|schreibe (?:gerade |noch )?an|bereite \w+ \w* ?vor|lerne (?:gerade |noch )?(?:fur|an)|muss (?:noch|ich noch)|ich muss)\b/,
-  en: /\b(?:not (?:finished|done) yet|unfinished|half done|continue (?:tomorrow|later)|finish (?:it )?(?:tomorrow|later)|working on|writing (?:a|an|my|the)|preparing|studying for|learning (?:for|to)|still (?:have|need) to|i (?:have|need) to|haven't finished|havent finished)\b/,
+  tr: /\b(?:bitmedi|bitiremedim|bitirem\w*|yarim (?:kaldi|birakt\w*|biraktim)|yetismedi|yetistiremedim|devam (?:edecegim|edecegiz|ederiz|edeyim|edelim)|sonra (?:bakar\w*|hallede\w*|yapar\w*|devam\w*|bitir\w*)|(?:yarin|aksama|haftaya|sonra) (?:bitir\w*|devam\w*|tamamla\w*)|kaldigim|(?:uzerinde|uzerine|icin) calisiyor\w*|calisiyorum|hazirliyor(?:um|uz)|yaziyor(?:um|uz)|tasarliyor(?:um|uz)|gelistiriyor(?:um|uz)|ogreniyorum|arastiriyor(?:um|uz)|hazirlaniyor(?:um|uz)|ugrasiyor(?:um|uz)|tamamlayamadi[mk]|(?:kismi|bolumu|tarafi|sonu|ozeti|girisi|sunumu|odevi) kaldi|yapmaya (?:calisiyor\w*|basladi\w*)|\w+meye basladi[mk]|\w+maya basladi[mk]|bitirmem (?:lazim|gerek)|yapmam (?:lazim|gerek)|\w{3,}m[ae]m (?:lazim|gerek\w*)|\w{3,}m[ae]liyim)\b/,
+  de: /\b(?:noch nicht fertig|nicht fertig geworden|fehl(?:t|en) (?:mir )?noch|nicht geschafft|halb fertig|mache? (?:ich )?(?:morgen|spater) weiter|spater weiter|morgen weiter|arbeite (?:gerade |noch )?an|schreibe (?:gerade |noch )?an|bereite \w+ \w* ?vor|lerne (?:gerade |noch )?(?:fur|an)|muss (?:noch|ich noch)|ich muss)\b/,
+  en: /\b(?:not (?:finished|done) yet|unfinished|half done|continue (?:tomorrow|later)|finish (?:it )?(?:tomorrow|later)|working on|writing (?:a|an|my|the)|preparing|studying for|learning (?:for|to)|still (?:have|need) to|i (?:have|need) to|haven't finished|havent finished|(?:couldn't|could not|couldnt) finish)\b/,
 };
+/** Şu an söylenen söz yarım kalan ("left") ya da süren ("busy") bir iş mi? `OPEN`dan dardır: "gitmem lazım" iş değildir. */
+const NOW: Record<Lang, ["left" | "busy", RegExp][]> = {
+  tr: [["left", /\b(?:bitmedi|bitiremedi[mk]|tamamlayamadi[mk]|yarim (?:kaldi|birakt\w*)|yetismedi|yetistiremedi[mk]|(?:kismi|bolumu|tarafi|sonu|ozeti|girisi|sunumu|odevi) kaldi)$/], ["busy", /\b(?:calisiyorum|hazirliyorum|hazirlaniyorum|yaziyorum|tasarliyorum|gelistiriyorum|ogreniyorum|arastiriyorum|ugrasiyorum)$/]],
+  de: [["left", /\b(?:noch nicht fertig|nicht fertig geworden|nicht geschafft|halb fertig|fehl(?:t|en) (?:mir )?noch)\b/], ["busy", /\bich (?:arbeite|schreibe|lerne|recherchiere|programmiere|baue|bereite)\b/]],
+  en: [["left", /\b(?:not (?:finished|done)(?: yet)?|unfinished|half done|(?:haven't|havent|have not|couldn't|couldnt|could not) finish(?:ed)?|still (?:have|need) to)\b/], ["busy", /\bi(?:'m| am) (?:working on|writing|preparing|studying for|researching|building|learning)\b/]],
+};
+export function saysWork(text: string, lang: Lang): "left" | "busy" | null {
+  const t = fold(text);
+  if (t.split(" ").length < 3 || isAsking(text, lang) || !keywords(text, lang).length) return null;
+  return NOW[lang].find(([, re]) => re.test(t))?.[0] ?? null;
+}
 const DONE: Record<Lang, RegExp> = {
   tr: /\b(?:bitti|bitirdi[mk]|hallettim|hallettik|tamamladi[mk]|tamamlandi|vazgecti[mk]|iptal ettim|teslim ettim|cozdum|gecti bile|yaptim bitti)\b/,
   de: /\b(?:fertig geworden|ist fertig|bin fertig|erledigt|geschafft|abgegeben|aufgegeben)\b/,
@@ -372,8 +383,8 @@ export function lastTopic(lines: readonly Line[], lang: Lang): { said: Line; rep
 }
 
 /** Bir zaman aralığında konuşulan başlıca sözler, sırasıyla */
-export function topicsIn(lines: readonly Line[], span: Pick<Span, "from" | "to">, lang: Lang, most = 5): Line[] {
-  const mine = lines.filter((x) => x.who === "user" && x.at >= span.from && x.at < span.to && worth(x.text, lang));
+export function topicsIn(lines: readonly Line[], span: Pick<Span, "from" | "to">, lang: Lang, most = 5, skip: (text: string) => boolean = () => false): Line[] {
+  const mine = lines.filter((x) => x.who === "user" && x.at >= span.from && x.at < span.to && worth(x.text, lang) && !skip(x.text));
   const apart = mine.filter((x, i) => !mine.slice(0, i).some((y) => search([y], x.text, lang, 0.7).length));
   return apart.slice(-most);
 }
