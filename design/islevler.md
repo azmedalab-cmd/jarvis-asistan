@@ -85,6 +85,6 @@ Konum seçilmemişse "Kaldır" yerine arama kutusu ve "Bul" çıkar. Cihazın ke
 
 Bütün ekranlar taşındı; gerçek uygulamadan resimler `uygulama/` içinde. 40 ayarın hepsinin ekranda yeri var.
 
-Verisi hazır olmadığı için gizli duranlar: Ayarlar'da Kişilik ve Geçmiş bölümleri, Sohbet'te önceki konuşmalar, telefonda Geçmiş kapısı. Kişilik gelene kadar "Karakter" kutusu Genel'dedir.
+Kişilik ve Geçmiş, Analiz'in verisi gelince açıldı (`src/persona-settings.ts`, `src/past-settings.ts`). Önceki konuşmalar Sohbet'in solunda değil, başlığındaki Geçmiş düğmesindedir.
 
 Taslaktan ayrılanlar: basık pencerede yazı kutusu sözün altında değil, ortadadır; telefonda ayar listesinin altında Velmor durur.

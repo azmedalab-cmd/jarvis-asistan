@@ -8,7 +8,7 @@ export const SINAMA: Record<string, Soz[]> = {
     s("selam nasıl gidiyor", /iyi|yolunda|selam|merhaba/i),
     s("bugün berbat bir gündü", /üzül|geçmiş|anlat|yarın/i),
     s("ödevlerim bitmiyor", /ödev|mola|adım|bölüm|yardım/i),
-    s("maçı kazandık", /tebrik|harika|kutla|sevin/i),
+    s("maçı kazandık", /tebrik|harika|kutla|sevin|işte bu/i),
     s("telefonum kırıldı", /üzül|geçmiş/i),
     s("korkuyorum", /kork|yanınız|güven|ışık|anlat/i),
     s("sen insan mısın", /yapay|asistan/i),

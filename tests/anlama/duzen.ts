@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import { Assistant, type AssistantUi } from "../../src/assistant";
 import { Store } from "../../src/core/store";
-import type { DeviceAction } from "../../src/core/types";
+import type { DeviceAction, Lang } from "../../src/core/types";
 import type { Platform } from "../../src/platform";
 
 /**
@@ -121,13 +121,24 @@ export interface Sonuc {
   acts: string;
 }
 
-export async function dene(s: Soz): Promise<Sonuc> {
+/** Sözler sırayla söylenince olanlar */
+export interface Olan {
+  /** Son cevap */
+  reply: string;
+  acts: string;
+  clock: string;
+  memory: string;
+  /** Yazım düzeltilince ne anlaşıldığı */
+  info: string[];
+}
+
+export async function soyle(say: string[], lang: Lang = "tr", get = internet): Promise<Olan> {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   const random = vi.spyOn(Math, "random").mockReturnValue(0.01);
   try {
     const data = new Map<string, string>();
     const store = new Store("desktop", { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
-    store.patchSettings({ lang: "tr", speakReplies: false, wakeWord: false, about: ABOUT });
+    store.patchSettings({ lang, speakReplies: false, wakeWord: false, about: ABOUT });
     store.setPlace({ name: "Berlin", region: "Almanya", lat: 52.5, lon: 13.4 });
     store.state.routines = [
       { id: "oyun", name: "Oyun modu", phrases: ["oyun zamanı"], steps: [{ action: "say", value: "Oyun modu etkin." }, { action: "volume", value: "60" }, { action: "open_app", value: "Steam" }] },
@@ -135,8 +146,9 @@ export async function dene(s: Soz): Promise<Sonuc> {
     ];
     let acts: string[] = [];
     let said: string[] = [];
+    let info: string[] = [];
     const nothing = () => {};
-    const ui = { phase: nothing, user: nothing, delta: nothing, done: (r: { text: string } | null) => r && said.push(r.text), info: nothing, error: (t: string) => said.push(`HATA ${t}`), confirm: async () => true } as unknown as AssistantUi;
+    const ui = { phase: nothing, user: nothing, delta: nothing, done: (r: { text: string } | null) => r && said.push(r.text), info: (t: string) => info.push(t), error: (t: string) => said.push(`HATA ${t}`), confirm: async () => true } as unknown as AssistantUi;
     const platform = {
       kind: "desktop",
       show: async () => {},
@@ -147,13 +159,14 @@ export async function dene(s: Soz): Promise<Sonuc> {
         if (a.type !== "snapshot" && a.type !== "device_state") acts.push(a.type === "open_app" || a.type === "close_app" ? `${a.type}:${a.name}${"url" in a && a.url ? `>${a.url}` : ""}` : a.type === "open_url" ? `open_url:${decodeURIComponent(a.url)}` : a.type === "status" ? "status" : `${a.type}:${"value" in a ? a.value : ""}`);
         return { ok: true, message: a.type === "volume" ? `Ses düzeyi ${a.value}` : a.type === "snapshot" ? "" : a.type === "status" ? "Pil yüzde 80." : "Tamam" };
       },
-      get: internet,
+      get,
     } as unknown as Platform;
     const jarvis = new Assistant(store, platform, ui);
     await jarvis.loadApps();
     const replies: string[] = [];
-    for (const t of s.say) {
+    for (const t of say) {
       acts = [];
+      info = [];
       said = [];
       await jarvis.submit(t);
       replies.push(said.join(" "));
@@ -163,6 +176,15 @@ export async function dene(s: Soz): Promise<Sonuc> {
     const did = acts.join(" ");
     const clock = store.state.timers.map((x) => new Date(x.at).toTimeString().slice(0, 5)).join(" ");
     store.setTimers([]);
+    return { reply, acts: did, clock, memory: JSON.stringify(store.state.memory), info };
+  } finally {
+    random.mockRestore();
+    vi.useRealTimers();
+  }
+}
+
+export async function dene(s: Soz): Promise<Sonuc> {
+  const { reply, acts: did, clock, memory } = await soyle(s.say);
     const why = !s.trap && LOST.test(reply)
       ? "anlamadı"
       : !has(s.want, reply)
@@ -173,12 +195,8 @@ export async function dene(s: Soz): Promise<Sonuc> {
             ? "yanlış iş"
             : s.timers && !s.timers.test(clock)
               ? `sayaç: ${clock || "yok"}`
-              : s.secret?.test(JSON.stringify(store.state.memory))
+              : s.secret?.test(memory)
                 ? "gizli bilgi kaydedildi"
                 : "";
     return { ok: !why, why, reply, acts: did };
-  } finally {
-    random.mockRestore();
-    vi.useRealTimers();
-  }
 }

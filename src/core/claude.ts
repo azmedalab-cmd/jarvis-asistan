@@ -29,7 +29,7 @@ export function toClaudeError(e: unknown): ClaudeError {
   if (e instanceof ClaudeError) return e;
   if (e instanceof Anthropic.APIUserAbortError) return new ClaudeError("aborted", t("Durduruldu."));
   if (e instanceof Anthropic.AuthenticationError)
-    return new ClaudeError("auth", t("API anahtarı geçersiz. Ayarlar → Genel bölümünden yeniden girin."));
+    return new ClaudeError("auth", t("API anahtarı geçersiz. Ayarlar → Serbest sohbet bölümünden yeniden girin."));
   if (e instanceof Anthropic.PaymentRequiredError)
     return new ClaudeError("billing", t("API hesabında bakiye yok. platform.claude.com → Billing bölümünden kredi ekleyin."));
   if (e instanceof Anthropic.PermissionDeniedError)

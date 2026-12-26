@@ -249,7 +249,7 @@ function nextSum(raw: string[], value: number, known: Known): string | null {
   if (/^(iki kati|2 kati)( kac| ne)?$/.test(t)) return tryIt(`${v} çarpı 2`);
   if (/^karesi( kac| ne)?$/.test(t)) return tryIt(`${v} çarpı ${v}`);
   if (/^(arti|eksi|carpi|bolu|karekoku|kupu|yuzde|\S+ kati)\b/.test(t)) return tryIt(`${v} ${t}`);
-  const m = /^(.+?)(?: (?:ile|la|le))? (carp|bol|ekle|cikar|topla)(?: kac eder)?$/.exec(t);
+  const m = /^(.+?)(?: (?:ile|la|le))? (carp|bol|ekle|cikar|topla)(?:(?:[aeiu]?r)?s[ae][mk]?|[iu]nc[ae])?(?: (?:kac(?: eder| olur| yapar)?|ne (?:eder|olur|kadar(?: eder)?)))?$/.exec(t);
   if (!m) return null;
   const op = { carp: "çarpı", bol: "bölü", ekle: "artı", topla: "artı", cikar: "eksi" }[m[2]!]!;
   // "ikiyle", "3'e", "dörde", "beşi"
