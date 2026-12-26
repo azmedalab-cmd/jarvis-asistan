@@ -293,7 +293,7 @@ export class Oyun {
     this.panel.replaceChildren(eye,
       h("h2", {}, best && before?.best ? t("Yeni rekor!") : best ? t("İlk rekorunuz!") : t("Süre bitti")),
       h("p", { className: "total" }, String(round.score)),
-      h("p", { className: "line" }, [best ? before?.best && t`Eskisi ${before.best} idi` : t`Rekorunuz ${before!.best}`, round.bestChain > 2 && t`Art arda en çok ${round.bestChain}`].filter(Boolean).map((x) => `${x}.`).join(" ")),
+      h("p", { className: "line" }, [before?.best && (best ? t`Eskisi ${before.best} idi` : t`Rekorunuz ${before.best}`), round.bestChain > 2 && t`Art arda en çok ${round.bestChain}`].filter(Boolean).map((x) => `${x}.`).join(" ")),
       h("div", { className: "row" }, button(t("Yeniden oyna"), "again", "reset", () => this.ready(game)), button(t("Oyunlar"), "ghost", "oy-grid", () => this.menu())));
   }
 
