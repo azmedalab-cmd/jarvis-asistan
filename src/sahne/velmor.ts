@@ -164,7 +164,12 @@ export class Velmor {
     listen(canvas, "webglcontextrestored", () => (this.rebuild(), this.wake()));
     listen(document, "visibilitychange", () => (document.hidden ? this.halt() : this.wake()));
     listen(this.reduced, "change", () => this.wake());
-    const size = new ResizeObserver(() => (this.scene.measure(this.quality), this.wake()));
+    const size = new ResizeObserver(() => {
+      this.scene.measure(this.quality);
+      // Ölçü değişince tuval silinir; hemen çizilmezse bir kare siyah görünür.
+      if (this.scene.ready && !this.stopped) this.draw(0);
+      this.wake();
+    });
     size.observe(canvas);
     this.off.push(() => size.disconnect());
     if (options.auto !== false) this.start();
@@ -405,7 +410,9 @@ export class Velmor {
     }
     this.last = time;
     this.hot = false;
-    const steady = this.steady;
+    // Kalite çizimden önce değişir: sonra değişirse silinen tuval ekrana siyah gider.
+    // Seyrek çizimden çıkarken ilk aralık uzundur; o, yetişememek değildir.
+    if (gap && this.steady) this.judge(gap);
     let rested = false;
     try {
       rested = this.step(clamp(gap / 1000 || 1 / 60, 0, 0.1));
@@ -414,9 +421,7 @@ export class Velmor {
       return this.options.onfail?.(error);
     }
     const { tempo } = this;
-    // Seyrek çizimden çıkarken ilk aralık uzundur; o, yetişememek değildir.
     this.steady = tempo === "full";
-    if (gap && steady && this.steady) this.judge(gap);
     // Adım sırasında biri yeni kare istemiş ya da çizimi durdurmuş olabilir. Hareketsizken geçiş bitince, kapanışta ekran
     // kararınca bir daha çizilmez.
     if (this.raf || this.stopped || (rested && (this.calm || this.asleep))) return;
