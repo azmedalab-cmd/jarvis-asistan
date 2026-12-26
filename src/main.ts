@@ -231,6 +231,7 @@ if (window.jarvis) {
   assistant.camera = new Camera({
     settings: s,
     hand: bridge.hand,
+    paper: bridge.readPaper,
     screen: (number) => assistant.screens.find((x) => String(x.number) === number && x.connected)?.id,
     say: (text) => assistant.say(text),
     modes: () => store.state.routines,

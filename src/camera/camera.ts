@@ -1,4 +1,5 @@
 import type { Pace } from "../core/activity";
+import type { ScreenText } from "../core/onscreen";
 import type { ActionResult, Settings } from "../core/types";
 import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
@@ -9,6 +10,7 @@ import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } 
 import { Hush } from "./hush";
 import { boxOf, describeDesk, describeHeld, describeRoom, EXPRESSION, Face, Guard, headText, MOVING, Nod, pickCamera, Presence, Seat, type Expression, type FaceReading, type Glance, type Look as Glancing } from "./see";
 import { BodyTrack, Lips, StageHands, type StageFrame, type StageWants } from "./stage";
+import { PAPER_SIZE, readPaper, sharpness, type PaperRead } from "./paper";
 import { postureOf, typical, type Posture } from "./posture";
 import { StudioHands, type StudioFrame } from "./studio";
 import type { Look, Model, Sight } from "./vision.worker";
@@ -25,6 +27,8 @@ export interface CameraDeps {
   settings(): Settings;
   /** Elin isteğini uygular; gerçek farenin ya da klavyenin kaç ms'dir boş durduğunu döndürür. */
   hand(move: HandAsk & { screen?: string }): Promise<number>;
+  /** Kağıdın resmini (JPEG) Windows'a okutur. */
+  paper?(jpeg: Uint8Array, turn: number): Promise<PaperRead | string>;
   /** Ayardaki ekran numarasını Windows kimliğine çevirir. */
   screen(number: string): string | undefined;
   say(text: string): void;
@@ -50,6 +54,10 @@ const HAND_TEXT: Record<HandState, string> = translated({
 const nameOf = (id: Gesture): string => [...HAND_GESTURES, ...FACE_GESTURES].find((g) => g.id === id)?.name ?? "";
 const FACES = new Set<string>(FACE_GESTURES.map((g) => g.id));
 
+const USUAL = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
+/** Kağıt okunurken kamera büyük kareye geçince ışığı yeniden ayarlanır; en net kare bu sürede aranır. */
+const PAPER_LOOK_MS = 1300;
+const PAPER_WAIT_MS = 5000;
 const LEAVE_MS = 20_000;
 const SCAN_FRAMES = 3;
 /** Klavye ve farenin yeri bu aralıkla yeniden aranır (yalnızca el görünürken); yeri değişmiyorsa seyrek. */
@@ -167,6 +175,8 @@ export class Camera {
   private cameAt = 0;
   private flowing = false;
   private raw = new Uint8Array(0);
+  /** Kağıt okunurken kareler buraya da gelir. */
+  private paging?: (frame: VideoFrame) => void;
   /** Son karelerin araları (ms) */
   private gaps: number[] = [];
   /** Ortak ekran için pozlaması kısaltılan kamera */
@@ -561,6 +571,76 @@ export class Camera {
     return ready();
   }
 
+  /**
+   * Kameraya tutulan kağıdın yazısı; okunamadıysa nedeni. `act` ile yapılmaz: yazı kullanıcınındır, Claude'a ancak
+   * ona sorulup gönderilebilir (ekrandaki yazı gibi).
+   */
+  async paper(): Promise<ScreenText | string> {
+    const { paper } = this.deps;
+    if (!paper) return t("Kağıdı yalnızca bilgisayardaki Velmor okuyabilir.");
+    if (this.state !== "on") return t("Kamera kapalı. Önce “kamerayı aç” deyin.");
+    if (this.paging) return t("Kağıda zaten bakıyorum.");
+    const { run } = this;
+    const closed = () => run !== this.run;
+    const jpeg = await this.sheet();
+    if (!jpeg && !closed()) return t("Kağıdı okuyamadım. Tekrar deneyin.");
+    // Kullanıcı kamerayı kapattıysa alınan kare de okunmaz.
+    const seen = await readPaper(async (turn) => (closed() ? t("Kamera kapandı.") : paper(jpeg!, turn)));
+    return closed() ? t("Kamera kapandı.") : seen;
+  }
+
+  /** Kamera bir an en yüksek çözünürlüğe çıkar, en net kare alınır, eski çözünürlüğe dönülür. */
+  private async sheet(): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    const track = this.stream?.getVideoTracks()[0];
+    if (!track) return undefined;
+    let best: { frame: VideoFrame; sharp: number } | undefined;
+    let reading = false;
+    let wide = Infinity;
+    let since = 0;
+    // Çözünürlük değişirken gelen eski ve küçük kareler sayılmaz.
+    this.paging = (frame) => {
+      if (reading || frame.displayWidth < wide) return;
+      since ||= performance.now();
+      reading = true;
+      const copy = frame.clone();
+      void this.gray(copy)
+        .then(({ data, offset, stride, step, width, height }) => {
+          const sharp = sharpness(data, offset, stride, step, width, height);
+          if (best && best.sharp >= sharp) return copy.close();
+          best?.frame.close();
+          best = { frame: copy, sharp };
+        })
+        .catch(() => copy.close())
+        .finally(() => (reading = false));
+    };
+    try {
+      const { width, height } = PAPER_SIZE;
+      await track.applyConstraints({ width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30 } }).catch(() => {});
+      wide = track.getSettings().width ?? 0;
+      const from = performance.now();
+      while (this.stream && performance.now() - from < PAPER_WAIT_MS && !(since && performance.now() - since > PAPER_LOOK_MS)) await sleep(40);
+      while (reading) await sleep(10);
+      if (!best) return undefined;
+      const { frame } = best as { frame: VideoFrame };
+      const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
+      canvas.getContext("2d")!.drawImage(frame, 0, 0);
+      return new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 })).arrayBuffer());
+    } finally {
+      this.paging = undefined;
+      (best as { frame: VideoFrame } | undefined)?.frame.close();
+      void track.applyConstraints(USUAL).catch(() => {});
+    }
+  }
+
+  /** Karenin parlaklığı. Kameralar onu ayrı katmanda verir (I420, NV12); renkli biçimlerde yeşil kanal yeterlidir. */
+  private async gray(frame: VideoFrame): Promise<{ data: Uint8Array; offset: number; stride: number; step: number; width: number; height: number }> {
+    const data = new Uint8Array(frame.allocationSize());
+    const [plane] = await frame.copyTo(data);
+    const step = /^(RGB|BGR)/.test(frame.format ?? "") ? 4 : 1;
+    const { width, height } = frame.visibleRect!;
+    return { data, offset: plane!.offset + (step > 1 ? 1 : 0), stride: plane!.stride, step, width, height };
+  }
+
   private look(of: Glancing): Promise<ActionResult> {
     this.scan?.done(no(t("Tarama yeniden başladı.")));
     return new Promise((resolve) => {
@@ -677,7 +757,7 @@ export class Camera {
     const model = this.eyes[this.first].load();
     model.catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { ...(camera.deviceId && { deviceId: { exact: camera.deviceId } }), width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+      video: { ...(camera.deviceId && { deviceId: { exact: camera.deviceId } }), ...USUAL },
     });
     if (run !== this.run) {
       stream.getTracks().forEach((t) => t.stop());
@@ -786,6 +866,7 @@ export class Camera {
       }
       this.held?.close();
       this.held = frame;
+      this.paging?.(frame);
       const now = performance.now();
       this.gaps = [...this.gaps.slice(-14), now - this.cameAt];
       this.cameAt = now;

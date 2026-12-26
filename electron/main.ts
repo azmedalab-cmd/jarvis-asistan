@@ -453,6 +453,7 @@ function registerIpc(): void {
   handle("pilot:focused", (hwnd: string) => pilot.focused(hwnd));
   handle("pilot:run", (hwnd: string, order: Order) => pilot.run(hwnd, order));
   handle("screen:read", (hwnd?: string) => pilot.read(hwnd));
+  handle("camera:paper", (jpeg: unknown, turn: unknown) => pilot.paper(jpeg, turn));
   handle("upkeep:programs", () => upkeep.programs());
   handle("upkeep:memory", () => upkeep.memory());
   handle("upkeep:startup", () => upkeep.startup());
