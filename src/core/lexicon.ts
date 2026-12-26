@@ -72,10 +72,11 @@ const CASE = "(?:n?[iu]n?|y?[iu]|n?[ae]|y?[ae]|n?[dt][ae]n?|y?l[ae]|n?c[ae]|ki(?
 const NOUN_END = new RegExp(`^(?:l[iu]k?|s[iu]z|c[iu]|c[iu]k)?(?:l[ae]r)?${POSS}?${CASE}{0,2}(?:y?[iu]m|y?[iu]z|s[iu]n(?:[iu]z)?|d[iu]r)?$`);
 /** Fiil ekleri: çatı, olumsuzluk, yeterlik, zaman, kişi ve sık ulaçlar */
 const PERSON = "(?:[iu]m|y[iu]m|s[iu]n|s[iu]n[iu]z|[iu]z|y[iu]z|l[ae]r|m|n|k|n[iu]z)?";
-const NEG = "(?:m[aeiu]|m[ae]z)?";
+/** "yap-ma-dım" ve "yap-ama-dım", "anla-yama-dım", "gel-eme-m" */
+const NEG = "(?:(?:y?[ae])?(?:m[aeiu]|m[ae]z))?";
 const TENSE =
   `(?:[iu]?yor(?:d[iu]|m[iu]s|sa)?|[iu]yo|yo|y?[ae]c[ae][kg](?:t[iu])?|[ae]?r(?:d[iu]|s[ae])?|[iu]r(?:d[iu]|s[ae])?|[dt][iu]|m[iu]s(?:t[iu])?|s[ae](?:yd[iu])?|m[ae]l[iu]|y?[ae]|z|c[ae])`;
-const GERUND = "(?:m[ae]k?(?:t[ae]n?|l[ae]|s[iu]|m|y[iu]|y[ae]|n[iu]z?|s[iu]n[iu]|m[iu]z?|n)?|y?[iu]nc[ae]|y?[ae]r[ae]k|y?[iu]p|y?[ae]n(?:l[ae]r)?(?:[iu]|[ae]|d[ae]n?)?|d[iu][kg](?:[iu]m|[iu]n|[iu])?(?:[ae]|d[ae]n?|[iu])?|t[iu][kg](?:[iu]m|[iu]n|[iu])?(?:[ae]|d[ae]n?|[iu])?|y?[iu]n(?:[iu]z)?|s[ae]n[ae]|s[iu]n(?:l[ae]r)?|y?[ae]l[iu]m|y?[ae]y[iu]m|y?[iu]ver|y?[iu]s|m[ae]d[ae]n)";
+const GERUND = "(?:y?[ae]m[ae]m|m[ae]k?(?:t[ae]n?|l[ae]|s[iu]|m|y[iu]|y[ae]|n[iu]z?|s[iu]n[iu]|m[iu]z?|n)?|y?[iu]nc[ae]|y?[ae]r[ae]k|y?[iu]p|y?[ae]n(?:l[ae]r)?(?:[iu]|[ae]|d[ae]n?)?|d[iu][kg](?:[iu]m|[iu]n|[iu])?(?:[ae]|d[ae]n?|[iu])?|t[iu][kg](?:[iu]m|[iu]n|[iu])?(?:[ae]|d[ae]n?|[iu])?|y?[iu]n(?:[iu]z)?|s[ae]n[ae]|s[iu]n(?:l[ae]r)?|y?[ae]l[iu]m|y?[ae]y[iu]m|y?[iu]ver|y?[iu]s|m[ae]d[ae]n)";
 const VERB_END = new RegExp(`^(?:y?[ae]bil|t|[iu]?l|[iu]n|t[iu]r|d[iu]r)?${NEG}(?:(?:y?[ae]bil)?${TENSE}${PERSON}|${GERUND})?$`);
 
 /** En sık yazılan tam sözler: düzeltirken en yakın olan bunlardan aranır. Tek başına ek almazlar. */
