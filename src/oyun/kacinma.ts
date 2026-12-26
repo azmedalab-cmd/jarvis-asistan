@@ -219,7 +219,7 @@ function arrow(g: CanvasRenderingContext2D, x: number, y: number): void {
 /** Çarpışmada sayılan yerler oyuncunun üstünde görünür: başı ve omuzları */
 export function shield(g: CanvasRenderingContext2D, { head, shoulders }: Player, hurt: boolean): void {
   g.lineCap = "round";
-  for (const [width, color] of [[0.012, "rgb(4 12 20 / 0.5)"], [0.006, hurt ? "#ff5d6c" : "#6fd8f7"]] as const) {
+  for (const [width, color] of [[0.012, "rgb(4 12 20 / 0.5)"], [0.006, hurt ? "#ff5d6c" : "#dcd1ff"]] as const) {
     g.lineWidth = width;
     g.strokeStyle = color;
     g.beginPath();

@@ -617,6 +617,7 @@ fieldset[hidden] { display: none; }
   #tabs { grid-area: 2 / 1; gap: 0; padding: 8px 20px; overflow-x: hidden; }
   #settings #tabs button { gap: 16px; min-height: 58px; padding: 0 4px; border-radius: 0; background: none; color: var(--ink); font-size: 17px; font-weight: 500; }
   #settings #tabs button::before { content: ""; position: static; order: 1; width: 20px; height: 20px; margin-left: auto; background: var(--faint); mask: var(--i-next) center / contain no-repeat; animation: none; }
+  #settings #tabs button:focus-visible { border-radius: 12px; }
   #settings #tabs button + button { border-top: 1px solid var(--line); }
   #settings[data-at="list"] #settings-side { grid-area: 3 / 1; border: 0; }
   #settings-note:not([hidden]) { grid-area: 4 / 1; padding: 0 20px 18px; color: var(--faint); font-size: 14px; }

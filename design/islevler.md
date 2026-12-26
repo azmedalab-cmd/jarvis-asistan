@@ -80,3 +80,11 @@ Konum seçilmemişse "Kaldır" yerine arama kutusu ve "Bul" çıkar. Cihazın ke
 2. Kişilik seçimi ve üç kaydırıcı; Analiz'in kişilik çalışmasıyla birlikte.
 3. Moda ışık rengi ve gözün hâli.
 4. Atölye'nin kısa düğmeleri; işleri zaten sözle var.
+
+## Uygulamaya taşındı (26 Aralık 2026, `gorsel-4`)
+
+Bütün ekranlar taşındı; gerçek uygulamadan resimler `uygulama/` içinde. 40 ayarın hepsinin ekranda yeri var.
+
+Verisi hazır olmadığı için gizli duranlar: Ayarlar'da Kişilik ve Geçmiş bölümleri, Sohbet'te önceki konuşmalar, telefonda Geçmiş kapısı. Kişilik gelene kadar "Karakter" kutusu Genel'dedir.
+
+Taslaktan ayrılanlar: basık pencerede yazı kutusu sözün altında değil, ortadadır; telefonda ayar listesinin altında Velmor durur.

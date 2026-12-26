@@ -127,7 +127,7 @@ export class Effects {
 }
 
 /** Parmak ucundaki halka: açıkken ince, tutarken dolu */
-export function cursor(g: CanvasRenderingContext2D, p: Vec, down: boolean, color = "#6fd8f7", r = 0.016): void {
+export function cursor(g: CanvasRenderingContext2D, p: Vec, down: boolean, color = "#b9a4f5", r = 0.016): void {
   g.lineWidth = 0.0075;
   g.strokeStyle = "rgb(4 12 20 / 0.65)";
   g.beginPath();
