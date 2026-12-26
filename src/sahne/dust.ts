@@ -259,10 +259,12 @@ export class Dust {
       return;
     }
     if (anywhere || look.gather > 0.3) {
-      do {
+      // Gözün uzağında doğar; küçülmüş pencerede öyle bir yer hiç olmayabilir.
+      for (let tries = 0; tries < 12; tries++) {
         x[i] = left + random() * (right - left);
         y[i] = top + random() * (bottom - top);
-      } while (Math.hypot(x[i]! - eyeX, y[i]! - eyeY) < 300);
+        if (Math.hypot(x[i]! - eyeX, y[i]! - eyeY) >= 300) break;
+      }
       return;
     }
     // Akış sağa ve yukarı: sol ya da alt kenardan girer. Uyurken üstten iner.

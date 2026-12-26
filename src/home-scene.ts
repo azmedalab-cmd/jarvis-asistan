@@ -319,6 +319,8 @@ export class HomeScene {
     this.asking = undefined;
     this.orb(yes ? "yes" : "no");
     if (asking?.shown && this.on) void this.velmor!.work(yes ? "yes" : "no", at);
+    // Soru beklerken pencere gizlendiyse işareti gözde kalmasın.
+    else this.velmor?.release();
     this.update();
   }
   /** Bekleyen soruyu gözde gösterir: onay penceresininki kıvılcımla, sözlü olan yalnızca işaretle. */
@@ -331,9 +333,10 @@ export class HomeScene {
     if (asking || question === this.question) return;
     this.question = question;
     this.later("wonder");
+    // Pencere gizliyken de bırakılır; yoksa geri gelince gözde soru işareti durur.
     const release = () => {
       this.orb("release");
-      if (this.on) this.velmor!.release();
+      this.velmor?.release();
     };
     if (!question) return release();
     this.orb("ask");
@@ -392,7 +395,8 @@ export class HomeScene {
     this.later("seek");
     const { thrown } = this;
     this.thrown = 0;
-    if (!thrown || !this.on) return;
+    // Aramanın cevabı bir soruysa göz artık onu gösterir.
+    if (!thrown || !this.on || this.question || this.asking) return;
     if (found && performance.now() - thrown > CAST_MS) void this.velmor!.work("found");
     else this.velmor!.release();
   }
@@ -408,30 +412,30 @@ export class HomeScene {
     if (!this.on || velmor!.pace === "game" || this.door === door || document.querySelector("dialog[open]")) return make();
     let room: (T & Behind) | undefined;
     let open = false;
-    let gone = false;
+    let shown: Promise<void> | undefined;
     this.switching?.();
     this.making = true;
     const turn = this.depart(door, "");
-    const go = () => {
-      if (gone || turn !== this.turn_) return;
-      gone = true;
-      const shown = velmor!.enter(door, {
+    const quick = this.seen.has(door);
+    const go = (): Promise<void> | undefined => {
+      if (shown || turn !== this.turn_) return shown;
+      this.seen.add(door);
+      return (shown = velmor!.enter(door, {
         ready: () => !!room && !room.loading?.(),
         reveal: (time) => {
           open = true;
           room?.reveal?.(time);
         },
-        quick: this.seen.has(door),
-      });
-      this.seen.add(door);
-      void shown.then(() => this.land(turn));
+        quick,
+      }));
     };
     const late = setTimeout(go, SET_OUT_MS);
     try {
       // Önce yazılar sönmeye başlar, sonra ekran kurulur: o ~0,1 sn'de sayfa donar. Göz ardından yola çıkar, hareketi takılmaz.
       await painted();
       room = await make();
-      go();
+      // Ekran geç kurulduysa ana ekranın yazıları o gelmeden geri dönmez.
+      void go()?.then(() => this.land(turn));
     } finally {
       clearTimeout(late);
       if (turn === this.turn_) {
@@ -553,7 +557,11 @@ export class HomeScene {
       this.done();
       if (this.asking) this.update();
     };
-    if (velmor.calm || pace === "game") return ended();
+    if (velmor.calm || pace === "game") {
+      // Açılış oynamaz, ama kapanışın bıraktığı karanlık yine kalkar.
+      void velmor.open("short");
+      return ended();
+    }
     this.opening = true;
     // Yazılar kanat çırpışıyla gelir; o ana dek yalnızca görünmezler, düğmeler ve mikrofon çalışır.
     // Üst çubuk durur ki sahne hazırlanırken ekran boş kalmasın; uzun açılışta kıvılcım düşünce o da çekilir.

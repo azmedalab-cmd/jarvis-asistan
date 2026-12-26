@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dust } from "../src/sahne/dust";
+import { LOOKS } from "../src/sahne/look";
 import { Velmor } from "../src/sahne/velmor";
 
+/** `chores`: kurulumun daha süreceği kare, 0 ise sahne hazırdır; `skies`: gökyüzünün kaç kez çizildiği */
+const rig = vi.hoisted(() => ({ chores: 0, skies: 0 }));
 /** Ekran kartı yerine geçer: ölçüleri vardır, çizim istekleri boşa gider. */
 vi.mock("../src/sahne/scene", () => {
   class Scene {
@@ -9,10 +13,12 @@ vi.mock("../src/sahne/scene", () => {
     unit = 1;
     eye = { x: 600, y: 300 };
     dense = 1;
-    ready = true;
+    ready = !rig.chores;
     ball = new Float32Array(1 << 16);
     threads = new Float32Array(1 << 18);
-    prepare = () => true;
+    prepare = () => --rig.chores <= 0;
+    finish = () => void (this.ready = true);
+    sky = () => void rig.skies++;
     settle = () => true;
     constructor() {
       return new Proxy(this, { get: (me, key) => (key in me ? me[key as keyof Scene] : () => undefined) });
@@ -43,6 +49,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   frames = [];
   now = 1000;
+  Object.assign(rig, { chores: 0, skies: 0 });
   vi.stubGlobal("requestAnimationFrame", (f: (time: number) => void) => frames.push(f));
   vi.stubGlobal("cancelAnimationFrame", () => (frames = []));
   vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
@@ -115,5 +122,75 @@ describe("bölümün içeriği kapı bitince belirir", () => {
     const reveal = enter(v);
     await play(4);
     expect(reveal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("oyun sürerken açılan pencere", () => {
+  it("kapanıştan kalan karanlıkta durmaz", async () => {
+    const v = velmor();
+    await play(1);
+    void v.close();
+    await play(3);
+    v.stop();
+    v.start();
+    v.pace = "game";
+    rig.skies = 0;
+    await v.open("short");
+    expect([v.debug.sign, v.debug.running, rig.skies]).toEqual([undefined, false, 1]);
+    // Oyun kapanınca kaldığı yerden sürer.
+    v.pace = "full";
+    await play(1);
+    expect(rig.skies).toBeGreaterThan(20);
+  });
+  it("sahne ilk kez o sırada kurulursa tek kare çizer", async () => {
+    rig.chores = 30;
+    const v = velmor();
+    v.pace = "game";
+    await play(3);
+    expect([v.debug.running, rig.skies]).toEqual([false, 1]);
+  });
+  it("o sırada cevaplanan sorunun işareti gözde kalmaz", async () => {
+    const v = velmor();
+    await play(1);
+    void v.work("ask");
+    await play(2);
+    expect(v["acts"].waiting).toBe(true);
+    v.pace = "game";
+    await v.work("yes");
+    v.pace = "full";
+    await play(2);
+    expect(v["acts"].busy).toBe(false);
+  });
+});
+
+describe("duran gökyüzü", () => {
+  it("kalite değişince yeniden çizilir, yoksa ışık karanlıkta kalır", async () => {
+    const v = velmor();
+    v.be("sohbet");
+    await play(12);
+    expect(v.debug.drift).toBe(0);
+    rig.skies = 0;
+    // Göz kırpar, bilgisayar yetişemez.
+    for (let i = 0; i < 40 && !v.debug.quality; i++) {
+      v.blink();
+      await play(0.4, 30);
+    }
+    expect([v.debug.quality, v.debug.drift, rig.skies]).toEqual([1, 0, 1]);
+  });
+});
+
+describe("tozlar", () => {
+  it("bütün pencere gözün yakınındaysa yer aramayı bırakır", () => {
+    let asked = 0;
+    const random = () => {
+      if (++asked > 200_000) throw new Error("yer araması bitmiyor");
+      return 0.5;
+    };
+    const room = { left: -800, right: -500, top: -200, bottom: 90 };
+    const dust = new Dust(4, random, room);
+    const made = asked;
+    for (let i = 0; i < 900; i++)
+      dust.step({ ...room, dt: 1 / 60, time: i / 60, look: { ...LOOKS.hearing }, level: 0.5, rush: 0, eye: 1, eyeX: -650, eyeY: -50, small: 1, form: undefined, order: 0, scan: Infinity, steam: 0, beam: 0, wind: 0, fall: 0, sigh: 0, fly: [0, 0, 0], waves: [] }, 4);
+    expect(asked).toBeGreaterThan(made);
   });
 });

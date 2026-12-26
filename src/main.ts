@@ -478,11 +478,11 @@ const sounds = setupUiSounds(store, assistant);
 
 const TALK_KEY = "velmor.sohbet";
 const talkOpen = $<HTMLButtonElement>("talk-open");
-/** `keep`: kullanıcının seçimi; bir sonraki açılışta da öyle gelir. */
-function showTalk(on: boolean, keep = true): void {
+/** `keep`: kullanıcının seçimi; bir sonraki açılışta da öyle gelir. `top`: başından gösterilir. */
+function showTalk(on: boolean, keep = true, top = false): void {
   home.slide(on ? "sohbet" : undefined, () => {
     document.body.toggleAttribute("data-talk", on);
-    if (on) log.scrollTop = log.scrollHeight;
+    if (on) log.scrollTop = top ? 0 : log.scrollHeight;
   });
   talkOpen.setAttribute("aria-expanded", String(on));
   if (keep) localStorage.setItem(TALK_KEY, on ? "1" : "");
@@ -651,8 +651,7 @@ async function refreshSetup(): Promise<void> {
   if (setupCard?.isConnected) setupCard.replaceWith(card);
   else {
     log.prepend(card);
-    showTalk(true, false);
-    log.scrollTop = 0;
+    showTalk(true, false, true);
   }
   setupCard = card;
 }

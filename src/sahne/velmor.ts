@@ -341,10 +341,15 @@ export class Velmor {
    * kıvılcım varınca biter; çizim duruyorsa ya da az harekette hemen.
    */
   work(task: Task, at?: { x: number; y: number }, side: 1 | -1 = 1): Promise<void> {
-    if (this.calm || this.sign || this.pass || (this.options.auto !== false && !this.running)) return Promise.resolve();
+    const act: Act = WORK[task];
+    if (this.calm || this.sign || this.pass || (this.options.auto !== false && !this.running)) {
+      // Cevap çizilmese de soru işareti kalkar: oyun sürerken verilen cevaptan sonra gözde takılı kalmasın.
+      if (act.hold === undefined) this.acts.release();
+      return Promise.resolve();
+    }
     this.arrived();
     // Bulunan şey, atılan ipliğin olduğu yandan gelir.
-    this.act(WORK[task], this.tone === "serious" ? 0.6 : 1, 1, task === "found" && this.acts.playing(WORK.search) ? this.acts.side : side);
+    this.act(act, this.tone === "serious" ? 0.6 : 1, 1, task === "found" && this.acts.playing(WORK.search) ? this.acts.side : side);
     this.aim = at;
     this.from = this.comet;
     // Görünen işaret (soru işareti) yenisine bükülür; görünmüyorsa her şey sesin halkasından başlar.
@@ -402,11 +407,11 @@ export class Velmor {
   get pace(): Pace {
     return this.rhythm;
   }
-  /** "light": saniyede ~12 kare; "game": son karede durur. */
+  /** "light": saniyede ~12 kare; "game": son karede durur. Sahne daha hiç çizilmediyse önce hazırlanır, tek kare çizer. */
   set pace(pace: Pace) {
     if (pace === this.rhythm) return;
     this.rhythm = pace;
-    if (pace === "game") this.halt();
+    if (pace === "game" && this.scene.ready) this.halt();
     else this.wake();
   }
   /** Bölümün ışıktan çizgileri: her karede çağrılır, tele yazdığı gözün arkasına çizilir. Kıpırdadığı sürece `true` döner. */
@@ -465,8 +470,8 @@ export class Velmor {
     this.sign = undefined;
     this.idle = 0;
     this.face.lid = NaN;
-    if (this.calm) {
-      this.wake();
+    if (this.calm || this.rhythm === "game") {
+      this.refresh();
       return Promise.resolve();
     }
     return new Promise((done) => {
@@ -680,7 +685,7 @@ export class Velmor {
     return !!this.raf || this.nap !== undefined;
   }
   private get stopped(): boolean {
-    return !this.on || document.hidden || this.rhythm === "game" || this.gl.isContextLost();
+    return !this.on || document.hidden || (this.rhythm === "game" && this.scene.ready) || this.gl.isContextLost();
   }
   /** Çizim durduysa ya da seyrekse hemen bir kare ister. */
   private wake(): void {
@@ -800,6 +805,8 @@ export class Velmor {
     }
     this.quality = next;
     this.scene.measure(next);
+    // Boyu değişen gökyüzünün resmi boştur; göz dinlenirken de yeniden çizilir.
+    this.skyStill = false;
   }
 
   /** `dt` saniye ilerler ve çizer; görünüş yerine oturduysa `true`. */

@@ -238,7 +238,8 @@
   #confirm[data-eye][open] #confirm-yes { animation-delay: 200ms; }
   #confirm[data-eye] button { transition: transform var(--grand) var(--spring), color 140ms 50ms, border-color 200ms; }
   #confirm[data-eye][data-lit] button::before { transition: clip-path 380ms cubic-bezier(0.3, 0.7, 0.3, 1); }
-  body[data-scene] :is(main > *, .stage > :not(#orb)) { transition: opacity var(--smooth) ease-out 60ms; }
+  /* `:where`: modun ve sözün kendi geçişi (yukarıda) önce gelir. */
+  body[data-scene] :where(main > *, .stage > :not(#orb)) { transition: opacity var(--smooth) ease-out 60ms; }
   body:has(#confirm[data-eye][open]) :is(main > *, .stage > :not(#orb)) { transition: opacity 100ms ease-out; }
   /* Telefonda ayarlar alttan gelir ve alta iner. */
   @media (max-width: 820px) { #settings { --away: translateY(48px); } }
@@ -285,10 +286,9 @@
   body[data-pass=""][data-arrive="ana"] > :is(header, main) { transition: none; }
   body[data-scene] > :is(#atolye, #oyun, #spor) { animation: none; transition: opacity 200ms ease-out; }
   body > :is(#atolye, #oyun, #spor).gone { opacity: 0; }
-  body[data-arrive] :is(#atolye, #oyun, #spor) > .work-bar,
-  body[data-arrive="atolye"] #atolye :is(.says, .at-quick, form),
-  body[data-arrive="spor"] #spor :is(.sp-today > h2, .sp-today li, .sp-today > .row, .sp-week, .sp-pick > h3, .sp-pick button, .sp-foot, .sp-score, .sp-model),
-  body[data-arrive="oyun"] #oyun :is(.oy-panel > *, .oy-cards > button, .oy-foot),
+  body[data-arrive="atolye"] #atolye :is(.work-bar, .says, .at-quick, form),
+  body[data-arrive="spor"] #spor :is(.work-bar, .sp-today > h2, .sp-today li, .sp-today > .row, .sp-week, .sp-pick > h3, .sp-pick button, .sp-foot, .sp-score, .sp-model),
+  body[data-arrive="oyun"] #oyun :is(.work-bar, .oy-panel > *, .oy-cards > button, .oy-foot),
   body[data-arrive="sohbet"] main :is(.talk-head, #welcome, #log > :nth-last-child(-n + 8), #composer, #status, .stage-actions, #doors) { animation: near 550ms var(--arrive) var(--late, 0ms) backwards; }
   body[data-pass] :is(main, #atolye, #oyun, #spor) * { animation-play-state: paused !important; }
 
@@ -358,8 +358,8 @@
    * Etiketlerin yeri `transform` ile verilir; onlar yalnızca saydamlıkla gelir.
    */
   #atolye { animation: appear var(--grand) ease-out; }
-  .at-bar { animation: fall var(--grand) var(--arrive) 80ms backwards; }
-  .at-foot form { animation: rise var(--grand) var(--arrive) 120ms backwards; }
+  /* Kapıdan girilince form kapıyla gelir (`near`); o bitince bu, baştan başlamasın. */
+  body:not([data-scene]) .at-foot form { animation: rise var(--grand) var(--arrive) 120ms backwards; }
   #atolye > video { transition: opacity 500ms ease-out; }
   @starting-style { #atolye[data-camera="on"] > video { opacity: 0; } }
   /* Sunumda arka plan kısılır, göz modele gider. */
@@ -369,7 +369,6 @@
   .at-label.live { animation-delay: 380ms; animation-fill-mode: backwards; }
   .at-hand { transition: scale var(--quick) ease-out; }
   .at-hand:is([data-grip="pinch"], [data-grip="fist"]) { scale: 0.78; }
-  @media (hover: hover) { .at-bar button:first-child:hover .icon { transform: rotate(-50deg); } }
 
   /* Arama anı: modelin geleceği yerde dönen iki yay. Resimleri bir kez çizilir, yalnızca döndürülür. */
   @keyframes orbit { to { rotate: 1turn; } }
