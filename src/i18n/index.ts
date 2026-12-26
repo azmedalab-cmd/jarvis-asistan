@@ -21,12 +21,13 @@ import oyun from "./oyun";
 import ses from "./ses";
 import spor from "./spor";
 import telefon from "./telefon";
+import uyum from "./uyum";
 
 /** Türkçe cümle: [Almanca, İngilizce] */
 export type Words = Record<string, readonly [de: string, en: string]>;
 type Value = string | number;
 
-export const AREAS: Record<string, Words> = { ortak, ekran, ses, ayarlar, kamera, spor, oyun, atolye, masaustu, menajer, anahtar, beyin, telefon };
+export const AREAS: Record<string, Words> = { ortak, ekran, ses, ayarlar, kamera, spor, oyun, atolye, masaustu, menajer, anahtar, beyin, telefon, uyum };
 const WORDS = new Map(Object.values(AREAS).flatMap((area) => Object.entries(area)));
 const LOCALE: Record<Lang, string> = { tr: "tr-TR", de: "de-DE", en: "en-GB" };
 

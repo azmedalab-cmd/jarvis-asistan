@@ -10,6 +10,7 @@ import type { ScreenText } from "../src/core/onscreen";
 import type { PaperRead } from "../src/camera/paper";
 import type { Focused, Order, Seen } from "../src/core/pilot";
 import type { OrbLight } from "./orb";
+import type { PcParts } from "../src/core/fit";
 import type { ActionResult, DeviceAction, Display, Lang, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
 import type { HandMove, MediaResult } from "./devices";
@@ -40,6 +41,7 @@ const bridge = {
   watchActivity: (on: boolean, count: boolean): Promise<void> => ipcRenderer.invoke("activity:watch", on, count),
   onActivity: (fn: (news: ActivityNews) => void) => void ipcRenderer.on("activity", (_e, news) => fn(news)),
   pcInfo: (): Promise<PcInfo> => ipcRenderer.invoke("pc:info"),
+  pcParts: (): Promise<PcParts> => ipcRenderer.invoke("pc:parts"),
   // Pilot: öndeki programı kullanma
   pilotOpen: (): Promise<ActionResult> => ipcRenderer.invoke("pilot:open"),
   pilotClose: (): Promise<void> => ipcRenderer.invoke("pilot:close"),

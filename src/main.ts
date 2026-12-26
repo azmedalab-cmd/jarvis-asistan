@@ -4,6 +4,7 @@ import "./atolye/atolye.css";
 import "./oyun/oyun.css";
 import "./spor/spor.css";
 import "./telefon/telefon.css";
+import "./uyum/uyum.css";
 import { Assistant, UNUSED_MS, type Phase } from "./assistant";
 import type { Atolye } from "./atolye/atolye";
 import { CLOSED, spoken } from "./atolye/words";
@@ -43,6 +44,8 @@ import { startReactor, type ReactorState } from "./reactor";
 import { followPosture } from "./spor/durus";
 import type { Spor } from "./spor/spor";
 import type { Telefon } from "./telefon/telefon";
+import type { Uyum } from "./uyum/uyum";
+import { fitWish } from "./core/fit";
 import { setupSettings } from "./settings";
 import { setupUiSounds } from "./ui-sounds";
 import { loadVoice, sttSize, voiceDownloaded } from "./voice-setup";
@@ -325,7 +328,7 @@ setInterval(tellLate, 3_600_000);
 onLang(() => {
   showCamera();
   // Bu ekranlar yazılarını açılırken alır.
-  for (const open of [atolye, spor, oyun, telefon]) open?.close();
+  for (const open of [atolye, spor, oyun, telefon, uyum]) open?.close();
   void refreshSetup();
 });
 cameraButton.addEventListener("click", async () => {
@@ -394,6 +397,7 @@ const openOyun = (): Promise<Oyun> => home.through("oyun", async () => {
       store.setGame(id, record);
     },
     glass: window.jarvis!.glass,
+    fit: () => void openUyum(),
     closed: () => {
       oyun = undefined;
       reactor.wake();
@@ -433,6 +437,20 @@ const openSpor = (): Promise<Spor> => home.through("spor", async () => {
 });
 early(sporButton, () => import("./spor/spor"));
 sporButton.addEventListener("click", () => void openSpor().catch((e) => tell("error", t`Spor açılamadı: ${e instanceof Error ? e.message : e}`)));
+
+// ---- "Bu oyun bende çalışır mı?": kodu yalnızca sorulunca yüklenir ----
+
+let uyum: Uyum | undefined;
+/** `game`: sesle sorulan oyun; sonucu da söylenir. */
+async function openUyum(game = ""): Promise<void> {
+  try {
+    const { Uyum } = await import("./uyum/uyum");
+    uyum ??= new Uyum({ get: platform.get, parts: window.jarvis!.pcParts, say: (text) => assistant.say(text), closed: () => (uyum = undefined) });
+    if (game) await uyum.ask(game, true);
+  } catch (e) {
+    tell("error", t`Oyun uygunluğu açılamadı: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
 
 // ---- Telefon: elle karttan karta geçilen ekran; kodu yalnızca açılınca yüklenir ----
 
@@ -478,6 +496,8 @@ const stageDeps: StageDeps = {
 // "Bana bir motor göster", "parçalarına ayır": söz önce burada anlaşılmaya çalışılır, Atölye kapalıysa açılır.
 assistant.studio = {
   read: (text) => {
+    const game = window.jarvis ? fitWish(text, s().lang) : null;
+    if (game !== null) return { wishes: [{ do: "fit", game }], sure: true };
     if (s().lang !== "tr") return null;
     const stage = stageWish(text, stageView());
     return stage ? { wishes: [{ do: "stage", stage }], sure: true } : spoken(text, atolye?.view ?? CLOSED);
@@ -486,8 +506,9 @@ assistant.studio = {
     for (const w of wishes) {
       const said = w.do === "stage" ? await runStage(w.stage, stageDeps) : "";
       if (said) assistant.say(said);
+      if (w.do === "fit") await openUyum(w.game);
     }
-    const models = wishes.flatMap((w) => (w.do === "stage" ? [] : [w]));
+    const models = wishes.flatMap((w) => (w.do === "stage" || w.do === "fit" ? [] : [w]));
     if (!models.length) return;
     if (!window.jarvis) return assistant.say(t("Atölye yalnızca bilgisayardaki uygulamada çalışır."));
     await (await openAtolye()).hear(models);

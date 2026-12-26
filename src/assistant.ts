@@ -55,7 +55,8 @@ export interface Studio {
   hush(stop?: boolean): void;
 }
 /** `stage`: spor, oyun ve duruş sözleri (`core/stage.ts`) */
-export type StudioWish = Wish | { do: "stage"; stage: StageWish };
+/** `fit`: "GTA V bende çalışır mı" (`core/fit.ts`) */
+export type StudioWish = Wish | { do: "stage"; stage: StageWish } | { do: "fit"; game: string };
 
 const RETRY_MS = 5000;
 /** Kendiliğinden yapılan öneri bu kadar geçerlidir (ms). */

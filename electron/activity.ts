@@ -2,6 +2,7 @@ import { stat, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Activity, type Front, type Pace, type Played } from "../src/core/activity";
+import type { PcParts } from "../src/core/fit";
 import type { PcInfo } from "../src/core/types";
 import type { Agent } from "./windows";
 
@@ -132,6 +133,16 @@ export class PcReader {
     const temperature = this.heat ? await this.agent.call<number | null>({ cmd: "temperature" }).catch(() => null) : null;
     this.heat = temperature !== null;
     return { cpu, memory: { used: os.totalmem() - os.freemem(), total: os.totalmem() }, disks: this.disks, temperature };
+  }
+
+  private known?: PcParts;
+  /** Parçaların adı; bilgisayar açıkken değişmez, bir kez okunur. */
+  async parts(): Promise<PcParts> {
+    if (this.known) return this.known;
+    const found = await this.agent.call<{ gpus: string[]; memory: number }>({ cmd: "parts" }).catch(() => null);
+    const parts: PcParts = { cpu: os.cpus()[0]?.model ?? "", gpus: list(found?.gpus ?? []), memory: found?.memory || os.totalmem() };
+    if (found) this.known = parts;
+    return parts;
   }
 
   private times(): { idle: number; all: number; at: number } {

@@ -25,6 +25,8 @@ export interface OyunDeps {
   setRecord(id: string, record: GameRecord): void;
   /** Görüntü pencere düğmelerinin altında da sürsün. */
   glass(on: boolean): Promise<void>;
+  /** "Bu oyun bende çalışır mı?" ekranını açar. */
+  fit(): void;
   /** Ekran kapandı; bellek boşaldı. */
   closed(): void;
 }
@@ -83,7 +85,7 @@ export class Oyun implements Behind {
   private hud = { score: h("b", {}, "0"), chain: h("span", { className: "chain" }), hearts: h("span", { className: "hearts" }), time: h("i", {}) };
   private hudBox: HTMLElement;
   private toMenu = barButton(t("Oyunlar"), "oy-grid", () => this.menu());
-  private bar = workBar(this.toMenu, barButton(t("Kapat"), "close", () => this.close()));
+  private bar = workBar(barButton(t("Bende çalışır mı?"), "screen", () => this.deps.fit()), this.toMenu, barButton(t("Kapat"), "close", () => this.close()));
   /** Seçim ekranında sol altta Velmor ve sözü; öbür bölümlerde söz alttaki satırda yazar. */
   private says = new Says();
   /** Sonuçta göz, puanın üstüne geçer; puan eski rekorun ipine koşar. */

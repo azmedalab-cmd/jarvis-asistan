@@ -457,6 +457,7 @@ function registerIpc(): void {
   handle("device:act", (action: DeviceAction) => (action.type === "recordings" ? openRecordings() : isDevice(action) ? devices.act(action) : windows.act(action)));
   handle("activity:watch", (on: boolean, count: boolean) => activity.set(on === true, count === true));
   handle("pc:info", () => pc.read());
+  handle("pc:parts", () => pc.parts());
   handle("device:setup", () => devices.setup());
   handle("device:hand", (move: HandMove) => devices.hand(move));
   handle("device:media", (what: "pause" | "resume" | "ready") => devices.media(what));

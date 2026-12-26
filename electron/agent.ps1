@@ -501,6 +501,12 @@ function Invoke-Request($r) {
       while ([DateTime]::Now -lt $until -and @($wanted | Where-Object { -not (Test-Path -LiteralPath $_) }).Count) { Start-Sleep -Milliseconds 150 }
       return @($wanted | Where-Object { Test-Path -LiteralPath $_ })
     }
+    'parts' {
+      # Names only, for "will this game run on my computer".
+      $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -like 'PCI*' } | ForEach-Object { [string]$_.Name })
+      $memory = (Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue | Measure-Object -Property Capacity -Sum).Sum
+      return @{ gpus = $gpus; memory = [double]$memory }
+    }
     'temperature' {
       # Tenths of a kelvin. Many computers do not report it at all; then there is no value.
       $t = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | ForEach-Object { $_.HighPrecisionTemperature / 10 - 273.15 } | Where-Object { $_ -gt 5 -and $_ -lt 120 })

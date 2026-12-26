@@ -22,6 +22,8 @@ export const WORLD_HOSTS = [
   "en.wikipedia.org",
   "www.wikidata.org",
   "api.frankfurter.dev",
+  // Oyunların gereksinimleri (`fit.ts`)
+  "store.steampowered.com",
 ];
 
 export async function findPlaces(query: string, lang: Lang, get: Fetcher): Promise<Place[]> {
