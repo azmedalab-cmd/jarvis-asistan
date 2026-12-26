@@ -195,6 +195,9 @@ describe("Pilot'un imlecinin yolu", () => {
       // Konarken yarım turdan fazla dönmez.
       expect(Math.abs(path.to - 52)).toBeLessThanOrEqual(180);
       expect(Math.abs(path.from - path.to)).toBeLessThanOrEqual(180);
+      // Kürede dik durur (yukarı bakar), dikleşirken de kısa yandan döner.
+      expect((((path.up + 90) % 360) + 360) % 360).toBeCloseTo(0);
+      expect(Math.abs(path.up - path.to)).toBeLessThanOrEqual(180);
     }
     expect(FLIGHT_MS).toBeLessThan(400);
   });
@@ -320,6 +323,23 @@ describe("kürenin penceresi", () => {
     w.drawn.frames = 0;
     await run(1000);
     expect(w.drawn.frames).toBe(0);
+  });
+
+  it("ışık el değiştirirken sıradaki vuruş beklenmez: oyuk V kalkarken boşalır, konunca hemen dolar", async () => {
+    const w = await open();
+    w.orb.tell("thinking");
+    await run(500);
+    w.tell({ to: { x: -400, y: -300 }, first: true });
+    w.drawn.frames = 0;
+    await run(35);
+    expect(w.drawn.frames).toBe(0);
+    await run(10);
+    expect(w.drawn.frames).toBe(1);
+    await run(1500);
+    w.drawn.frames = 0;
+    w.tell({ caught: true });
+    await run(1);
+    expect(w.drawn.frames).toBe(1);
   });
 
   it("Pilot'un imleci V'nin dibinden bir kez çıkar, her görünüşte", async () => {

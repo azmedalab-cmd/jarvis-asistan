@@ -69,10 +69,13 @@ stop.lit{stop-color:color-mix(in srgb,var(--line) 48%,#fff)}
 .fly.rise .wing{animation-name:unlock}
 .fly.rise .stretch{animation-name:leave}
 .fly.rise .ring{animation-name:loose}
-.fly.rise .tail{animation-name:comet}
+.fly.rise .tail{animation-name:trail}
+.fly.rise .gap{animation-name:bare}
 @keyframes lift{0%,9%{rotate:var(--up);animation-timing-function:cubic-bezier(.5,0,.3,1)}46%,58%{rotate:var(--to);animation-timing-function:cubic-bezier(.3,0,.3,1)}100%{rotate:var(--rest)}}
 @keyframes unlock{0%,12%{rotate:calc(var(--side)*23deg)}38%,62%{rotate:0deg}100%{rotate:calc(var(--side)*25deg)}}
 @keyframes leave{0%{scale:1}14%{scale:1.24}38%{scale:1.2 .86}60%{scale:1.12 .92}100%{scale:1}}
+@keyframes trail{0%,24%{opacity:0;scale:.05 1}38%{opacity:1;scale:1 1.2}55%{opacity:.9;scale:.85 1}90%,100%{opacity:0;scale:.3 .6}}
+@keyframes bare{0%,70%{opacity:0}100%{opacity:.5}}
 @keyframes loose{0%,10%{scale:1;translate:1.3px 0}38%,62%{scale:.6;translate:0}100%{scale:1.14}}
 @keyframes melt{0%,16%{opacity:1}44%,100%{opacity:0}}
 @keyframes cool{0%,14%{opacity:0}40%,100%{opacity:1}}

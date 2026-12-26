@@ -18,6 +18,8 @@ const DRAG = 5;
 /** Reaktörün rengi ve konuşurken aldığı renk (`styles.css`, --arc ve --ember) */
 const ICE: Rgb = [111, 216, 247];
 const EMBER: Rgb = [255, 184, 92];
+/** İmlecin penceresi, V'nin yeri söylendikten bu kadar (ms) sonra ekrandadır; oyuk o an boşalır. */
+const HANDED_MS = 40;
 
 const HINT: Record<Phase, string> = translated({
   off: "Mikrofon kapalı. Tıklayınca dinler.",
@@ -172,13 +174,23 @@ export class Orb {
     const far = Math.hypot(to.x, to.y) + 160;
     this.aim = { x: to.x / far, y: to.y / far };
     this.face.look(this.aim);
-    if (first) void this.bridge.orbLeft(this.face.send());
-    this.wake();
+    if (!first) return this.wake();
+    void this.bridge.orbLeft(this.face.send());
+    this.relay(HANDED_MS);
   }
   private take(caught: boolean): void {
     this.aim = undefined;
     this.face.take(caught);
-    this.wake();
+    this.relay(0);
+  }
+  /** Işık el değiştirirken sıradaki vuruş beklenmez: ekranda ne iki V görünsün ne de hiç görünmesin. */
+  private relay(ms: number): void {
+    if (!this.page) return;
+    clearInterval(this.beat);
+    this.beat = setTimeout(() => {
+      this.beat = undefined;
+      this.wake();
+    }, ms);
   }
 
   // ---- Çizim ----

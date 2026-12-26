@@ -23,8 +23,8 @@ const TIP = 80;
 const REST_MS = 1_200;
 /** Katlanıp sönmesi (ms); sayfadaki `gone` ile aynı */
 const GONE_MS = 220;
-/** Küreye konan V, kürenin kendi ışığı yanana kadar bu kadar (ms) üstünde kalır. */
-const SEAT_MS = 100;
+/** Küreye konan V, kürenin kendi ışığı yanana kadar bu kadar (ms) üstünde kalır; sonraki resimde taş ezilir (`CATCH`). */
+const SEAT_MS = 80;
 /** Dönüşün bu payından sonra imleç dikleşmeye ve altına dönmeye başlamıştır. */
 const TURNED = 0.55;
 

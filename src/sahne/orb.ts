@@ -96,11 +96,11 @@ const BELL: Sheet = Array.from({ length: 15 }, (_, n) => {
   const at = (m: number) => 0.34 * Math.exp(-m / 7.5) * Math.sin(((m + 1) * Math.PI) / 3);
   return slosh(1.7 * at(n - 0.8), { roll: at(n), rise: 0.12 * Math.abs(at(n)), ring: 1.1 + (n % 3 === 1 ? 0.5 : 0) * Math.exp(-n / 9), toll: n % 3 === 1 && n < 11 ? Math.exp(-n / 9) : 0, warm: 0.6 * Math.exp(-n / 9) });
 });
-/** Işığını Pilot'un imlecine verir: V kalkıp gider, oyuk boş kalır; taş geri teper. */
-const THROW: Sheet = [{ halo: 0.6, warm: 0.9, arc: 1, squash: 0.08, rise: 0.05 }, { halo: 0.42, warm: 0.4, squash: -0.05, rise: -0.05 }, { squash: 0.015 }];
+/** Işığını Pilot'un imlecine verir: V kalkıp gider, oyuk boş kalır; taş geri teper. İlk resimde kıpırdamaz (`send`). */
+const THROW: Sheet = [{ halo: 0.6, warm: 0.9, arc: 1 }, { halo: 0.42, warm: 0.4, squash: -0.07, rise: -0.06 }, { squash: 0.035, rise: 0.02 }, { squash: -0.01 }];
 const GIVEN: Frame = { lo: 0, hi: 0, heat: 0, ring: 0, chase: 0, arc: 0.75, halo: 0.3, warm: 0 };
-/** V yerine oturur: oyuk bir anda dolar, taş ezilip toparlanır. */
-const CATCH: Sheet = [awake({ lo: -1.25, hi: 1.25, heat: 1.6, ring: 1.5, arc: 1, halo: 0.65, warm: 1, squash: -0.08, rise: -0.05, toll: 1 }), awake({ lo: -1.1, hi: 1.1, heat: 1.25, ring: 1.2, arc: 0.9, squash: 0.045 }), { k: 0.5, squash: -0.01 }, { k: 0.85 }];
+/** V yerine oturur: oyuk bir anda dolar, sonra taş ezilip toparlanır. İlk resimde imlecin V'si daha üstündedir, tam çakışırlar. */
+const CATCH: Sheet = [awake({ lo: -1.25, hi: 1.25, heat: 1.6, ring: 1.5, arc: 1, halo: 0.65, warm: 1, toll: 1 }), awake({ lo: -1.15, hi: 1.15, heat: 1.35, ring: 1.3, arc: 0.95, halo: 0.5, warm: 0.6, squash: -0.08, rise: -0.05 }), { k: 0.5, squash: 0.04, rise: 0.02 }, { k: 0.85, squash: -0.01 }];
 
 export type OrbTask = "remind" | "ask" | "yes" | "no" | "done";
 /** Kısa işler */
@@ -202,8 +202,10 @@ export class OrbFace {
   /** Işığı Pilot'un imleci olarak yola çıkar. V'nin dibinin yerini verir: kürenin ortasına göre (CSS pikseli). */
   send(): { x: number; y: number } {
     this.sent = true;
+    const { yaw, pitch, roll } = this.now;
     const { x, y } = dipOf(this.now);
-    this.play(THROW);
+    // Altın V, boşalan oyuğun tam üstünden kalksın: taş ilk resimde olduğu gibi durur.
+    this.play([{ ...THROW[0], yaw, pitch, roll }, ...THROW.slice(1)]);
     return { x: x * ORB.radius, y: y * ORB.radius };
   }
   /** Işığı yine kendisinindir; `caught`: imleç küreye döndü, yoksa yolda söndü. */
@@ -291,7 +293,7 @@ export class OrbFace {
     } else now.chase = 0;
     // Bakış ve yuvarlanma her resimde yolun yarısından biraz çoğunu alır; varınca durur.
     const ease = (a: number, b: number) => (this.calm || Math.abs(a - b) < 0.015 ? b : mix(a, b, 0.58));
-    const turns = !!aim && now.born === 1 && !this.task && !this.asking;
+    const turns = !!aim && now.born === 1 && !this.task && !this.asking && !(this.sent && moving && this.at === 1);
     if (turns) Object.assign(gaze, gaze.on ? { x: ease(gaze.x, aim.x), y: ease(gaze.y, aim.y) } : aim);
     gaze.on = ease(gaze.on, turns ? 1 : 0);
     Object.assign(pull, { x: ease(pull.x, tug.x), y: ease(pull.y, tug.y) });
