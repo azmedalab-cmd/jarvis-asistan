@@ -19,7 +19,7 @@ const DRAG = 5;
 const ICE: Rgb = [111, 216, 247];
 const EMBER: Rgb = [255, 184, 92];
 /** İmlecin penceresi, V'nin yeri söylendikten bu kadar (ms) sonra ekrandadır; oyuk o an boşalır. */
-const HANDED_MS = 40;
+const HANDED_MS = 16;
 
 const HINT: Record<Phase, string> = translated({
   off: "Mikrofon kapalı. Tıklayınca dinler.",

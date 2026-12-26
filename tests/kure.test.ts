@@ -331,7 +331,7 @@ describe("kürenin penceresi", () => {
     await run(500);
     w.tell({ to: { x: -400, y: -300 }, first: true });
     w.drawn.frames = 0;
-    await run(35);
+    await run(10);
     expect(w.drawn.frames).toBe(0);
     await run(10);
     expect(w.drawn.frames).toBe(1);
