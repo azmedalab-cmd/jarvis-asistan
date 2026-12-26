@@ -104,7 +104,7 @@ const floating = window.jarvis && new Orb(window.jarvis, async () => {
   const answering = assistant.phase() === "thinking" || assistant.phase() === "speaking";
   await talk();
   if (!answering && assistant.phase() === "off") await platform.show();
-}, () => ({ skin: s(), level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, camera: seeing() }));
+}, () => ({ skin: s(), level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, camera: seeing(), light: openModeLight(store.state)?.light }));
 /** Açık modun rengi; mod yoksa seçilen görünüşünki (Velmor'da mor) */
 const edgeColor = (): Rgb => {
   const plain = s().look === "velmor" ? PLAIN.dust! : ((colorOf(s()).match(/\d+/g) ?? [111, 216, 247]).map(Number) as unknown as Rgb);
@@ -121,6 +121,7 @@ addEventListener("blur", () => edge?.update());
 /** Kamera şu an görüntü alıyor mu? */
 const seeing = () => !!assistant.camera?.stream;
 home.watching = seeing;
+home.orb = (task) => floating?.work(task);
 home.voice = () => voiceNow(store, new Date()).voice;
 let busyNote = "";
 function showPhase(phase: Phase): void {

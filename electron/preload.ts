@@ -8,6 +8,7 @@ import type { Junk, Program, Startup } from "../src/core/upkeep";
 import type { CalendarEvent } from "../src/core/ical";
 import type { ScreenText } from "../src/core/onscreen";
 import type { Focused, Order, Seen } from "../src/core/pilot";
+import type { OrbLight } from "./orb";
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
 import type { HandMove } from "./devices";
@@ -92,6 +93,9 @@ const bridge = {
   orbPlace: (at: { x: number; y: number } | null): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:place", at),
   orbDrag: (step: "start" | "move" | "end"): Promise<{ x: number; y: number } | null> => ipcRenderer.invoke("orb:drag", step),
   orbShow: (on: boolean): Promise<void> => ipcRenderer.invoke("orb:show", on),
+  /** Pilot'un imleci küreden çıkınca, uçunca ve dönünce; ilkinde çıktığı yer `orbLeft` ile söylenir. */
+  onOrbLight: (fn: (news: OrbLight) => void) => void ipcRenderer.on("orb:light", (_e, news) => fn(news)),
+  orbLeft: (from: { x: number; y: number }): Promise<void> => ipcRenderer.invoke("orb:left", from),
   edgeShow: (on: boolean): Promise<void> => ipcRenderer.invoke("edge:show", on),
   // Atölye: 3D model arama ve indirme, camın üstünde duran pencere düğmeleri
   findModels: (words: string, fresh: boolean): Promise<Search> => ipcRenderer.invoke("models:find", words, fresh),

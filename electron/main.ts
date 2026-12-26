@@ -70,8 +70,8 @@ const devices: DeviceActions = new DeviceActions(deviceAgent, panels, dim, point
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
 const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings, () => powerMonitor.getSystemIdleTime());
 const pc = new PcReader(windows.agent);
-const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games);
-const orb = new OrbWindow();
+const orb = new OrbWindow((news) => win?.webContents.send("orb:light", news));
+const pilot = new Pilot(script("pilot.ps1"), (on, why) => win?.webContents.send("pilot", on, why), () => activity.games, orb);
 const edge = new EdgeWindow();
 const upkeep = new PcUpkeep(() => windows.agent);
 const arranger = new Arranger(() => windows.agent, { middleOf, ids: () => screen.getAllDisplays().map((d) => String(d.id)) });
@@ -499,6 +499,7 @@ function registerIpc(): void {
   handle("orb:place", (at: { x: number; y: number } | null) => orb.place(at));
   handle("orb:drag", (step: "start" | "move" | "end") => orb.drag(step));
   handle("orb:show", (on: boolean) => orb.show(on === true));
+  handle("orb:left", (from: { x: number; y: number }) => orb.left(from));
   handle("edge:show", (on: boolean) => edge.show(on === true));
   handle("world:get", readWorld);
   handle("screens:list", displays);

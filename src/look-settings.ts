@@ -5,8 +5,9 @@ import { ULTRON_COLORS } from "./ultron";
 import { figureOf, type Skin } from "./velmor";
 import { t, translated } from "./i18n";
 
-/** Yüzen küre ve Pilot'un imleci de aynı renkte olsun diye saklanır; onların sayfaları ayarı okuyamaz. */
+/** Pilot'un imleci de aynı renkte olsun diye saklanır; sayfası ayarı okuyamaz. Velmor'un rengi oradadır, boş kalır. */
 const COLOR_KEY = "jarvis.renk";
+const REACTOR = "rgb(111 216 247)";
 
 const ultronLook = (look: Settings["look"]): boolean => look === "sphere" || look === "face";
 
@@ -21,8 +22,8 @@ export function applySkin(settings: Settings): void {
   dataset.picture = settings.cameraPicture ? "on" : "off";
   if (ultronLook(settings.look)) style.setProperty("--arc", color);
   else style.removeProperty("--arc");
-  if (color) localStorage.setItem(COLOR_KEY, color);
-  else localStorage.removeItem(COLOR_KEY);
+  if (settings.look === "velmor") localStorage.removeItem(COLOR_KEY);
+  else localStorage.setItem(COLOR_KEY, color || REACTOR);
 }
 
 const LOOKS: [Settings["look"], string][] = translated([["velmor", "Velmor'un gözü"], ["reactor", "Reaktör"], ["sphere", "Ultron küresi"], ["face", "Ultron'un yüzü"]]);

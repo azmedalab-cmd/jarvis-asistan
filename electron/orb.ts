@@ -31,11 +31,18 @@ export function onlyPage(w: BrowserWindow, page: string): void {
 }
 
 type Place = { x: number; y: number };
+/** Pilot'un imlecinden küreye haber: `to`ya uçuyor (kürenin ortasına göre; `first`: küreden şimdi çıkıyor) ya da döndü */
+export type OrbLight = { to: Place; first: boolean } | { caught: boolean };
+/** Arayüz ışığın çıktığı yeri bu sürede (ms) söylemezse imleç kürenin ortasından çıkar. */
+const ANSWER_MS = 80;
 
-/** Masaüstünde yüzen kürenin penceresi; sayfasını arayüz açar (`src/orb.ts`). */
+/** Masaüstünde yüzen kürenin penceresi; sayfasını arayüz açar (`src/orb.ts`). Pilot'un imlecinin de yuvasıdır (`Nest`). */
 export class OrbWindow {
   private win?: BrowserWindow;
   private grip?: Place;
+  private answer?: ((from: Place) => void) | undefined;
+
+  constructor(private tell: (news: OrbLight) => void) {}
 
   adopt(w: BrowserWindow, page: string): void {
     this.win?.destroy();
@@ -89,5 +96,42 @@ export class OrbWindow {
   close(): void {
     this.win?.destroy();
     this.win = undefined;
+  }
+
+  // ---- Pilot'un imleci (`pilot.ts`) kürenin ışığıdır: küreden çıkar, küreye döner. ----
+
+  /** Kürenin ortası; küre ekranda değilse boştur. */
+  at(): Place | null {
+    if (!this.win?.isVisible()) return null;
+    const { x, y } = this.win.getBounds();
+    return { x: x + SIZE.width / 2, y: y + SIZE.height / 2 };
+  }
+  /** İmleç `to`ya uçuyor: göz onu izler. */
+  follow(to: Place, first = false): void {
+    const at = this.at();
+    if (at) this.tell({ to: { x: to.x - at.x, y: to.y - at.y }, first });
+  }
+  /** Işığı yola çıkarır; çıktığı yeri verir. */
+  leave(to: Place): Promise<Place | null> {
+    const at = this.at();
+    if (!at) return Promise.resolve(null);
+    return new Promise((done) => {
+      const late = setTimeout(() => done(at), ANSWER_MS);
+      this.answer = (from) => {
+        clearTimeout(late);
+        done({ x: at.x + from.x, y: at.y + from.y });
+      };
+      this.follow(to, true);
+    });
+  }
+  /** Işık kürenin ortasına göre `from` noktasından çıktı. */
+  left(from: Place): void {
+    const most = SIZE.width / 2;
+    if (Math.abs(from?.x) <= most && Math.abs(from?.y) <= most) this.answer?.(from);
+    this.answer = undefined;
+  }
+  /** İmleç küreye döndü; `caught` değilse yolda söndü. */
+  back(caught: boolean): void {
+    this.tell({ caught });
   }
 }

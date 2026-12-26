@@ -43,7 +43,7 @@ export function setupConfirm(home: HomeScene): (question: string, lines?: string
     delete card.dataset.lit;
     card.showModal();
     const [left, right] = seat() ? [boxOf(no), boxOf(yes)] : [];
-    if (left && right) home.ask({ x: (left.x + left.w + right.x) / 2, y: middle(left).y }, () => (card.dataset.lit = ""));
+    home.ask(left && right && { x: (left.x + left.w + right.x) / 2, y: middle(left).y }, () => (card.dataset.lit = ""));
     return new Promise((resolve) => card.addEventListener("close", () => {
       const agreed = card.returnValue === "yes";
       const from = boxOf(yes) ?? right;

@@ -14,10 +14,10 @@ export interface Figure {
 export type Skin = Pick<Settings, "look" | "ultronColor">;
 export const skinKey = ({ look, ultronColor }: Skin): string => `${look} ${ultronColor}`;
 
-/** Seçilen görünüşün yüzü; reaktörde yoktur. `small`: yüzen küre gibi küçük yer */
+/** Seçilen görünüşün yüzü; reaktörde yoktur. `small`: Ultron yüzen küre gibi küçük yerde (Velmor'unki: `sahne/orb.ts`) */
 export function figureOf({ look, ultronColor }: Skin, small = false): Figure | undefined {
   if (look === "reactor") return undefined;
-  if (look === "velmor") return new VelmorEye(small);
+  if (look === "velmor") return new VelmorEye();
   const ultron = new Ultron(look, ultronColor, small);
   return {
     step: (...now) => ultron.step(...now),
@@ -73,7 +73,7 @@ interface Mood {
   pupil: number;
   /** Gözün çevresine yayılan ışık */
   glow: number;
-  /** Gözün kararması (mikrofon kapalıyken) */
+  /** Gözün kararması (mikrofona ulaşılamıyorken) */
   dim: number;
   /** Bakışın gezinmesi */
   wander: number;
@@ -81,15 +81,14 @@ interface Mood {
   spin: number;
 }
 const MOOD: Record<Phase, Mood> = {
-  off: { lid: 0.3, pupil: 0.95, glow: 0, dim: 0.5, wander: 0, spin: 0 },
+  // Mikrofon kapalıyken de canlı renktedir; kapalı olduğunu yazı söyler.
+  off: { lid: 0.12, pupil: 0.95, glow: 0.15, dim: 0, wander: 0, spin: 0 },
   lost: { lid: 0.92, pupil: 0.8, glow: 0, dim: 0.62, wander: 0, spin: 0 },
   waiting: { lid: 0.1, pupil: 1, glow: 0.3, dim: 0, wander: 0.3, spin: 0.02 },
   hearing: { lid: 0, pupil: 1.12, glow: 0.7, dim: 0, wander: 0, spin: 0.03 },
   thinking: { lid: 0.2, pupil: 0.8, glow: 0.5, dim: 0, wander: 1, spin: 0.25 },
   speaking: { lid: 0.05, pupil: 1, glow: 0.8, dim: 0, wander: 0.15, spin: 0.04 },
 };
-/** Ana penceredeki göz mikrofon kapalıyken de canlı renktedir; kısık hâli yalnızca küçük küredir. */
-const AWAKE_OFF: Mood = { lid: 0.12, pupil: 0.95, glow: 0.15, dim: 0, wander: 0, spin: 0 };
 const BLINK_SECONDS = 0.24;
 
 const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x));
@@ -119,8 +118,8 @@ interface Pictures {
 }
 
 /** Gözün değişmeyen parçaları bir kez çizilir; her karede yalnızca yerlerine konur. */
-function paintParts(small: boolean): Pictures {
-  const scale = small ? 0.3 : 1.6;
+function paintParts(): Pictures {
+  const scale = 1.6;
   const random = dice(77);
   const fade = (g: CanvasRenderingContext2D, x: number, y: number, from: number, to: number, stops: [number, string][]) => {
     const f = g.createRadialGradient(x, y, from, x, y, to);
@@ -132,7 +131,7 @@ function paintParts(small: boolean): Pictures {
       const { x, y } = BOX;
       g.fillStyle = fade(g, x, y, IRIS * 0.8, 330, [[0, "#9a78f2"], [0.45, "#7048d6"], [1, "#3d2292"]]);
       g.fillRect(0, 0, BOX.width, BOX.height);
-      for (let i = 0; i < (small ? 0 : 150); i++) {
+      for (let i = 0; i < 150; i++) {
         const a = random() * TURN;
         const from = IRIS * (1.04 + random() * 0.1);
         const to = from + 30 + random() * 130;
@@ -155,13 +154,13 @@ function paintParts(small: boolean): Pictures {
       disc(IRIS + 9, "#3b1c7e");
       disc(IRIS, fade(g, 0, 0, 0, IRIS, [[0.42, "#fff3cf"], [0.62, "#ffd27a"], [0.84, "#eba648"], [1, "#a55f36"]]));
       // Lifler ortaya doğru uzar: gözbebeği küçülünce altında boşluk kalmaz.
-      for (let i = 0; i < (small ? 90 : 620); i++) {
+      for (let i = 0; i < 620; i++) {
         const a = random() * TURN;
         const bend = a + (random() - 0.5) * 0.09;
         const from = 34 + random() * 42;
         const to = IRIS * (0.7 + random() * 0.29);
         g.strokeStyle = random() < 0.52 ? `rgba(154,83,32,${(0.12 + random() * 0.32) * 0.32})` : `rgba(255,236,180,${(0.1 + random() * 0.4) * 0.32})`;
-        g.lineWidth = (small ? 2 : 0.6) + random() * 1.3;
+        g.lineWidth = 0.6 + random() * 1.3;
         g.beginPath();
         g.moveTo(Math.cos(a) * from, Math.sin(a) * from);
         g.quadraticCurveTo((Math.cos(bend) * (from + to)) / 2, (Math.sin(bend) * (from + to)) / 2, Math.cos(a) * to, Math.sin(a) * to);
@@ -199,8 +198,6 @@ export class VelmorEye implements Figure {
   private blink = 0;
   private nextBlink = 3;
 
-  constructor(private small = false) {}
-
   alert(): void {
     this.flash = 1;
   }
@@ -212,7 +209,7 @@ export class VelmorEye implements Figure {
     // Kopan mikrofonda ortada durur.
     const calm = phase === "off" || phase === "lost";
     const quiet = phase === "lost" || (calm && !this.gaze);
-    const to = phase === "off" && !this.small ? AWAKE_OFF : MOOD[phase];
+    const to = MOOD[phase];
     const ease = Math.min(1, dt * 7);
     let far = this.flash;
     for (const key of Object.keys(now) as (keyof Mood)[]) {
@@ -242,7 +239,7 @@ export class VelmorEye implements Figure {
 
   draw(g: CanvasRenderingContext2D, width: number, height: number): void {
     const { now, level } = this;
-    const parts = (this.parts ??= paintParts(this.small));
+    const parts = (this.parts ??= paintParts());
     const scale = Math.min(width / (BOX.width + 20), height / (BOX.height + 10));
     // Kırpma: hızla kapanır, biraz yavaş açılır.
     const lid = clamp(Math.max(now.lid, Math.sin(Math.PI * this.blink ** 1.4)));
@@ -277,15 +274,13 @@ export class VelmorEye implements Figure {
       put(parts.iris, 0, 0, 280);
       put(parts.pupil, 0, 0, PUPIL * clamp(now.pupil + level * 0.12, 0.7, 1.24));
       g.restore();
-      if (!this.small) {
-        // Üst kapağın gölgesi kapakla birlikte iner.
-        const top = -146 + lid * 190;
-        const shade = g.createLinearGradient(0, top, 0, top + 120);
-        shade.addColorStop(0, "rgba(26,11,64,0.38)");
-        shade.addColorStop(1, "rgba(26,11,64,0)");
-        g.fillStyle = shade;
-        g.fillRect(-BOX.x - 40, top, BOX.width + 80, 120);
-      }
+      // Üst kapağın gölgesi kapakla birlikte iner.
+      const top = -146 + lid * 190;
+      const shade = g.createLinearGradient(0, top, 0, top + 120);
+      shade.addColorStop(0, "rgba(26,11,64,0.38)");
+      shade.addColorStop(1, "rgba(26,11,64,0)");
+      g.fillStyle = shade;
+      g.fillRect(-BOX.x - 40, top, BOX.width + 80, 120);
       // Işığın yansıması gölgenin üstündedir, parlak kalır; gözle birlikte tam kaymaz.
       g.save();
       g.translate(this.x * REACH.x * 0.35, this.y * REACH.y * 0.35);

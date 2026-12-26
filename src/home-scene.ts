@@ -4,6 +4,7 @@ import type { Persona } from "./core/persona";
 import { $, h } from "./dom";
 import type { Platform } from "./platform";
 import type { Tone } from "./sahne/feelings";
+import type { OrbTask } from "./sahne/orb";
 import { createVelmor, type Box, type Door, type Feeling, type Mood, type Spot, type Theme, type Velmor } from "./sahne/velmor";
 
 /** Bu kadar süre kimse seslenmez ve dokunmazsa göz uyur. */
@@ -155,8 +156,8 @@ export class HomeScene {
   private touched = performance.now();
   private left = 0;
   private gaze?: { x: number; y: number } | undefined;
-  /** Onay penceresinin sorusu: kıvılcımın ineceği yer ve indiği haberi. Sahne hazır olunca bir kez oynar. */
-  private asking: { at: Point; lit: () => void; shown: boolean } | undefined;
+  /** Onay penceresinin sorusu; gözün altındaysa kıvılcımın ineceği yer. Sahne hazır olunca bir kez oynar. */
+  private asking: { at?: Point | undefined; lit: () => void; shown: boolean } | undefined;
   private question: object | undefined;
   /** Süren aramalar ve oltanın atıldığı an; atılmadıysa 0 */
   private seeking = 0;
@@ -207,7 +208,7 @@ export class HomeScene {
     if (able && !on) delete body.dataset.pass;
     if (!able) this.fresh = true;
     if (on !== this.on) this.turn(on);
-    if (!on) return;
+    if (!on) return this.wonder(state.question);
     const velmor = this.velmor!;
     const { theme, phase, working } = state;
     const now = performance.now();
@@ -266,6 +267,7 @@ export class HomeScene {
 
   /** Hatırlatma çaldı. */
   remind(): void {
+    this.orb("remind");
     if (this.on) void this.velmor!.work("remind");
   }
   /** Onay penceresinin yeri: ana ekrandaki gözün alt kenarı. Göz orada değilse boştur. */
@@ -274,8 +276,9 @@ export class HomeScene {
     const box = boxOf($("orb"));
     return box && box.y + box.h;
   }
-  /** Soru gözün altında soruldu: `at` noktasına kıvılcım iner, inince `lit` çağrılır. */
-  ask(at: Point, lit: () => void): void {
+  /** Onay soruldu. `at`: soru gözün altındaysa kıvılcımın ineceği yer; inince `lit` çağrılır. */
+  ask(at: Point | undefined, lit: () => void): void {
+    this.orb("ask");
     this.asking = { at, lit, shown: false };
     this.update();
     // Sahne o arada kapandıysa düğmeler yine aydınlanır.
@@ -285,23 +288,28 @@ export class HomeScene {
   answered(yes: boolean, at?: Point): void {
     const { asking } = this;
     this.asking = undefined;
+    this.orb(yes ? "yes" : "no");
     if (asking?.shown && this.on) void this.velmor!.work(yes ? "yes" : "no", at);
     this.update();
   }
   /** Bekleyen soruyu gözde gösterir: onay penceresininki kıvılcımla, sözlü olan yalnızca işaretle. */
   private wonder(question: object | undefined): void {
-    const velmor = this.velmor!;
     const { asking } = this;
-    if (asking && !asking.shown && !this.opening) {
+    if (this.on && asking?.at && !asking.shown && !this.opening) {
       asking.shown = true;
-      void velmor.work("ask", asking.at).then(() => this.asking === asking && asking.lit());
+      void this.velmor!.work("ask", asking.at).then(() => this.asking === asking && asking.lit());
     }
     if (asking || question === this.question) return;
     this.question = question;
     this.later("wonder");
-    if (!question) return velmor.release();
-    void velmor.work("ask");
-    this.later("wonder", WONDER_MS, () => this.on && velmor.release());
+    const release = () => {
+      this.orb("release");
+      if (this.on) this.velmor!.release();
+    };
+    if (!question) return release();
+    this.orb("ask");
+    if (this.on) void this.velmor!.work("ask");
+    this.later("wonder", WONDER_MS, release);
   }
   /**
    * Aynı platform, ama işleri gözde de görünür: internette, dosyalarda ve takvimde uzayan arama, biten uzun iş. Cevap göze
@@ -327,7 +335,12 @@ export class HomeScene {
   /** `ok`: iş bütünüyle yapıldı mı; yarım kalan iş onaylanmaz. */
   private finish<T>(job: Promise<T>, ok: (result: T) => boolean): Promise<T> {
     const from = performance.now();
-    job.then((x) => ok(x) && performance.now() - from > LONG_MS && this.on && void this.velmor!.work("done"), () => {});
+    const done = (x: T) => {
+      if (!ok(x) || performance.now() - from < LONG_MS) return;
+      this.orb("done");
+      if (this.on) void this.velmor!.work("done");
+    };
+    job.then(done, () => {});
     return job;
   }
   /** `hit`: aranan bulundu mu; bulunan sayfa göze gelir. İnternetten gelenin ne olduğu daha bilinmez, iplik yalnızca toplanır. */
@@ -577,9 +590,10 @@ export class HomeScene {
     const watching = gaze || this.watching();
     if (loud || watching) this.later("feed", loud ? FEED_MS.voice : FEED_MS.gaze, () => this.feed());
   }
-  /** Kamera açık mı ve şu anki kişilik; `main.ts` verir. */
+  /** Kamera açık mı, şu anki kişilik ve iş anlarını da oynayan yüzen küre; `main.ts` verir. */
   watching: () => boolean = () => false;
   voice: () => Voice = () => "steward";
+  orb: (task: OrbTask | "release") => void = () => {};
 
   private touch(): void {
     this.touched = performance.now();

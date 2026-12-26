@@ -3,6 +3,7 @@ import { PILOT_KEYS, refusal, secret, type Focused, type Order, type PilotWindow
 import type { Part, ScreenText } from "../src/core/onscreen";
 import type { ActionResult } from "../src/core/types";
 import { Agent } from "./windows";
+import { flight, FLIGHT_MS, type Flight, type Spot } from "./flight";
 import { lang, t, translated } from "../src/i18n";
 
 /** Kullanılmayan Pilot bu kadar sonra kapanır (ms). */
@@ -11,14 +12,17 @@ const IDLE_MS = 5 * 60_000;
 const READ_IDLE_MS = 60_000;
 /** Pencereden bundan az harf okunabildiyse yazılar resimden tanınır. */
 const FEW_LETTERS = 60;
-/** Velmor'un imleci hedefe bu sürede kayar; kullanıcı ne yapılacağını görsün ve isterse durdursun. */
-const GLIDE_MS = 380;
-const STEP_MS = 16;
+/** İmlecin penceresi uçarken bu aralıkla (ms) taşınır. */
+const STEP_MS = 8;
 /** Fare bu kadar oynarsa (nokta) kullanıcı kendisi devralmış sayılır. */
 const MOVED = 12;
-const SIZE = { width: 72, height: 72 };
+const SIZE = { width: 160, height: 160 };
 /** İmlecin ucu, penceresinin içinde burada durur (`public/imlec.html`). */
-const TIP = 20;
+const TIP = 80;
+/** İşi bitince olduğu yerde bu kadar bekler (ms), sıradaki iş gelmezse küreye döner. */
+const REST_MS = 1_200;
+/** Katlanıp sönmesi (ms); sayfadaki `gone` ile aynı */
+const GONE_MS = 220;
 
 const TROUBLE: Record<string, string> = translated({
   slow: "Program zamanında cevap vermedi.",
@@ -53,16 +57,21 @@ export class Pilot {
   /** Pilot açık mı; ekran okurken yardımcı çalışır ama Pilot açılmış olmaz. */
   private flying = false;
   private idle?: ReturnType<typeof setTimeout>;
-  private pointer = new Pointer();
-  private last?: Seen;
+  private pointer: Pointer;
+  private last?: (Seen & { area: Area }) | undefined;
   /** İş sürerken artarsa o iş bırakılır. */
   private turn = 0;
+  /** Son başlayan işin sırası; imleç o bitince döner. */
+  private latest = 0;
 
   constructor(
     private script: string,
     private news: (on: boolean, why?: "idle" | "stop") => void,
     private games: () => ReadonlySet<string>,
-  ) {}
+    nest: Nest,
+  ) {
+    this.pointer = new Pointer(nest);
+  }
 
   get on(): boolean {
     return this.flying;
@@ -121,7 +130,7 @@ export class Pilot {
     clearTimeout(this.idle);
     this.turn++;
     this.last = undefined;
-    this.pointer.hide();
+    void this.pointer.close(why !== "stop");
     this.agent?.finish();
     this.agent = undefined;
     if (!this.flying) return;
@@ -132,13 +141,17 @@ export class Pilot {
   /** Penceredeki düğme ve alanlar; bakılamıyorsa nedeni. */
   async look(hwnd?: string): Promise<Seen | string> {
     try {
+      this.pointer.prepare();
       const seen = await this.use().call<(Seen & Bare) | null>({ cmd: "look", skip: process.pid, ...(hwnd && { hwnd }) });
       if (!seen) return t("Önde açık bir program göremiyorum.");
       const items = listed(seen.items);
       const no = refusal(seen, items, this.games());
       if (no) return no;
       if (!seen.path && !items.length) return TROUBLE.blocked!;
-      return (this.last = { hwnd: seen.hwnd, pid: seen.pid, path: seen.path, title: seen.title, look: seen.look, items });
+      const { x, y, w, h } = seen;
+      const given: Seen = { hwnd: seen.hwnd, pid: seen.pid, path: seen.path, title: seen.title, look: seen.look, items };
+      this.last = { ...given, area: { x, y, w, h } };
+      return given;
     } catch (e) {
       return tell(e);
     }
@@ -154,11 +167,14 @@ export class Pilot {
     const no = (message: string): ActionResult => ({ ok: false, message });
     // Yalnızca az önce bakılmış ve sakıncası olmayan pencerede iş yapılır.
     if (!last || last.hwnd !== hwnd) return no(TROUBLE.gone!);
-    const turn = ++this.turn;
+    const turn = (this.latest = ++this.turn);
+    const { pointer } = this;
+    let wrote = false;
     try {
       const agent = this.use();
       if (order.do === "scroll") {
         if (!["down", "up", "top", "bottom"].includes(order.to)) return no(t("Bilinmeyen yön."));
+        void pointer.dive(last.area, order.to === "up" || order.to === "top");
         await agent.call({ cmd: "scroll", hwnd, to: order.to });
         return { ok: true, message: "" };
       }
@@ -170,33 +186,62 @@ export class Pilot {
       const item = order.n === undefined ? undefined : last.items[order.n];
       if (order.n !== undefined && (!item || order.look !== last.look)) return no(TROUBLE.gone!);
       if (item) {
-        const moved = await this.pointer.glide({ x: item.x + item.w / 2, y: item.y + Math.min(item.h / 2, 40) });
-        if (moved) return no(TROUBLE.moved!);
+        // Yazacaksa alanın başına, basacaksa ortasına konar.
+        const at = { x: item.x + (order.do === "type" ? Math.min(item.w / 2, 90) : item.w / 2), y: item.y + Math.min(item.h / 2, 40) };
+        if ((await pointer.glide(at)) === "moved") return no(TROUBLE.moved!);
       }
       // Kayarken "dur" denmiş ya da Pilot kapanmış olabilir.
       if (turn !== this.turn) return no(TROUBLE.stopped!);
       if (order.do === "type") {
         if (item?.password) return no(TROUBLE.password!);
+        if ((wrote = !!item)) void pointer.pose("type");
         await agent.call({ cmd: "type", hwnd, look: order.look, ...(item && { n: item.n }), text: String(order.text).slice(0, 2000), clear: order.clear === true });
       } else {
         if (!["click", "double", "right"].includes(order.how) || !item) return no(t("Bilinmeyen tıklama."));
-        this.pointer.press();
+        void pointer.pose(order.how === "click" ? "press" : `press ${order.how}`);
         await agent.call({ cmd: "click", hwnd, look: order.look, n: item.n, how: order.how });
       }
       return { ok: true, message: "" };
     } catch (e) {
       return no(tell(e));
+    } finally {
+      if (turn === this.latest) pointer.rest(wrote);
     }
   }
 }
 
-/** Velmor'un kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. */
-class Pointer {
-  private win?: BrowserWindow;
-  private at?: { x: number; y: number };
-  private fading?: ReturnType<typeof setTimeout>;
+type Area = { x: number; y: number; w: number; h: number };
+/** İmlecin çıktığı ve döndüğü yer: yüzen küre (`orb.ts`). Küre ekranda değilse yeri boştur. */
+export interface Nest {
+  at(): Spot | null;
+  /** Işığı yola çıkarır; çıktığı yeri verir. */
+  leave(to: Spot): Promise<Spot | null>;
+  follow(to: Spot): void;
+  /** İmleç döndü; `caught` değilse yolda söndü. */
+  back(caught: boolean): void;
+}
 
-  private async window(): Promise<BrowserWindow> {
+/**
+ * Velmor'un kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. Yüzen kürenin kenarında
+ * dolanan ışıktır: oradan kıvılcım olarak fırlar, yolda kanatlanır, işi bitince küreye döner. Küre ekranda değilse farenin
+ * yanından çıkar, olduğu yerde söner. Duruşları `public/imlec.html` içindeki sınıflardır; hiçbiri işi bekletmez.
+ */
+class Pointer {
+  private win?: BrowserWindow | undefined;
+  /** Durduğu ya da uçarken geçtiği yer; ekranda değilse boştur. */
+  private at?: Spot | undefined;
+  /** Küreye dönüyor: gövdesi kıvılcıma küçülmüştür. */
+  private homing = false;
+  private closing = false;
+  /** Her uçuşun numarası; yenisi başlayınca eskisi bırakılır. */
+  private trip = 0;
+  private later?: ReturnType<typeof setTimeout>;
+
+  constructor(private nest: Nest) {}
+
+  /** Penceresini gizlice açar: Pilot ekrana bakarken hazırlanır, ilk iş onu beklemez. */
+  prepare(): BrowserWindow {
+    this.closing = false;
     if (this.win) return this.win;
     const w = (this.win = new BrowserWindow({
       ...SIZE, frame: false, transparent: true, show: false, focusable: false, skipTaskbar: true, resizable: false, movable: false, hasShadow: false, alwaysOnTop: true,
@@ -204,52 +249,109 @@ class Pointer {
     }));
     w.setIgnoreMouseEvents(true);
     w.setAlwaysOnTop(true, "screen-saver");
-    w.on("closed", () => this.win === w && (this.win = undefined));
-    await w.loadURL("app://jarvis/imlec.html").catch(() => {});
+    w.on("closed", () => this.win === w && ((this.win = this.at = undefined), (this.homing = false)));
+    void w.loadURL("app://jarvis/imlec.html").catch(() => {});
     return w;
   }
 
-  /** `to`: gerçek piksel. Yolda kullanıcı fareyi oynatırsa `true` döner ve durur. */
-  async glide(to: { x: number; y: number }): Promise<boolean> {
-    const w = await this.window();
-    if (w.isDestroyed()) return false;
-    // Ultron görünümü seçiliyse imleç de onun rengindedir; ayar arada değişmiş olabilir (`src/look-settings.ts`).
-    await w.webContents.executeJavaScript("document.body.style.setProperty('--c', localStorage.getItem('jarvis.renk') || '')").catch(() => {});
-    if (w.isDestroyed()) return false;
-    clearTimeout(this.fading);
-    const start = screen.getCursorScreenPoint();
+  /** `to`: gerçek piksel. Yolda kullanıcı fareyi oynatırsa söner ("moved"); başka iş başlarsa yolu bırakır ("left"). */
+  async glide(to: Spot, watched = true): Promise<"there" | "moved" | "left"> {
+    this.prepare();
+    clearTimeout(this.later);
     const end = screen.screenToDipPoint({ x: Math.round(to.x), y: Math.round(to.y) });
-    const from = this.at ?? start;
-    const place = (x: number, y: number) => w.setBounds({ x: Math.round(x) - TIP, y: Math.round(y) - TIP, ...SIZE });
-    place(from.x, from.y);
+    const spark = !this.at || this.homing;
+    this.homing = false;
+    if (this.at) this.nest.follow(end);
+    const from = this.at ?? (await this.nest.leave(end)) ?? screen.getCursorScreenPoint();
+    return this.fly(from, end, spark ? "fly spark" : "fly", watched);
+  }
+
+  /** Kaydırılan sayfanın üstünde yüzünü yöne döner ve dalar. */
+  async dive({ x, y, w, h }: Area, up: boolean): Promise<void> {
+    const [from, to] = [screen.screenToDipPoint({ x, y }), screen.screenToDipPoint({ x: x + w, y: y + h })];
+    const { at } = this;
+    const over = at && !this.homing && at.x > from.x && at.x < to.x && at.y > from.y && at.y < to.y;
+    if (!over && (await this.glide({ x: x + w * 0.6, y: y + h * 0.45 }, false)) !== "there") return;
+    void this.pose(up ? "up" : "down");
+    this.rest();
+  }
+
+  private async fly(from: Spot, to: Spot, pose: string, watched: boolean): Promise<"there" | "moved" | "left"> {
+    const trip = ++this.trip;
+    const w = this.win;
+    if (!w) return "left";
+    const path = flight(from, to);
+    const start = screen.getCursorScreenPoint();
+    this.place(from);
+    await this.pose(pose, path);
+    const left = () => trip !== this.trip || w.isDestroyed();
+    if (left()) return "left";
     w.showInactive();
-    const since = Date.now();
+    const since = performance.now();
     for (let part = 0; part < 1; ) {
       await new Promise((r) => setTimeout(r, STEP_MS));
-      if (w.isDestroyed()) return false;
+      if (left()) return "left";
       const mouse = screen.getCursorScreenPoint();
-      if (Math.abs(mouse.x - start.x) + Math.abs(mouse.y - start.y) > MOVED) return this.fade(), true;
-      part = Math.min(1, (Date.now() - since) / GLIDE_MS);
-      const eased = 1 - (1 - part) ** 3;
-      place(from.x + (end.x - from.x) * eased, from.y + (end.y - from.y) * eased);
+      if (watched && Math.abs(mouse.x - start.x) + Math.abs(mouse.y - start.y) > MOVED) return this.vanish(), "moved";
+      part = Math.min(1, (performance.now() - since) / FLIGHT_MS);
+      this.place(path.at(part));
     }
-    this.at = end;
-    this.fade();
-    return false;
+    return "there";
+  }
+  private place(at: Spot): void {
+    this.at = at;
+    this.win?.setBounds({ x: Math.round(at.x) - TIP, y: Math.round(at.y) - TIP, ...SIZE });
   }
 
-  press(): void {
-    void this.win?.webContents.executeJavaScript("document.body.className = ''; void document.body.offsetWidth; document.body.className = 'press'").catch(() => {});
+  /** Sayfanın sınıfını değiştirir; aynı sınıf yeniden verilirse hareketi baştan başlar. */
+  pose(name: string, path?: Flight): Promise<unknown> {
+    const turns = path ? `b.style.setProperty("--from","${path.from}deg");b.style.setProperty("--to","${path.to}deg");` : "";
+    // Rengi seçilen görünüşündür; ayar arada değişmiş olabilir (`src/look-settings.ts`).
+    const code = `{const b=document.body,c=localStorage.getItem("jarvis.renk")||"";b.style.setProperty("--c",c);b.toggleAttribute("data-own",!!c);${turns}b.className="";void b.offsetWidth;b.className="${name}"}`;
+    return this.win?.webContents.executeJavaScript(code).catch(() => {}) ?? Promise.resolve();
   }
 
-  /** İş bitince imleç kısa süre daha görünür; ekranda duran saydam pencere boşuna çizilmesin. */
-  private fade(): void {
-    clearTimeout(this.fading);
-    this.fading = setTimeout(() => this.win?.hide(), 2_500);
+  /** İş bitti: kısa süre olduğu yerde bekler, sıradaki gelmezse küreye döner. `wrote`: kalem yeniden kanatlanır. */
+  rest(wrote = false): void {
+    if (!this.at) return;
+    if (wrote) void this.pose("open");
+    clearTimeout(this.later);
+    this.later = setTimeout(() => void this.home(), REST_MS);
+  }
+  private async home(): Promise<void> {
+    const nest = this.nest.at();
+    if (!this.at || !this.win) return;
+    if (!nest) return this.vanish();
+    this.homing = true;
+    if ((await this.fly(this.at, nest, "fly home", false)) !== "there") return;
+    this.homing = false;
+    this.at = undefined;
+    this.win?.hide();
+    this.nest.back(true);
+  }
+  /** Olduğu yerde katlanıp söner. */
+  private vanish(): void {
+    this.trip++;
+    this.homing = false;
+    this.at = undefined;
+    this.nest.back(false);
+    void this.pose("gone");
+    clearTimeout(this.later);
+    this.later = setTimeout(() => this.win?.hide(), GONE_MS);
   }
 
-  hide(): void {
-    clearTimeout(this.fading);
+  /** Pilot kapandı. `calm` değilse kullanıcı durdurmuştur: dönmez, hemen söner. Penceresi ancak ondan sonra kapanır. */
+  async close(calm: boolean): Promise<void> {
+    clearTimeout(this.later);
+    this.closing = true;
+    if (this.at && this.win?.isVisible()) {
+      if (calm) await this.home();
+      else {
+        this.vanish();
+        await new Promise((r) => setTimeout(r, GONE_MS));
+      }
+    }
+    if (!this.closing) return;
     this.at = undefined;
     this.win?.destroy();
     this.win = undefined;

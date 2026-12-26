@@ -5,8 +5,9 @@
     <title>Velmor</title>
     <!--
       Masaüstünde yüzen küre. Bu sayfada kod yoktur: durumu ana pencere yazar (`src/orb.ts`), body[data-phase]:
-      off, lost, waiting, hearing, thinking, speaking. Hareketi --t sürer (saniye): ana pencere onu saniyede 12 kez yazar,
-      beklerken ve küre gizliyken hiç yazmaz. CSS animation kullanmayın: ekranın hızında çizilir ve boşuna yorar.
+      off, lost, waiting, hearing, thinking, speaking. Velmor'un gözü ve Ultron tuvale çizilir. Reaktörün hareketini --t
+      sürer (saniye): ana pencere onu saniyede 12 kez yazar, beklerken ve küre gizliyken hiç yazmaz. CSS animation
+      kullanmayın: ekranın hızında çizilir ve boşuna yorar.
     -->
     <style>
       :root { --arc: #6fd8f7; --ember: #ffb85c; --off: #68809a; --bad: #ff9c91; }
@@ -14,10 +15,12 @@
       button { position: absolute; inset: 6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; --c: var(--arc); outline: none; }
       i { position: absolute; border-radius: 50%; box-sizing: border-box; }
       canvas { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); display: none; }
-      /* Velmor ve Ultron: içi tuvale çizilir (src/velmor.ts, src/ultron.ts), yalnızca koyu zemin ve kenar burada kalır. */
+      /* Ultron'un yalnızca içi tuvale çizilir (src/ultron.ts), koyu zemin ve kenar burada kalır. */
       :is([data-look="velmor"], [data-look="ultron"]) canvas { display: block; }
       :is([data-look="velmor"], [data-look="ultron"]) :is(.ring, .core, .wave) { display: none; }
-      [data-look="velmor"] .shell { background: radial-gradient(circle at 50% 42%, #1b0d3a, #05020b 74%); }
+      /* Velmor'un gözü kenarıyla ve ışığıyla birlikte bütün pencereye çizilir (src/sahne/orb.ts). */
+      [data-look="velmor"] .shell { display: none; }
+      [data-look="velmor"] canvas { inset: -6px; width: 76px; height: 76px; }
       [data-look="ultron"] .shell { background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 16%, #070c13), #070c13 74%); }
       .shell { inset: 0; background: radial-gradient(circle at 50% 42%, #16283a, #070c13 72%); border: 1.5px solid color-mix(in srgb, var(--c) 55%, #070c13); }
       .ring { inset: 9px; border: 2.5px solid color-mix(in srgb, var(--c) 85%, transparent); border-right-color: transparent; border-left-color: transparent; }

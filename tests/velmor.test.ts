@@ -18,9 +18,9 @@ globalThis.document ??= { createElement: () => ({ getContext: () => paper().g })
 const PHASES = ["off", "lost", "waiting", "hearing", "thinking", "speaking"] as const;
 
 describe("Velmor'un gözü", () => {
-  it.each([false, true])("her hâlde çizilir (küçük: %s)", (small) => {
+  it("her hâlde çizilir", () => {
     const { g, numbers } = paper();
-    const eye = new VelmorEye(small);
+    const eye = new VelmorEye();
     for (const phase of PHASES) {
       for (let i = 0; i < 40; i++) eye.step(phase, 1, phase === "thinking", 0.05);
       eye.alert();
