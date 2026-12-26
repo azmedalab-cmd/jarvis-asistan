@@ -1,6 +1,6 @@
 import type { Lang, Settings } from "../core/types";
 import { LANG_PROFILES } from "../core/store";
-import { paceOf, pitchOf, withEffect, type Effect } from "./effect";
+import { breathOf, paceOf, pitchOf, withEffect, type Effect } from "./effect";
 import { Output } from "./output";
 import { envelope, wav } from "./pcm";
 import { spokenParts } from "./tts-text";
@@ -22,8 +22,6 @@ export const readyPhrase = (s: Settings) => `${[LANG_PROFILES[s.lang].ready, s.h
 /** Hazır sese uygulanan efekt; Ultron sesi seçiliyken Velmor'unki kullanılmaz. */
 export const effectOf = (s: Settings): Effect => (s.ultronVoice ? "ultron" : s.jarvisEffect ? "jarvis" : "");
 
-/** Cümleler arasındaki nefes (sn) */
-const BREATH = 0.15;
 /** Reaktör için saniyedeki ses düzeyi sayısı */
 const LEVELS = 50;
 /** Ses bu sürede (ms) çalmaya başlamazsa o cümle geçilir; sıra takılı kalmasın. */
@@ -232,7 +230,7 @@ export class Speaker {
 
   private next(): void {
     if (this.now || this.breath !== undefined || !this.queue.length) return;
-    const wait = this.lastEnd + BREATH * 1000 - performance.now();
+    const wait = this.lastEnd + breathOf(effectOf(this.settings())) * 1000 - performance.now();
     if (wait > 5) {
       this.breath = setTimeout(() => {
         this.breath = undefined;
