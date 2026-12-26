@@ -4,8 +4,9 @@ import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
 import { AWAY_MS, describeDesk, describeHeld, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Usual, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
 import { postureOf, typical, type Posture } from "../src/camera/posture";
+import { bendsOf } from "../src/camera/bones";
 import { shrink, Trail } from "../src/camera/flow";
-import { ahead, angleAt, arrival, bendsOf, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
+import { ahead, angleAt, arrival, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
 import { StudioHands, type StudioInput } from "../src/camera/studio";
 import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/store";
 import samples from "./hands.fixture.json";
@@ -56,7 +57,7 @@ function player() {
       states.push(r.state);
     }
   };
-  return { play, events, states, moves: () => events.filter((e) => e.x !== undefined), of: (k: keyof HandEvent) => events.filter((e) => e[k] !== undefined).map((e) => e[k]) };
+  return { hands, play, events, states, moves: () => events.filter((e) => e.x !== undefined), of: (k: keyof HandEvent) => events.filter((e) => e[k] !== undefined).map((e) => e[k]) };
 }
 
 describe("el duruşları", () => {
@@ -338,6 +339,72 @@ describe("el kontrolü", () => {
     expect(new Set(keys(0.62))).toEqual(new Set(["volume_down"]));
     expect(keys(0.35).length).toBeGreaterThan(keys(0.44).length);
   });
+  describe("yumruk", () => {
+    const FIST: Fingers = {};
+    /** Açık el durur, `way` kadar inerek kapanır, sonra bekler; çıkan hareketler */
+    const close = (open: number, way = 0, from: Fingers = PALM, y = 0.45) => {
+      const p = player();
+      p.play(open, () => [hand(0.5, y, from)]);
+      p.play(12, (i) => [hand(0.5, y + (way * Math.min(i + 1, 8)) / 8, FIST)]);
+      return p;
+    };
+    const kinds = (p: ReturnType<typeof player>) => p.events.filter((e) => e.gesture).map((e) => e.gesture! + (e.opened ? " açıldı" : ""));
+    it("havada açık duran el kapanınca durdurur, açılınca sürdürür; açık el ayrıca komut vermez", () => {
+      const p = close(18);
+      expect(kinds(p)).toEqual(["fist"]);
+      p.play(60, () => [hand(0.5, 0.45, PALM)]);
+      expect(kinds(p)).toEqual(["fist", "fist açıldı"]);
+      p.play(12, () => [hand(0.5, 0.45, FIST)]);
+      p.play(10, () => [hand(0.5, 0.45, PALM)]);
+      expect(kinds(p)).toEqual(["fist", "fist açıldı", "fist", "fist açıldı"]);
+    });
+    it("inen, masada duran ve az önce kalkan elin kapanması sayılmaz", () => {
+      expect([kinds(close(18, 0.3)), kinds(close(18, 0.12)), kinds(close(18, 0, PALM, 0.8)), kinds(close(9))]).toEqual([[], [], [], []]);
+    });
+    it("imleçten, tıklamadan, kaydırmadan ve ses ayarından çıkarken kapanan el sayılmaz", () => {
+      for (const from of [POINT, PINCH, SCROLL, VOLUME]) expect(kinds(close(18, 0, from))).toEqual([]);
+      const p = player();
+      p.play(20, () => [hand(0.5, 0.45, POINT)]);
+      p.play(10, () => [hand(0.5, 0.45, PALM)]);
+      p.play(12, () => [hand(0.5, 0.45, FIST)]);
+      expect(kinds(p)).toEqual([]);
+    });
+    it("açık el komutunu verdiyse kapanması ikinci komut olmaz", () => {
+      expect(kinds(close(60))).toEqual(["palm"]);
+    });
+    it("yumruk yapıp indirince sürdürmez; inerken açılsa da", () => {
+      const p = close(18);
+      p.play(10, (i) => [hand(0.5, 0.45 + i * 0.05, i > 3 ? PALM : FIST)]);
+      expect(kinds(p)).toEqual(["fist"]);
+    });
+    it("duran elin tek kare başka yerde görülmesi yumruğu kaçırmaz, açık elin süresini de uzatmaz", () => {
+      const jump = (at: number) => (i: number) => [hand(0.5, i === at ? 0.55 : 0.45, PALM)];
+      const p = player();
+      p.play(24, jump(15));
+      p.play(12, () => [hand(0.5, 0.45, FIST)]);
+      expect(kinds(p)).toEqual(["fist"]);
+      const wait = (of: (i: number) => Point[][]) => {
+        const q = player();
+        for (let i = 0; i < 90; i++) {
+          q.play(1, () => of(i));
+          if (q.events.length) return i;
+        }
+        return Infinity;
+      };
+      const calm = wait(jump(-1));
+      expect([wait(jump(15)), wait(jump(calm))]).toEqual([calm, calm + 1]);
+      // Gerçekten yer değiştiren elin durması baştan sayılır.
+      expect(wait((i) => [hand(0.5, i < 20 ? 0.45 : 0.55, PALM)])).toBeGreaterThan(calm + 10);
+    });
+    it("yumruğun işi yoksa açık el eskisi gibi çalışır", () => {
+      const p = player();
+      (p.hands as Hands).fists = false;
+      p.play(18, () => [hand(0.5, 0.45, PALM)]);
+      p.play(12, () => [hand(0.5, 0.45, FIST)]);
+      p.play(40, () => [hand(0.5, 0.45, PALM)]);
+      expect(kinds(p)).toEqual(["palm"]);
+    });
+  });
   it("açık el bir kez sayılır; oynayan el sayılmaz", () => {
     const p = player();
     p.play(80, () => [hand(0.5, 0.5, PALM)]);
@@ -345,6 +412,24 @@ describe("el kontrolü", () => {
     const q = player();
     q.play(80, (i) => [hand(0.5 + Math.sin(i / 3) * 0.06, 0.5, PALM)]);
     expect(q.of("gesture")).toEqual([]);
+  });
+  it("yana dönük açık el komut sayılmaz; avuç kameraya dönünce sayılır", () => {
+    const turned = (degrees: number) => {
+      const h = hand(0.5, 0.45, PALM);
+      const a = (degrees * Math.PI) / 180;
+      return h.map((p) => ({ x: h[0]!.x + (p.x - h[0]!.x) * Math.cos(a), y: p.y, z: (p.x - h[0]!.x) * Math.sin(a) }));
+    };
+    const hold = (degrees: number) => {
+      const p = player();
+      p.play(60, () => [turned(degrees)]);
+      expect(p.states).toContain("palm");
+      return p;
+    };
+    expect([0, 25, -25].map((d) => hold(d).of("gesture"))).toEqual([["palm"], ["palm"], ["palm"]]);
+    expect([45, -50].map((d) => hold(d).of("gesture"))).toEqual([[], []]);
+    const p = hold(50);
+    p.play(30, () => [turned(10)]);
+    expect(p.of("gesture")).toEqual(["palm"]);
   });
   it.each([
     ["swipe_right", (i: number) => [0.7 - Math.min(i, 7) * 0.05, 0.5]],
@@ -728,6 +813,8 @@ describe("hareketlerin işi", () => {
   it("hareketleri kullanıcının modlarıyla anlatır", () => {
     const text = describeGestures(own({ rock: "mode:abc", palm: "" }), [{ id: "abc", name: "Oyun modu" }]);
     expect(text).toContain("Rock işareti: Oyun modu");
+    expect(text).toContain("yumruk yapmak müziği ve videoyu durdurur, yeniden açmak sürdürür");
+    expect(describeGestures(own({ fist: "" }), [])).not.toContain("yumruk");
     expect(text).not.toContain("Açık eli tutmak");
   });
   it("her hareketin alışılmış işi vardır ve hiçbiri aynı değildir", () => {
@@ -1630,12 +1717,12 @@ describe("deneme kipi", () => {
     const done: string[] = [];
     const deps = {
       settings: () => DEFAULT_SETTINGS, modes: () => [], screen: () => undefined,
-      hand: async (move: object) => (sent.push(move), 60_000),
+      hand: async (move: object) => (sent.push(move), 60_000), media: async (what: string) => (done.push(what), "done"),
       listen: () => done.push("listen"), silence: () => done.push("silence"), startMode: () => done.push("mode"), answer: () => done.push("answer"), speaking: () => false, question: () => null,
     } as unknown as CameraDeps;
     const camera = new Camera(deps);
     const inner = camera as unknown as { perform(e: HandEvent): Promise<void>; ask(e: object): Promise<void> };
-    const moves: HandEvent[] = [{ zoom: 1 }, { wheel: 120 }, { x: 0.5, y: 0.5, button: "right" }, { key: "volume_up" }, { gesture: "ok" }, { gesture: "palm" }, { gesture: "call" }];
+    const moves: HandEvent[] = [{ zoom: 1 }, { wheel: 120 }, { x: 0.5, y: 0.5, button: "right" }, { key: "volume_up" }, { gesture: "ok" }, { gesture: "palm" }, { gesture: "call" }, { gesture: "fist" }, { gesture: "fist", opened: true }];
     camera.practise(true);
     for (const e of moves) await inner.perform(e);
     // Buraya kadar gelen bir hareket olsa bile kapıda durur.
@@ -1648,6 +1735,7 @@ describe("deneme kipi", () => {
     sent.length = 0;
     for (const e of moves) await inner.perform(e);
     expect(sent.length).toBeGreaterThanOrEqual(5);
+    expect(done).toEqual(["listen", "pause", "resume"]);
     vi.unstubAllGlobals();
   });
 });

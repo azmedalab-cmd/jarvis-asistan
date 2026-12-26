@@ -428,8 +428,10 @@ const NOW: Record<Lang, ["left" | "busy", RegExp][]> = {
   en: [["left", /\b(?:not (?:finished|done)(?: yet)?|unfinished|half done|(?:haven't|havent|have not|couldn't|couldnt|could not) finish(?:ed)?|still (?:have|need) to)\b/], ["busy", /\bi(?:'m| am) (?:working on|writing|preparing|studying for|researching|building|learning)\b/]],
 };
 export function saysWork(text: string, lang: Lang): "left" | "busy" | null {
-  const t = fold(text);
-  if (t.split(" ").length < 3 || isAsking(text, lang) || !keywords(text, lang).length) return null;
+  const t = fold(text).replace(/[.!…]+$/, "").replace(lang === "tr" ? / (?:daha|hala|henuz|ya|maalesef)$/ : /$^/, "");
+  // "Ödevimi bitiremedim" iki sözle de bellidir; "film bitmedi" değildir.
+  const least = lang === "tr" && /(?:bitir|tamamlay|yetistir)[ae]m[ae]di[mk]$/.test(t) ? 2 : 3;
+  if (t.split(" ").length < least || isAsking(text, lang) || !keywords(text, lang).length) return null;
   return NOW[lang].find(([, re]) => re.test(t))?.[0] ?? null;
 }
 const DONE: Record<Lang, RegExp> = {

@@ -58,7 +58,7 @@ describe("Jarvis'ten Velmor'a geçiş", () => {
     const was = old();
     const now = reviveState(JSON.parse(JSON.stringify(was)), "desktop");
     expect(now.settings.assistantName).toBe("Velmor");
-    expect(now).toEqual({ ...was, version: 2, settings: { ...was.settings, assistantName: "Velmor", gestures: now.settings.gestures } });
+    expect(now).toEqual({ ...was, version: 3, settings: { ...was.settings, assistantName: "Velmor", gestures: now.settings.gestures } });
     expect(now.routines[0]!.steps[1]!.value).toBe("Jarvis hazır");
   });
 

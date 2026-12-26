@@ -10,13 +10,31 @@ const REPLACE: [RegExp, string][] = [
   [/\s+/g, " "],
 ];
 
-/** Supertonic'in beklediği sadeleştirme; sonda noktalama yoksa cümle yarım okunuyor. */
-export function cleanForTts(text: string): string {
+/**
+ * Yazıldığı gibi okununca yanlış çıkan sözler. Türkçede "ben Velmor", "ben Belmor" ya da "Vel Mor" oluyordu; vurgu işareti
+ * ilk heceyi, W baştaki sesi belirginleştirir (doğru okunan: önce 15/24, böyle 41/48). Almancada "Sir" "Zir", İngilizcede adı "Velma" okunuyordu.
+ */
+const SPOKEN: Partial<Record<string, [RegExp, string][]>> = {
+  tr: [[/(?<!\p{L})Velmor(?!\p{L})/gu, "Wélmor"]],
+  en: [[/(?<!\p{L})Velmor(?!\p{L})/gu, "Velmore"]],
+  de: [[/(?<!\p{L})Sir(?!\p{L})/gu, "Sör"]],
+};
+
+/**
+ * Supertonic'in beklediği sadeleştirme; sonda noktalama yoksa cümle yarım okunuyor.
+ * `own`: Velmor'un kendi seslerinin okunuş düzeltmeleri. Hazır sesler ve onaylı Ultron eskisi gibi okur.
+ */
+export function cleanForTts(text: string, lang: string, own: boolean): string {
   let t = text;
-  for (const [from, to] of REPLACE) t = t.replace(from, to);
+  for (const [from, to] of [...REPLACE, ...((own && SPOKEN[lang]) || [])]) t = t.replace(from, to);
+  // Çift soru işaretinde model cümlenin sonunu yükseltiyor; tekinde çoğu soru düz cümle gibi iniyordu.
+  if (own) t = t.replace(/\?+/g, "??");
   t = t.trim().normalize("NFKD");
   return /[.!?;:,'")}…]$/.test(t) ? t : `${t}.`;
 }
+
+/** Soru cümlesiyle mi bitiyor? Sonu yükselerek okunur (`effect.ts`). */
+export const asks = (text: string): boolean => /\?["'”’)\s]*$/.test(text);
 
 /** Bundan uzun cümle, ilk sesi geciktirmesin diye virgülden bölünür. */
 const LONG = 160;

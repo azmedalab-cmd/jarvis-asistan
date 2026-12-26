@@ -459,6 +459,7 @@ function registerIpc(): void {
   handle("pc:info", () => pc.read());
   handle("device:setup", () => devices.setup());
   handle("device:hand", (move: HandMove) => devices.hand(move));
+  handle("device:media", (what: "pause" | "resume" | "ready") => devices.media(what));
   handle("device:apps", () => windows.listApps());
   handle("pilot:open", () => pilot.open());
   handle("pilot:close", () => pilot.close());

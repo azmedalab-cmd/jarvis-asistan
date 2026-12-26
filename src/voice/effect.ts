@@ -1,7 +1,24 @@
 /** Sese önceden, arka planda işlenen efektler; çalarken bilgisayara iş kalmaz. Tarayıcının ses işleyicisini ister. */
 import { loudness, scale } from "./pcm";
 
-export type Effect = "" | "jarvis" | "ultron";
+export type Effect = "" | "jarvis" | "ultron" | "velmor";
+
+/** Velmor'un kendi seslerinin (`identity.ts`) imzası */
+const VELMOR = {
+  /** Gövde, boğukluk, netlik ve en tiz yer (dB) */
+  warm: 1.5,
+  mud: -2,
+  clear: 3.5,
+  air: -0.5,
+  /** Odanın süresi (sn), düzeyi ve kutup ışığı gibi arkadan açılan parıltının düzeyi */
+  room: 0.6,
+  wet: 0.14,
+  glow: 0.06,
+  /** Cümlenin son anlarında (sn) ses bu orana kadar yavaşça iner; soruda yükselir */
+  landing: 0.45,
+  fall: 0.955,
+  rise: 1.12,
+};
 
 /** Velmor efektinin yankısı (sn) */
 const ECHO = 0.35;
@@ -15,23 +32,33 @@ export const DEEP = 0.84;
 export const pitchOf = (effect: Effect): number => (effect === "ultron" ? DEEP : 1);
 
 /** Ultron biraz ağır konuşur: motordan zaten hızlı ses istendiği için, yoksa kelimelerin sonu yutuluyor. */
-export const paceOf = (effect: Effect): number => (effect === "ultron" ? 0.88 : 1);
+export const paceOf = (effect: Effect): number => (effect === "ultron" ? 0.88 : effect === "velmor" ? 0.96 : 1);
 
-/** Efekti işlenmiş ses; efekt yoksa sesin kendisi */
-export async function withEffect(pcm: Float32Array, rate: number, effect: Effect): Promise<Float32Array[]> {
+/** Cümleler arasındaki nefes (sn); Velmor acele etmez. */
+export const breathOf = (effect: Effect): number => (effect === "velmor" ? 0.3 : 0.15);
+
+/** Efekti işlenmiş ses; efekt yoksa sesin kendisi. `asks`: soru cümlesi */
+export async function withEffect(pcm: Float32Array, rate: number, effect: Effect, asks = false): Promise<Float32Array[]> {
   if (!effect) return [pcm];
   const deep = effect === "ultron";
-  const length = Math.ceil(pcm.length / pitchOf(effect));
-  const ctx = new OfflineAudioContext(2, length + Math.ceil(rate * (deep ? HALL : ECHO)), rate);
+  const velmor = effect === "velmor";
+  const length = Math.ceil(pcm.length / pitchOf(effect) + (velmor ? rate * VELMOR.landing * (1 - VELMOR.fall) : 0));
+  const ctx = new OfflineAudioContext(2, length + Math.ceil(rate * (deep ? HALL : velmor ? VELMOR.room : ECHO)), rate);
   const buffer = ctx.createBuffer(1, pcm.length, rate);
   buffer.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
   const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: pitchOf(effect) });
-  (deep ? buildUltron : buildJarvis)(ctx, source, ctx.destination);
+  (deep ? buildUltron : velmor ? buildVelmor : buildJarvis)(ctx, source, ctx.destination);
+  if (velmor) {
+    // Cümlenin sonu yumuşak iner: perde bir yarım sesten az düşer, son hece azıcık uzar.
+    const end = pcm.length / rate;
+    source.playbackRate.setValueAtTime(1, Math.max(0, end - VELMOR.landing));
+    source.playbackRate.linearRampToValueAtTime(asks ? VELMOR.rise : VELMOR.fall, end);
+  }
   source.start();
   const out = await ctx.startRendering();
   const channels = [out.getChannelData(0), out.getChannelData(1)];
   // Efekt değişince ses düzeyi değişmesin: Velmor efekti de sesi bu kadar yükseltir.
-  if (deep) scale(channels, (1.2 * loudness(pcm, rate)) / Math.max(1e-4, loudness(channels[0]!.subarray(0, length), rate)));
+  if (deep || velmor) scale(channels, (1.2 * loudness(pcm, rate)) / Math.max(1e-4, loudness(channels[0]!.subarray(0, length), rate)));
   return channels;
 }
 
@@ -76,6 +103,96 @@ function buildUltron(ctx: BaseAudioContext, input: AudioNode, output: AudioNode)
 
   const hall = new ConvolverNode(ctx, { buffer: impulse(ctx, HALL) });
   mix.connect(hall).connect(new GainNode(ctx, { gain: 0.05 })).connect(output);
+}
+
+/**
+ * Gece, altın ve kutup ışığı: sıcak gövde, yumuşak tiz, yanda küçük bir taş oda. Sözün kendisi ortada ve kurudur;
+ * oda ile parıltı iki yana açılır ve hep altında kalır. İkizleme yok: birkaç milisaniyelik kopya sesi boru içi gibi yapıyordu.
+ */
+function buildVelmor(ctx: BaseAudioContext, input: AudioNode, output: AudioNode): void {
+  const lowCut = new BiquadFilterNode(ctx, { type: "highpass", frequency: 60 });
+  const body = new BiquadFilterNode(ctx, { type: "lowshelf", frequency: 200, gain: VELMOR.warm });
+  const mud = new BiquadFilterNode(ctx, { type: "peaking", frequency: 380, Q: 0.9, gain: VELMOR.mud });
+  const clear = new BiquadFilterNode(ctx, { type: "peaking", frequency: 3000, Q: 0.6, gain: VELMOR.clear });
+  const air = new BiquadFilterNode(ctx, { type: "highshelf", frequency: 7000, gain: VELMOR.air });
+  const level = new DynamicsCompressorNode(ctx, { threshold: -22, knee: 18, ratio: 2.2, attack: 0.008, release: 0.2 });
+  input.connect(lowCut).connect(body).connect(mud).connect(clear).connect(air).connect(level).connect(output);
+
+  // Odaya bas gitmez: yankı uğuldamaz, söz berrak kalır.
+  const toRoom = new BiquadFilterNode(ctx, { type: "highpass", frequency: 260 });
+  level.connect(toRoom);
+  toRoom.connect(new ConvolverNode(ctx, { buffer: spaceOf(ctx), disableNormalization: true })).connect(output);
+}
+
+let space: AudioBuffer | undefined;
+
+/** Oda ile parıltı tek yankıda toplanır ve bir kez hesaplanır: iki ayrı yankı ilk sesi yarım saniye geciktiriyordu. */
+function spaceOf(ctx: BaseAudioContext): AudioBuffer {
+  if (space?.sampleRate === ctx.sampleRate) return space;
+  space = chamber(ctx, VELMOR.room);
+  const glow = aurora(ctx, VELMOR.room);
+  for (let c = 0; c < 2; c++) {
+    const data = space.getChannelData(c);
+    const light = glow.getChannelData(c);
+    for (let i = 0; i < data.length; i++) data[i] = data[i]! * VELMOR.wet + light[i]! * VELMOR.glow;
+  }
+  return space;
+}
+
+/** Her cümlede aynı sayılar: oda cümleden cümleye değişmez. */
+function dice(seed: number): () => number {
+  let s = seed;
+  return () => ((s = (s * 48271) % 2147483647) / 2147483647) * 2 - 1;
+}
+
+/** Enerjisi 1 olan iki kanallı yanıt; düzeyi yalnızca kazanç belirler. */
+function response(ctx: BaseAudioContext, seconds: number, fill: (data: Float32Array, channel: number) => void): AudioBuffer {
+  const buffer = ctx.createBuffer(2, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const data = buffer.getChannelData(c);
+    fill(data, c);
+    const energy = Math.sqrt(data.reduce((a, x) => a + x * x, 0)) || 1;
+    for (let i = 0; i < data.length; i++) data[i]! /= energy;
+  }
+  return buffer;
+}
+
+/** İlk yansımaların gecikmesi (ms); iki kulakta farklıdır, ses genişler. */
+const WALLS = [[17, 26, 37, 53], [21, 31, 43, 59]];
+
+/** Küçük taş oda: birkaç ilk yansıma, ardından gitgide koyulaşan kuyruk */
+function chamber(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  return response(ctx, seconds, (data, c) => {
+    const rnd = dice(7919 + c * 104729);
+    const start = Math.floor(ctx.sampleRate * 0.022);
+    let dark = 0;
+    for (let i = start; i < data.length; i++) {
+      const t = (i - start) / (data.length - start);
+      dark += (0.55 - 0.4 * t) * (rnd() - dark);
+      data[i] = dark * Math.exp(-5.5 * t) * (1 - t) * Math.min(1, (i - start) / (ctx.sampleRate * 0.01));
+    }
+    WALLS[c]!.forEach((ms, k) => {
+      const at = Math.floor((ctx.sampleRate * ms) / 1000);
+      if (at < data.length) data[at]! += (k % 2 ? -1 : 1) * 1.6 * 0.72 ** k;
+    });
+  });
+}
+
+/** Birbiriyle uyumlu sesler (Hz, re ile la arası); metal gibi değil, uzaktan bir koro gibi açılır. */
+const LIGHTS = [587.33, 880, 1174.66, 1479.98, 1760, 2349.32, 2959.96];
+
+function aurora(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  return response(ctx, seconds, (data, c) => {
+    LIGHTS.forEach((hz, k) => {
+      for (const drift of [-0.0025, 0.0019]) {
+        const turn = (2 * Math.PI * hz * (1 + drift * (c ? 1 : -1.3))) / ctx.sampleRate;
+        for (let i = 0; i < data.length; i++) {
+          const t = i / data.length;
+          data[i]! += (Math.sin(turn * i + k * 1.7 + c) * Math.sin(Math.PI * Math.sqrt(t)) ** 2) / (1 + k * 0.35);
+        }
+      }
+    });
+  });
 }
 
 function impulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {

@@ -26,8 +26,9 @@ public static class Guard {
   const int IDLE_MS = 120000;
   // The helper gives a sign of life every 0.4 s while the ring is shown.
   const int HUNG_MS = 2000;
-  static readonly uint[] kinds = { 32512, 32513, 32649 };
-  static readonly IntPtr[] kept = new IntPtr[3];
+  // Same list as in devices.ps1 (Ring).
+  static readonly uint[] kinds = { 32512, 32513, 32649, 32514, 32650, 32648, 32642, 32643, 32644, 32645, 32646 };
+  static readonly IntPtr[] kept = new IntPtr[kinds.Length];
 
   static int WidthOf(IntPtr c) {
     ICON i; BITMAP b;
@@ -38,7 +39,7 @@ public static class Guard {
   }
   static void Arrow() {
     bool back = SystemParametersInfo(0x57, 0, IntPtr.Zero, 0);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < kinds.Length; i++)
       if (!back || WidthOf(LoadCursor(IntPtr.Zero, new IntPtr(kinds[i]))) != WidthOf(kept[i])) SetSystemCursor(CopyIcon(kept[i]), kinds[i]);
   }
 
@@ -48,7 +49,7 @@ public static class Guard {
     using (var active = EventWaitHandle.OpenExisting(name + "-on"))
     using (var beat = EventWaitHandle.OpenExisting(name + "-beat")) {
       gone.SafeWaitHandle = new SafeWaitHandle(process.Handle, false);
-      for (int i = 0; i < 3; i++) kept[i] = CopyIcon(LoadCursor(IntPtr.Zero, new IntPtr(kinds[i])));
+      for (int i = 0; i < kinds.Length; i++) kept[i] = CopyIcon(LoadCursor(IntPtr.Zero, new IntPtr(kinds[i])));
       // Leftovers of an earlier crash in which the guard was killed too.
       SystemParametersInfo(0x57, 0, IntPtr.Zero, 0);
       using (var alive = new Mutex(true, name + "-alive")) {

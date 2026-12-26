@@ -6,9 +6,10 @@ import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { cached as download } from "./download";
 import { CORES, bestDevice, type Device } from "./gpu";
 import type { Effect } from "./effect";
+import { ALL_SOURCES, PRESETS, buildVoice, isOwn, sourcesOf, type Style } from "./identity";
 import { WEIGHTS, splitWeights } from "./onnx";
-import { polish } from "./pcm";
-import { cleanForTts } from "./tts-text";
+import { calm, polish } from "./pcm";
+import { asks, cleanForTts } from "./tts-text";
 
 export interface Utterance {
   text: string;
@@ -25,7 +26,7 @@ export type TtsIn =
 export type TtsOut =
   | { type: "progress"; loaded: number; total: number }
   | { type: "ready"; device: Device }
-  | { type: "audio"; id: number; pcm: Float32Array; sampleRate: number; ms: number; effect: Effect }
+  | { type: "audio"; id: number; pcm: Float32Array; sampleRate: number; ms: number; effect: Effect; asks: boolean }
   | { type: "error"; id?: number; message: string; fatal: boolean };
 
 const post = (m: TtsOut, transfer: Transferable[] = []) => self.postMessage(m, { transfer });
@@ -47,7 +48,8 @@ interface Loaded {
 }
 
 let loaded: Loaded | undefined;
-const styles = new Map<string, { ttl: ort.Tensor; dp: ort.Tensor }>();
+type StyleTensors = { ttl: ort.Tensor; dp: ort.Tensor };
+const styles = new Map<string, StyleTensors>();
 let cancelledBefore = 0;
 
 const cached = (path: string, onBytes?: (n: number) => void) => download(CACHE, REPO + path, onBytes);
@@ -82,16 +84,46 @@ async function load(device: Device): Promise<void> {
   };
 }
 
-async function style(name: string) {
+async function style(name: string): Promise<StyleTensors> {
   let s = styles.get(name);
   if (!s) {
-    const raw = await json(`voice_styles/${name}.json`);
-    const tensor = (t: { dims: number[]; data: unknown[] }) =>
-      new ort.Tensor("float32", Float32Array.from(t.data.flat(Infinity) as number[]), [1, t.dims[1]!, t.dims[2]!]);
-    s = { ttl: tensor(raw.style_ttl), dp: tensor(raw.style_dp) };
+    const sizes = { ttl: [1, 1, 1], dp: [1, 1, 1] };
+    const read = async (source: string): Promise<[string, Style]> => {
+      const raw = await json(`voice_styles/${source}.json`);
+      const flat = (t: { dims: number[]; data: unknown[] }, key: keyof Style) => {
+        sizes[key] = [1, t.dims[1]!, t.dims[2]!];
+        return Float32Array.from(t.data.flat(Infinity) as number[]);
+      };
+      return [source, { ttl: flat(raw.style_ttl, "ttl"), dp: flat(raw.style_dp, "dp") }];
+    };
+    const sources = new Map(await Promise.all(sourcesOf(name).map(read)));
+    const made = isOwn(name) ? buildVoice(name, sources, sizes.ttl[2]!) : sources.get(name)!;
+    s = { ttl: new ort.Tensor("float32", made.ttl, sizes.ttl), dp: new ort.Tensor("float32", made.dp, sizes.dp) };
     styles.set(name, s);
   }
   return s;
+}
+
+/** Eksik stil dosyası bu kadar beklenir; inmezse bir süre yeniden denenmez ki internetsizken her cümle gecikmesin. */
+const WAIT_MS = 4000;
+const RETRY_MS = 60_000;
+const retryAt = new Map<string, number>();
+
+/** Seçilen sesin dosyası yoksa ve inmiyorsa (internet yok) elde olan sesle konuşulur; dosya gelince seçilen sese dönülür. */
+async function nearest(voice: string): Promise<{ voice: string; style: StyleTensors }> {
+  if (styles.has(voice) || Date.now() >= (retryAt.get(voice) ?? 0)) {
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), WAIT_MS));
+    try {
+      return { voice, style: await Promise.race([style(voice), late]) };
+    } catch {
+      retryAt.set(voice, Date.now() + RETRY_MS);
+    }
+  }
+  const cache = await caches.open(CACHE);
+  for (const name of new Set([...styles.keys(), ...PRESETS])) {
+    if (styles.has(name) || (await cache.match(`${REPO}voice_styles/${name}.json`))) return { voice: name, style: await style(name) };
+  }
+  return { voice, style: await style(voice) };
 }
 
 function noise(length: number): Float32Array {
@@ -102,10 +134,9 @@ function noise(length: number): Float32Array {
   return out;
 }
 
-async function synthesize({ text, lang, voice, speed }: Utterance): Promise<Float32Array> {
+async function synthesize({ text, lang, voice, speed }: Utterance, { ttl, dp }: StyleTensors): Promise<Float32Array> {
   const { sessions: s, indexer, sampleRate, chunkSize, latentDim } = loaded!;
-  const { ttl, dp } = await style(voice);
-  const tagged = `<${lang}>${cleanForTts(text)}</${lang}>`;
+  const tagged = `<${lang}>${cleanForTts(text, lang, isOwn(voice))}</${lang}>`;
   const ids = BigInt64Array.from(Array.from({ length: tagged.length }, (_, i) => BigInt(indexer[tagged.charCodeAt(i)] ?? -1)));
   const text_ids = new ort.Tensor("int64", ids, [1, ids.length]);
   const text_mask = new ort.Tensor("float32", new Float32Array(ids.length).fill(1), [1, 1, ids.length]);
@@ -140,17 +171,18 @@ const recent = new Map<string, Float32Array>();
 const RECENT = 24;
 
 async function voiceOf(u: Utterance): Promise<Float32Array> {
-  const key = JSON.stringify([u.text, u.lang, u.voice, u.speed]);
+  const found = await nearest(u.voice);
+  const key = JSON.stringify([u.text, u.lang, found.voice, u.speed]);
   let pcm = recent.get(key);
   if (!pcm) {
     try {
-      pcm = await synthesize(u);
+      pcm = await synthesize(u, found.style);
     } catch (e) {
       if (loaded?.device !== "webgpu") throw e;
       // Ekran kartı uyku ya da sürücü yenilemesinden sonra kopabilir; işlemciyle devam et.
       console.warn("Seslendirme ekran kartında başarısız, işlemciye geçiliyor:", e);
       await load("wasm");
-      pcm = await synthesize(u);
+      pcm = await synthesize(u, found.style);
     }
   }
   recent.delete(key);
@@ -169,13 +201,17 @@ async function handle(m: TtsIn): Promise<void> {
     });
     // Isınma: ilk seslendirme birkaç saniye sürer, bunu ilk yanıt beklemesin.
     await voiceOf(m.warm);
-    return post({ type: "ready", device: loaded!.device });
+    post({ type: "ready", device: loaded!.device });
+    // Öteki seslerin küçük dosyaları da insin; internetsizken de ses değiştirilebilsin.
+    void Promise.allSettled(ALL_SOURCES.map((name) => cached(`voice_styles/${name}.json`)));
+    return;
   }
   if (m.type !== "speak" || m.id < cancelledBefore) return;
   const t = performance.now();
-  const pcm = await voiceOf(m);
+  const said = await voiceOf(m);
+  const pcm = m.effect === "velmor" ? calm(said, loaded!.sampleRate) : said;
   if (m.id < cancelledBefore) return;
-  post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t, effect: m.effect }, [pcm.buffer]);
+  post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t, effect: m.effect, asks: asks(m.text) }, [pcm.buffer]);
 }
 
 let queue = Promise.resolve();

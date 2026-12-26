@@ -2,6 +2,7 @@ import { maskKeys } from "./key-help";
 import type { ActiveMode, AppState, Countdown, DeviceState, GameRecord, Lang, Layout, LogEntry, Place, Routine, SavedScreen, Settings, Todo } from "./types";
 import { cleanGestures } from "../camera/gestures";
 import { cleanVoice } from "../voice/who";
+import { OWN_VOICES, PRESETS } from "../voice/identity";
 import { cleanSpor, defaultSpor, type SporState } from "../spor/program";
 import { DEVICE_MODES } from "./devices";
 import { DEED_DAYS, dayKey } from "./diary";
@@ -23,7 +24,7 @@ export const LANG_PROFILES: Record<
     locale: "tr-TR",
     whisper: "turkish",
     honorific: "efendim",
-    voice: "M1",
+    voice: "gece",
     rate: 1,
     ready: "Buyurun",
     style:
@@ -34,7 +35,7 @@ export const LANG_PROFILES: Record<
     locale: "de-DE",
     whisper: "german",
     honorific: "Sir",
-    voice: "M1",
+    voice: "gece",
     rate: 1,
     ready: "Zu Diensten",
     style:
@@ -45,7 +46,7 @@ export const LANG_PROFILES: Record<
     locale: "en-GB",
     whisper: "english",
     honorific: "sir",
-    voice: "M1",
+    voice: "gece",
     rate: 1,
     ready: "At your service",
     style: "Speak polished British English: calm, courteous, with dry understated wit.",
@@ -157,7 +158,7 @@ export function defaultRoutines(kind: "desktop" | "web"): Routine[] {
 
 export function initialState(kind: "desktop" | "web"): AppState {
   return {
-    version: 2,
+    version: 3,
     savedAt: 0,
     listening: false,
     onboarded: false,
@@ -193,7 +194,7 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   effort: ["low", "medium", "high"],
   sttEngine: ["whisper-base", "whisper-small", "browser"],
   ttsEngine: ["jarvis", "system"],
-  voice: ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"],
+  voice: [...OWN_VOICES, ...PRESETS],
   awayAction: ["", "screens", "lock"],
   edgeLight: ["off", "on", "games"],
   look: ["velmor", "reactor", "sphere", "face"],
@@ -255,7 +256,7 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
   const r = raw as Partial<AppState>;
   const text = (v: unknown): v is string => typeof v === "string";
   return {
-    version: 2,
+    version: 3,
     savedAt: Number(r.savedAt) || 0,
     listening: r.listening === true,
     onboarded: r.onboarded === true,
@@ -263,7 +264,9 @@ export function reviveState(raw: unknown, kind: "desktop" | "web"): AppState {
     settings: mergeSettings(base.settings, {
       honorific: base.settings.honorific,
       ...((r.settings ?? {}) as unknown as Record<string, unknown>),
-      ...(r.version !== 2 && renamed(r.settings)),
+      ...(!(Number(r.version) >= 2) && renamed(r.settings)),
+      // 2.0.1: eski varsayılan sesle kalan bir kez Velmor'un kendi sesine geçer; sonradan yine M1'i seçene dokunulmaz.
+      ...(!(Number(r.version) >= 3) && r.settings?.voice === "M1" && { voice: DEFAULT_SETTINGS.voice }),
     }),
     routines: Array.isArray(r.routines)
       ? r.routines
@@ -584,7 +587,7 @@ export class Store {
   /** API anahtarı bu dosyada hiç bulunmaz; ayrı saklanır. */
   exportJson(): string {
     const { settings, routines, memory, place, fixes, spor, todos } = this.state;
-    return JSON.stringify({ app: BACKUP, version: 2, settings, routines, memory, place, fixes, spor, todos }, null, 2);
+    return JSON.stringify({ app: BACKUP, version: 3, settings, routines, memory, place, fixes, spor, todos }, null, 2);
   }
 
   importJson(json: string): void {

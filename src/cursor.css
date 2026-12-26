@@ -1,0 +1,10 @@
+/* Velmor'un kendi imleci (`cursor.ts`). El fareyi yönetirken (`data-hand`) Windows'un imleci, yani altın daire kalır. */
+@media (pointer: fine) {
+  body:not([data-hand]) { cursor: var(--cursor-arrow, default); }
+  body:not([data-hand]) :is(button, a, summary, select, [role="button"], input:is([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"]), .seg label, .check, .looks label, .colors label, .people label) { cursor: var(--cursor-link, pointer); }
+  body:not([data-hand]) #moment { cursor: var(--cursor-link, pointer); }
+  body:not([data-hand]) :is(button, input, select, textarea):disabled { cursor: var(--cursor-arrow, default); }
+  body:not([data-hand]) :is(textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="button"], [type="submit"])):enabled { cursor: var(--cursor-text, text); }
+  body:not([data-hand]) #atolye > canvas { cursor: var(--cursor-grab, grab); }
+  body:not([data-hand]) #atolye > canvas:active { cursor: var(--cursor-hold, grabbing); }
+}

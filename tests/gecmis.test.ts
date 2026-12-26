@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { forModel, openWork, Past, spanOf, toldBefore, unfit, whenName, type Line, saysWork } from "../src/core/past";
 import { pastWish } from "../src/core/past-talk";
 import { Brain } from "../src/core/brain";
+import { isWord } from "../src/core/lexicon";
 import { runLocal, understands } from "../src/core/local";
 import { Store } from "../src/core/store";
 import { newTalk } from "../src/core/talk";
@@ -291,6 +292,17 @@ describe("yarım kalan iş söylenince", () => {
       expect(await x.ask("sunumumu bitiremedim daha")).not.toMatch(/aklımda/i);
       expect(await x.ask("fizik sunumumu bitiremedim")).not.toMatch(/aklımda/i);
     }
+  }, 20_000);
+  it.each(["ödevimi bitiremedim", "sunumumu bitiremedim daha", "hâlâ bitiremedim", "raporu yetiştiremedim"])("doğru yazılmış söz kızgınlık sanılmaz: %s", async (say) => {
+    const x = setup([]);
+    const reply = await x.ask(say);
+    expect(reply).toMatch(/aklımda|parçalara/i);
+    expect(reply).not.toMatch(/sinirlen|sakinleş/i);
+  });
+  it("“yapamadım” biçimi yazım hatası değildir; bıktığını söyleyen yine anlaşılır", async () => {
+    for (const w of "bitiremedim yapamadım anlayamadım gidemedim uyuyamadım çözemiyorum yetiştiremedik gelemeyeceğim yapamam gelemem".split(" ")) expect(isWord(w), w).toBe(true);
+    for (const w of ["bitiremedm", "yapamdım", "sarkii"]) expect(isWord(w), w).toBe(false);
+    expect(await setup([]).ask("bıktım artık")).toMatch(/sinirlen|sakinleş/i);
   });
   it("“devam edelim” başlatmayı önerir, “evet” süre tutar", async () => {
     const x = setup(WEEK);

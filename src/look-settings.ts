@@ -1,5 +1,6 @@
 import type { Store } from "./core/store";
 import type { Settings } from "./core/types";
+import { applyCursor } from "./cursor";
 import { h } from "./dom";
 import { ULTRON_COLORS } from "./ultron";
 import { figureOf, type Skin } from "./velmor";
@@ -19,6 +20,7 @@ export function applySkin(settings: Settings): void {
   const { style, dataset } = document.body;
   const color = colorOf(settings);
   dataset.look = settings.look;
+  applyCursor(settings.look === "velmor" ? undefined : color || "rgb(111 216 247)");
   dataset.picture = settings.cameraPicture ? "on" : "off";
   if (ultronLook(settings.look)) style.setProperty("--arc", color);
   else style.removeProperty("--arc");

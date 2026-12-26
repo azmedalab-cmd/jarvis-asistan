@@ -55,6 +55,39 @@ export function polish(pcm: Float32Array, rate: number): Float32Array {
   return softEdges(out, rate, 0.005, 0.02);
 }
 
+/** Cümlenin içindeki duraklar (en az bu kadar sn) uzar; en çok `REST` sn eklenir. */
+const PAUSE = 0.09;
+const REST = 0.16;
+
+/** Acele etmeyen konuşma: sözlere dokunmadan yalnızca aralarındaki duraklar yarı yarıya uzatılır. */
+export function calm(pcm: Float32Array, rate: number): Float32Array {
+  const size = Math.round(rate * FRAME);
+  const levels = frameLevels(pcm, size);
+  const quiet = levels.reduce((a, b) => Math.max(a, b), 0) * 0.02;
+  const parts: Float32Array[] = [];
+  let from = 0;
+  for (let f = 0; f < levels.length; f++) {
+    if (levels[f]! > quiet) continue;
+    let to = f;
+    while (to < levels.length && levels[to]! <= quiet) to++;
+    // Baştaki ve sondaki sessizlik durak değildir.
+    if (f > 0 && to < levels.length && (to - f) * FRAME >= PAUSE) {
+      const middle = Math.floor((f + to) / 2) * size;
+      parts.push(pcm.subarray(from, middle), new Float32Array(Math.round(rate * Math.min(REST, (to - f) * FRAME * 0.5))));
+      from = middle;
+    }
+    f = to;
+  }
+  parts.push(pcm.subarray(from));
+  const out = new Float32Array(parts.reduce((a, p) => a + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
 /** Uçları sıfırdan başlatıp sıfırda bitirir; aksi hâlde çıt sesi duyulur. */
 export function softEdges(pcm: Float32Array, rate: number, start: number, end: number): Float32Array {
   const a = Math.min(pcm.length >> 1, Math.round(rate * start));
