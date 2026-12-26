@@ -3,7 +3,7 @@ import { PILOT_KEYS, refusal, secret, type Focused, type Order, type PilotWindow
 import type { Part, ScreenText } from "../src/core/onscreen";
 import type { ActionResult } from "../src/core/types";
 import { Agent } from "./windows";
-import { t, translated } from "../src/i18n";
+import { lang, t, translated } from "../src/i18n";
 
 /** Kullanılmayan Pilot bu kadar sonra kapanır (ms). */
 const IDLE_MS = 5 * 60_000;
@@ -98,7 +98,7 @@ export class Pilot {
       const parts = listed(seen.parts);
       const letters = (list: Part[]) => list.reduce((n, p) => n + p.t.length, 0);
       if (letters(parts) < FEW_LETTERS) {
-        const pictured = await agent.call<(Bare & { parts?: Part[] }) | null>({ cmd: "picture", hwnd: seen.hwnd }).catch((e) => (letters(parts) ? null : Promise.reject(e)));
+        const pictured = await agent.call<(Bare & { parts?: Part[] }) | null>({ cmd: "picture", hwnd: seen.hwnd, lang: lang() }).catch((e) => (letters(parts) ? null : Promise.reject(e)));
         if (pictured && letters(listed(pictured.parts)) > letters(parts)) return { path: seen.path, title: seen.title, parts: listed(pictured.parts), pictured: true };
       }
       return { path: seen.path, title: seen.title, parts };

@@ -105,6 +105,7 @@ public static class Pilot {
     if (cmd == "watch") { Watch(Get(body, "on", false)); return true; }
     if (cmd == "look") return Look(Wanted(body), Get(body, "texts", false));
     if (cmd == "read") return Read(Wanted(body));
+    Lang = Get(body, "lang", "");
     if (cmd == "picture") return Picture(Wanted(body));
     stopped = false;
     GetCursorPos(out start);
@@ -531,6 +532,7 @@ public static class Pilot {
 
   public static byte[] Pixels;
   public static int PixelWidth, PixelHeight;
+  public static string Lang = "";
 
   static object Picture(IntPtr h) {
     var reply = About(h);
@@ -565,19 +567,26 @@ function Wait-Result($operation, [Type]$type) {
   $task.Result
 }
 function Read-Picture {
-  if (-not $script:engine) {
+  if (-not $script:engines) {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     [void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
     [void][Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
     $script:asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1 } | Select-Object -First 1
-    $script:engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-    if (-not $script:engine) { throw 'noocr' }
+    [void][Windows.Globalization.Language, Windows.Foundation, ContentType = WindowsRuntime]
+    $script:engines = @{}
+  }
+  # Velmor's own language first: the first language of Windows may be another one, and then its letters are read wrong.
+  $lang = [Pilot]::Lang
+  if (-not $script:engines[$lang]) {
+    if ($lang -match '^[a-z]{2}$') { $script:engines[$lang] = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language $lang)) }
+    if (-not $script:engines[$lang]) { $script:engines[$lang] = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+    if (-not $script:engines[$lang]) { throw 'noocr' }
   }
   $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer([Pilot]::Pixels)
   [Pilot]::Pixels = $null
   $picture = [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($buffer, [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Pilot]::PixelWidth, [Pilot]::PixelHeight)
   try {
-    $found = Wait-Result ($script:engine.RecognizeAsync($picture)) ([Windows.Media.Ocr.OcrResult])
+    $found = Wait-Result ($script:engines[$lang].RecognizeAsync($picture)) ([Windows.Media.Ocr.OcrResult])
     @(foreach ($line in $found.Lines) {
       $parts = @($line.Words); $box = $parts[0].BoundingRect; $end = $parts[-1].BoundingRect
       @{ t = $line.Text; x = [int]$box.X; y = [int]$box.Y; w = [int]($end.X + $end.Width - $box.X); h = [int]$box.Height }
