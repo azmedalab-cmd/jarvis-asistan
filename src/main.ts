@@ -16,6 +16,7 @@ import { Desk } from "./core/desk";
 import { setupModes } from "./core/devices";
 import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/store";
 import { lateNews } from "./core/todos";
+import { SHOW_PAST } from "./core/past";
 import { appName } from "./core/diary";
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
@@ -437,7 +438,7 @@ assistant.studio = {
   },
 };
 
-const settings = setupSettings(store, assistant, platform, (text) => tell("info", text));
+const settings = setupSettings(store, assistant, platform, (text) => tell("info", text), askConfirm);
 const look = setupLook(store, assistant);
 setupMotion();
 const sounds = setupUiSounds(store, assistant);
@@ -533,6 +534,12 @@ $("open-settings").addEventListener("click", () => void settings.open());
 // Telefonda Atölye, Spor ve Oyunlar yoktur; yerlerinde modlar durur.
 $("modes-open").hidden = platform.kind === "desktop";
 $("modes-open").addEventListener("click", () => void settings.open("commands"));
+$("past-open").addEventListener("click", () => void settings.open("past"));
+// "Konuşma geçmişini göster" dendi (`core/past.ts`).
+addEventListener(SHOW_PAST, (e) => {
+  e.preventDefault();
+  void settings.open("past");
+});
 $("new-chat").addEventListener("click", () => {
   assistant.interrupt();
   assistant.brain.reset();

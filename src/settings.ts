@@ -19,6 +19,8 @@ import { browserSpeechAvailable } from "./voice/listener";
 import { onDevices } from "./voice/output";
 import { effectOf, systemVoices } from "./voice/speaker";
 import { isikliEl } from "./camera/isikli-el";
+import { pastSettings } from "./past-settings";
+import { personaSettings } from "./persona-settings";
 import { voiceTeaching } from "./voice-teach";
 import { loadVoice, voiceDownloaded } from "./voice-setup";
 import { lend } from "./work";
@@ -91,7 +93,7 @@ export function stepParts(x: Step): [string, string] {
   return [STEP_LABEL[x.action], `${value}${site}${on}`];
 }
 
-export function setupSettings(store: Store, assistant: Assistant, platform: Platform, notify: (text: string) => void) {
+export function setupSettings(store: Store, assistant: Assistant, platform: Platform, notify: (text: string) => void, confirm: (question: string) => Promise<boolean>) {
   const dialog = $<HTMLDialogElement>("settings");
   const panel = $("panel");
   const tabs = $("tabs");
@@ -168,9 +170,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         h("div", { className: "three" },
           text("assistantName", t("Asistanın adı"), t("Bu adı söyleyince sizi dinler.")),
           text("userName", t("Adınız")),
-          text("honorific", t("Size hitabı"), t("Örneğin efendim, patron, Sir."))),
-        field(t("Karakter"), h("textarea", { rows: 2, value: s().persona, placeholder: t("Boş bırakırsanız sakin, kibar ve esprili olur."),
-          onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) }))),
+          text("honorific", t("Size hitabı"), t("Örneğin efendim, patron, Sir.")))),
       group(desktop ? t("Yer ve takvim") : t("Yer"), placeField(), desktop && calendarField(window.jarvis!, () => void render())),
       desktop && group(t("Bilgisayarda"),
         h("label", { className: "check" },
@@ -741,17 +741,30 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     ];
   }
 
+  // ---- Kişilik ve Geçmiş ----
+
+  async function persona(): Promise<Node[]> {
+    return [
+      ...personaSettings(store, () => void render()),
+      group(t("Kendi sözünüzle"), field(t("Üslubu nasıl olsun"), h("textarea", { rows: 2, value: s().persona, placeholder: t("Örneğin: Sabahları az konuş, akşamları takılabilirsin."),
+        onchange: (e: Event) => set({ persona: (e.target as HTMLTextAreaElement).value.trim() }) }), t("İsteğe bağlı. Serbest sohbet bağlıyken geçerlidir."))),
+    ];
+  }
+  const past = async () => pastSettings(store, confirm, () => void render());
+
   // ---- Sekmeler ----
 
   /** Bölümün kimliği, adı, içeriği, simgesi ve Velmor'un o bölümdeki sözü. Söylenen örnekler gerçekten çalışır. */
   type Tab = [string, string, () => Promise<Node[]>, string, string];
   const TABS: Tab[] = translated([
     ["general", "Genel", general, "settings", "“Bana patron de” demeniz yeter, hemen alışırım."],
+    ["persona", "Kişilik", persona, "smile", "“Şakacı dost ol” deyin, hemen değişirim."],
     ["look", "Görünüş", look, "eye", "“Ultron görünümüne geç” derseniz de olur. Gücenmem."],
     ["sound", "Ses", sound, "speaker", "“Daha yavaş konuş” deyin, hemen ayarlarım."],
     ["commands", "Modlar", commands, "modes", "“Ders modu ekle: Spotify'ı aç, sesi 40 yap” deyin, kaydederim."],
     ...(desktop ? [["screens", "Ekranlar", screensTab, "screen", "Siz ekranlara ad verin, yerlerini ben aklımda tutarım."], ["camera", "Kamera", cameraTab, "camera", "“Nasıl görünüyorum?” diye sorun. Dürüst olurum, ama kibarca."]] as Tab[] : []),
     ["memory", "Hakkımda", memory, "user", "“Bunu hatırla” deyin, unutmam."],
+    ["past", "Geçmiş", past, "history", "“Dün ne konuştuk?” diye sorun, bulup söyleyeyim."],
     ["chat", "Serbest sohbet", chat, "chat", "Bağlamasanız da buradayım. Yalnızca sohbetim biraz kısa olur."],
   ]);
   let current = "general";
