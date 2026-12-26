@@ -1,8 +1,9 @@
 /** Deneme sayfası: sahnenin kollarını düğmelere, fareye ve taklit sese bağlar. Uygulamaya taşınmaz. */
 import { EdgeLight } from "./edge";
 import type { Mood } from "./look";
+import { PHONE, ROOMS, type Door } from "./odalar";
 import { seeded } from "./paint";
-import { createVelmor, PLAIN, type Feeling, type Task, type Theme, type Tone } from "./velmor";
+import { createVelmor, PLAIN, type Box, type Feeling, type Task, type Theme, type Tone } from "./velmor";
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 const query = new URLSearchParams(location.search);
@@ -167,20 +168,53 @@ async function close(): Promise<void> {
   body.add("kapanis");
   await velmor.close();
 }
-async function enter(name: string): Promise<void> {
-  $("#oda h1").textContent = name;
-  body.remove("acilis");
-  document.body.dataset.yer = "yol";
-  await velmor.enter();
-  document.body.dataset.yer = "oda";
+const doors = Object.keys(ROOMS) as Door[];
+for (const door of doors) {
+  const room = document.createElement("section");
+  room.dataset.oda = door;
+  room.append(...ROOMS[door].pieces.map(([x, y, w, h, late, kind]) => {
+    const piece = document.createElement("i");
+    if (kind) piece.className = kind;
+    piece.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;--gec:${late}ms`;
+    // Panelin yalnızca kenarı vardır; ötekiler resmin kendi parçasıdır.
+    if (kind !== "kutu") piece.style.background = kind === "model" ? "url(canli/odalar/model.webp) no-repeat" : `url(canli/odalar/${door}.webp) ${-x}px ${-y}px no-repeat`;
+    return piece;
+  }));
+  $("#oda").append(room);
+}
+/** 1440x900 tasarımdaki kutunun bu penceredeki yeri; bölümler ortalanarak küçültülür. */
+const inPage = ({ x, y, w, h }: Box): Box => {
+  if (innerWidth < 700) return { x: (x * innerWidth) / 390, y: (y * innerHeight) / 844, w: (w * innerWidth) / 390, h: (h * innerWidth) / 390 };
+  const k = Math.min(innerWidth / 1440, innerHeight / 900);
+  return { x: innerWidth / 2 + (x - 720) * k, y: innerHeight / 2 + (y - 450) * k, w: w * k, h: h * k };
+};
+const fit = () => {
+  document.body.style.setProperty("--olcek", String(Math.min(innerWidth / 1440, innerHeight / 900)));
+  body.toggle("dar", innerWidth < 700);
+};
+fit();
+addEventListener("resize", fit);
+const place = (at: string) => (document.body.dataset.yer = at);
+/** Bölüme geçiş. Atölye'nin modeli biraz geç hazır olur: kutu o zamana kadar yerinde döner. */
+async function enter(door: Door): Promise<void> {
+  const { eye, spots, title } = { ...ROOMS[door], ...(innerWidth < 700 && PHONE[door]) };
+  body.remove("acilis", "belirdi");
+  $("#hal").textContent = title;
+  place("yol");
+  const ready = door !== "atolye" ? undefined : film ? until(clock + 1.5) : new Promise((ok) => setTimeout(ok, 1500));
+  await velmor.enter(door, { eye: inPage(eye), spots: spots.map(inPage), ready, reveal: () => body.add("belirdi") });
+  place(door);
 }
 async function leave(): Promise<void> {
-  document.body.dataset.yer = "yol";
-  const back = velmor.leave();
-  if (!film) setTimeout(() => (document.body.dataset.yer = "ana"), 640);
-  await back;
-  document.body.dataset.yer = "ana";
+  place("yol");
+  $("#hal").textContent = "Ana ekrana dönüş";
+  await velmor.leave();
+  place("ana");
 }
+/** Filmin saati ve o saati bekleyenler */
+let clock = 0;
+const later: [number, () => void][] = [];
+const until = (at: number) => new Promise<void>((ok) => later.push([at, ok]));
 
 /** Konuşmaya benzeyen ses gücü: heceler, kelime araları, soluklar */
 function voice(t: number): number {
@@ -202,8 +236,7 @@ function hear(): void {
   }
 }
 
-for (const button of document.querySelectorAll<HTMLElement>("nav button")) button.onclick = () => void enter(button.textContent!.trim());
-$("#oda button").onclick = () => void leave();
+document.querySelectorAll<HTMLElement>("nav button").forEach((button, i) => (button.onclick = () => void enter(doors[i]!)));
 const button = (text: string, act: () => void, data: Record<string, string> = {}) => {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick: act });
   Object.assign(b.dataset, data);
@@ -223,7 +256,6 @@ for (const name of Object.keys(TONES) as Tone[]) button(TONES[name], () => tone(
 tone("manager");
 
 if (film) {
-  let clock = 0;
   const title = (text: string) => ($("#hal").textContent = text);
   type Plan = [number, () => void][];
   /** Filmlerin konuları; kareler dışarıdan ilerletilir, CSS hareketleri de aynı saatle yürür. */
@@ -237,9 +269,8 @@ if (film) {
         [14, () => set("speaking")],
         [18.3, () => set("error")],
         [21.3, () => set("waiting")],
-        [22, () => void enter("Atölye")],
+        [22, () => void enter("sohbet")],
         [23.9, () => void leave()],
-        [24.55, () => (document.body.dataset.yer = "ana")],
       ],
       gaze: [[4.9, 0.75, 0.1], [5.8, -0.8, 0.3], [6.7, 0, 0]],
     },
@@ -299,8 +330,23 @@ if (film) {
         [9.8, () => work("found")],
         [12.3, () => work("ask")],
         [14.6, () => work("yes")],
-        [17, () => (work("ask"), tell("Onay isteme", "Rapor bütün ekibe gitsin mi?"))],
+        [17, () => (work("ask"), tell("Onay isteme", "Rapor bütün ekibe gitsin mi?"), (yes!.textContent = "Evet, gönder"))],
         [18.8, () => work("no")],
+      ],
+    },
+    kapi: {
+      length: 21,
+      plan: [
+        [0, () => (set("waiting"), title("Ana ekran"))],
+        [0.7, () => void enter("atolye")],
+        [4.7, () => void leave()],
+        [6.4, () => void enter("spor")],
+        [9.6, () => (void enter("oyun"), title("Spor’dan doğrudan Oyunlar’a"))],
+        [12.4, () => void leave()],
+        [14.1, () => void enter("oyun")],
+        [17, () => void leave()],
+        [18.4, () => void enter("sohbet")],
+        [20, () => void leave()],
       ],
     },
     imza: {
@@ -314,6 +360,7 @@ if (film) {
   };
   const { plan, gaze = [], length } = FILMS[query.get("konu") ?? "hal"]!;
   if (query.get("konu") === "imza") body.add("karanlik");
+  body.toggle("kapida", query.get("konu") === "kapi");
   const born = new Map<Animation, number>();
   const step = async (dt: number) => {
     while (plan[0] && plan[0][0] <= clock) plan.shift()![1]();
@@ -326,6 +373,7 @@ if (film) {
     velmor.step(dt);
     if (body.contains("masada") && edge.step(dt)) body.remove("masada");
     clock += dt;
+    for (const wait of later.filter(([at]) => at <= clock)) (later.splice(later.indexOf(wait), 1), wait[1]());
     await Promise.resolve();
     for (const a of document.getAnimations()) {
       if (!born.has(a)) born.set(a, clock);
@@ -345,7 +393,7 @@ if (film) {
   addEventListener("keydown", (e) => {
     velmor.skip();
     if (e.key === "h" || e.key === "H") body.toggle("sade");
-    if (e.key === "Escape" && document.body.dataset.yer === "oda") void leave();
+    if (e.key === "Escape" && document.body.dataset.yer !== "ana") void leave();
   });
   Object.assign(window, { velmor, edge, deneme: { mode, desk, feel, work, tone, ready: performance.now() - began, set, open, close, enter, leave } });
 }

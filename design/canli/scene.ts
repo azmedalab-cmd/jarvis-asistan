@@ -4,6 +4,7 @@ import { BALL_FLOATS, BALL_STRIP } from "./lids";
 import { glint, iris, noise, sclera } from "./paint";
 import * as glsl from "./shaders";
 import { STRIP, THREAD_FLOATS } from "./thread";
+import { WIRE_FLOATS, WIRES, type Wire } from "./wire";
 
 /** Ekran kartı yetişemeyince sırayla küçülür: tuvalin ölçeği, kutup ışığı resminin eni, toz sayısı */
 export const QUALITY = [
@@ -31,11 +32,11 @@ export class Scene {
   /** Kurulumun parçaları: resimler her karede bir tane çizilir. */
   private chores: (() => void)[] = [];
   private kicked?: WebGLSync | null;
-  private programs!: Record<"sky" | "back" | "ball" | "ring" | "thread" | "dust", Program>;
+  private programs!: Record<"sky" | "back" | "ball" | "ring" | "thread" | "wire" | "dust", Program>;
   private textures: WebGLTexture[] = [];
   private buffer!: WebGLFramebuffer;
   private size = { w: 0, h: 0 };
-  private meshes!: Record<"none" | "ball" | "thread" | "dust", { vao: WebGLVertexArrayObject; buffer?: WebGLBuffer }>;
+  private meshes!: Record<"none" | "ball" | "thread" | "wire" | "dust", { vao: WebGLVertexArrayObject; buffer?: WebGLBuffer }>;
 
   constructor(private canvas: HTMLCanvasElement, private gl: WebGL2RenderingContext) {}
 
@@ -76,12 +77,14 @@ export class Scene {
       ball: make(glsl.BALL_VERTEX, glsl.BALL, { uWhite: 2, uIris: 3, uGlint: 4 }),
       ring: make(glsl.RING_VERTEX, glsl.RING, { uIris: 3 }),
       thread: make(glsl.THREAD_VERTEX, glsl.THREAD, {}),
+      wire: make(glsl.WIRE_VERTEX, glsl.WIRE, {}),
       dust: make(glsl.DUST_VERTEX, glsl.DUST, {}),
     };
     this.meshes = {
       none: { vao: gl.createVertexArray()! },
       ball: this.mesh(this.ball.byteLength, [4]),
       thread: this.mesh(this.threads.byteLength, [2, 4, 4]),
+      wire: this.mesh(WIRES * WIRE_FLOATS * 4, [4, 4], 1),
       dust: this.mesh(QUALITY[0].dust * DUST_FLOATS * 4, [4, 3], 1),
     };
   }
@@ -185,6 +188,20 @@ export class Scene {
     this.programs.thread.use(...values);
     gl.bindVertexArray(this.meshes.thread.vao);
     gl.drawArrays(gl.TRIANGLE_STRIP, slot * STRIP, STRIP);
+  }
+  /** Teller en parlağı kalacak biçimde karışır: eklemlerde ve kesiştikleri yerde fazladan parlamazlar. */
+  wire({ data, count }: Wire): void {
+    if (!count) return;
+    const { gl, canvas } = this;
+    const { vao, buffer } = this.meshes.wire;
+    this.programs.wire.use({ uRes: [canvas.width, canvas.height], uScale: this.dense });
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer!);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * WIRE_FLOATS);
+    gl.blendEquation(gl.MAX);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.bindVertexArray(null);
   }
   dust(data: Float32Array, count: number, place: Values, values: Values): void {
     const { gl } = this;

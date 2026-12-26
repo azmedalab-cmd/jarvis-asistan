@@ -90,7 +90,7 @@ const PLACE = `uniform vec2 uRes, uCenter, uRoll, uSquash; uniform float uScale;
 vec4 place(vec2 p) { p *= uSquash; vec2 q = (uCenter + vec2(p.x * uRoll.x - p.y * uRoll.y, p.x * uRoll.y + p.y * uRoll.x) * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
 /** Göz: `eye.ts` içindeki ölçüler. Gözbebeğinin kenarı yumuşaktır; ortası `HOLE`, payı `SOFT`. */
 const { iris: IRIS, pupil: PUPIL, shade: SHADE } = EYE;
-const HOLE = PUPIL.r - PUPIL.soft / 2;
+export const HOLE = PUPIL.r - PUPIL.soft / 2;
 const EYE_GLSL = `
 const float R = ${IRIS.r.toFixed(1)}, HOLE = ${HOLE.toFixed(1)}, SOFT = ${(PUPIL.soft / 2).toFixed(2)}, TAU = 6.2831853;
 const vec3 GOLD = vec3(0.949, 0.773, 0.400), HOT = vec3(1.0, 0.95, 0.84), BLUSH = ${glslOf(EYE.blush)};
@@ -221,6 +221,28 @@ void main() {
   vec3 glow = mix(mix(vec3(0.545, 0.361, 0.965), vec3(1.0, 0.45, 0.62), uBlush), vec3(1.0, 0.60, 0.20), hot);
   float drawn = (uDraw > 1.0 ? 1.0 : smoothstep(-22.0, 0.0, front)) * (uShape.x > 0.0 ? clamp((a - uShape.x) * uLong * uScale + 0.5, 0.0, 1.0) : 1.0);
   o = vec4(min(c, vec3(1.0)) * body + glow * halo * (1.0 - body), body) * drawn * uShape.w;
+}`;
+
+/** Kapıların telleri (`wire.ts`): her parça yuvarlak uçlu, ince ışımalı bir çizgi. Birimi CSS pikselidir. */
+export const WIRE_VERTEX = `${HEAD}layout(location=0) in vec4 a; layout(location=1) in vec4 b; out vec2 p; flat out vec4 seg, look; uniform vec2 uRes; uniform float uScale;
+void main() {
+  vec2 d = a.zw - a.xy; float far = length(d); vec2 t = far > 0.001 ? d / far : vec2(1.0, 0.0);
+  float pad = max(b.x, b.y) + 22.0;
+  p = (gl_VertexID & 1) == 0 ? a.xy - t * pad : a.zw + t * pad;
+  p += vec2(-t.y, t.x) * pad * (float(gl_VertexID >> 1) * 2.0 - 1.0);
+  seg = a; look = b;
+  vec2 c = p * uScale / uRes * 2.0 - 1.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}`;
+export const WIRE = `${HEAD}in vec2 p; flat in vec4 seg, look; out vec4 o; uniform float uScale;
+void main() {
+  vec2 e = seg.zw - seg.xy, v = p - seg.xy;
+  float k = clamp(dot(v, e) / max(dot(e, e), 0.0001), 0.0, 1.0), w = mix(look.x, look.y, k), d = length(v - e * k) - w;
+  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0), far = max(d, 0.0), hot = look.w;
+  float halo = (exp(-far / 3.6) * 0.34 + exp(-far / 11.0) * 0.13) * smoothstep(22.0, 9.0, far);
+  vec3 line = hot > 1.0 ? mix(vec3(0.97, 0.79, 0.42), vec3(1.0, 0.95, 0.84), hot - 1.0) : mix(vec3(0.80, 0.74, 0.99), vec3(0.97, 0.79, 0.42), hot) + vec3(0.10, 0.16, 0.17) * 4.0 * hot * (1.0 - hot);
+  // Sönük altın yeşile kaymasın: söndükçe kızarır.
+  line *= mix(vec3(1.0), mix(vec3(1.0, 0.72, 0.42), vec3(1.0), look.z), min(hot, 1.0));
+  o = vec4((line * body + mix(vec3(0.50, 0.33, 0.96), vec3(1.0, 0.60, 0.20), min(hot, 1.0)) * halo * (1.0 - body)) * look.z, 0.0);
 }`;
 
 /** Toz: hızlanınca gittiği yöne uzayan yumuşak ışık; altın payı eksiyse yazılmış sözcük */

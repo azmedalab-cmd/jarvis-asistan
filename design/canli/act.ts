@@ -109,7 +109,8 @@ export interface Stagehand {
   touch(): void;
 }
 
-function valueAt(keys: readonly Key[], t: number): number {
+/** Çizelgenin `t` saniyesindeki değeri */
+export function valueAt(keys: readonly Key[], t: number): number {
   let from: Key = [0, 0];
   for (const to of keys) {
     if (t < to[0]) return mix(from[1], to[1], (to[2] ?? smooth)(clamp((t - from[0]) / (to[0] - from[0]))));

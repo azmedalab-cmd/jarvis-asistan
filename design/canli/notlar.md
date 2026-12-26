@@ -78,6 +78,26 @@ Kişilik duygunun boyunu değiştirir: menajer ölçülüdür, dost gözünü yu
 - Az harekette, oyunda ve pencere gizliyken hiçbiri oynamaz, söz hemen biter; bilgi yazıda ve seste zaten vardır.
 - Yeni bir işaret eklemek `glyph.ts` içine bir SVG yolu yazmaktır.
 
+## Kapılar
+
+Bölümlere gözün içinden girilir (`doors.ts`). Hepsinde kural aynıdır: gözbebeğindeki altın halka önden gider, odayı kurar, sonra köşeye uçup oradaki küçük gözün irisi olur. Velmor hiç kaybolmaz.
+
+| Kapı | Gözbebeğinde | İçeride |
+|---|---|---|
+| `atolye` | Halka katlanıp tel kutu olur | Kutu model hazır olana kadar döner; altın bir düzlem alttan yükselirken kutuyu siler, modeli açar |
+| `spor` | Gözbebeği iki kez kalp gibi atar, halka bir koşucunun başı olur | Koşucu köşeye doğru koşar, sıçrayıp büzülür |
+| `oyun` | Halka üç solukta balon gibi şişer | Balon patlar, parçaları kartların çerçevesine sarılır, parıltısı seker |
+| `sohbet` | Göz kırpıp yana süzülür, içine girilmez | Ucuna taktığı ışık ipini çeker; ip titreyip panelin kenarı olur |
+| `ayarlar` | Göz kırpıp yeni yerine süzülür | Başka bir şey olmaz; orada iş hızlı görülmeli |
+
+- **`enter(kapı, { eye, spots, ready, reveal, quick })`**: `eye`, o ekrandaki `#orb` kutusu; `spots`, kapının kuracağı kutular (Atölye'de modelin kutusu, Oyunlar'da kartlar, Sohbet'te panel); `ready`, model hazır olunca biten söz; `reveal`, modelin alttan yukarı 0,58 sn'de açılacağı an. Söz, bölümün yazıları gelmeye başlayacakken biter (en çok ~1 sn, Sohbet ve Ayarlar'da ~0,15 sn); kapı arkada tamamlanır, düğmeler hemen çalışır.
+- **`leave()`**: küçük göz kapanır, halkası büyük gözün gözbebeğine döner. Söz ana ekranın yazıları gelecekken biter (~0,6 sn).
+- **`quick`**: aynı oturumda ikinci girişten sonra verin; aynı kapı 1,35 kat hızlıdır.
+- **`sit({ home, eye })`**: pencere boyu değişince gözün yeni kutusu.
+- Bölümden bölüme geçerken dalış yoktur, halka köşedeki gözden doğar. Az harekette, oyunda ve pencere gizliyken kapı oynamaz, söz hemen biter.
+- Bölümde göz yarım tempoda çizilir (`tempo`): beklerken 12, 12 saniye sonra 8 kare. Asıl iş kameranın ve modelindir.
+- Kapıların filmindeki bölümler uygulamanın gerçek ekranlarından kesilmiş resimlerdir (`odalar/`), sahne değildir.
+
 Toza yeni bir biçim vermek için `forms.ts` içine bir çizim (SVG yolu) eklemek yeter.
 
 ## Göz ya da logo değişirse

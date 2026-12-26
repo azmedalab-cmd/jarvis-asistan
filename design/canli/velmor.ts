@@ -1,4 +1,5 @@
 import { Player, type Act, type Lever, type Trip, type Wave } from "./act";
+import { BACK, DOORS, glide as slide, homeward, RETURN, RETURNED, SLID, type Box, type Door, type Hoop, type Plan, type Seat, type Sight } from "./doors";
 import { Dust } from "./dust";
 import { DOZE, DREAMS, feeling, FIREFLY, type Feeling, type Tone } from "./feelings";
 import { beam, beamPaint, cast, castPaint, STEAM, steam } from "./forms";
@@ -9,13 +10,15 @@ import { ball, LINES, lids, PAINT, pose, type Face, type Line } from "./lids";
 import { clamp, ease, LOOKS, mix, reach, smooth, type Look, type Mood } from "./look";
 import { HOOP_GAP, HOOP_THREAD, MARK, MARK_PAINT, VEE_THREAD } from "./mark";
 import { QUALITY, Scene } from "./scene";
-import { ECHO } from "./shaders";
+import { ECHO, HOLE } from "./shaders";
 import { WAY } from "./shifts";
 import { AWAKE, moments, SCORES, sparkAt, stage, type Moment, type ScoreName, type Stage } from "./sign";
 import { bend, ROWS, strip, thread, type Paint } from "./thread";
 import { PLAIN, Tint, unit as rgb, type Theme } from "./tint";
+import { Wire } from "./wire";
 import { WORK, type Task } from "./work";
 
+export type { Box, Door } from "./doors";
 export type { Feeling, Tone } from "./feelings";
 export type { Mood } from "./look";
 export type { Moment } from "./sign";
@@ -37,7 +40,6 @@ export interface VelmorOptions {
  */
 const GAP = { full: 1000 / 60, calm: 1000 / 30, quiet: 1000 / 20, light: 1000 / 12, asleep: 1000 / 8 };
 const QUIET_AFTER = 12;
-const DIVE = { in: 1.05, out: 0.95 };
 /** Gözbebeğinin dalarkenki büyüklüğü */
 const WIDE = 1.12;
 /** İpliklerin şeritleri: ilk üçü kapaklar, sonra kıvılcımın izi, gözün yankısı (üst ve alt), projektör, buhar, atılan iplik */
@@ -53,6 +55,42 @@ const HALF = 344;
 const WHITE: Paint = (_x, _y, out) => void out.fill(1);
 /** Tıklayınca açılış bu kadar hızlanır; hiçbir şey kesilmez. */
 const HURRY = 7;
+/** Gözün kutusu (`#orb`) tasarımda 800x460'tır, gözbebeği (360, 230) noktasındadır. */
+const seatOf = ({ x, y, w, h }: Box): Seat => ({ x: x + w * 0.45, y: y + h * 0.5, scale: w / 800 });
+const part = (t: number, [a, b]: readonly [number, number]) => clamp((t - a) / (b - a));
+/** Küçük göz: halka yerine konunca çizgileri ortadan uçlara çizilir, kapakları açılır. */
+const waking = (born: number): Stage => ({ ...AWAKE, hoop: born * 2.6, cool: born * 2.6, shine: smooth((born - 0.5) * 2), flash: 0.35 * Math.sin(Math.PI * born) });
+
+/** Gidilen ekranın kapıya söyledikleri */
+export interface Arrival {
+  /** O ekranda gözün kutusu (`#orb`); verilmezse sol alt köşe */
+  eye?: Box | undefined;
+  /** Kapının kuracağı kutular: oyun kartları, sohbet paneli */
+  spots?: readonly Box[] | undefined;
+  /** İçerik hazır olunca biten söz (Atölye'de model); o zamana kadar kutu yerinde döner. */
+  ready?: Promise<unknown> | undefined;
+  /** İçerik şimdi belirmeli: ışık düzlemi alttan geçmeye başladı. */
+  reveal?: (() => void) | undefined;
+  /** Aynı oturumdaki sonraki girişler: aynı kapı, daha hızlı */
+  quick?: boolean | undefined;
+}
+interface Pass {
+  /** Gidilen bölüm; ana ekrana dönüşte boş */
+  door: Door | undefined;
+  plan: Plan | undefined;
+  t: number;
+  wait: number;
+  from: Seat;
+  to: Seat;
+  /** Yola çıkarken göz zaten içerideydi: bölümden bölüme geçiş */
+  inside: boolean;
+  spots: readonly Box[];
+  ready: boolean;
+  shown: boolean;
+  speed: number;
+  reveal: (() => void) | undefined;
+  done: () => void;
+}
 
 /**
  * Velmor'un canlı sahnesi: kutup ışıkları, ışık tozları ve göz, tek bir WebGL tuvalinde. Yazı ve düğmeler HTML olarak
@@ -66,8 +104,9 @@ const HURRY = 7;
  *     velmor.tone = "friend"; velmor.feel("joy");  // kişilik ve bir anlık duygu
  *     velmor.work("ask", point);                // iş anı: hatırlatma, arama, bulma, bitirme, onay
  *     velmor.look(0.3, -0.1);                   // bakılacak yer, -1..1; `lookAt` tuvaldeki piksel; `lookAway` bırakır
- *     await velmor.enter();                     // gözün içinden geçer, bitince öbür ekran gösterilir
- *     await velmor.leave();                     // geri döner
+ *     await velmor.enter("oyun", { eye, spots }); // kapı (`doors.ts`); söz, öbür ekranın yazıları gelecekken biter
+ *     await velmor.leave();                     // ana ekrana döner; söz yine yazıların anında biter
+ *     velmor.sit({ eye });                      // pencere değişince gözün yeni kutusu
  *     await velmor.close();                     // kapanış: göz işarete, işaret kıvılcıma döner
  *     velmor.pace = "light";                    // document.body.dataset.pace
  *     velmor.stop(); velmor.start(); velmor.dispose();
@@ -130,7 +169,14 @@ export class Velmor {
   private steaming = 0;
   /** Süren açılış (`way` 1) ya da kapanış (-1) */
   private sign?: { score: ScoreName; at: number; way: 1 | -1; speed: number; hurry: boolean; done: () => void } | undefined;
-  private dive = { at: 0, way: 0 as -1 | 0 | 1, done: undefined as (() => void) | undefined };
+  /** Gözün ana ekrandaki kutusu; yoksa tasarımdaki yeri. Açık bölüm ve gözün oradaki yeri */
+  private box: Box | undefined;
+  private room: { door: Door; seat: Seat; spots: readonly Box[] } | undefined;
+  /** Süren kapı */
+  private pass: Pass | undefined;
+  /** Bölümdeyken ışıkların kısılması */
+  private hush = 0;
+  private wire = new Wire();
   private deep = 1;
   /** Bekleme hâlinde geçen süre (sn) */
   private idle = 0;
@@ -206,7 +252,7 @@ export class Velmor {
   }
   /** Bir anlık duygu; hangi hâlde olursa olsun üstüne biner, sonra kendiliğinden geçer. `side`: -1 sola bakarak */
   feel(name: Feeling, side: 1 | -1 = 1): void {
-    if (this.calm || this.sign || this.dive.at || this.dive.way) return;
+    if (this.calm || this.sign || this.pass) return;
     const { act, size, speed } = feeling(name, this.tone);
     this.act(act, size, speed, side);
     this.idle = 0;
@@ -218,7 +264,7 @@ export class Velmor {
    * kıvılcım varınca biter; çizim duruyorsa ya da az harekette hemen.
    */
   work(task: Task, at?: { x: number; y: number }, side: 1 | -1 = 1): Promise<void> {
-    if (this.calm || this.sign || this.dive.at || this.dive.way || (this.options.auto !== false && !this.running)) return Promise.resolve();
+    if (this.calm || this.sign || this.pass || (this.options.auto !== false && !this.running)) return Promise.resolve();
     this.arrived();
     // Bulunan şey, atılan ipliğin olduğu yandan gelir.
     this.act(WORK[task], this.tone === "serious" ? 0.6 : 1, 1, task === "found" && this.acts.playing(WORK.search) ? this.acts.side : side);
@@ -242,7 +288,7 @@ export class Velmor {
   }
   /** Kendiliğinden gelen küçük an: uyurken bir düş, uyanıkken gözün izlediği ateşböceği. Deneme sayfası elle çağırır. */
   whim(): void {
-    if (this.calm || this.acts.busy) return;
+    if (this.calm || this.acts.busy || this.room || this.pass) return;
     const { random } = this;
     const asleep = this.to === "asleep";
     if (asleep) this.act(DREAMS[Math.floor(random() * DREAMS.length)]!);
@@ -292,7 +338,8 @@ export class Velmor {
   }
   /** Tuvaldeki bir noktaya bakar (CSS pikseli). */
   lookAt(px: number, py: number): void {
-    const { eye, w, h } = this.scene;
+    const { w, h } = this.scene;
+    const eye = this.seat;
     const soft = (d: number, far: number) => d / Math.hypot(d, far);
     this.look(soft(px - eye.x, w * 0.3), soft(py - eye.y, h * 0.4));
   }
@@ -337,32 +384,90 @@ export class Velmor {
     });
   }
 
-  /** Gözbebeğinin içinden geçer. Öbür ekranın gösterileceği anda biter. */
-  enter(): Promise<void> {
-    return this.go(1);
+  /** Bir bölümün kapısı. Söz, o ekranın yazıları gelecekken biter; kapı arkada tamamlanır. */
+  enter(door: Door, { eye, spots = [], ready, reveal, quick }: Arrival = {}): Promise<void> {
+    const to = seatOf(eye ?? { x: 32, y: this.scene.h - 110, w: 128, h: 73.6 });
+    return this.go({ door, plan: DOORS[door], to, spots, ready, reveal, speed: quick ? 1.35 : 1 });
   }
   leave(): Promise<void> {
-    return this.go(-1);
+    return this.go({ door: undefined, plan: undefined, to: this.home, spots: [], ready: undefined, reveal: undefined, speed: 1 });
   }
-  private go(way: 1 | -1): Promise<void> {
-    this.dive.done?.();
-    if (this.calm) {
-      this.dive = { at: way > 0 ? 1 : 0, way: 0, done: undefined };
-      this.wake();
-      return Promise.resolve();
-    }
+  /** Gözün kutusu değişti (pencere boyu): ana ekranda `home`, bölümde `eye` */
+  sit({ home, eye }: { home?: Box; eye?: Box }): void {
+    if (home) this.box = home;
+    if (eye && this.room) this.room.seat = seatOf(eye);
+    if (this.pass) this.pass.to = this.pass.door ? (eye ? seatOf(eye) : this.pass.to) : this.home;
+    this.wake();
+  }
+  private get home(): Seat {
+    const { eye, unit } = this.scene;
+    return this.box ? seatOf(this.box) : { x: eye.x, y: eye.y, scale: unit };
+  }
+  /** Gözün şimdiki yeri */
+  private get seat(): Seat {
+    return this.stance().seat;
+  }
+  private go({ ready, reveal, ...way }: Pick<Pass, "door" | "plan" | "to" | "spots" | "reveal" | "speed"> & { ready: Promise<unknown> | undefined }): Promise<void> {
+    const from = this.seat;
+    this.arrive();
+    if (this.room?.door === way.door) return Promise.resolve();
     return new Promise((done) => {
+      const inside = !!this.room && !DOORS[this.room.door].glide;
+      const pass: Pass = { ...way, t: 0, wait: 0, from, inside, ready: !ready, shown: false, reveal, done };
+      this.pass = pass;
+      ready?.then(() => (pass.ready = true), () => (pass.ready = true));
       this.idle = 0;
-      this.dive = { at: this.dive.at, way, done };
+      this.arrived();
+      // Çizim durmuşken (gizli pencere, oyun) ve az harekette bekletmez.
+      if (this.calm || (this.options.auto !== false && !this.running)) return this.arrive();
+      const face = way.plan ? way.plan.face : inside ? undefined : RETURN;
+      if (face) this.act(face, 1, way.speed);
       this.wake();
-      // Çizim durmuşken (gizli pencere, oyun) bekletmez.
-      if (this.options.auto !== false && !this.running) this.arrive();
     });
   }
+  /** Süren kapı hemen biter. */
   private arrive(): void {
-    const { way, done } = this.dive;
-    this.dive = { at: way > 0 ? 1 : 0, way: 0, done: undefined };
-    done?.();
+    const { pass } = this;
+    if (!pass) return;
+    this.settleIn(pass);
+    pass.done();
+    this.bare(pass);
+    this.wake();
+  }
+  /** Gözün yanından geçilip içeri girilen bölüm mü; sohbette göz yerinde kalır. */
+  private get within(): boolean {
+    const { pass, room } = this;
+    if (pass) return pass.plan ? !pass.plan.glide && pass.t >= (pass.inside ? 0 : pass.plan.dive![1]) : pass.inside && pass.t < BACK.dive[0];
+    return !!room && !DOORS[room.door].glide;
+  }
+  /**
+   * Gözün o anki yeri, içine dalmanın payı (0-1) ve açıklığı (köşede yeniden doğarken). `hub`: dalgaların yayıldığı yer,
+   * `corner`: çizilen göz köşedeki küçük gözdür
+   */
+  private stance(): { seat: Seat; at: number; born: number; hub: { x: number; y: number }; glide: number; corner: boolean } {
+    const { pass, room, scene, home } = this;
+    if (!pass) return { seat: room?.seat ?? home, at: 0, born: 1, hub: room?.seat ?? home, glide: 0, corner: !!room };
+    const { t, plan, from, to, inside } = pass;
+    const middle = { x: scene.w / 2, y: scene.h * 0.42 };
+    const glide = plan?.glide ?? (!plan && !inside ? DOORS.sohbet.glide : undefined);
+    if (glide && !inside) {
+      const seat = slide(from, to, part(t, glide), scene.h);
+      return { seat, at: 0, born: 1, hub: seat, glide: part(t, glide), corner: false };
+    }
+    if (!plan) {
+      const born = 1 - part(t, BACK.shut);
+      return born ? { seat: from, at: 0, born, hub: from, glide: 0, corner: true } : { seat: to, at: 1 - part(t, BACK.dive), born: 1, hub: to, glide: 0, corner: false };
+    }
+    if (inside) {
+      const born = 1 - part(t, BACK.shut);
+      if (born) return { seat: from, at: 0, born, hub: middle, glide: 0, corner: true };
+    } else {
+      const at = part(t, plan.dive!);
+      if (at < 1) return { seat: from, at, born: 1, hub: from, glide: 0, corner: false };
+    }
+    // Bölümden sohbete geçerken göz orada doğar.
+    const born = part(t, plan.wake ?? [0.2, 0.5]);
+    return { seat: to, at: 0, born, hub: born ? to : middle, glide: 0, corner: true };
   }
 
   start(): void {
@@ -375,7 +480,7 @@ export class Velmor {
   }
   dispose(): void {
     this.stop();
-    this.dive.done?.();
+    this.pass?.done();
     this.sign?.done();
     this.off.forEach((fn) => fn());
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -408,7 +513,7 @@ export class Velmor {
     clearTimeout(this.nap);
     this.nap = undefined;
     this.raf = 0;
-    if (this.dive.way) this.arrive();
+    this.arrive();
     if (this.sign) this.settle();
     this.arrived();
   }
@@ -445,11 +550,15 @@ export class Velmor {
   }
   private get tempo(): keyof typeof GAP {
     if (this.rhythm === "light") return "light";
-    const { to, life, tint, acts, dive, sign, waves } = this;
+    const { to, life, tint, acts, pass, room, sign, waves } = this;
     const still = to === "waiting" || to === "off" || to === "lost" || to === "asleep";
     if (acts.slow && still) return "calm";
-    if (!still || this.hot || life.moving || tint.busy || acts.busy || dive.way || (sign && !this.asleep) || waves.some((w) => w.at < 1.6)) return "full";
-    if (to === "asleep") return this.now.lid === 1 ? "asleep" : "full";
+    // Bölümde asıl iş kameranın ve modelindir, göz de küçüktür: yarım tempo yeter.
+    const aside = !pass && !!room && !DOORS[room.door].glide;
+    const full = aside ? "calm" : "full";
+    if (!still || this.hot || life.moving || tint.busy || acts.busy || pass || (sign && !this.asleep) || waves.some((w) => w.at < 1.6)) return full;
+    if (to === "asleep") return this.now.lid === 1 ? "asleep" : full;
+    if (aside) return this.idle > QUIET_AFTER ? "asleep" : "light";
     return this.idle > QUIET_AFTER ? "quiet" : this.idle > 0 ? "calm" : "full";
   }
 
@@ -566,10 +675,30 @@ export class Velmor {
   }
 
   private travel(dt: number): void {
-    const { dive } = this;
-    if (!dive.way) return;
-    dive.at = clamp(dive.at + (dive.way * dt) / (dive.way > 0 ? DIVE.in : DIVE.out));
-    if (dive.at === (dive.way > 0 ? 1 : 0)) this.arrive();
+    const { pass, room } = this;
+    const inside = pass ? pass.door && pass.shown && !pass.plan!.glide : room && !DOORS[room.door].glide;
+    this.hush += ((inside ? 1 : 0) - this.hush) * reach(dt, 0.4);
+    if (!pass) return;
+    const { plan } = pass;
+    const hold = plan?.hold ?? Infinity;
+    if (pass.t >= hold && !pass.ready) pass.wait += dt;
+    else pass.t += dt * pass.speed;
+    if (!pass.shown && pass.t >= (plan ?? (pass.inside ? BACK : RETURNED)).show) {
+      pass.shown = true;
+      pass.done();
+    }
+    if (pass.t >= hold && pass.ready) this.bare(pass);
+    if (pass.t < (plan ?? (pass.inside ? BACK : RETURNED)).time) return;
+    this.settleIn(pass);
+  }
+  /** İçerik belirsin; yalnızca bir kez söylenir. */
+  private bare(pass: Pass): void {
+    pass.reveal?.();
+    pass.reveal = undefined;
+  }
+  private settleIn({ door, to, spots }: Pass): void {
+    this.pass = undefined;
+    this.room = door && { door, seat: to, spots };
   }
 
   private unfold(dt: number): void {
@@ -603,43 +732,50 @@ export class Velmor {
 
   // ---- Çizim ----
 
-  private bounds() {
-    const { unit, eye, w, h } = this.scene;
-    return { left: -eye.x / unit, right: (w - eye.x) / unit, top: -eye.y / unit, bottom: (h - eye.y) / unit };
+  /** Ekranın kenarları: tasarımın ölçüsüyle, tasarımdaki gözden */
+  private bounds({ x, y, scale }: Seat = { ...this.scene.eye, scale: this.scene.unit }) {
+    const { w, h } = this.scene;
+    return { left: -x / scale, right: (w - x) / scale, top: -y / scale, bottom: (h - y) / scale };
   }
 
   private draw(dt: number): void {
-    const { scene, pose: now, clock, voice, tint, acts, calm } = this;
-    const { unit, dense, eye, w, h } = scene;
+    const { scene, pose: now, clock, voice, tint, acts, calm, pass, room, wire } = this;
+    const { unit, dense, w, h } = scene;
     const { sign } = this;
-    const s: Stage = sign ? stage(SCORES[sign.score], sign.at) : AWAKE;
+    const { seat: eye, at, born, hub, glide, corner } = this.stance();
+    const s: Stage = sign ? stage(SCORES[sign.score], sign.at) : born < 1 ? waking(born) : AWAKE;
+    const atHome = !pass && !room;
 
     // Dalış: gözbebeği bütün ekranı örtene kadar üstel büyür. Girerken hızlanır, dönerken yavaşlayarak yerine oturur.
-    const { way, at } = this.dive;
     const go = at ** 2.4;
-    const cover = Math.hypot(Math.max(eye.x, w - eye.x), Math.max(h / 2, 1)) / (76 * WIDE * unit);
-    const zoom = Math.exp(Math.log(cover * 1.12) * go) * (1 - 0.035 * Math.sin(Math.PI * clamp(at * 4)) * (way > 0 ? 1 : 0));
-    const deep = 1 / (1 + 0.45 * go);
+    const cover = Math.hypot(Math.max(eye.x, w - eye.x), Math.max(h / 2, 1)) / (76 * WIDE * eye.scale);
+    const zoom = Math.exp(Math.log(cover * 1.12) * go) * (1 - 0.035 * Math.sin(Math.PI * clamp(at * 4)) * (pass?.door ? 1 : 0));
+    // Bölümün içindeyken ışıklar derinde kalır.
+    const inner = this.within ? 1 : go;
+    const deep = 1 / (1 + 0.45 * inner);
     const rush = dt ? clamp((this.deep / deep - 1) / dt, -3, 3) * 2.4 : 0;
     this.deep = deep;
-    const visible = at < 1;
+    const visible = at < 1 && born > 0;
     const near = 1 - smooth(at * 1.8);
 
     // Uyanıkken hafifçe süzülür; uykuda soluk alıp verir, ışıklar da onunla kabarır.
     const breath = calm ? 0 : now.breath * Math.sin(clock * 1.45);
     const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2 * (1 - now.breath) - 6 * breath;
     const squash = acts.value("squash") + 0.012 * breath;
-    const home = mix(eye.y + (float + now.rise) * unit, h / 2 - MARK.middle * MARK.scale * unit, s.mark);
+    const home = mix(eye.y + (float + now.rise) * eye.scale, h / 2 - MARK.middle * MARK.scale * eye.scale, s.mark);
     const swell = (1 + now.near) * (1 + (calm ? 0 : 0.006 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice * now.voice + 0.01 * breath);
     const place: Values = {
       uRes: [w * dense, h * dense],
-      uCenter: [(eye.x + acts.value("sway") * unit) * dense, mix(home, h / 2, smooth(go)) * dense],
+      uCenter: [(eye.x + acts.value("sway") * eye.scale) * dense, mix(home, h / 2, smooth(go)) * dense],
       uSquash: [1 - 0.6 * squash, 1 + squash],
       uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
-      uScale: unit * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark),
+      uScale: eye.scale * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark),
     };
-    const eyeUv = [eye.x / w, eye.y / h];
     const echo: Values = { uEcho: this.echo, uEchoAt: this.echoAt };
+    // Tozlar ekranın ortasına göre yaşar; içeri girerken onunla birlikte ortalanır. Gözün onlara göre yeri ve küçüklüğü:
+    const base = { x: scene.eye.x, y: mix(scene.eye.y, h / 2, smooth(inner)), scale: unit };
+    const small = eye.scale / unit;
+    const [offX, offY] = [(eye.x - base.x) / unit, (mix(eye.y, h / 2, smooth(go)) - base.y) / unit];
     const waves = this.waves.map(({ at, from, speed, wide, power, push, fade }) => {
       const r = from + at * speed;
       const left = at > 6 || r < 0 ? 0 : Math.exp(-at / fade);
@@ -650,25 +786,26 @@ export class Velmor {
     const turn = smooth(tint.part(shift.light));
     const reveal = s.reveal * (1 - acts.value("dark"));
     const count = QUALITY[this.quality]!.dust;
-    const edges = this.bounds();
+    const edges = this.bounds(base);
     // Kod satırları rengin sınırıyla birlikte yazılır; öteki biçimlerin çizildiği yeri hareket söyler.
+    const formed = atHome ? 1 : 0;
     const scan = shift.way !== WAY.across || acts.form !== shift.form ? acts.value("scan") : turn < 1 ? mix(edges.left, edges.right, turn * 1.28 - 0.14) : Infinity;
     if (dt)
       this.dust.step({
-        dt, time: clock, look: now, level: voice, ...edges, rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0,
-        form: acts.form, order: acts.value("order"), scan, steam: acts.value("steam"), beam: acts.value("beam"),
+        dt, time: clock, look: now, level: voice, ...edges, rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0, eyeX: offX, eyeY: offY, small,
+        form: acts.form, order: acts.value("order") * formed, scan, steam: acts.value("steam"), beam: acts.value("beam") * formed,
         wind: acts.value("wind"), fall: acts.value("fall"), sigh: now.breath * Math.cos(clock * 1.45), fly: [acts.value("fly") * near, acts.value("flyX"), acts.value("flyY")],
       }, count);
 
     scene.sky({
       uTime: this.skyClock,
-      uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
+      uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 - 0.4 * this.hush) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
       uReveal: reveal * 1.6,
       uPulse: now.gather * (0.25 + 0.5 * voice),
       uPulseAt: this.pulse * 0.5,
       uFlare: this.flares.flatMap((f) => [f.x, f.wide, f.power * (f.at < f.rise ? smooth(f.at / f.rise) : Math.exp(-(f.at - f.rise) / f.fall)), 0]),
       uRipple: waves.flatMap((v) => [v.r, v.wide, v.power, 0]),
-      uEye: eyeUv,
+      uEye: [hub.x / w, hub.y / h],
       uSize: [w / unit, h / unit],
       ...echo,
     });
@@ -678,7 +815,7 @@ export class Velmor {
     const flat = from.map((x, i) => mix(x, next[i]!, turn));
     const power = mix(tint.from.power, tint.to.power, turn);
     scene.back(place, {
-      uEye: eyeUv,
+      uEye: [scene.eye.x / w, scene.eye.y / h],
       uDeep: deep,
       uLight: calm ? flat : from,
       uNext: calm ? flat : next,
@@ -692,24 +829,51 @@ export class Velmor {
     });
 
     if (visible && !calm) this.drawBehind(place, near);
-    if (visible) this.drawEye(s, place, echo, at);
-    const beaming = acts.value("beam") * near;
+    // Kapının kurduğu şey büyük gözün gözbebeğindedir; köşede doğan gözün arkasında kalır.
+    wire.clear();
+    const hoop = pass && !calm ? this.build(pass, place, corner ? Infinity : at) : undefined;
+    const front = at > 0 || (pass && !glide && born === 1);
+    if (visible && front) this.drawEye(s, place, echo, at, born);
+    scene.wire(wire);
+    if (hoop && hoop.show > 0.003 && hoop.out > 0.5) {
+      const rest = corner ? 1 - hoop.fibre * smooth(born * 1.7) : 1;
+      // Işıması halkayla birlikte küçülür.
+      scene.ring({ uRes: [w * dense, h * dense], uCenter: [hoop.x * dense, hoop.y * dense], uSquash: [1, 1], uRoll: [1, 0], uScale: (dense * hoop.out) / 46 }, { uAt: [0, 0], uSpread: 196, uOut: 46, uIn: (46 * hoop.in) / hoop.out, uHot: hoop.hot, uBloom: 0.9, uFibre: hoop.fibre, uShow: hoop.show * rest });
+    }
+    if (visible && !front) this.drawEye(s, place, echo, at, born);
+    const beaming = acts.value("beam") * near * formed;
     if (visible && beaming > 0) scene.thread(BEAM, place, { uOneWay: 0, uDraw: 9, uShape: [0, 1, 0, 0.6 * beaming], uGhost: [...this.pale(0.45), -1], uPulseAt: clock * 0.9 });
 
     const [old, fresh] = [rgb(tint.from.dust ?? tint.from.light), rgb(tint.to.dust ?? tint.to.light)];
     // Tozlar gözle birlikte büyümez; yanından akıp geçer.
-    scene.dust(this.dust.data, count, { ...place, uScale: unit * dense }, { uLight: old.map((x, i) => mix(x, fresh[i]!, turn)), uStreak: 0.02 + 0.05 * Math.min(1, Math.abs(rush)), uReveal: Math.max(reveal * 1.6, 0.62 * acts.value("beam")) });
+    scene.dust(this.dust.data, count, { ...place, uCenter: [base.x * dense, (base.y + (atHome ? float * unit : 0)) * dense], uScale: unit * dense }, { uLight: old.map((x, i) => mix(x, fresh[i]!, turn)), uStreak: 0.02 + 0.05 * Math.min(1, Math.abs(rush)), uReveal: Math.max(reveal * 1.6, 0.62 * acts.value("beam")) });
   }
 
-  /** Göz ya da göze dönen işaret. `at`: gözün içine dalmanın payı */
-  private drawEye(s: Stage, place: Values, echo: Values, at: number): void {
+  /** Kapının telleri ve altın halkası */
+  private build({ plan, t, wait, from, to, inside, spots }: Pass, place: Values, at: number): Hoop | undefined {
+    const { w, h, dense } = this.scene;
+    const [x, y] = (place.uCenter as number[]).map((v) => v / dense) as [number, number];
+    const hole = at > 1 ? { x: from.x, y: from.y, r: Infinity } : { x, y, r: (HOLE * this.wide(at) * (place.uScale as number)) / dense };
+    const sight: Sight = { t, w, h, from, seat: to, hole, spots, wait };
+    if (plan) return plan.draw(this.wire, sight);
+    if (inside) return homeward(this.wire, sight);
+    // Sohbetten dönüş, gidişin tersidir: göz ipi geri iter, panel onun ucunda kapanır.
+    if (this.room) DOORS[this.room.door].draw(this.wire, { ...sight, from: to, seat: from, t: SLID - t, back: true, spots: this.room.spots });
+    return undefined;
+  }
+  /** Gözbebeğinin büyüklüğü; `at`: gözün içine dalmanın payı */
+  private wide(at: number): number {
+    return mix(this.life.pupil + this.acts.value("pupil"), WIDE, smooth(at * 1.7));
+  }
+  /** Göz ya da göze dönen işaret. `at`: gözün içine dalmanın payı, `born`: köşede açılmasının payı */
+  private drawEye(s: Stage, place: Values, echo: Values, at: number, born: number): void {
     const { scene, pose: now, life, acts, voice, sign, glyph } = this;
     const look = 1 - smooth(at * 2.5);
     const [see, fx, fy] = [clamp(acts.value("see")), acts.value("flyX"), acts.value("flyY")];
     // Ateşböceği varken bakış ondadır: yakınken hızla, uzaklaştıkça az döner.
     const [seeX, seeY] = acts.value("fly") ? [(GAZE.x * fx) / Math.hypot(fx, 330), (GAZE.y * fy) / Math.hypot(fy, 150)] : [acts.value("seeX"), acts.value("seeY")];
     const [x, y] = [mix(life.x, seeX, see), mix(life.y, seeY, see)];
-    const lid = life.lid * look;
+    const lid = Math.max(life.lid * look, 1 - smooth((born - 0.3) / 0.7));
     this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
 
     const { ring, spark } = s;
@@ -717,7 +881,7 @@ export class Velmor {
       scene.ring(place, { uAt: [0, 0], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
 
     const open = s.turn > 0 ? clamp((1 - lid) * 10) : 0;
-    const wide = (life.pupil + acts.value("pupil")) * s.pupil;
+    const wide = this.wide(at) * s.pupil;
     const shown = clamp(acts.value("glyph")) * look;
     // İşaret gözbebeğine sığar: modun gözbebeği küçükse o da küçülür.
     const fit = clamp(wide / 1.08, 0.5, 1.2);
@@ -725,7 +889,7 @@ export class Velmor {
     if (open > 0)
       scene.eyeball(place, {
         uGaze: [x * look * s.shine, y * look * s.shine],
-        uPupil: mix(wide, WIDE, smooth(at * 1.7)),
+        uPupil: wide,
         uSign: shown,
         uFresh: clamp(acts.value("pop") * 5),
         ...(shown > 0 && { uGlyph: glyph.data, uDot: glyph.dot }),
@@ -754,7 +918,7 @@ export class Velmor {
       uPulse: now.gather * (0.5 + voice),
       uPulseAt: this.pulse,
       uGlintAt: shine > 0 ? mix(-400, 440, shine) : s.glint,
-      uFront: sign ? 1 : 0,
+      uFront: sign || born < 1 ? 1 : 0,
       uOneWay: 0,
       uGhost: [0, 0, 0, 0],
       ...echo,
@@ -765,7 +929,7 @@ export class Velmor {
       scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * s.gap * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
     });
     if (spark.show) this.drawSpark(place, line, sparkAt(spark.at), spark.bloom, spark.show);
-    else if (!sign && look === 1) this.errand(place, line, [x, y], fit, clamp(lid));
+    else if (!sign && look === 1 && born === 1) this.errand(place, line, [x, y], fit, clamp(lid));
   }
   /** Kıvılcım ve arkasındaki iz (`trace`) */
   private drawSpark(place: Values, line: Values, [x, y]: readonly number[], bloom: number, show: number): void {
@@ -778,7 +942,7 @@ export class Velmor {
     const { scene, acts, trail, aim } = this;
     const drawn = acts.value("cast");
     if (drawn > 0) {
-      const { right } = this.bounds();
+      const { right } = this.bounds(this.seat);
       const { side } = acts;
       // Beklerken gergin bir yay gibi durur ve hafifçe salınır.
       const loft = acts.value("loft") + 0.05 * Math.sin(this.clock * 1.9);

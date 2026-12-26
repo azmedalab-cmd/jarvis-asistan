@@ -61,24 +61,31 @@ body:not(.masada) #kenar{display:none}
 body.sade #deneme{display:none}
 #hal{position:fixed;left:2rem;bottom:2rem;font-size:1.06rem;color:var(--ikincil);display:none}
 body.film #hal{display:block}
-/* Oda: gözün içinden geçilince gelen ekranın yer tutucusu */
-#oda{display:grid;place-content:center;justify-items:center;gap:1rem;text-align:center;visibility:hidden;opacity:0}
-#oda h1{margin:0;font:400 4rem/1.1 "Sitka Display",Georgia,serif}
-#oda p{margin:0;color:var(--ikincil);font-size:1.2rem}
-#oda button{margin-top:1.2rem;padding:.6rem 1.4rem;border-radius:1.6rem;border:1px solid rgb(185 164 245/.36);background:rgb(24 10 54/.78)}
+body.kapida #hal{display:none}
+/* Bölümler: gerçek uygulamanın resimlerinden parçalar (odalar.ts) */
+#oda{pointer-events:none}
+#oda section{position:absolute;left:50%;top:50%;width:1440px;height:900px;margin:-450px 0 0 -720px;scale:var(--olcek,1);visibility:hidden;opacity:0}
+#oda i{position:absolute}
+#oda .kart{border-radius:24px;box-shadow:inset 0 0 0 1px rgb(124 92 246/.3)}
+#oda .kutu{border-radius:34px 0 0;box-shadow:inset 0 0 0 1px rgb(124 92 246/.3)}
+body.dar #oda{display:none}
+#oda .model{clip-path:inset(100% 0 0)}
+body.belirdi #oda .model{clip-path:inset(0)}
 /* İşaret görünürken yazı yoktur. */
 body.karanlik #yazilar>*{visibility:hidden;animation:none!important}
 body.karanlik #soz span{animation:none!important}
 body.kapanis #yazilar{opacity:0}
-body[data-yer="oda"] #oda{visibility:visible;opacity:1}
-body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;opacity:0}
+body[data-yer="atolye"] [data-oda="atolye"],body[data-yer="spor"] [data-oda="spor"],body[data-yer="oyun"] [data-oda="oyun"],body[data-yer="sohbet"] [data-oda="sohbet"]{visibility:visible!important;opacity:1!important}
+body:not([data-yer="ana"]) #yazilar{visibility:hidden;opacity:0}
 @media (prefers-reduced-motion:no-preference){
   #yazilar{transition:opacity .22s ease-out,scale .6s var(--gel),visibility .22s}
-  body:is([data-yer="oda"],[data-yer="yol"]) #yazilar{scale:1.12;transition-timing-function:ease-out,ease-in,linear}
-  body[data-yer="oda"] #oda>*{animation:yaklas .7s var(--gel) backwards}
-  body[data-yer="oda"] #oda>:nth-child(2){animation-delay:.07s}
-  body[data-yer="oda"] #oda>:nth-child(3){animation-delay:.14s}
-  @keyframes yaklas{from{opacity:0;scale:.86}}
+  body:not([data-yer="ana"]) #yazilar{scale:1.12;transition-timing-function:ease-out,ease-in,linear}
+  #oda section{transition:opacity .2s ease-out,visibility .2s}
+  #oda section i{animation:yaklas .55s var(--gel) backwards var(--gec)}
+  body[data-yer="ana"] #oda i,body[data-yer="yol"] #oda i{animation:none}
+  #oda .model{animation:none!important}
+  body.belirdi #oda .model{transition:clip-path .58s cubic-bezier(.45,.05,.55,.95)}
+  @keyframes yaklas{from{opacity:0;scale:.94}}
   @keyframes gel{from{opacity:0;translate:0 .7rem}}
   #soz span{display:inline-block;animation:gel .5s var(--gel) backwards;animation-delay:calc(var(--i)*var(--ara,28ms) + var(--bekle,0ms))}
   body.yandi #onay button{transition:color .14s .05s,border-color .2s}
@@ -113,7 +120,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
 <button type="button"><svg viewBox="0 0 24 24"><path d="M12 15c-4 0-6.500-3-6.500-6.500S8.500 2.500 12 2.500s6.500 2.500 6.500 6S16 15 12 15zM12 15c1.500 2.500-1.500 4 0 6.500"/></svg>Oyunlar</button>
 <button type="button"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>Sohbet</button></nav>
 </div>
-<div id="oda"><h1></h1><p>Bu ekran tasarımda yer tutucudur.</p><button type="button">Ana ekrana dön</button></div>
+<div id="oda"></div>
 <div id="masa"><section></section><section></section></div>
 <div id="kenar" aria-hidden="true"></div>
 <div id="deneme"></div>
@@ -301,6 +308,64 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
           return { ink, alpha, node };
         });
       });
+    }
+  };
+
+  // design/canli/odalar.ts
+  var box = ([x, y, w, h]) => ({ x, y, w, h });
+  var CORNER = { x: 32, y: 799, w: 128, h: 73.6 };
+  var CARDS = [148, 468].flatMap((y) => [32, 497, 962].map((x) => [x, y, 446, 302]));
+  var PHONE = {
+    atolye: { eye: { x: 14, y: 762, w: 88, h: 51 }, spots: [box([60, 170, 270, 330])] },
+    spor: { eye: { x: 14, y: 762, w: 88, h: 51 }, spots: [] },
+    oyun: { eye: { x: 14, y: 762, w: 88, h: 51 }, spots: [120, 326, 532].flatMap((y) => [16, 203].map((x) => box([x, y, 171, 190]))) },
+    sohbet: { eye: { x: 101, y: 66, w: 188, h: 108 }, spots: [box([0, 262, 390, 582])] }
+  };
+  var ROOMS = {
+    atolye: {
+      title: "Atölye",
+      eye: CORNER,
+      spots: [box([468, 86, 472, 630])],
+      pieces: [[0, 0, 1440, 72, 0], [170, 790, 480, 100, 110], [880, 755, 540, 60, 160], [880, 815, 540, 70, 210], [460, 80, 490, 642, 0, "model"]]
+    },
+    spor: {
+      title: "Spor",
+      eye: CORNER,
+      spots: [],
+      pieces: [
+        [0, 0, 1440, 72, 0],
+        [0, 74, 640, 70, 50],
+        [0, 150, 690, 112, 110],
+        [0, 262, 690, 112, 160],
+        [0, 374, 690, 112, 210],
+        [0, 490, 690, 80, 260],
+        [690, 74, 750, 262, 130],
+        [690, 336, 750, 60, 200],
+        [690, 396, 750, 170, 250],
+        [690, 566, 750, 200, 310],
+        [170, 790, 520, 100, 260]
+      ]
+    },
+    oyun: {
+      title: "Oyunlar",
+      eye: CORNER,
+      spots: CARDS.map(box),
+      pieces: [[0, 0, 1440, 72, 0], [0, 74, 640, 70, 40], ...CARDS.map(([x, y, w, h], i) => [x, y, w, h, 130 + i * 35, "kart"]), [170, 790, 520, 100, 260]]
+    },
+    sohbet: {
+      title: "Sohbet",
+      eye: { x: 27, y: 265, w: 376, h: 216 },
+      spots: [box([431, 72, 1009, 828])],
+      pieces: [
+        [0, 0, 1440, 70, 0],
+        [0, 490, 428, 140, 300],
+        [0, 836, 428, 50, 360],
+        [440, 84, 400, 60, 260],
+        [1230, 84, 200, 60, 40],
+        // Sağdakiler iplik çekilirken hemen, soldakiler ipliğin ardından belirir.
+        ...[336, 452, 568, 684].flatMap((y, i) => [[560, y, 760, 60, 60 + i * 25], [560, y + 60, 760, 46, 230 + i * 25]]),
+        [431, 72, 1029, 848, 380, "kutu"]
+      ]
     }
   };
 
@@ -586,12 +651,12 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     for (const way of [1, -1]) {
       for (let n = 0; n < STEPS; n++) {
         const from2 = STEPS + way * n;
-        const part2 = way > 0 ? from2 : from2 - 1;
+        const part4 = way > 0 ? from2 : from2 - 1;
         const rest = (n + 1) / STEPS;
         const s = share(rest);
         const soft = s + 1.05 * s * (1 - s) * Math.max(0, 1 - rest * 2.5);
-        const angle = mix(turnA[part2], turnB[part2], soft) + (fold ? way * fold(rest) : 0);
-        const far = mix(long(a, part2), long(b, part2), s) * way * size;
+        const angle = mix(turnA[part4], turnB[part4], soft) + (fold ? way * fold(rest) : 0);
+        const far = mix(long(a, part4), long(b, part4), s) * way * size;
         out.x[from2 + way] = out.x[from2] + Math.cos(angle) * far;
         out.y[from2 + way] = out.y[from2] + Math.sin(angle) * far;
         out.w[from2 + way] = Math.max(0, mix(a.w[from2 + way], b.w[from2 + way], s)) * size;
@@ -652,6 +717,483 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     return low;
   }
 
+  // design/canli/doors.ts
+  var LOOP = 46;
+  var LINE = 3.5;
+  var TAU2 = Math.PI * 2;
+  var part = (t, [a, b]) => clamp((t - a) / (b - a));
+  var log = (a, b, k) => Math.exp(mix(Math.log(a), Math.log(b), k));
+  var line = (s, k, thin2 = 1.6) => mix(LINE * s.from.scale, thin2, k);
+  var least = (a, b) => a / (1 + (a / b) ** 4) ** 0.25;
+  function within({ hole }, x, y, r) {
+    const far = Math.hypot(x - hole.x, y - hole.y) || 1;
+    const k = least(1, Math.max(1e-3, hole.r * 0.94 - r) / far);
+    return [hole.x + (x - hole.x) * k, hole.y + (y - hole.y) * k];
+  }
+  function fly({ t, seat }, from2, span, lift2) {
+    const u = part(t, span);
+    const k = mix(u, smooth(u), 0.7);
+    const land = smooth((u - 0.45) / 0.55);
+    return {
+      x: mix(from2.x, seat.x, k),
+      y: mix(from2.y, seat.y, k) - lift2 * 4 * k * (1 - k),
+      out: mix(from2.out, EYE.iris.r * seat.scale, land),
+      in: mix(from2.in, EYE.pupil.r * 1.1 * seat.scale, land),
+      show: 1,
+      hot: 0.35 * (1 - land),
+      fibre: land
+    };
+  }
+  function tail(wire, t, path) {
+    const head = path(t);
+    let [x, y] = [head.x, head.y];
+    const before = path(t - 0.05);
+    const fast = smooth((Math.hypot(x - before.x, y - before.y) - head.out * 0.5) / (head.out * 1.5));
+    for (let i = 1; i <= 8; i++) {
+      const at = path(t - i * 0.013);
+      const k = 1 - i / 9;
+      wire.line(at.x, at.y, x, y, head.out * 0.42 * k, head.out * 0.42 * (k + 0.11), 0.4 * k * head.show * fast, 1);
+      [x, y] = [at.x, at.y];
+    }
+  }
+  var SCAN = [1.18, 1.74];
+  var CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  function box2(wire, s) {
+    const { t, w, h, from: from2, hole, spots: [place2] } = s;
+    const k = smooth(part(t, [0.18, 1.12]));
+    const size = Math.min(w, h) * 0.38;
+    const model = place2 ?? { x: w / 2 - size / 2, y: h * 0.43 - size / 2, w: size, h: size };
+    const ring = LOOP * from2.scale;
+    let [wideX, high] = [log(ring / 1.42, model.w / 2.9, k), log(ring / 1.42, model.h / 2.5, k)];
+    const grow = Math.max(0, OVER(part(t, [0.02, 0.15])));
+    const reach2 = 1.12 * Math.hypot(wideX * 1.42, high);
+    const fit2 = grow * least(1, hole.r * 0.86 / reach2);
+    [wideX, high] = [wideX * fit2, high * fit2];
+    const [cx, cy] = within(s, mix(hole.x, model.x + model.w / 2, k), mix(hole.y, model.y + model.h / 2, k), reach2 * fit2);
+    const fold = smooth(part(t, [0.13, 0.42]));
+    const yaw = 0.5 + 3.3 * OUT(part(t, [0.13, 1.35])) + 0.32 * Math.max(0, t - 1) + 0.55 * s.wait;
+    const tilt = 0.44 * fold;
+    const [c, d, e, f] = [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)];
+    const eye = (x, y, z) => {
+      const [a, b, u] = [(x * c + z * d) * wideX, (z * c - x * d) * wideX, y * high];
+      const near = 1 / (1 + (u * f + b * e) / (5 * Math.max(wideX, high)));
+      return [a * near, (u * e - b * f) * near];
+    };
+    const lay = (x, y, z) => {
+      const [px, py] = eye(x, y, z);
+      const far = Math.hypot(px, py) || 1;
+      return [cx + mix(px / far * ring * grow, px, fold), cy + mix(py / far * ring * grow, py, fold), mix(smooth((far / ring - 0.55) / 0.3), 1, smooth(fold * 1.5 - 0.3))];
+    };
+    const wide = line(s, k);
+    const hot = 1 - smooth(part(t, [0.35, 0.95]));
+    const rise = smooth(part(t, SCAN));
+    const level = mix(1, -1, rise);
+    const busy = smooth(s.wait / 0.12) * (1 - smooth(part(t, SCAN) * 6));
+    const edge2 = (a, b, side = -1) => {
+      let [x, y, l] = lay(...a);
+      for (let i = 1; i <= 7; i++) {
+        const behind = ((s.wait * 0.85 - (side + i / 7) / 4) % 1 + 1) % 1;
+        const glow = side < 0 ? 0 : busy * Math.exp(-behind * 7);
+        const p = a.map((v, n) => mix(v, b[n], i / 7));
+        const [nx, ny, nl] = lay(...p);
+        const left = rise ? 1 - smooth((p[1] - level) / 0.35 + 0.5) : 1;
+        wire.line(x, y, nx, ny, wide * (1 + glow), wide * (1 + glow), Math.min(l, nl) * left * 0.95, Math.max(hot, glow * 1.5));
+        [x, y, l] = [nx, ny, nl];
+      }
+    };
+    if (rise < 1) CORNERS.forEach(([x, z], i) => {
+      const [a, b] = CORNERS[(i + 1) % 4];
+      edge2([x, 1, z], [a, 1, b], i);
+      edge2([x, -1, z], [a, -1, b]);
+      edge2([x, 1, z], [x, -1, z]);
+    });
+    if (!rise) return;
+    const done = smooth(part(t, [SCAN[1] - 0.06, SCAN[1] + 0.14]));
+    const seen = smooth(part(t, [SCAN[0], SCAN[0] + 0.07]));
+    const small = Math.min(w, h) * 0.017;
+    const top = eye(0, level, 0);
+    const spot = (x, z) => {
+      const [px, py] = eye(x, level, z);
+      const [dx, dy] = [px - top[0], py - top[1]];
+      const far = Math.hypot(dx, dy) || 1;
+      return [cx + top[0] + mix(dx, dx / far * small, done), cy + top[1] + mix(dy, dy / far * small, done)];
+    };
+    const last = { x: cx + eye(0, -1, 0)[0], y: cy + eye(0, -1, 0)[1], out: small + 1.6, in: small - 1.6, show: 1, hot: 0.4, fibre: 0 };
+    const away = [SCAN[1] + 0.12, SCAN[1] + 0.52];
+    if (t >= away[0]) {
+      const path = (at) => fly({ ...s, t: at }, last, away, h * 0.13);
+      tail(wire, t, path);
+      return path(t);
+    }
+    CORNERS.forEach(([x, z], i) => {
+      const [a, b] = CORNERS[(i + 1) % 4];
+      let p = spot(x, z);
+      for (let n = 1; n <= 6; n++) {
+        const q = spot(mix(x, a, n / 6), mix(z, b, n / 6));
+        wire.line(...p, ...q, 1.9, 1.9, seen, 1.5);
+        p = q;
+      }
+    });
+    for (let n = 1; n < 6; n++) {
+      const x = n / 3 - 1;
+      wire.line(...spot(x, -1), ...spot(x, 1), 0.9, 0.9, 0.3 * seen * (1 - done) ** 3, 1);
+    }
+    return void 0;
+  }
+  var BODY = { torso: 0.29, neck: 0.115, head: 0.072, arm: 0.155, fore: 0.15, thigh: 0.24, shin: 0.235, foot: 0.075 };
+  var STRIDE = 2.5;
+  var swing = (t) => t * TAU2 * STRIDE;
+  function run(t) {
+    const a = swing(t);
+    const leg = (p) => [0.18 + 0.82 * Math.sin(p), 0.28 + 1.5 * Math.max(0, Math.cos(p + 0.35)) ** 1.4];
+    const arm = (p) => [-0.1 - 0.85 * Math.sin(p), 1.45 + 0.25 * Math.sin(p)];
+    return { lean: 0.24, legs: [leg(a), leg(a + Math.PI)], arms: [arm(a), arm(a + Math.PI)], hip: 0.455 + 0.028 * Math.cos(2 * a + 0.5) };
+  }
+  var LEAP = { lean: 0.3, legs: [[1.35, 0.45], [-0.95, 0.5]], arms: [[-1.2, 0.5], [2.3, 0.35]], hip: 0.46 };
+  var TUCK = { lean: 0.95, legs: [[2.25, 2.35], [2.05, 2.3]], arms: [[1.3, 1.7], [1.1, 1.7]], hip: 0.46 };
+  var pair = (a, b, k) => a.map(([x, y], i) => [mix(x, b[i][0], k), mix(y, b[i][1], k)]);
+  var between2 = (a, b, k) => ({ lean: mix(a.lean, b.lean, k), legs: pair(a.legs, b.legs, k), arms: pair(a.arms, b.arms, k), hip: mix(a.hip, b.hip, k) });
+  var JUMP = [1.4, 1.88];
+  function runner(wire, s) {
+    const at = (t2) => {
+      const { w, h: h2, from: from2, seat, hole } = s;
+      const side2 = seat.x < w / 2 ? -1 : 1;
+      const k = smooth(part(t2, [0.28, 1.04]));
+      const go = part(t2, [0.92, JUMP[0]]);
+      const high2 = least(log(150 * from2.scale, h2 * 0.44, k), hole.r * 1.62) * mix(1, 0.52, smooth(go));
+      const [mx, my] = within(s, mix(hole.x, w * 0.5 - side2 * w * 0.05, k), mix(hole.y, h2 * 0.58, k), high2 * 0.52);
+      const x2 = mix(mx, seat.x - side2 * w * 0.19, go ** 1.5);
+      const floor2 = mix(my + high2 * 0.5, h2 * 0.875, smooth(go));
+      const air2 = part(t2, JUMP);
+      const pose3 = air2 > 0 ? between2(LEAP, TUCK, smooth(air2 * 1.9 - 0.35)) : between2(run(t2), LEAP, smooth(part(t2, [JUMP[0] - 0.09, JUMP[0]])));
+      const grow2 = smooth(part(t2, [0.2, 0.52]));
+      const curl2 = 1 - smooth(air2 * 1.7 - 0.35);
+      return { side: side2, high: high2, x: x2, floor: floor2, pose: pose3, grow: grow2, curl: curl2, air: air2 };
+    };
+    const head = (t2) => {
+      const { side: side2, high: high2, x: x2, floor: floor2, pose: pose3, grow: grow2 } = at(t2);
+      const { from: from2, hole } = s;
+      const up = high2 * (pose3.hip + (BODY.torso + BODY.neck) * Math.cos(pose3.lean) * grow2);
+      const out = mix(LOOP * from2.scale + LINE * from2.scale, BODY.head * high2, grow2) * Math.max(0, OVER(part(t2, [0.02, 0.15])));
+      const beat2 = 1 + 0.2 * valueAt(BEAT, t2);
+      return {
+        x: mix(hole.x, x2 + side2 * high2 * (BODY.torso + BODY.neck) * Math.sin(pose3.lean), grow2),
+        y: mix(hole.y, floor2 - up, grow2),
+        out: out * beat2,
+        in: Math.max(0, out - mix(LINE * 2 * from2.scale, 0.024 * high2, grow2)) * beat2,
+        show: 1,
+        hot: 0.25 * (1 - grow2),
+        fibre: 0
+      };
+    };
+    const { t, h } = s;
+    const { side, high, x, floor, pose: pose2, grow, curl, air } = at(t);
+    if (air > 0) {
+      const start = head(JUMP[0]);
+      const path = (when) => when < JUMP[0] ? head(when) : fly({ ...s, t: when }, start, JUMP, h * 0.1);
+      const now = path(t);
+      if (curl > 0.01) body(wire, { side, high, pose: pose2, x: now.x - side * high * (BODY.torso + BODY.neck) * Math.sin(pose2.lean) * curl, y: now.y + high * (BODY.torso + BODY.neck) * Math.cos(pose2.lean) * curl, grow: curl, light: curl });
+      tail(wire, t, path);
+      return now;
+    }
+    const hip = floor - high * pose2.hip;
+    if (grow > 0.02) body(wire, { side, high, pose: pose2, x, y: hip, grow, light: smooth(grow * 2) });
+    const near = smooth(part(t, [0.7, 1]));
+    if (near) for (let n = 0; n < 9; n++) {
+      const when = (2.7 + Math.PI * n) / (TAU2 * STRIDE);
+      if (when > t || when < 0.6) continue;
+      const step = at(when);
+      const mark = 0.55 * near * Math.exp(-(t - when) / 0.17);
+      const mid = step.x + side * high * 0.12;
+      wire.line(mid - high * 0.09, step.floor + 3, mid, step.floor + 3, 0.2, 1.7, mark, 0);
+      wire.line(mid, step.floor + 3, mid + high * 0.09, step.floor + 3, 1.7, 0.2, mark, 0);
+    }
+    return head(t);
+  }
+  function body(wire, { side, high, pose: pose2, x, y, grow, light }) {
+    const reach2 = high * grow;
+    const from2 = (p, long, angle) => [p[0] + side * long * reach2 * Math.sin(angle), p[1] + long * reach2 * Math.cos(angle)];
+    const hip = [x, y];
+    const neck = from2(hip, -BODY.torso, -pose2.lean);
+    const shoulder = from2(hip, -BODY.torso * 0.9, -pose2.lean);
+    const thick = high * Math.sqrt(grow);
+    const leg = ([a, b], shine) => {
+      const knee = from2(hip, BODY.thigh, a);
+      const ankle = from2(knee, BODY.shin, a - b);
+      wire.limb(hip, knee, ankle, 0.021 * thick, 9e-3 * thick, shine, 0);
+      wire.line(...ankle, ...from2(ankle, BODY.foot, a - b + 1.35), 9e-3 * thick, 5e-3 * thick, shine, 0);
+    };
+    const arm = ([a, b], shine) => {
+      const elbow = from2(shoulder, BODY.arm, a);
+      wire.limb(shoulder, elbow, from2(elbow, BODY.fore, a + b), 0.0145 * thick, 6e-3 * thick, shine, 0, 7);
+    };
+    arm(pose2.arms[1], 0.5 * light);
+    leg(pose2.legs[1], 0.5 * light);
+    wire.limb(neck, [mix(neck[0], hip[0], 0.5) - side * 0.012 * reach2, mix(neck[1], hip[1], 0.5)], hip, 0.014 * thick, 0.023 * thick, light, 0, 6);
+    leg(pose2.legs[0], light);
+    arm(pose2.arms[0], light);
+  }
+  var BEAT = [[0.03, 0], [0.09, 1, OUT], [0.2, -0.15], [0.25, 0], [0.32, 1.35, OUT], [0.5, -0.1], [0.6, 0]];
+  var POP = 0.92;
+  var PUFFS = [0.15, 0.37, 0.6];
+  var AIR = [[PUFFS[0], 0], [0.28, 0.3, OUT], [PUFFS[1], 0.25], [0.51, 0.68, OUT], [PUFFS[2], 0.62], [0.78, 1.02, OUT], [0.85, 0.99], [POP, 1.05]];
+  var GLEAM = { x: -0.42, y: -0.5 };
+  function balloon(wire, s) {
+    const { t, w, h, from: from2, hole, spots } = s;
+    const k = smooth(part(t, [0.26, 0.9]));
+    const r = least(log(34 * from2.scale, Math.min(w, h) * 0.25, valueAt(AIR, Math.min(t, POP))), hole.r * 0.6) * Math.max(0, OVER(part(t, [0.02, 0.15])));
+    const shape = smooth(part(t, [0.13, 0.37]));
+    const [cx, middle] = within(s, mix(hole.x, w / 2, k), mix(hole.y, h * 0.48, k), r * 1.5);
+    const cy = middle - 0.3 * r * shape;
+    const jelly = PUFFS.reduce((sum, at) => sum + (t > at ? Math.exp(-(t - at) / 0.13) * Math.sin((t - at) * 34) : 0), 0) * 0.055 + 0.012 * smooth(part(t, [POP - 0.12, POP])) * Math.sin(t * 150);
+    const rim = (a, far = 1) => {
+      const [x, y] = [Math.cos(a) * far, Math.sin(a) * far];
+      const low = Math.max(0, y);
+      return [cx + r * x * (1 - 0.2 * shape * low * low) * (1 - jelly), cy + r * y * (1 + shape * (0.07 + 0.08 * low)) * (1 + jelly)];
+    };
+    const wide = line(s, k, 1.9);
+    const hot = 1 - smooth(part(t, [0.36, 0.86]));
+    if (t < POP) {
+      let p = rim(0);
+      for (let i = 1; i <= 52; i++) {
+        const q = rim(i / 52 * TAU2);
+        wire.line(...p, ...q, wide, wide, 1, hot);
+        p = q;
+      }
+      if (shape > 0.02) {
+        const [x, y] = rim(Math.PI / 2);
+        const n = r * 0.075 * shape;
+        wire.line(x, y, x - n, y + n * 1.4, wide, wide, shape, hot);
+        wire.line(x, y, x + n, y + n * 1.4, wide, wide, shape, hot);
+        wire.line(x - n, y + n * 1.4, x + n, y + n * 1.4, wide, wide, shape, hot);
+        const hang = (i) => [x + Math.sin(i * 0.62 - t * 8) * r * 0.045 * Math.sqrt(i / 12), y + n * 1.4 + r * 0.05 * i * shape];
+        for (let i = 1; i <= 12; i++) wire.line(...hang(i - 1), ...hang(i), wide * 0.7, wide * 0.7, 0.75 * shape, hot);
+        for (let i = 0; i < 8; i++) {
+          const thick = (u) => wide * 1.5 * Math.sin(Math.PI * clamp(u)) ** 0.6;
+          wire.line(...rim(-2.62 + i * 0.1, 0.76), ...rim(-2.52 + i * 0.1, 0.76), thick(i / 8), thick((i + 1) / 8), shape, 1.6);
+        }
+      }
+      return void 0;
+    }
+    const snap = part(t, [POP, POP + 0.24]);
+    if (snap < 1) for (let i = 0; i < 14; i++) {
+      const a = (i + 0.5) / 14 * TAU2;
+      const far = 1.12 + 0.55 * OUT(snap) + 0.06 * (i % 2);
+      wire.line(...rim(a, far), ...rim(a, far + 0.2 * (1 - snap)), 2.4 * (1 - snap), 1.2 * (1 - snap), 1 - snap, 1.4);
+    }
+    const order = spots.map((b) => ({ b, a: Math.atan2(b.y + b.h / 2 - cy, b.x + b.w / 2 - cx) })).sort((m, n) => m.a - n.a);
+    const slice = TAU2 / Math.max(1, order.length);
+    order.forEach(({ b }, i) => {
+      const since = t - POP - 0.03 * i;
+      const u = clamp(since / 0.42);
+      const mid = -Math.PI + slice * (i + 0.5);
+      const up = Math.sin(mid) < 0.01;
+      const arc = through(Array.from({ length: 13 }, (_, n) => rim(mid + slice * (n / 12 - 0.5))), 6, () => wide);
+      const go = OUT(u);
+      bend(arc, frame(b, up), (far) => smooth(go * 1.3 - far * 0.3), piece);
+      const push = 60 * Math.sin(Math.PI * u) * (1 - u);
+      for (let n = 0; n < ROWS; n++) {
+        piece.x[n] += Math.cos(mid) * push;
+        piece.y[n] += Math.sin(mid) * push;
+      }
+      wire.thread(piece, mix(1, 0.55, u) * (1 - smooth((since - 0.44) / 0.3)), 1.4 * (1 - smooth(u * 1.6)));
+    });
+    const [gx, gy] = [cx + r * GLEAM.x, cy + r * GLEAM.y];
+    const small = Math.min(w, h) * 0.017;
+    const span = [POP, POP + 0.86];
+    const path = (when) => {
+      const u = part(when, span);
+      const flight = fly({ ...s, t: when }, { x: gx, y: gy, out: small + 1.6, in: small - 1.6, show: 1, hot: 0.4, fibre: 0 }, span, 0);
+      const hop = (v, high) => high * 4 * v * (1 - v);
+      const y = u < 0.45 ? mix(gy, s.seat.y, IN(u / 0.45)) : s.seat.y - (u < 0.8 ? hop((u - 0.45) / 0.35, h * 0.16) : hop((u - 0.8) / 0.2, h * 0.035));
+      return { ...flight, x: mix(gx, s.seat.x, u), y };
+    };
+    tail(wire, t, path);
+    return path(t);
+  }
+  var piece = thread();
+  function frame({ x, y, w, h }, up) {
+    const r = Math.min(24, w / 4, h / 4);
+    const out = thread();
+    const [cx, cy] = [x + w / 2, y + h / 2];
+    const put = (i, px, py) => {
+      for (const [row2, side] of [[i, 1], [ROWS - 1 - i, -1]]) {
+        out.x[row2] = cx + (px - cx) * side * (up ? 1 : -1);
+        out.y[row2] = cy + (py - cy) * (up ? 1 : -1);
+      }
+    };
+    const round = (i, py, from2, k) => put(i, x + r + r * Math.cos(from2 + k * Math.PI / 2), py + r * Math.sin(from2 + k * Math.PI / 2));
+    for (let n = 0; n <= 5; n++) {
+      const k = n / 5;
+      put(n, mix(cx, x + r, k), y + h);
+      round(5 + n, y + h - r, Math.PI / 2, k);
+      round(16 + n, y + r, Math.PI, k);
+      put(21 + n, mix(x + r, cx, k), y);
+    }
+    for (let n = 1; n < 6; n++) put(10 + n, x, mix(y + h - r, y + r, n / 6));
+    out.w.fill(0.8);
+    return out;
+  }
+  var SLIDE = [0.07, 0.52];
+  var SLID = SLIDE[0] + SLIDE[1];
+  var TIP = { x: 366, y: -44 };
+  var LOW = { x: 8, y: 160 };
+  var eased = (u) => smooth(mix(u, smooth(u), 0.5));
+  function glide(from2, to2, u, h) {
+    const k = eased(u);
+    return { x: mix(from2.x, to2.x, k), y: mix(from2.y, to2.y, k) + 0.05 * h * Math.sin(Math.PI * k), scale: log(from2.scale, to2.scale, k) };
+  }
+  function panel(wire, { t, w, h, from: from2, seat, spots: [spot], back: back2 }) {
+    const far = smooth(part(t, [0.04, 0.36])) * (w + h) * 0.75;
+    if (!spot || far <= 0) return;
+    const left = 1 - smooth(part(t, [0.58, 0.8]));
+    const flat = spot.x < 2;
+    const at = flat ? LOW : TIP;
+    const tip = (when) => {
+      const u = part(when, SLIDE);
+      const eye = glide(from2, seat, u, h);
+      const gap = (flat ? spot.y - seat.y - at.y * seat.scale : spot.x - seat.x - at.x * seat.scale) * eased(u);
+      return [eye.x + at.x * eye.scale + (flat ? 0 : gap), eye.y + at.y * eye.scale + (flat ? gap : 0)];
+    };
+    const [x0, y0] = tip(t);
+    const since = Math.max(0, t - SLIDE[1]);
+    const pluck = back2 ? 0 : 26 * Math.sin(since * 46) * Math.exp(-since / 0.075);
+    const size = flat ? w * 0.7 : h;
+    const pulled = (d) => tip(t + (back2 ? 0.14 : -0.14) * Math.min(1, d / size) ** 1.3)[flat ? 1 : 0] + pluck * Math.sin(Math.PI * clamp(d / (size * 0.55)));
+    const thick = (d) => mix(0.8, 3.4 * from2.scale, Math.exp(-d / 90) * (1 - smooth(part(t, [0.2, 0.5]))));
+    const run2 = (points) => {
+      let [[px, py], d] = [points[0], 0];
+      for (const [qx, qy] of points.slice(1)) {
+        const next = d + Math.hypot(qx - px, qy - py);
+        const fresh = Math.exp(-Math.max(0, far - next) / 170) * (1 - smooth(part(t, [0.34, 0.56])));
+        wire.line(px, py, qx, qy, thick(d), thick(next), smooth((far - d) / 50) * left, 1.5 * fresh);
+        [px, py, d] = [qx, qy, next];
+      }
+    };
+    const steps = 22;
+    const line2 = (to2) => Array.from({ length: steps + 1 }, (_, i) => {
+      const along2 = mix(flat ? x0 : y0, to2, i / steps);
+      const p = pulled(Math.abs(to2 - (flat ? x0 : y0)) * i / steps);
+      return flat ? [along2, p] : [p, along2];
+    });
+    if (flat) {
+      run2(line2(spot.x));
+      run2(line2(spot.x + spot.w));
+      return void 0;
+    }
+    const r = 34;
+    const up = line2(spot.y + r);
+    const corner = up.at(-1)[0];
+    const round = Array.from({ length: 8 }, (_, i) => [corner + r - r * Math.cos((i + 1) / 8 * (Math.PI / 2)), spot.y + r - r * Math.sin((i + 1) / 8 * (Math.PI / 2))]);
+    const end = Math.max(corner + r, Math.min(w, spot.x + spot.w));
+    run2([...up, ...round, ...Array.from({ length: 14 }, (_, i) => [mix(corner + r, end, (i + 1) / 14), spot.y])]);
+    run2(line2(Math.min(h, spot.y + spot.h)));
+    return void 0;
+  }
+  var SIDELONG = {
+    time: 0.86,
+    keys: {
+      see: [[0.05, 1], [0.7, 1], [0.86, 0]],
+      seeX: [[0.07, -46, OUT], [0.3, -46], [0.36, 52], [0.7, 52], [0.86, 0]],
+      lid: [[0.11, 1], [0.36, 1], [0.52, -0.08, OUT], [0.7, 0]],
+      smile: [[0.36, 0], [0.54, 0.45, OUT], [0.86, 0]],
+      squash: [[0.07, 0.03], [0.24, -0.05], [0.44, -0.02], [0.53, 0.03, OUT], [0.66, 0]]
+    }
+  };
+  var DOORS = {
+    atolye: {
+      dive: [0.2, 1.14],
+      show: 0.98,
+      hold: 1.16,
+      wake: [SCAN[1] + 0.48, SCAN[1] + 0.78],
+      time: SCAN[1] + 0.8,
+      draw: box2,
+      face: {
+        time: 1.2,
+        keys: {
+          see: [[0.06, 1], [1.2, 1]],
+          pupil: [[0.12, 0.2, OUT], [1.2, 0.2]],
+          lid: [[0.14, 0.05], [0.3, -0.09, OUT], [1.2, -0.05]],
+          brow: [[0.16, 0.1], [0.34, 0.9, OUT], [1.2, 0.4]],
+          squash: [[0.12, -0.02], [0.26, 0.02], [0.5, 0]],
+          glow: [[0.3, 0.9], [1.2, 0.4]]
+        }
+      }
+    },
+    spor: {
+      dive: [0.3, 1.16],
+      show: 0.98,
+      wake: [JUMP[1] - 0.04, JUMP[1] + 0.26],
+      time: JUMP[1] + 0.32,
+      draw: runner,
+      face: {
+        time: 1.3,
+        keys: {
+          see: [[0.05, 1], [1.3, 1]],
+          pupil: BEAT.map(([at, v, curve2]) => curve2 ? [at, 0.14 + v * 0.17, curve2] : [at, 0.14 + v * 0.17]),
+          near: BEAT.map(([at, v, curve2]) => curve2 ? [at, v * 0.022, curve2] : [at, v * 0.022]),
+          glow: BEAT.map(([at, v, curve2]) => curve2 ? [at, Math.max(0, v), curve2] : [at, Math.max(0, v)]),
+          lid: [[0.09, -0.05, OUT], [0.24, 0], [0.32, -0.1, OUT], [1.3, 0]],
+          brow: [[0.32, 0.7, OUT], [1.3, 0.3]]
+        },
+        waves: [[0.06, { speed: 900, wide: 130, power: 0.7, push: 120, line: 0.4 }], [0.29, { speed: 1250, wide: 170, power: 1.2, push: 320, line: 0.75 }]]
+      }
+    },
+    oyun: {
+      dive: [0.38, 1.06],
+      show: 1.05,
+      wake: [POP + 0.82, POP + 1.12],
+      time: POP + 1.18,
+      draw: balloon,
+      face: {
+        time: 1.1,
+        keys: {
+          see: [[0.05, 1], [1.1, 1]],
+          // Her solukta yanaklar şişer: göz bir kısılır, bir açılır.
+          lid: [[0.1, 0.3], [0.25, -0.08, OUT], [0.34, 0.24], [0.48, -0.12, OUT], [1.1, -0.12]],
+          smile: [[0.1, 0.6], [0.25, 0.2], [0.34, 0.55], [0.48, 0.15], [1.1, 0]],
+          pupil: [[0.1, -0.06], [0.26, 0.16, OUT], [0.34, 0.12], [0.5, 0.3, OUT], [1.1, 0.3]],
+          squash: [[0.1, -0.035], [0.22, 0.03, OUT], [0.34, -0.03], [0.46, 0.035, OUT], [0.7, 0]],
+          brow: [[0.1, -0.3], [0.25, 0.5, OUT], [0.34, 0.1], [0.48, 1.2, OUT], [1.1, 1]],
+          near: [[0.1, -0.02], [0.25, 0.02], [0.34, -0.01], [0.5, 0.04], [1.1, 0.04]]
+        },
+        waves: [[POP, { speed: 2100, wide: 200, power: 1.6, push: 1500, fade: 0.5 }]]
+      }
+    },
+    // Ayarlar: göz yalnızca kırpıp yanındaki yerine süzülür; orada iş hızlı görülmeli.
+    ayarlar: { glide: SLIDE, show: 0.1, time: 0.6, draw: () => void 0, face: SIDELONG },
+    sohbet: {
+      glide: SLIDE,
+      show: 0.16,
+      time: 0.84,
+      draw: panel,
+      face: SIDELONG
+    }
+  };
+  var RETURN = {
+    time: 0.86,
+    keys: {
+      see: [[0.05, 1], [0.6, 1], [0.86, 0]],
+      seeX: [[0.07, 46, OUT], [0.3, 46], [0.5, 0]],
+      lid: [[0.11, 1], [0.36, 1], [0.52, -0.08, OUT], [0.7, 0]],
+      squash: [[0.07, 0.03], [0.24, -0.05], [0.44, -0.02], [0.53, 0.03, OUT], [0.66, 0]]
+    }
+  };
+  var RETURNED = { show: 0.4, time: 0.84 };
+  var BACK = { shut: [0, 0.16], fly: [0.1, 0.5], dive: [0.12, 1.02], show: 0.62, time: 1.2 };
+  function homeward(wire, sight) {
+    const { t, h, from: from2, seat } = sight;
+    const spot = { x: seat.x, y: seat.y, out: (LOOP + LINE) * seat.scale, in: (LOOP - LINE) * seat.scale, show: 1, hot: 0.3, fibre: 0 };
+    const path = (when) => {
+      const hoop = fly({ ...sight, t: BACK.fly[0] + BACK.fly[1] - when, from: seat, seat: from2 }, spot, BACK.fly, h * 0.12);
+      const [x, y] = within(sight, hoop.x, hoop.y, hoop.out * 1.25);
+      return { ...hoop, x, y };
+    };
+    const now = path(t);
+    if (part(t, BACK.fly) < 1) tail(wire, t, (when) => path(Math.max(BACK.fly[0], when)));
+    return { ...now, show: smooth(part(t, [0.02, 0.12])) * (1 - smooth(part(t, [0.86, 1.16]))) };
+  }
+
   // design/canli/forms.ts
   var STEAM = [[-196, 0.4, -1, 0.1], [38, 2.7, 1, 0], [262, 4.5, 1, 0.24]];
   var FROM = 226;
@@ -660,11 +1202,11 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     const [x, phase, hand, late] = STEAM[which];
     const age = t - late;
     const head = 1 - (1 - clamp(age / 2)) ** 1.8;
-    const tail = smooth((age - 0.5) / 1.9);
-    const full = smooth((head - tail) / 0.42);
+    const tail2 = smooth((age - 0.5) / 1.9);
+    const full = smooth((head - tail2) / 0.42);
     for (let i = 0; i < ROWS; i++) {
       const k = i / (ROWS - 1);
-      const up = mix(tail, head, k);
+      const up = mix(tail2, head, k);
       const y = FROM - HIGH * up;
       out.x[i] = x + hand * ((12 + 92 * up) * Math.sin(y * 0.0115 + phase + t * 1.5) + 60 * up * up);
       out.y[i] = y;
@@ -711,11 +1253,11 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     tau: 0.085,
     alone: true,
     places({ left, right, top, bottom }, count, random) {
-      const [LINE2, GAP2, ROOM] = [44, 15, 455];
+      const [LINE3, GAP2, ROOM] = [44, 15, 455];
       const roomy = right - ROOM > 170;
       const panels = roomy ? [[Math.max(left + 44, -1050), -ROOM], [ROOM, Math.min(right - 44, 1050)]] : [[left + 40, right - 40]];
       const words = [];
-      for (let y = top + 78, n = 0; y < (roomy ? bottom - 70 : -240); y += LINE2, n++) {
+      for (let y = top + 78, n = 0; y < (roomy ? bottom - 70 : -240); y += LINE3, n++) {
         for (const [i, [from2, to2]] of panels.entries()) {
           if ((n + i * 3) % 7 === 6) continue;
           let x = from2 + 30 * [0, 1, 2, 2, 1, 1][(n + i * 2) % 6];
@@ -741,7 +1283,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
         const a = mix(0.13, Math.PI - 0.13, at);
         const far = 1 / Math.hypot(Math.cos(a) / wide, Math.sin(a) / high);
         const [dx, dy] = [-Math.cos(a), -Math.sin(a)];
-        const place = (k, long, bright, size) => ({
+        const place2 = (k, long, bright, size) => ({
           x: dx * far * k,
           y: root + dy * far * k,
           long,
@@ -751,11 +1293,11 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
           late: Math.abs(at - 0.5) * 1.5,
           when: dx * far
         });
-        const line = (from2, to2, bright, size) => {
+        const line2 = (from2, to2, bright, size) => {
           while (from2 < to2 && Math.hypot((dx * far * from2 - 40) / 446, (root + dy * far * from2) / 206) < 1) from2 += 0.01;
-          return (to2 - from2) * far > 14 ? [place(from2, (to2 - from2) * far / 2, bright, size)] : [];
+          return (to2 - from2) * far > 14 ? [place2(from2, (to2 - from2) * far / 2, bright, size)] : [];
         };
-        return [...line(0.72, 0.78, 0.42, 1.5), ...line(0.84, 0.94, 0.6, 1.8), place(1, 0, 1, 3.4)];
+        return [...line2(0.72, 0.78, 0.42, 1.5), ...line2(0.84, 0.94, 0.6, 1.8), place2(1, 0, 1, 3.4)];
       }).flat();
     }
   };
@@ -828,7 +1370,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     /** İrise varan tozların verdiği ışık */
     spark = 0;
     step(air, count) {
-      const { dt, time, look, level, left, right, top, bottom, rush, eye, waves, form, order, scan, steam: steam2, beam: beam2, wind, fall: fall2, sigh, fly } = air;
+      const { dt, time, look, level, left, right, top, bottom, rush, eye, eyeX, eyeY, small, waves, form, order, scan, steam: steam2, beam: beam2, wind, fall: fall2, sigh, fly: fly2 } = air;
       const { x, y, vx, vy, z, life, phase, data } = this;
       const k = reach(dt, 0.4);
       const gather = look.gather * eye;
@@ -857,7 +1399,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
       for (let i = 0; i < count; i++) {
         const near = z[i];
         const p = phase[i];
-        const [px, py] = [x[i], y[i]];
+        const [px, py] = [x[i] - eyeX, y[i] - eyeY];
         const r = Math.hypot(px, py) || 1;
         const [ux, uy] = [px / r, py / r];
         const drift = (0.35 + near) * Math.max(0, look.flow) ** 0.5;
@@ -901,24 +1443,24 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
         const set2 = laid && (placed || laid.form.alone) ? smooth(order * 1.6 - (placed ? nodes[n + 7] : 0.3) * 0.6) : 0;
         const when = nodes[n + 8];
         const bar = placed ? set2 * smooth((scan - when) / (40 + wide * 2)) : 0;
-        x[i] = px + flowX * dt * (1 - set2);
-        y[i] = py + flowY * dt * (1 - set2);
+        x[i] += flowX * dt * (1 - set2);
+        y[i] += flowY * dt * (1 - set2);
         if (set2 && placed) {
           x[i] += (nodeX - x[i]) * pullTo * set2;
           y[i] += (nodeY - y[i]) * pullTo * set2;
         }
         life[i] = Math.min(1, life[i] + dt / 1.1);
-        const now = Math.hypot(x[i], y[i]);
-        if (gather > 0.3 && now < 74) {
+        const now = Math.hypot(x[i] - eyeX, y[i] - eyeY);
+        if (gather > 0.3 && now < 74 * small) {
           this.spark = Math.min(1, this.spark + 0.16);
           this.born(i, air, true);
         } else if (x[i] < left - EDGE2 || x[i] > right + EDGE2 || y[i] < top - EDGE2 || y[i] > bottom + EDGE2)
           this.born(i, air, Math.hypot(vx[i], vy[i]) > 40);
-        else if (rush < -0.2 && now < 60) this.born(i, air, true);
+        else if (rush < -0.2 && (now < 60 || this.random() < -rush * (0.5 + near) * 2 * dt)) this.born(i, air, true);
         const twinkle = 0.62 + 0.38 * Math.sin(time * (0.6 + p % 1.3) + p * 7);
         const close2 = near > 0.8;
         let light = (close2 ? 0.075 : 0.16 + near * 0.62) * twinkle * life[i];
-        light *= 1 - eye * (1 - clamp(gather * 1.4)) * (1 - clamp((Math.hypot(x[i] * 0.62, y[i]) - 170) / 90));
+        light *= 1 - eye * (1 - clamp(gather * 1.4)) * (1 - clamp((Math.hypot((x[i] - eyeX) * 0.62, y[i] - eyeY) / small - 170) / 90));
         light *= 0.45 + 0.55 * clamp(look.sky);
         if (beam2) {
           const cone = beamAt(y[i]);
@@ -933,11 +1475,11 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
         const boy = close2 ? 13 + near * 9 : 1 + near * 2.1;
         data.set([x[i] + dx * long, y[i] + dy * long + (placed ? bob * set2 : 0), flowX * (1 - set2) + dx * long * 50, flowY * (1 - set2) + dy * long * 50, placed ? mix(boy, nodes[n + 6], set2) : boy, light, long > 1 ? -bar : gold], i * DUST_FLOATS);
       }
-      if (fly[0] > 0) {
-        const [show, fx, fy] = fly;
+      if (fly2[0] > 0) {
+        const [show, fx, fy] = fly2;
         data.set([fx, fy, (fx - this.fx) / dt, (fy - this.fy) / dt, 6.4, show * (1.7 + 0.35 * Math.sin(time * 9)), 0], 0);
       }
-      [this.fx, this.fy] = [fly[1], fly[2]];
+      [this.fx, this.fy] = [fly2[1], fly2[2]];
     }
     /**
      * Biçimin yerlerini tozlara dağıtır: biçime en yakın tozlar seçilir, sonra kendi yüksekliklerindeki yere giderler ki
@@ -970,22 +1512,30 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     }
     born(i, air, anywhere) {
       const { random, x, y } = this;
-      const { left, right, top, bottom, rush, look } = air;
+      const { left, right, top, bottom, rush, look, eyeX, eyeY } = air;
       this.life[i] = 0;
       this.vx[i] = this.vy[i] = 0;
       if (rush > 0.2) {
         const a = random() * 6.283;
-        const r = 40 + random() * 200;
+        const r = 40 + Math.sqrt(random()) * Math.hypot(right - left, bottom - top) * 0.5;
         x[i] = Math.cos(a) * r;
         y[i] = Math.sin(a) * r;
         this.life[i] = 0.4;
         return;
       }
-      if (anywhere || look.gather > 0.3 || rush < -0.2) {
+      if (rush < -0.2) {
+        const [u, v] = [random() * 2 - 1, random() * 2 - 1];
+        const out = (0.6 + 0.4 * random()) / Math.max(Math.abs(u), Math.abs(v), 0.01);
+        x[i] = (left + right) / 2 + (right - left) / 2 * u * out;
+        y[i] = (top + bottom) / 2 + (bottom - top) / 2 * v * out;
+        this.life[i] = 0.3;
+        return;
+      }
+      if (anywhere || look.gather > 0.3) {
         do {
           x[i] = left + random() * (right - left);
           y[i] = top + random() * (bottom - top);
-        } while (Math.hypot(x[i], y[i]) < 300);
+        } while (Math.hypot(x[i] - eyeX, y[i] - eyeY) < 300);
         return;
       }
       if (look.breath > 0.5) {
@@ -1212,7 +1762,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
 
   // design/canli/glyph.ts
   var UP = -99;
-  var LINE = 3.5;
+  var LINE2 = 3.5;
   var SHAPES = {
     /** Sesin halkası */
     loop: { lines: [["M0 46A46 46 0 0 1 0 -46A46 46 0 0 1 0 46", ROWS]] },
@@ -1235,15 +1785,15 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
   function shapeOf(name) {
     const old = made.get(name);
     if (old) return old;
-    const { lines, corners = [], width = () => LINE } = SHAPES[name];
+    const { lines, corners = [], width = () => LINE2 } = SHAPES[name];
     const out = thread();
     let n = 0;
-    lines.forEach(([d, count], line) => {
+    lines.forEach(([d, count], line2) => {
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", d);
       const all = path.getTotalLength();
-      const [lead, tail] = [line ? 1 : 0, line < lines.length - 1 ? 1 : 0];
-      const steps = count - 1 - lead - tail;
+      const [lead, tail2] = [line2 ? 1 : 0, line2 < lines.length - 1 ? 1 : 0];
+      const steps = count - 1 - lead - tail2;
       const first = n;
       for (let i = 0; i < count; i++, n++) {
         const { x, y } = path.getPointAtLength(all * clamp(i - lead, 0, steps) / steps);
@@ -1310,15 +1860,15 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
      * Köşeleri hazırlar. `scale`: gözbebeğine sığan ölçü; `swing` ve `clap`: zilin ve tokmağın salınımı (radyan); `hop`:
      * noktanın zıplaması; `reel`: halkanın makara gibi dönmesi ve açısı
      */
-    lay(scale, swing, clap, hop, reel, turn) {
+    lay(scale, swing2, clap, hop, reel, turn) {
       const { now, data, dot, spot } = this;
       const spin = (x2, y2, a) => [x2 * Math.cos(a) - (y2 - PIVOT) * Math.sin(a), PIVOT + x2 * Math.sin(a) + (y2 - PIVOT) * Math.cos(a)];
       for (let i = 0; i < ROWS; i++) {
-        const [x2, y2] = swing ? spin(now.x[i], now.y[i], swing) : [now.x[i], now.y[i]];
+        const [x2, y2] = swing2 ? spin(now.x[i], now.y[i], swing2) : [now.x[i], now.y[i]];
         const w = now.w[i];
         data.set([x2 * scale, y2 * scale, w <= 0 ? w : w * scale * (1 + reel * 0.75 * Math.sin(i / (ROWS - 1) * Math.PI * 2 - turn))], i * 3);
       }
-      const [x, y] = swing || clap ? spin(spot[0], spot[1], clap) : spot;
+      const [x, y] = swing2 || clap ? spin(spot[0], spot[1], clap) : spot;
       dot.set([x * scale, (y + hop) * scale, spot[2] <= 0 ? UP : spot[2] * scale]);
     }
   };
@@ -1670,7 +2220,7 @@ void main() {
   gain *= 1.0 + uPulse * (0.5 + 0.5 * sin(d * 0.011 + uPulseAt));
   o = vec4(sqrt(min(1.0, a * gain)), 0.0, 0.0, 1.0);
 }`;
-  var BACK = `${HEAD}out vec4 o;
+  var BACK2 = `${HEAD}out vec4 o;
 uniform sampler2D uSky, uNoise; uniform vec2 uRes, uEye, uCenter; uniform float uDeep, uScale, uShade, uBlush, uHalo, uTurn, uWay, uEdge; uniform vec3 uLight, uNext; uniform vec2 uPower;
 void main() {
   vec2 f = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
@@ -1812,6 +2362,26 @@ void main() {
   float drawn = (uDraw > 1.0 ? 1.0 : smoothstep(-22.0, 0.0, front)) * (uShape.x > 0.0 ? clamp((a - uShape.x) * uLong * uScale + 0.5, 0.0, 1.0) : 1.0);
   o = vec4(min(c, vec3(1.0)) * body + glow * halo * (1.0 - body), body) * drawn * uShape.w;
 }`;
+  var WIRE_VERTEX = `${HEAD}layout(location=0) in vec4 a; layout(location=1) in vec4 b; out vec2 p; flat out vec4 seg, look; uniform vec2 uRes; uniform float uScale;
+void main() {
+  vec2 d = a.zw - a.xy; float far = length(d); vec2 t = far > 0.001 ? d / far : vec2(1.0, 0.0);
+  float pad = max(b.x, b.y) + 22.0;
+  p = (gl_VertexID & 1) == 0 ? a.xy - t * pad : a.zw + t * pad;
+  p += vec2(-t.y, t.x) * pad * (float(gl_VertexID >> 1) * 2.0 - 1.0);
+  seg = a; look = b;
+  vec2 c = p * uScale / uRes * 2.0 - 1.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}`;
+  var WIRE = `${HEAD}in vec2 p; flat in vec4 seg, look; out vec4 o; uniform float uScale;
+void main() {
+  vec2 e = seg.zw - seg.xy, v = p - seg.xy;
+  float k = clamp(dot(v, e) / max(dot(e, e), 0.0001), 0.0, 1.0), w = mix(look.x, look.y, k), d = length(v - e * k) - w;
+  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0), far = max(d, 0.0), hot = look.w;
+  float halo = (exp(-far / 3.6) * 0.34 + exp(-far / 11.0) * 0.13) * smoothstep(22.0, 9.0, far);
+  vec3 line = hot > 1.0 ? mix(vec3(0.97, 0.79, 0.42), vec3(1.0, 0.95, 0.84), hot - 1.0) : mix(vec3(0.80, 0.74, 0.99), vec3(0.97, 0.79, 0.42), hot) + vec3(0.10, 0.16, 0.17) * 4.0 * hot * (1.0 - hot);
+  // Sönük altın yeşile kaymasın: söndükçe kızarır.
+  line *= mix(vec3(1.0), mix(vec3(1.0, 0.72, 0.42), vec3(1.0), look.z), min(hot, 1.0));
+  o = vec4((line * body + mix(vec3(0.50, 0.33, 0.96), vec3(1.0, 0.60, 0.20), min(hot, 1.0)) * halo * (1.0 - body)) * look.z, 0.0);
+}`;
   var DUST_VERTEX = `${HEAD}layout(location=0) in vec4 a; layout(location=1) in vec3 b; out vec2 q; out float light, gold, big, bar;
 uniform vec2 uRes, uCenter; uniform float uScale, uStreak, uReveal;
 void main() {
@@ -1831,6 +2401,37 @@ void main() {
   vec3 c = mix(uLight, vec3(0.95, 0.70, 0.30), gold) * halo * mix(0.42, 1.0, big) + mix(mix(uLight, vec3(1.0), 0.55), vec3(1.0, 0.9, 0.66), gold) * core;
   o = vec4(max(c * light + big * halo * grain(gl_FragCoord.xy) / 200.0, 0.0), 0.0);
 }`;
+
+  // design/canli/wire.ts
+  var WIRES = 420;
+  var WIRE_FLOATS = 8;
+  var Wire = class {
+    data = new Float32Array(WIRES * WIRE_FLOATS);
+    count = 0;
+    clear() {
+      this.count = 0;
+    }
+    line(ax, ay, bx, by, wa, wb, light, hot) {
+      if (light < 4e-3 || this.count >= WIRES) return;
+      this.data.set([ax, ay, bx, by, wa, wb, light, hot], this.count++ * WIRE_FLOATS);
+    }
+    /** Bükülen tek çizgi: üç eklemden geçen yay (kol, bacak). Ucuna doğru incelir. */
+    limb(a, joint, b, from2, to2, light, hot, steps = 9) {
+      const [cx, cy] = [2 * joint[0] - (a[0] + b[0]) / 2, 2 * joint[1] - (a[1] + b[1]) / 2];
+      let [x, y, w] = [a[0], a[1], from2];
+      for (let i = 1; i <= steps; i++) {
+        const k = i / steps;
+        const q = 1 - k;
+        const [nx, ny, nw] = [q * q * a[0] + 2 * q * k * cx + k * k * b[0], q * q * a[1] + 2 * q * k * cy + k * k * b[1], from2 + (to2 - from2) * k];
+        this.line(x, y, nx, ny, w, nw, light, hot);
+        [x, y, w] = [nx, ny, nw];
+      }
+    }
+    /** İpliğin tamamı; `light` satırın yerine göre parlaklık verebilir. */
+    thread({ x, y, w }, light, hot) {
+      for (let i = 1; i < ROWS; i++) this.line(x[i - 1], y[i - 1], x[i], y[i], w[i - 1], w[i], typeof light === "number" ? light : light(i), hot);
+    }
+  };
 
   // design/canli/scene.ts
   var QUALITY = [
@@ -1895,16 +2496,18 @@ void main() {
       const make = (vertex, fragment, samplers) => program(gl, vertex, fragment, samplers);
       this.programs = {
         sky: make(FULL, SKY, { uNoise: 1 }),
-        back: make(FULL, BACK, { uSky: 0, uNoise: 1 }),
+        back: make(FULL, BACK2, { uSky: 0, uNoise: 1 }),
         ball: make(BALL_VERTEX, BALL, { uWhite: 2, uIris: 3, uGlint: 4 }),
         ring: make(RING_VERTEX, RING, { uIris: 3 }),
         thread: make(THREAD_VERTEX, THREAD, {}),
+        wire: make(WIRE_VERTEX, WIRE, {}),
         dust: make(DUST_VERTEX, DUST, {})
       };
       this.meshes = {
         none: { vao: gl.createVertexArray() },
         ball: this.mesh(this.ball.byteLength, [4]),
         thread: this.mesh(this.threads.byteLength, [2, 4, 4]),
+        wire: this.mesh(WIRES * WIRE_FLOATS * 4, [4, 4], 1),
         dust: this.mesh(QUALITY[0].dust * DUST_FLOATS * 4, [4, 3], 1)
       };
     }
@@ -1969,17 +2572,17 @@ void main() {
       this.programs.sky.use(values);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    back(place, values) {
+    back(place2, values) {
       const { gl, canvas } = this;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      this.programs.back.use(place, values);
+      this.programs.back.use(place2, values);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.BLEND);
     }
-    ring(place, values) {
+    ring(place2, values) {
       const { gl } = this;
-      this.programs.ring.use(place, values);
+      this.programs.ring.use(place2, values);
       gl.bindVertexArray(this.meshes.none.vao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -1991,9 +2594,9 @@ void main() {
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, name === "ball" ? this.ball : this.threads);
       }
     }
-    eyeball(place, values) {
+    eyeball(place2, values) {
       const { gl } = this;
-      this.programs.ball.use(place, values);
+      this.programs.ball.use(place2, values);
       gl.bindVertexArray(this.meshes.ball.vao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, BALL_STRIP);
     }
@@ -2003,10 +2606,24 @@ void main() {
       gl.bindVertexArray(this.meshes.thread.vao);
       gl.drawArrays(gl.TRIANGLE_STRIP, slot * STRIP, STRIP);
     }
-    dust(data, count, place, values) {
+    /** Teller en parlağı kalacak biçimde karışır: eklemlerde ve kesiştikleri yerde fazladan parlamazlar. */
+    wire({ data, count }) {
+      if (!count) return;
+      const { gl, canvas } = this;
+      const { vao, buffer } = this.meshes.wire;
+      this.programs.wire.use({ uRes: [canvas.width, canvas.height], uScale: this.dense });
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * WIRE_FLOATS);
+      gl.blendEquation(gl.MAX);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.bindVertexArray(null);
+    }
+    dust(data, count, place2, values) {
       const { gl } = this;
       const { vao, buffer } = this.meshes.dust;
-      this.programs.dust.use(place, values);
+      this.programs.dust.use(place2, values);
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * DUST_FLOATS);
@@ -2155,7 +2772,7 @@ void main() {
   var PAST = 1.06;
   var FLOOR = 246;
   var TOP = 340;
-  var part = (t, [a, b]) => clamp((t - a) / (b - a));
+  var part2 = (t, [a, b]) => clamp((t - a) / (b - a));
   var back = (u, over) => 1 + (over + 1) * (u - 1) ** 3 + over * (u - 1) ** 2;
   var hump = (u) => u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2;
   var beat = (u) => {
@@ -2171,24 +2788,24 @@ void main() {
     const [from2, to2] = score.beat;
     const fell = Math.max(0, (t - fall2[0]) / (fall2[1] - fall2[0]));
     const landed = Math.max(0, t - fall2[1]);
-    const open2 = part(t, core);
-    const turn = beat(part(t, score.beat));
-    const ready = 0.075 * hump(part(t, [from2 - 0.14, from2 + 0.2 * (to2 - from2)]));
+    const open2 = part2(t, core);
+    const turn = beat(part2(t, score.beat));
+    const ready = 0.075 * hump(part2(t, [from2 - 0.14, from2 + 0.2 * (to2 - from2)]));
     const lag = 0.16 * (to2 - from2);
     const share = (far) => beat(clamp((t - from2 - lag * far) / (to2 - from2 - lag))) - ready * (0.4 + 0.6 * far);
-    const swell = smooth(part(t, [from2 + 0.1 * (to2 - from2), from2 + 0.62 * (to2 - from2)]));
+    const swell = smooth(part2(t, [from2 + 0.1 * (to2 - from2), from2 + 0.62 * (to2 - from2)]));
     const grown = back(open2, 1.6);
-    const flash = hump(part(t, [core[0] - 0.06, core[0] + 0.34]));
-    const drawn = (span, cool) => PAST * (1 - (1 - part(t, span)) ** 1.7) + Math.max(0, t - span[1]) * cool;
+    const flash = hump(part2(t, [core[0] - 0.06, core[0] + 0.34]));
+    const drawn = (span, cool) => PAST * (1 - (1 - part2(t, span)) ** 1.7) + Math.max(0, t - span[1]) * cool;
     return {
       ring: {
         out: mix(CORE.out * grown, EYE.iris.r, swell),
-        in: mix(CORE.in * smooth(part(t, [core[0] + 0.07, core[1]])), EYE.pupil.r * 1.1, swell),
-        hot: Math.max(1 - open2 * 1.3, flash * 0.8, 0.1 * hump(part(t, glint2))),
+        in: mix(CORE.in * smooth(part2(t, [core[0] + 0.07, core[1]])), EYE.pupil.r * 1.1, swell),
+        hot: Math.max(1 - open2 * 1.3, flash * 0.8, 0.1 * hump(part2(t, glint2))),
         // Işıma işaret durunca söner: logo düz hâliyle görünür.
-        bloom: (1 + 0.9 * flash) * (1 - open2) ** 0.7 + 0.12 * (1 - smooth(part(t, [core[1], core[1] + 0.3]))) + 0.2 * swell,
+        bloom: (1 + 0.9 * flash) * (1 - open2) ** 0.7 + 0.12 * (1 - smooth(part2(t, [core[1], core[1] + 0.3]))) + 0.2 * swell,
         fibre: swell,
-        show: (open2 > 0 ? 1 : 0) * (1 - smooth(part(t, [from2 + 0.55 * (to2 - from2), from2 + 0.8 * (to2 - from2)])))
+        show: (open2 > 0 ? 1 : 0) * (1 - smooth(part2(t, [from2 + 0.55 * (to2 - from2), from2 + 0.8 * (to2 - from2)])))
       },
       spark: {
         at: fell,
@@ -2196,22 +2813,22 @@ void main() {
         show: smooth(fell * 4) * (1 - smooth(landed / 0.16))
       },
       hoop: t < hoop[0] ? 0 : drawn(hoop, 1.7),
-      gap: smooth(part(t, [wings[0], wings[0] + 0.55 * (wings[1] - wings[0])])),
-      wings: part(t, wings) ** 0.8,
+      gap: smooth(part2(t, [wings[0], wings[0] + 0.55 * (wings[1] - wings[0])])),
+      wings: part2(t, wings) ** 0.8,
       cool: 1 + Math.max(0, t - wings[1]) * 1.7,
-      fold: (far) => 1.12 * (1 - back(part(t - 0.14 * (fold[1] - fold[0]) * far, fold), 1.15)),
+      fold: (far) => 1.12 * (1 - back(part2(t - 0.14 * (fold[1] - fold[0]) * far, fold), 1.15)),
       share,
       turn,
-      glint: mix(-330, 330, part(t, glint2)) + (part(t, glint2) <= 0 || part(t, glint2) >= 1 ? -9999 : 0),
-      mark: 1 - smooth(part(t, [from2 + 0.05, to2 - 0.04])),
-      zoom: 1.07 - 0.07 * smooth(part(t, [core[0], glint2[0] < end ? glint2[0] : from2])),
+      glint: mix(-330, 330, part2(t, glint2)) + (part2(t, glint2) <= 0 || part2(t, glint2) >= 1 ? -9999 : 0),
+      mark: 1 - smooth(part2(t, [from2 + 0.05, to2 - 0.04])),
+      zoom: 1.07 - 0.07 * smooth(part2(t, [core[0], glint2[0] < end ? glint2[0] : from2])),
       grow: mix(CORE.out / EYE.iris.r, 1, swell),
       // Karanlıktan gelen gözbebeği büyüktür; ışıkta küçülür, sonra olağan hâline açılır.
-      pupil: mix(1.24, 1, smooth(part(t, [to2 - 0.16, to2 + 0.1]))) - 0.2 * hump(part(t, [to2 - 0.1, to2 + 0.62])),
-      shine: smooth(part(t, [from2 + 0.55 * (to2 - from2), to2])),
-      fill: mix(CORE.out, 480, smooth(part(t, [from2 + 0.1 * (to2 - from2), to2]))),
-      flash: 0.5 * hump(part(t, [from2 + 0.16 * (to2 - from2), to2 + 0.12])),
-      reveal: smooth(part(t, score.light))
+      pupil: mix(1.24, 1, smooth(part2(t, [to2 - 0.16, to2 + 0.1]))) - 0.2 * hump(part2(t, [to2 - 0.1, to2 + 0.62])),
+      shine: smooth(part2(t, [from2 + 0.55 * (to2 - from2), to2])),
+      fill: mix(CORE.out, 480, smooth(part2(t, [from2 + 0.1 * (to2 - from2), to2]))),
+      flash: 0.5 * hump(part2(t, [from2 + 0.16 * (to2 - from2), to2 + 0.12])),
+      reveal: smooth(part2(t, score.light))
     };
   }
   var moments = ({ fall: fall2, core, hoop, wings, beat: [from2, to2] }) => [[fall2[0], "spark"], [core[0], "core"], [hoop[0], "hoop"], [wings[0], "wings"], [from2 + 0.3 * (to2 - from2), "beat"], [to2, "awake"]];
@@ -2300,12 +2917,12 @@ void main() {
     const u = clamp((t - ASKED[0]) / (ASKED[1] - ASKED[0]));
     return [...curve(from2, [side * 190, -30], [target[0] + side * 90, target[1] - 230], target, u ** 1.25), smooth((t - ASKED[0]) / 0.05) * (1 - smooth((t - ASKED[1]) / 0.12))];
   };
-  var BACK2 = 0.24;
+  var BACK3 = 0.24;
   var come = (t, { target, scale }) => {
     if (!target) return [0, 0, 0];
     const side = target[0] < 0 ? -1 : 1;
-    const u = clamp(t / BACK2);
-    return [...curve(target, [target[0] + side * 60, target[1] - 260], [side * 150, 150], [0, 20 * scale], mix(u, u * u, 0.6)), smooth(t / 0.03) * (1 - smooth((t - BACK2) / 0.07))];
+    const u = clamp(t / BACK3);
+    return [...curve(target, [target[0] + side * 60, target[1] - 260], [side * 150, 150], [0, 20 * scale], mix(u, u * u, 0.6)), smooth(t / 0.03) * (1 - smooth((t - BACK3) / 0.07))];
   };
   var WORK = {
     /** Kıvılcım göze düşer, halka zil olur; göz de zil gibi iki yana sallanır. */
@@ -2424,21 +3041,21 @@ void main() {
     yes: {
       time: 0.95,
       spark: come,
-      glyphs: [[BACK2 - 0.02, "check", 0.18]],
+      glyphs: [[BACK3 - 0.02, "check", 0.18]],
       keys: {
         see: [[0.05, 1], [0.8, 1], [0.95, 0]],
-        seeY: [[0.06, 22, OUT], [BACK2, 2], [0.95, 0]],
+        seeY: [[0.06, 22, OUT], [BACK3, 2], [0.95, 0]],
         pupil: [[0.3, 0.25], [0.8, 0.22], [0.95, 0]],
-        lid: [[0.1, 0.03], [BACK2, 0.03], [0.34, -0.07, OUT], [0.9, 0]],
-        rise: [[BACK2, 0], [0.34, 11, OUT], [0.5, -4], [0.66, 0]],
-        squash: [[BACK2, 0], [0.31, -0.035, OUT], [0.44, 0.02], [0.58, 0]],
-        smile: [[BACK2, 0], [0.4, 0.7, OUT], [0.76, 0.6], [0.95, 0]],
-        brow: [[BACK2, 0.3], [0.36, 0.7, OUT], [0.92, 0]],
-        glow: [[BACK2 - 0.02, 0], [0.32, 1.2, OUT], [0.95, 0]],
+        lid: [[0.1, 0.03], [BACK3, 0.03], [0.34, -0.07, OUT], [0.9, 0]],
+        rise: [[BACK3, 0], [0.34, 11, OUT], [0.5, -4], [0.66, 0]],
+        squash: [[BACK3, 0], [0.31, -0.035, OUT], [0.44, 0.02], [0.58, 0]],
+        smile: [[BACK3, 0], [0.4, 0.7, OUT], [0.76, 0.6], [0.95, 0]],
+        brow: [[BACK3, 0.3], [0.36, 0.7, OUT], [0.92, 0]],
+        glow: [[BACK3 - 0.02, 0], [0.32, 1.2, OUT], [0.95, 0]],
         glyph: [[0.02, 1], [0.8, 1], [0.95, 0]],
         pop: [[0.3, 0], [0.42, 0.16, OUT], [0.56, 0]]
       },
-      waves: [[BACK2, { speed: 1250, wide: 160, power: 1, push: 260, line: 0.55 }]]
+      waves: [[BACK3, { speed: 1250, wide: 160, power: 1, push: 260, line: 0.55 }]]
     },
     /** Vazgeçildi: soru işareti düz bir çizgiye iner ve söner; göz iki yana belli belirsiz başını sallar. */
     no: {
@@ -2459,7 +3076,6 @@ void main() {
   // design/canli/velmor.ts
   var GAP = { full: 1e3 / 60, calm: 1e3 / 30, quiet: 1e3 / 20, light: 1e3 / 12, asleep: 1e3 / 8 };
   var QUIET_AFTER = 12;
-  var DIVE = { in: 1.05, out: 0.95 };
   var WIDE = 1.12;
   var TRAIL = 3;
   var ECHO_AT = 4;
@@ -2470,6 +3086,9 @@ void main() {
   var HALF = 344;
   var WHITE2 = (_x, _y, out) => void out.fill(1);
   var HURRY = 7;
+  var seatOf = ({ x, y, w, h }) => ({ x: x + w * 0.45, y: y + h * 0.5, scale: w / 800 });
+  var part3 = (t, [a, b]) => clamp((t - a) / (b - a));
+  var waking = (born) => ({ ...AWAKE, hoop: born * 2.6, cool: born * 2.6, shine: smooth((born - 0.5) * 2), flash: 0.35 * Math.sin(Math.PI * born) });
   function createVelmor(canvas, options = {}) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
     return gl && new Velmor(canvas, gl, options);
@@ -2545,7 +3164,14 @@ void main() {
     steaming = 0;
     /** Süren açılış (`way` 1) ya da kapanış (-1) */
     sign;
-    dive = { at: 0, way: 0, done: void 0 };
+    /** Gözün ana ekrandaki kutusu; yoksa tasarımdaki yeri. Açık bölüm ve gözün oradaki yeri */
+    box;
+    room;
+    /** Süren kapı */
+    pass;
+    /** Bölümdeyken ışıkların kısılması */
+    hush = 0;
+    wire = new Wire();
     deep = 1;
     /** Bekleme hâlinde geçen süre (sn) */
     idle = 0;
@@ -2595,7 +3221,7 @@ void main() {
     }
     /** Bir anlık duygu; hangi hâlde olursa olsun üstüne biner, sonra kendiliğinden geçer. `side`: -1 sola bakarak */
     feel(name, side = 1) {
-      if (this.calm || this.sign || this.dive.at || this.dive.way) return;
+      if (this.calm || this.sign || this.pass) return;
       const { act, size, speed } = feeling(name, this.tone);
       this.act(act, size, speed, side);
       this.idle = 0;
@@ -2607,7 +3233,7 @@ void main() {
      * kıvılcım varınca biter; çizim duruyorsa ya da az harekette hemen.
      */
     work(task, at, side = 1) {
-      if (this.calm || this.sign || this.dive.at || this.dive.way || this.options.auto !== false && !this.running) return Promise.resolve();
+      if (this.calm || this.sign || this.pass || this.options.auto !== false && !this.running) return Promise.resolve();
       this.arrived();
       this.act(WORK[task], this.tone === "serious" ? 0.6 : 1, 1, task === "found" && this.acts.playing(WORK.search) ? this.acts.side : side);
       this.aim = at;
@@ -2629,7 +3255,7 @@ void main() {
     }
     /** Kendiliğinden gelen küçük an: uyurken bir düş, uyanıkken gözün izlediği ateşböceği. Deneme sayfası elle çağırır. */
     whim() {
-      if (this.calm || this.acts.busy) return;
+      if (this.calm || this.acts.busy || this.room || this.pass) return;
       const { random } = this;
       const asleep = this.to === "asleep";
       if (asleep) this.act(DREAMS2[Math.floor(random() * DREAMS2.length)]);
@@ -2678,7 +3304,8 @@ void main() {
     }
     /** Tuvaldeki bir noktaya bakar (CSS pikseli). */
     lookAt(px, py) {
-      const { eye, w, h } = this.scene;
+      const { w, h } = this.scene;
+      const eye = this.seat;
       const soft = (d, far) => d / Math.hypot(d, far);
       this.look(soft(px - eye.x, w * 0.3), soft(py - eye.y, h * 0.4));
     }
@@ -2721,31 +3348,88 @@ void main() {
         this.wake();
       });
     }
-    /** Gözbebeğinin içinden geçer. Öbür ekranın gösterileceği anda biter. */
-    enter() {
-      return this.go(1);
+    /** Bir bölümün kapısı. Söz, o ekranın yazıları gelecekken biter; kapı arkada tamamlanır. */
+    enter(door, { eye, spots = [], ready, reveal, quick } = {}) {
+      const to2 = seatOf(eye ?? { x: 32, y: this.scene.h - 110, w: 128, h: 73.6 });
+      return this.go({ door, plan: DOORS[door], to: to2, spots, ready, reveal, speed: quick ? 1.35 : 1 });
     }
     leave() {
-      return this.go(-1);
+      return this.go({ door: void 0, plan: void 0, to: this.home, spots: [], ready: void 0, reveal: void 0, speed: 1 });
     }
-    go(way) {
-      this.dive.done?.();
-      if (this.calm) {
-        this.dive = { at: way > 0 ? 1 : 0, way: 0, done: void 0 };
-        this.wake();
-        return Promise.resolve();
-      }
+    /** Gözün kutusu değişti (pencere boyu): ana ekranda `home`, bölümde `eye` */
+    sit({ home, eye }) {
+      if (home) this.box = home;
+      if (eye && this.room) this.room.seat = seatOf(eye);
+      if (this.pass) this.pass.to = this.pass.door ? eye ? seatOf(eye) : this.pass.to : this.home;
+      this.wake();
+    }
+    get home() {
+      const { eye, unit: unit2 } = this.scene;
+      return this.box ? seatOf(this.box) : { x: eye.x, y: eye.y, scale: unit2 };
+    }
+    /** Gözün şimdiki yeri */
+    get seat() {
+      return this.stance().seat;
+    }
+    go({ ready, reveal, ...way }) {
+      const from2 = this.seat;
+      this.arrive();
+      if (this.room?.door === way.door) return Promise.resolve();
       return new Promise((done) => {
+        const inside = !!this.room && !DOORS[this.room.door].glide;
+        const pass = { ...way, t: 0, wait: 0, from: from2, inside, ready: !ready, shown: false, reveal, done };
+        this.pass = pass;
+        ready?.then(() => pass.ready = true, () => pass.ready = true);
         this.idle = 0;
-        this.dive = { at: this.dive.at, way, done };
+        this.arrived();
+        if (this.calm || this.options.auto !== false && !this.running) return this.arrive();
+        const face = way.plan ? way.plan.face : inside ? void 0 : RETURN;
+        if (face) this.act(face, 1, way.speed);
         this.wake();
-        if (this.options.auto !== false && !this.running) this.arrive();
       });
     }
+    /** Süren kapı hemen biter. */
     arrive() {
-      const { way, done } = this.dive;
-      this.dive = { at: way > 0 ? 1 : 0, way: 0, done: void 0 };
-      done?.();
+      const { pass } = this;
+      if (!pass) return;
+      this.settleIn(pass);
+      pass.done();
+      this.bare(pass);
+      this.wake();
+    }
+    /** Gözün yanından geçilip içeri girilen bölüm mü; sohbette göz yerinde kalır. */
+    get within() {
+      const { pass, room } = this;
+      if (pass) return pass.plan ? !pass.plan.glide && pass.t >= (pass.inside ? 0 : pass.plan.dive[1]) : pass.inside && pass.t < BACK.dive[0];
+      return !!room && !DOORS[room.door].glide;
+    }
+    /**
+     * Gözün o anki yeri, içine dalmanın payı (0-1) ve açıklığı (köşede yeniden doğarken). `hub`: dalgaların yayıldığı yer,
+     * `corner`: çizilen göz köşedeki küçük gözdür
+     */
+    stance() {
+      const { pass, room, scene, home } = this;
+      if (!pass) return { seat: room?.seat ?? home, at: 0, born: 1, hub: room?.seat ?? home, glide: 0, corner: !!room };
+      const { t, plan, from: from2, to: to2, inside } = pass;
+      const middle = { x: scene.w / 2, y: scene.h * 0.42 };
+      const glide2 = plan?.glide ?? (!plan && !inside ? DOORS.sohbet.glide : void 0);
+      if (glide2 && !inside) {
+        const seat = glide(from2, to2, part3(t, glide2), scene.h);
+        return { seat, at: 0, born: 1, hub: seat, glide: part3(t, glide2), corner: false };
+      }
+      if (!plan) {
+        const born2 = 1 - part3(t, BACK.shut);
+        return born2 ? { seat: from2, at: 0, born: born2, hub: from2, glide: 0, corner: true } : { seat: to2, at: 1 - part3(t, BACK.dive), born: 1, hub: to2, glide: 0, corner: false };
+      }
+      if (inside) {
+        const born2 = 1 - part3(t, BACK.shut);
+        if (born2) return { seat: from2, at: 0, born: born2, hub: middle, glide: 0, corner: true };
+      } else {
+        const at = part3(t, plan.dive);
+        if (at < 1) return { seat: from2, at, born: 1, hub: from2, glide: 0, corner: false };
+      }
+      const born = part3(t, plan.wake ?? [0.2, 0.5]);
+      return { seat: to2, at: 0, born, hub: born ? to2 : middle, glide: 0, corner: true };
     }
     start() {
       this.on = true;
@@ -2757,7 +3441,7 @@ void main() {
     }
     dispose() {
       this.stop();
-      this.dive.done?.();
+      this.pass?.done();
       this.sign?.done();
       this.off.forEach((fn) => fn());
       this.gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -2788,7 +3472,7 @@ void main() {
       clearTimeout(this.nap);
       this.nap = void 0;
       this.raf = 0;
-      if (this.dive.way) this.arrive();
+      this.arrive();
       if (this.sign) this.settle();
       this.arrived();
     }
@@ -2822,11 +3506,14 @@ void main() {
     }
     get tempo() {
       if (this.rhythm === "light") return "light";
-      const { to: to2, life, tint, acts, dive, sign, waves } = this;
+      const { to: to2, life, tint, acts, pass, room, sign, waves } = this;
       const still = to2 === "waiting" || to2 === "off" || to2 === "lost" || to2 === "asleep";
       if (acts.slow && still) return "calm";
-      if (!still || this.hot || life.moving || tint.busy || acts.busy || dive.way || sign && !this.asleep || waves.some((w) => w.at < 1.6)) return "full";
-      if (to2 === "asleep") return this.now.lid === 1 ? "asleep" : "full";
+      const aside = !pass && !!room && !DOORS[room.door].glide;
+      const full = aside ? "calm" : "full";
+      if (!still || this.hot || life.moving || tint.busy || acts.busy || pass || sign && !this.asleep || waves.some((w) => w.at < 1.6)) return full;
+      if (to2 === "asleep") return this.now.lid === 1 ? "asleep" : full;
+      if (aside) return this.idle > QUIET_AFTER ? "asleep" : "light";
       return this.idle > QUIET_AFTER ? "quiet" : this.idle > 0 ? "calm" : "full";
     }
     /** Yarım saniyenin ortalamasına bakar: yetişemiyorsa çizimi küçültür, rahatsa geri büyütür. */
@@ -2932,10 +3619,30 @@ void main() {
       Object.assign(this.waves.reduce((a, b) => b.at > a.at ? b : a), { at: 0, fade: 0.7, from: 0, line: 0 }, wave);
     }
     travel(dt) {
-      const { dive } = this;
-      if (!dive.way) return;
-      dive.at = clamp(dive.at + dive.way * dt / (dive.way > 0 ? DIVE.in : DIVE.out));
-      if (dive.at === (dive.way > 0 ? 1 : 0)) this.arrive();
+      const { pass, room } = this;
+      const inside = pass ? pass.door && pass.shown && !pass.plan.glide : room && !DOORS[room.door].glide;
+      this.hush += ((inside ? 1 : 0) - this.hush) * reach(dt, 0.4);
+      if (!pass) return;
+      const { plan } = pass;
+      const hold = plan?.hold ?? Infinity;
+      if (pass.t >= hold && !pass.ready) pass.wait += dt;
+      else pass.t += dt * pass.speed;
+      if (!pass.shown && pass.t >= (plan ?? (pass.inside ? BACK : RETURNED)).show) {
+        pass.shown = true;
+        pass.done();
+      }
+      if (pass.t >= hold && pass.ready) this.bare(pass);
+      if (pass.t < (plan ?? (pass.inside ? BACK : RETURNED)).time) return;
+      this.settleIn(pass);
+    }
+    /** İçerik belirsin; yalnızca bir kez söylenir. */
+    bare(pass) {
+      pass.reveal?.();
+      pass.reveal = void 0;
+    }
+    settleIn({ door, to: to2, spots }) {
+      this.pass = void 0;
+      this.room = door && { door, seat: to2, spots };
     }
     unfold(dt) {
       const { sign } = this;
@@ -2965,38 +3672,43 @@ void main() {
       sign.done();
     }
     // ---- Çizim ----
-    bounds() {
-      const { unit: unit2, eye, w, h } = this.scene;
-      return { left: -eye.x / unit2, right: (w - eye.x) / unit2, top: -eye.y / unit2, bottom: (h - eye.y) / unit2 };
+    /** Ekranın kenarları: tasarımın ölçüsüyle, tasarımdaki gözden */
+    bounds({ x, y, scale } = { ...this.scene.eye, scale: this.scene.unit }) {
+      const { w, h } = this.scene;
+      return { left: -x / scale, right: (w - x) / scale, top: -y / scale, bottom: (h - y) / scale };
     }
     draw(dt) {
-      const { scene, pose: now, clock, voice: voice2, tint, acts, calm } = this;
-      const { unit: unit2, dense, eye, w, h } = scene;
+      const { scene, pose: now, clock: clock2, voice: voice2, tint, acts, calm, pass, room, wire } = this;
+      const { unit: unit2, dense, w, h } = scene;
       const { sign } = this;
-      const s = sign ? stage(SCORES[sign.score], sign.at) : AWAKE;
-      const { way, at } = this.dive;
+      const { seat: eye, at, born, hub, glide: glide2, corner } = this.stance();
+      const s = sign ? stage(SCORES[sign.score], sign.at) : born < 1 ? waking(born) : AWAKE;
+      const atHome = !pass && !room;
       const go = at ** 2.4;
-      const cover = Math.hypot(Math.max(eye.x, w - eye.x), Math.max(h / 2, 1)) / (76 * WIDE * unit2);
-      const zoom = Math.exp(Math.log(cover * 1.12) * go) * (1 - 0.035 * Math.sin(Math.PI * clamp(at * 4)) * (way > 0 ? 1 : 0));
-      const deep = 1 / (1 + 0.45 * go);
+      const cover = Math.hypot(Math.max(eye.x, w - eye.x), Math.max(h / 2, 1)) / (76 * WIDE * eye.scale);
+      const zoom = Math.exp(Math.log(cover * 1.12) * go) * (1 - 0.035 * Math.sin(Math.PI * clamp(at * 4)) * (pass?.door ? 1 : 0));
+      const inner = this.within ? 1 : go;
+      const deep = 1 / (1 + 0.45 * inner);
       const rush = dt ? clamp((this.deep / deep - 1) / dt, -3, 3) * 2.4 : 0;
       this.deep = deep;
-      const visible = at < 1;
+      const visible = at < 1 && born > 0;
       const near = 1 - smooth(at * 1.8);
-      const breath = calm ? 0 : now.breath * Math.sin(clock * 1.45);
-      const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2 * (1 - now.breath) - 6 * breath;
+      const breath = calm ? 0 : now.breath * Math.sin(clock2 * 1.45);
+      const float = calm ? 0 : Math.sin(clock2 * 0.8) * 2.2 * (1 - now.breath) - 6 * breath;
       const squash = acts.value("squash") + 0.012 * breath;
-      const home = mix(eye.y + (float + now.rise) * unit2, h / 2 - MARK.middle * MARK.scale * unit2, s.mark);
-      const swell = (1 + now.near) * (1 + (calm ? 0 : 6e-3 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice2 * now.voice + 0.01 * breath);
-      const place = {
+      const home = mix(eye.y + (float + now.rise) * eye.scale, h / 2 - MARK.middle * MARK.scale * eye.scale, s.mark);
+      const swell = (1 + now.near) * (1 + (calm ? 0 : 6e-3 * Math.sin(clock2 * 0.8 + 0.9)) + 0.012 * voice2 * now.voice + 0.01 * breath);
+      const place2 = {
         uRes: [w * dense, h * dense],
-        uCenter: [(eye.x + acts.value("sway") * unit2) * dense, mix(home, h / 2, smooth(go)) * dense],
+        uCenter: [(eye.x + acts.value("sway") * eye.scale) * dense, mix(home, h / 2, smooth(go)) * dense],
         uSquash: [1 - 0.6 * squash, 1 + squash],
         uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
-        uScale: unit2 * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark)
+        uScale: eye.scale * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark)
       };
-      const eyeUv = [eye.x / w, eye.y / h];
       const echo = { uEcho: this.echo, uEchoAt: this.echoAt };
+      const base = { x: scene.eye.x, y: mix(scene.eye.y, h / 2, smooth(inner)), scale: unit2 };
+      const small = eye.scale / unit2;
+      const [offX, offY] = [(eye.x - base.x) / unit2, (mix(eye.y, h / 2, smooth(go)) - base.y) / unit2];
       const waves = this.waves.map(({ at: at2, from: from3, speed, wide, power: power2, push, fade }) => {
         const r = from3 + at2 * speed;
         const left = at2 > 6 || r < 0 ? 0 : Math.exp(-at2 / fade);
@@ -3006,45 +3718,49 @@ void main() {
       const turn = smooth(tint.part(shift.light));
       const reveal = s.reveal * (1 - acts.value("dark"));
       const count = QUALITY[this.quality].dust;
-      const edges2 = this.bounds();
+      const edges2 = this.bounds(base);
+      const formed = atHome ? 1 : 0;
       const scan = shift.way !== WAY.across || acts.form !== shift.form ? acts.value("scan") : turn < 1 ? mix(edges2.left, edges2.right, turn * 1.28 - 0.14) : Infinity;
       if (dt)
         this.dust.step({
           dt,
-          time: clock,
+          time: clock2,
           look: now,
           level: voice2,
           ...edges2,
           rush,
           waves,
           eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0,
+          eyeX: offX,
+          eyeY: offY,
+          small,
           form: acts.form,
-          order: acts.value("order"),
+          order: acts.value("order") * formed,
           scan,
           steam: acts.value("steam"),
-          beam: acts.value("beam"),
+          beam: acts.value("beam") * formed,
           wind: acts.value("wind"),
           fall: acts.value("fall"),
-          sigh: now.breath * Math.cos(clock * 1.45),
+          sigh: now.breath * Math.cos(clock2 * 1.45),
           fly: [acts.value("fly") * near, acts.value("flyX"), acts.value("flyY")]
         }, count);
       scene.sky({
         uTime: this.skyClock,
-        uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
+        uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 - 0.4 * this.hush) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
         uReveal: reveal * 1.6,
         uPulse: now.gather * (0.25 + 0.5 * voice2),
         uPulseAt: this.pulse * 0.5,
         uFlare: this.flares.flatMap((f) => [f.x, f.wide, f.power * (f.at < f.rise ? smooth(f.at / f.rise) : Math.exp(-(f.at - f.rise) / f.fall)), 0]),
         uRipple: waves.flatMap((v) => [v.r, v.wide, v.power, 0]),
-        uEye: eyeUv,
+        uEye: [hub.x / w, hub.y / h],
         uSize: [w / unit2, h / unit2],
         ...echo
       });
       const [from2, next] = [unit(tint.from.light), unit(tint.to.light)];
       const flat = from2.map((x, i) => mix(x, next[i], turn));
       const power = mix(tint.from.power, tint.to.power, turn);
-      scene.back(place, {
-        uEye: eyeUv,
+      scene.back(place2, {
+        uEye: [scene.eye.x / w, scene.eye.y / h],
         uDeep: deep,
         uLight: calm ? flat : from2,
         uNext: calm ? flat : next,
@@ -3056,34 +3772,58 @@ void main() {
         uBlush: visible ? now.shy * near : 0,
         uHalo: visible ? (0.02 * now.glow + 0.075 * voice2 * now.voice + 0.16 * s.flash) * near : 0
       });
-      if (visible && !calm) this.drawBehind(place, near);
-      if (visible) this.drawEye(s, place, echo, at);
-      const beaming = acts.value("beam") * near;
-      if (visible && beaming > 0) scene.thread(BEAM, place, { uOneWay: 0, uDraw: 9, uShape: [0, 1, 0, 0.6 * beaming], uGhost: [...this.pale(0.45), -1], uPulseAt: clock * 0.9 });
+      if (visible && !calm) this.drawBehind(place2, near);
+      wire.clear();
+      const hoop = pass && !calm ? this.build(pass, place2, corner ? Infinity : at) : void 0;
+      const front = at > 0 || pass && !glide2 && born === 1;
+      if (visible && front) this.drawEye(s, place2, echo, at, born);
+      scene.wire(wire);
+      if (hoop && hoop.show > 3e-3 && hoop.out > 0.5) {
+        const rest = corner ? 1 - hoop.fibre * smooth(born * 1.7) : 1;
+        scene.ring({ uRes: [w * dense, h * dense], uCenter: [hoop.x * dense, hoop.y * dense], uSquash: [1, 1], uRoll: [1, 0], uScale: dense * hoop.out / 46 }, { uAt: [0, 0], uSpread: 196, uOut: 46, uIn: 46 * hoop.in / hoop.out, uHot: hoop.hot, uBloom: 0.9, uFibre: hoop.fibre, uShow: hoop.show * rest });
+      }
+      if (visible && !front) this.drawEye(s, place2, echo, at, born);
+      const beaming = acts.value("beam") * near * formed;
+      if (visible && beaming > 0) scene.thread(BEAM, place2, { uOneWay: 0, uDraw: 9, uShape: [0, 1, 0, 0.6 * beaming], uGhost: [...this.pale(0.45), -1], uPulseAt: clock2 * 0.9 });
       const [old, fresh] = [unit(tint.from.dust ?? tint.from.light), unit(tint.to.dust ?? tint.to.light)];
-      scene.dust(this.dust.data, count, { ...place, uScale: unit2 * dense }, { uLight: old.map((x, i) => mix(x, fresh[i], turn)), uStreak: 0.02 + 0.05 * Math.min(1, Math.abs(rush)), uReveal: Math.max(reveal * 1.6, 0.62 * acts.value("beam")) });
+      scene.dust(this.dust.data, count, { ...place2, uCenter: [base.x * dense, (base.y + (atHome ? float * unit2 : 0)) * dense], uScale: unit2 * dense }, { uLight: old.map((x, i) => mix(x, fresh[i], turn)), uStreak: 0.02 + 0.05 * Math.min(1, Math.abs(rush)), uReveal: Math.max(reveal * 1.6, 0.62 * acts.value("beam")) });
     }
-    /** Göz ya da göze dönen işaret. `at`: gözün içine dalmanın payı */
-    drawEye(s, place, echo, at) {
+    /** Kapının telleri ve altın halkası */
+    build({ plan, t, wait, from: from2, to: to2, inside, spots }, place2, at) {
+      const { w, h, dense } = this.scene;
+      const [x, y] = place2.uCenter.map((v) => v / dense);
+      const hole = at > 1 ? { x: from2.x, y: from2.y, r: Infinity } : { x, y, r: HOLE * this.wide(at) * place2.uScale / dense };
+      const sight = { t, w, h, from: from2, seat: to2, hole, spots, wait };
+      if (plan) return plan.draw(this.wire, sight);
+      if (inside) return homeward(this.wire, sight);
+      if (this.room) DOORS[this.room.door].draw(this.wire, { ...sight, from: to2, seat: from2, t: SLID - t, back: true, spots: this.room.spots });
+      return void 0;
+    }
+    /** Gözbebeğinin büyüklüğü; `at`: gözün içine dalmanın payı */
+    wide(at) {
+      return mix(this.life.pupil + this.acts.value("pupil"), WIDE, smooth(at * 1.7));
+    }
+    /** Göz ya da göze dönen işaret. `at`: gözün içine dalmanın payı, `born`: köşede açılmasının payı */
+    drawEye(s, place2, echo, at, born) {
       const { scene, pose: now, life, acts, voice: voice2, sign, glyph } = this;
       const look = 1 - smooth(at * 2.5);
       const [see, fx, fy] = [clamp(acts.value("see")), acts.value("flyX"), acts.value("flyY")];
       const [seeX, seeY] = acts.value("fly") ? [GAZE.x * fx / Math.hypot(fx, 330), GAZE.y * fy / Math.hypot(fy, 150)] : [acts.value("seeX"), acts.value("seeY")];
       const [x, y] = [mix(life.x, seeX, see), mix(life.y, seeY, see)];
-      const lid = life.lid * look;
+      const lid = Math.max(life.lid * look, 1 - smooth((born - 0.3) / 0.7));
       this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
       const { ring, spark } = s;
       if (ring.show > 3e-3 && ring.out > 0)
-        scene.ring(place, { uAt: [0, 0], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
+        scene.ring(place2, { uAt: [0, 0], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
       const open2 = s.turn > 0 ? clamp((1 - lid) * 10) : 0;
-      const wide = (life.pupil + acts.value("pupil")) * s.pupil;
+      const wide = this.wide(at) * s.pupil;
       const shown = clamp(acts.value("glyph")) * look;
-      const fit = clamp(wide / 1.08, 0.5, 1.2);
-      if (shown > 0) glyph.lay(fit * (1 + acts.value("pop")), acts.value("swing"), acts.value("clap"), acts.value("hop"), acts.value("reel"), this.reel);
+      const fit2 = clamp(wide / 1.08, 0.5, 1.2);
+      if (shown > 0) glyph.lay(fit2 * (1 + acts.value("pop")), acts.value("swing"), acts.value("clap"), acts.value("hop"), acts.value("reel"), this.reel);
       if (open2 > 0)
-        scene.eyeball(place, {
+        scene.eyeball(place2, {
           uGaze: [x * look * s.shine, y * look * s.shine],
-          uPupil: mix(wide, WIDE, smooth(at * 1.7)),
+          uPupil: wide,
           uSign: shown,
           uFresh: clamp(acts.value("pop") * 5),
           ...shown > 0 && { uGlyph: glyph.data, uDot: glyph.dot },
@@ -3104,14 +3844,14 @@ void main() {
           uOpen: open2
         });
       const shine = acts.value("glint");
-      const line = {
+      const line2 = {
         uLine: now.line + 0.07 * now.breath * Math.sin(this.clock * 1.45),
         uBlush: now.shy,
         uFlash: s.flash,
         uPulse: now.gather * (0.5 + voice2),
         uPulseAt: this.pulse,
         uGlintAt: shine > 0 ? mix(-400, 440, shine) : s.glint,
-        uFront: sign ? 1 : 0,
+        uFront: sign || born < 1 ? 1 : 0,
         uOneWay: 0,
         uGhost: [0, 0, 0, 0],
         ...echo
@@ -3119,26 +3859,26 @@ void main() {
       LINES.forEach((name, slot) => {
         const hoop = name === "lower";
         if (hoop ? s.hoop <= 0 : s.wings <= 0 || name === "crease" && s.turn <= 0) return;
-        scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * s.gap * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
+        scene.thread(slot, place2, line2, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * s.gap * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
       });
-      if (spark.show) this.drawSpark(place, line, sparkAt(spark.at), spark.bloom, spark.show);
-      else if (!sign && look === 1) this.errand(place, line, [x, y], fit, clamp(lid));
+      if (spark.show) this.drawSpark(place2, line2, sparkAt(spark.at), spark.bloom, spark.show);
+      else if (!sign && look === 1 && born === 1) this.errand(place2, line2, [x, y], fit2, clamp(lid));
     }
     /** Kıvılcım ve arkasındaki iz (`trace`) */
-    drawSpark(place, line, [x, y], bloom, show) {
+    drawSpark(place2, line2, [x, y], bloom, show) {
       const { scene } = this;
-      scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75 * show], uOneWay: 0 });
-      scene.ring(place, { uAt: [x, y], uSpread: 154, uOut: 3.6, uIn: 0, uHot: 1, uBloom: bloom, uFibre: 0, uShow: show });
+      scene.thread(TRAIL, place2, line2, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75 * show], uOneWay: 0 });
+      scene.ring(place2, { uAt: [x, y], uSpread: 154, uOut: 3.6, uIn: 0, uHot: 1, uBloom: bloom, uFibre: 0, uShow: show });
     }
     /** İş anında gözün dışına çıkan ışıklar: yola çıkan kıvılcım ve atılan iplik */
-    errand(place, line, [x, y], fit, lid) {
+    errand(place2, line2, [x, y], fit2, lid) {
       const { scene, acts, trail, aim } = this;
       const drawn = acts.value("cast");
       if (drawn > 0) {
-        const { right } = this.bounds();
+        const { right } = this.bounds(this.seat);
         const { side } = acts;
         const loft = acts.value("loft") + 0.05 * Math.sin(this.clock * 1.9);
-        const rim = fit * (1 + acts.value("pop"));
+        const rim = fit2 * (1 + acts.value("pop"));
         cast(trail, [x + side * 36 * rim, y - 28 * rim], [side * (right + 60), -96], loft, acts.value("pluck"), this.clock);
         const long = strip(trail, castPaint, scene.threads, CAST) * 2;
         const point2 = (k) => {
@@ -3146,10 +3886,10 @@ void main() {
           const i = Math.min(ROWS - 2, Math.floor(at));
           return [mix(trail.x[i], trail.x[i + 1], at - i), mix(trail.y[i], trail.y[i + 1], at - i)];
         };
-        const glow = (k, size, show) => scene.ring(place, { uAt: point2(k), uSpread: 40 + 30 * size, uOut: size, uIn: 0, uHot: 1, uBloom: 0.3 * size, uFibre: 0, uShow: show });
+        const glow = (k, size, show) => scene.ring(place2, { uAt: point2(k), uSpread: 40 + 30 * size, uOut: size, uIn: 0, uHot: 1, uBloom: 0.3 * size, uFibre: 0, uShow: show });
         scene.shape("thread");
         const under = lid > 0.3 ? 150 * smooth((lid - 0.3) / 0.5) / long : 0;
-        scene.thread(CAST, place, line, { uDraw: drawn, uLong: long, uShape: [under, 1, 0, 1], uFront: 1, uOneWay: 1, uPulse: 0 });
+        scene.thread(CAST, place2, line2, { uDraw: drawn, uLong: long, uShape: [under, 1, 0, 1], uFront: 1, uOneWay: 1, uPulse: 0 });
         if (drawn < 1) glow(drawn, 4, smooth(drawn * 12));
         const busy = smooth(drawn - 1.1);
         if (busy) for (let i = 0; i < 3; i++) {
@@ -3157,16 +3897,16 @@ void main() {
           glow(k, 2.3, busy * smooth((k - under) * 14) * smooth((1 - k) * 14));
         }
       }
-      const [cos, sin] = place.uRoll;
-      const [cx, cy] = place.uCenter;
-      const scale = place.uScale;
+      const [cos, sin] = place2.uRoll;
+      const [cx, cy] = place2.uCenter;
+      const scale = place2.uScale;
       const [dx, dy] = aim ? [(aim.x * scene.dense - cx) / scale, (aim.y * scene.dense - cy) / scale] : [0, 0];
-      const trip = { angle: this.from, scale: fit, target: aim && [dx * cos + dy * sin, dy * cos - dx * sin] };
+      const trip = { angle: this.from, scale: fit2, target: aim && [dx * cos + dy * sin, dy * cos - dx * sin] };
       const spark = acts.spark(trip);
       if (spark[2] <= 3e-3) return;
       this.trace((back2) => acts.spark(trip, TAIL * back2));
       scene.shape("thread");
-      this.drawSpark(place, line, spark, 1.2, spark[2]);
+      this.drawSpark(place2, line2, spark, 1.2, spark[2]);
     }
     /** Modun renginde, beyaza yaklaştırılmış ışık */
     pale(white) {
@@ -3174,18 +3914,18 @@ void main() {
       return [mix(r, 1, white), mix(g, 1, white), mix(b, 1, white)];
     }
     /** Gözün arkasındaki ince ışık: dışarı yürüyen ya da göze toplanan yankısı ve buhar */
-    drawBehind(place, near) {
+    drawBehind(place2, near) {
       const { scene, waves, steaming, trail, acts } = this;
-      const scale = place.uScale;
+      const scale = place2.uScale;
       const ghost = (show, thin2) => ({ uOneWay: 0, uDraw: 9, uShape: [0, 1, 0, show], uGhost: [...this.pale(0.4), thin2], uPulseAt: 0 });
-      for (const { at, from: from2, speed, fade, line } of waves) {
+      for (const { at, from: from2, speed, fade, line: line2 } of waves) {
         const far = from2 + at * speed;
-        if (!line || far < 4 || at > 1.2) continue;
+        if (!line2 || far < 4 || at > 1.2) continue;
         const k = 1 + far / HALF;
-        const show = line * near * smooth(far / 90) * (speed > 0 ? Math.exp(-at / (fade * 0.45)) : smooth(at / 0.16));
+        const show = line2 * near * smooth(far / 90) * (speed > 0 ? Math.exp(-at / (fade * 0.45)) : smooth(at / 0.16));
         if (show < 0.01) continue;
         const thin2 = 2.1 * scene.unit * scene.dense / (scale * k);
-        for (const side of [0, 1]) scene.thread(ECHO_AT + side, { ...place, uScale: scale * k }, ghost(show, thin2));
+        for (const side of [0, 1]) scene.thread(ECHO_AT + side, { ...place2, uScale: scale * k }, ghost(show, thin2));
       }
       if (!steaming) return;
       STEAM.forEach((_, i) => {
@@ -3193,7 +3933,7 @@ void main() {
         strip(trail, WHITE2, scene.threads, STEAM_AT + i);
       });
       scene.shape("thread");
-      STEAM.forEach((_, i) => scene.thread(STEAM_AT + i, place, ghost(0.36 * acts.value("steam") * near, -1)));
+      STEAM.forEach((_, i) => scene.thread(STEAM_AT + i, place2, ghost(0.36 * acts.value("steam") * near, -1)));
     }
     /** Kapakların yeni biçimi; yalnızca bir şey kıpırdayınca hesaplanır. */
     shape(s, face) {
@@ -3241,9 +3981,9 @@ void main() {
   var $ = (q) => document.querySelector(q);
   var query = new URLSearchParams(location.search);
   var film = query.has("film");
-  var body = document.body.classList;
-  body.toggle("film", film);
-  body.toggle("sade", film || query.has("sade"));
+  var body2 = document.body.classList;
+  body2.toggle("film", film);
+  body2.toggle("sade", film || query.has("sade"));
   var SAY = {
     waiting: ["Bekleme", "İyi akşamlar efendim. Antrenmana yirmi dakika var, kaçış yolu görünmüyor.", "“Velmor” deyin ya da yazın"],
     hearing: ["Dinleme", "Yarın ne işim var?", "Dinliyorum"],
@@ -3290,7 +4030,7 @@ void main() {
     velmor.theme = m;
     document.body.style.setProperty("--gelis", `${velmor.textIn}s`);
     edge.color = (m ?? PLAIN).dust ?? m.light;
-    body.remove("acilis", "modda");
+    body2.remove("acilis", "modda");
     $("#mod").replaceChildren();
     pressed("mode", name ?? "");
     if (!m) return say(velmor.mood);
@@ -3300,12 +4040,12 @@ void main() {
     end.onclick = () => mode(null);
     row2.append(make("time", m.since), end);
     $("#mod").append(make("p", m.title), make("span", m.line), row2);
-    body.add("modda");
+    body2.add("modda");
   }
   var glowing;
   function desk(on) {
     edge.lit = on;
-    if (on) body.add("masada");
+    if (on) body2.add("masada");
     velmor.mood = on ? "speaking" : "waiting";
     hear();
     if (film || glowing || !on) return;
@@ -3315,15 +4055,15 @@ void main() {
       if (edge.step((now - last) / 1e3)) {
         clearInterval(glowing);
         glowing = void 0;
-        body.remove("masada");
+        body2.remove("masada");
       }
       last = now;
     }, 1e3 / 15);
   }
   for (const window_ of document.querySelectorAll("#masa section")) for (let i = 0; i < 15; i++) {
-    const line = document.createElement("i");
-    line.style.setProperty("--en", `${30 + (i * 37 + window_.childElementCount * 11) % 55}%`);
-    window_.append(line);
+    const line2 = document.createElement("i");
+    line2.style.setProperty("--en", `${30 + (i * 37 + window_.childElementCount * 11) % 55}%`);
+    window_.append(line2);
   }
   var say = (mood) => tell(...SAY[mood], mood === "speaking" ? "230ms" : "28ms");
   function tell(name, text, small = SAY.waiting[2], gap = "28ms") {
@@ -3339,8 +4079,8 @@ void main() {
   }
   function set(mood) {
     velmor.mood = mood;
-    body.remove("soruyor", "yandi");
-    body.remove("acilis");
+    body2.remove("soruyor", "yandi");
+    body2.remove("acilis");
     say(mood);
     hear();
     pressed("mood", mood);
@@ -3356,11 +4096,11 @@ void main() {
     const asking = task === "ask";
     if (task === "search") set("thinking");
     else if (velmor.mood !== "waiting") set("waiting");
-    body.toggle("soruyor", asking);
-    if (!asking) body.remove("yandi");
+    body2.toggle("soruyor", asking);
+    if (!asking) body2.remove("yandi");
     const y = left.top + left.height / 2;
     const at = asking ? { x: (left.right + right.left) / 2, y } : task === "yes" ? { x: right.left + right.width / 2, y } : void 0;
-    void velmor.work(task, at, side).then(() => asking && body.contains("soruyor") && body.add("yandi"));
+    void velmor.work(task, at, side).then(() => asking && body2.contains("soruyor") && body2.add("yandi"));
     tell(...WORK2[task], task === "search" ? SAY.thinking[2] : void 0);
   }
   no.onclick = () => work("no");
@@ -3372,35 +4112,64 @@ void main() {
   async function open(score = "full") {
     velmor.mood = "waiting";
     hear();
-    body.remove("kapanis", "acilis");
-    body.toggle("karanlik", !velmor.calm);
+    body2.remove("kapanis", "acilis");
+    body2.toggle("karanlik", !velmor.calm);
     velmor.onmoment = (moment) => {
       if (moment !== "beat") return;
-      body.remove("karanlik");
-      body.add("acilis");
+      body2.remove("karanlik");
+      body2.add("acilis");
       say("waiting");
     };
     await velmor.open(score);
   }
   async function close() {
-    body.remove("acilis", "karanlik");
-    body.add("kapanis");
+    body2.remove("acilis", "karanlik");
+    body2.add("kapanis");
     await velmor.close();
   }
-  async function enter(name) {
-    $("#oda h1").textContent = name;
-    body.remove("acilis");
-    document.body.dataset.yer = "yol";
-    await velmor.enter();
-    document.body.dataset.yer = "oda";
+  var doors = Object.keys(ROOMS);
+  for (const door of doors) {
+    const room = document.createElement("section");
+    room.dataset.oda = door;
+    room.append(...ROOMS[door].pieces.map(([x, y, w, h, late, kind]) => {
+      const piece2 = document.createElement("i");
+      if (kind) piece2.className = kind;
+      piece2.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;--gec:${late}ms`;
+      if (kind !== "kutu") piece2.style.background = kind === "model" ? "url(canli/odalar/model.webp) no-repeat" : `url(canli/odalar/${door}.webp) ${-x}px ${-y}px no-repeat`;
+      return piece2;
+    }));
+    $("#oda").append(room);
+  }
+  var inPage = ({ x, y, w, h }) => {
+    if (innerWidth < 700) return { x: x * innerWidth / 390, y: y * innerHeight / 844, w: w * innerWidth / 390, h: h * innerWidth / 390 };
+    const k = Math.min(innerWidth / 1440, innerHeight / 900);
+    return { x: innerWidth / 2 + (x - 720) * k, y: innerHeight / 2 + (y - 450) * k, w: w * k, h: h * k };
+  };
+  var fit = () => {
+    document.body.style.setProperty("--olcek", String(Math.min(innerWidth / 1440, innerHeight / 900)));
+    body2.toggle("dar", innerWidth < 700);
+  };
+  fit();
+  addEventListener("resize", fit);
+  var place = (at) => document.body.dataset.yer = at;
+  async function enter(door) {
+    const { eye, spots, title } = { ...ROOMS[door], ...innerWidth < 700 && PHONE[door] };
+    body2.remove("acilis", "belirdi");
+    $("#hal").textContent = title;
+    place("yol");
+    const ready = door !== "atolye" ? void 0 : film ? until(clock + 1.5) : new Promise((ok) => setTimeout(ok, 1500));
+    await velmor.enter(door, { eye: inPage(eye), spots: spots.map(inPage), ready, reveal: () => body2.add("belirdi") });
+    place(door);
   }
   async function leave() {
-    document.body.dataset.yer = "yol";
-    const back2 = velmor.leave();
-    if (!film) setTimeout(() => document.body.dataset.yer = "ana", 640);
-    await back2;
-    document.body.dataset.yer = "ana";
+    place("yol");
+    $("#hal").textContent = "Ana ekrana dönüş";
+    await velmor.leave();
+    place("ana");
   }
+  var clock = 0;
+  var later = [];
+  var until = (at) => new Promise((ok) => later.push([at, ok]));
   function voice(t) {
     const phrase = Math.min(1, Math.max(0, Math.sin(t * 1.45 + 0.6) * 3 + 1.9));
     const syllable = Math.abs(Math.sin(t * 13.2 + Math.sin(t * 3.1) * 2)) ** 0.7;
@@ -3418,8 +4187,7 @@ void main() {
       velmor.level = edge.level = 0;
     }
   }
-  for (const button2 of document.querySelectorAll("nav button")) button2.onclick = () => void enter(button2.textContent.trim());
-  $("#oda button").onclick = () => void leave();
+  document.querySelectorAll("nav button").forEach((button2, i) => button2.onclick = () => void enter(doors[i]));
   var button = (text, act, data = {}) => {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick: act });
     Object.assign(b.dataset, data);
@@ -3438,7 +4206,6 @@ void main() {
   for (const name of Object.keys(TONES2)) button(TONES2[name], () => tone(name), { tone: name });
   tone("manager");
   if (film) {
-    let clock = 0;
     const title = (text) => $("#hal").textContent = text;
     const FILMS = {
       hal: {
@@ -3450,9 +4217,8 @@ void main() {
           [14, () => set("speaking")],
           [18.3, () => set("error")],
           [21.3, () => set("waiting")],
-          [22, () => void enter("Atölye")],
-          [23.9, () => void leave()],
-          [24.55, () => document.body.dataset.yer = "ana"]
+          [22, () => void enter("sohbet")],
+          [23.9, () => void leave()]
         ],
         gaze: [[4.9, 0.75, 0.1], [5.8, -0.8, 0.3], [6.7, 0, 0]]
       },
@@ -3512,8 +4278,23 @@ void main() {
           [9.8, () => work("found")],
           [12.3, () => work("ask")],
           [14.6, () => work("yes")],
-          [17, () => (work("ask"), tell("Onay isteme", "Rapor bütün ekibe gitsin mi?"))],
+          [17, () => (work("ask"), tell("Onay isteme", "Rapor bütün ekibe gitsin mi?"), yes.textContent = "Evet, gönder")],
           [18.8, () => work("no")]
+        ]
+      },
+      kapi: {
+        length: 21,
+        plan: [
+          [0, () => (set("waiting"), title("Ana ekran"))],
+          [0.7, () => void enter("atolye")],
+          [4.7, () => void leave()],
+          [6.4, () => void enter("spor")],
+          [9.6, () => (void enter("oyun"), title("Spor’dan doğrudan Oyunlar’a"))],
+          [12.4, () => void leave()],
+          [14.1, () => void enter("oyun")],
+          [17, () => void leave()],
+          [18.4, () => void enter("sohbet")],
+          [20, () => void leave()]
         ]
       },
       imza: {
@@ -3526,7 +4307,8 @@ void main() {
       }
     };
     const { plan, gaze = [], length } = FILMS[query.get("konu") ?? "hal"];
-    if (query.get("konu") === "imza") body.add("karanlik");
+    if (query.get("konu") === "imza") body2.add("karanlik");
+    body2.toggle("kapida", query.get("konu") === "kapi");
     const born = /* @__PURE__ */ new Map();
     const step = async (dt) => {
       while (plan[0] && plan[0][0] <= clock) plan.shift()[1]();
@@ -3537,8 +4319,9 @@ void main() {
       }
       velmor.level = edge.level = talking(clock);
       velmor.step(dt);
-      if (body.contains("masada") && edge.step(dt)) body.remove("masada");
+      if (body2.contains("masada") && edge.step(dt)) body2.remove("masada");
       clock += dt;
+      for (const wait of later.filter(([at]) => at <= clock)) later.splice(later.indexOf(wait), 1), wait[1]();
       await Promise.resolve();
       for (const a of document.getAnimations()) {
         if (!born.has(a)) born.set(a, clock);
@@ -3557,8 +4340,8 @@ void main() {
     document.documentElement.addEventListener("pointerleave", () => velmor.lookAway());
     addEventListener("keydown", (e) => {
       velmor.skip();
-      if (e.key === "h" || e.key === "H") body.toggle("sade");
-      if (e.key === "Escape" && document.body.dataset.yer === "oda") void leave();
+      if (e.key === "h" || e.key === "H") body2.toggle("sade");
+      if (e.key === "Escape" && document.body.dataset.yer !== "ana") void leave();
     });
     Object.assign(window, { velmor, edge, deneme: { mode, desk, feel, work, tone, ready: performance.now() - began, set, open, close, enter, leave } });
   }
