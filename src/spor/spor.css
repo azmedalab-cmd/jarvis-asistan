@@ -139,6 +139,7 @@ body:not([data-look="velmor"]) .sp-foot .says-eye { width: min(88px, 12vh); }
   --column: calc((100vw - 120px) * 5 / 11);
   --model: min(100vh - 72px - var(--foot), var(--column));
   display: block;
+  width: var(--model);
   left: calc(32px + (var(--column) - var(--model)) / 2);
   top: 72px;
 }

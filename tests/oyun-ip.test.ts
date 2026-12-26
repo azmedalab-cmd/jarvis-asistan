@@ -161,7 +161,12 @@ describe("oyunun sonu sayfada", () => {
       for (let t = 0; t < seconds; t += 1 / 60) guest?.({ line: () => {} } as never, 1 / 60);
       await Promise.resolve();
     };
-    return { page, race, held, felt, snap, run, drawn: () => !!guest };
+    const lines = () => {
+      const all: Line[] = [];
+      guest?.({ line: (...x: Line) => void all.push(x) } as never, 1 / 60);
+      return all;
+    };
+    return { page, race, held, felt, snap, run, lines, drawn: () => !!guest };
   }
   const text = (x: { page: { panel: Part } }) => x.page.panel.dataset.race;
 
@@ -178,10 +183,27 @@ describe("oyunun sonu sayfada", () => {
     await it.run(3);
     expect([text(it), it.felt, it.snap.mock.calls.length]).toEqual(["done", ["blink"], 0]);
   });
-  it("çizim durursa yazılar yine gelir ve göz açılır", async () => {
-    const it = start(433, 420);
-    await vi.advanceTimersByTimeAsync(3100);
-    expect([text(it), it.held.at(-1), it.snap.mock.calls.length]).toEqual(["done", false, 1]);
+  it("çizim durursa yazılar yine gelir, göz açılır, puan yerine oturur", async () => {
+    // Hiç çizilmeden ya da koşunun ortasında durur.
+    for (const after of [0, 0.4, 0.8]) {
+      const it = start(433, 420);
+      await it.run(after);
+      await vi.advanceTimersByTimeAsync(3100);
+      expect([text(it), it.held.at(-1), it.snap.mock.calls.length]).toEqual(["done", false, 1]);
+      for (const d of it.page.digits) expect(d.style.transform!.match(/-?[\d.]+/g)!.map(Number)).toEqual([0, 0, 0, 1, 1].map((x) => expect.closeTo(x, 1)));
+      expect(it.page.bar.style.visibility).toBe("");
+    }
+  });
+  it("Ayarlar gözü ödünç almışken pencerenin boyu değişirse yeniden ölçülür", async () => {
+    const it = start(404, 460);
+    const level = () => it.lines().map((l) => l[1]).sort((a, b) => a - b)[Math.floor(WIRES / 8)]!;
+    await it.run(3);
+    const before = level();
+    // Gözün kutusu yerindedir, içi boştur; pencere küçülünce yukarı çıkar.
+    it.page.eye.children = [];
+    Object.assign(it.page.eye, { offsetLeft: 603, offsetTop: 95, offsetWidth: 234, offsetHeight: 134 });
+    it.race.fit();
+    expect(before - level()).toBeCloseTo(60, 0);
   });
   it("az harekette hiçbir yazı beklemez", async () => {
     const it = start(433, 420, true);

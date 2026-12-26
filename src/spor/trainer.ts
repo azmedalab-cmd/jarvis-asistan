@@ -1,3 +1,4 @@
+import { FULL } from "./coach";
 import type { Segment } from "./exercises";
 import { add, sub, type ExerciseId, type Joints, type V } from "./figure";
 import { clamp, Ease, lerp, solve, type Body, type Rig } from "./human";
@@ -65,6 +66,8 @@ export class Trainer {
   private calm: boolean;
   private clock = 0;
   private stage: Cue["stage"] | "" = "";
+  /** Ara verildiğinde süren evre */
+  private held: Cue["stage"] | "" = "";
   private id: ExerciseId = "squat";
   private edge: Exclude<Place, "stand"> = "wide";
   private u = 0;
@@ -163,7 +166,9 @@ export class Trainer {
 
   private turnStage({ stage, id }: Cue): void {
     if (stage === this.stage) return;
-    if (stage === "rest") {
+    if (stage === "paused") this.held = this.stage;
+    // Dinlenirken verilen aradan dönünce kaldığı yerden dinlenir.
+    if (stage === "rest" && !(this.stage === "paused" && this.held === "rest")) {
       this.restFor = 0;
       this.turn = -1;
       this.tired = Math.max(this.tired, 0.85);
@@ -303,10 +308,10 @@ export class Trainer {
       this.phase = this.demo = this.led = 0;
       this.trail = [];
     }
+    // Kullanıcı başlayınca kendi hareketinden sıçramaz, sürdürürken yavaşça onunkine geçer. Arada başa döner.
+    const want = stage === "paused" ? 0 : lead;
     if (id === "plank") this.phase = (this.breath.x + 1) / 2;
     else {
-      // Kullanıcı başlayınca kendi hareketinden sıçramaz, sürdürürken yavaşça onunkine geçer. Arada başa döner.
-      const want = stage === "paused" ? 0 : lead;
       if (want !== null) this.lead = this.led ? this.lead + (clamp(want) - this.lead) * (1 - Math.exp(-dt / 0.09)) : clamp(want);
       this.led = clamp(this.led + (want === null ? -dt / 0.4 : dt / 0.55));
       this.demo = this.led < 1 ? this.demo + dt : 0;
@@ -314,10 +319,12 @@ export class Trainer {
       const own = at < 0 || this.between > 0 ? 0 : tempo(id, at % (3 * cycle(id) + 1.8));
       this.phase = lerp(own, this.lead, smooth(this.led));
     }
-    this.mark = id === "plank" ? (Math.sin(this.lungs) + 1) / 2 : this.phase;
+    // Kullanıcının damlası halkaya, antrenörün tekrarı tam saydığı yerde varır; model ise onunla birlikte iner.
+    this.mark = id === "plank" ? (Math.sin(this.lungs) + 1) / 2 : clamp(this.phase * lerp(1, 1 / FULL, smooth(this.led)));
     this.trail.push({ at: this.clock, v: this.phase });
     while (this.trail.length > 1 && this.trail[1]!.at < this.clock - 0.085) this.trail.shift();
-    this.won = this.phase > 0.94 && id !== "plank" ? Math.max(0, this.won) + dt : this.phase < 0.8 ? -1 : this.won < 0 ? -1 : this.won + dt;
+    const [deep, shallow] = want === null ? [this.phase > 0.94, this.phase < 0.8] : [want >= FULL, want < FULL - 0.15];
+    this.won = deep && id !== "plank" ? Math.max(0, this.won) + dt : shallow || this.won < 0 ? -1 : this.won + dt;
   }
 
   private rig(place: Place | null, live: Live): Rig {

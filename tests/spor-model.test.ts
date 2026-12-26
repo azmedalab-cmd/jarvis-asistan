@@ -108,6 +108,43 @@ describe("spor modeli", () => {
     expect([lights, trainer.gone]).toEqual([["home", "farewell"], true]);
   });
 
+  it("dinlenirken verilen aradan dönünce yeniden sevinmez; set ortasında bitirince sevinir", () => {
+    const gestures = (trainer: Trainer, secs: number, stage: Cue["stage"]) => {
+      const seen = new Set<string>();
+      live(trainer, secs, cue("squat", { stage }), () => seen.add((trainer as unknown as { gesture: string }).gesture));
+      return seen;
+    };
+    const start = () => {
+      const trainer = new Trainer();
+      trainer.appear();
+      live(trainer, 7, cue("squat"));
+      return trainer;
+    };
+    const resting = start();
+    expect(gestures(resting, 4.5, "rest")).toContain("joy");
+    gestures(resting, 1, "paused");
+    const after = gestures(resting, 3, "rest");
+    expect(after).not.toContain("joy");
+    const working = start();
+    gestures(working, 1, "paused");
+    expect(gestures(working, 3, "rest")).toContain("joy");
+  });
+  it("hedef halkası tam antrenörün saydığı derinlikte dolar", () => {
+    for (const [deepest, full] of [[0.74, false], [0.83, true], [1, true]] as const) {
+      const trainer = new Trainer();
+      trainer.appear();
+      live(trainer, 7, cue("squat"));
+      const look = trainer as unknown as { won: number; mark: number };
+      let [filled, reached] = [false, 0];
+      live(trainer, 6, (t) => cue("squat", { lead: Math.sin((t / 3) * Math.PI) ** 2 * deepest }), () => {
+        filled ||= look.won >= 0;
+        reached = Math.max(reached, look.mark);
+      });
+      expect([deepest, filled, reached > 0.97]).toEqual([deepest, full, full]);
+      expect(look.won).toBe(-1);
+    }
+  });
+
   it("az harekette doğmaz, durur; vedası beklenmez", () => {
     const trainer = new Trainer({ calm: true });
     const lights: string[] = [];

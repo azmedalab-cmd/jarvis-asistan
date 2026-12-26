@@ -107,6 +107,9 @@ export class Race {
   settle(): void {
     if (!this.moving) return;
     this.run.settle();
+    // Çizim durduysa sıradaki kare gelmez: rakamlar ve süre çubuğu onu beklemez.
+    this.page.bar.style.visibility = "";
+    this.show();
     this.redraw();
   }
   /** Pencerenin boyu değişti ya da yazılar kaydırıldı. */
@@ -205,7 +208,8 @@ export class Race {
 
 /** Yazılar yerindeyken ölçülür: rakamların, gözün ve ipin yeri. */
 function measure({ eye, title, digits }: Page, start: Start, tag: number): Track | undefined {
-  const [ball, head] = [boxOf(eye.firstElementChild as HTMLElement), boxOf(title)];
+  // Ayarlar açıkken göz oradadır; yerini kutusu söyler.
+  const [ball, head] = [boxOf((eye.firstElementChild ?? eye) as HTMLElement), boxOf(title)];
   const inks = digits.map(inkOf);
   if (!ball || !head || !inks.length || inks.includes(undefined)) return undefined;
   // Rakam tabanının ortasından büyür ve eğilir.

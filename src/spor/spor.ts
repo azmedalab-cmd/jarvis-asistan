@@ -105,6 +105,8 @@ export class Spor {
   private verdict?: Verdict | undefined;
   /** Kamera yoksa kullanıcı modelle birlikte yapar, setin bittiğini kendisi söyler. */
   private blind = false;
+  /** Kamera açılırken durur; o sırada gelen "kapalı" haberi kamera yok demek değildir. */
+  private opening: object | undefined;
   /** Kullanıcının seçtiği görünüm; seçmediyse kendisi nasıl duruyorsa model de öyle durur. */
   private chosen?: View | undefined;
   /** Hareketi gösteren kişi; seans boyunca birdir (`trainer.ts`). */
@@ -292,6 +294,7 @@ export class Spor {
 
   private start(tasks: Task[]): void {
     this.last = undefined;
+    this.blind = false;
     this.workout = new Workout(tasks.map((t) => ({ ...t })), this.deps.spor().rest, {
       set: (id, reps, clean) => {
         this.last = { id, reps, clean, judged: !this.blind };
@@ -433,7 +436,11 @@ export class Spor {
 
   private async openCamera(): Promise<void> {
     this.lock ??= navigator.wakeLock?.request("screen").catch(() => undefined);
+    const opening = (this.opening = {});
     const result = await this.deps.camera.openStage({ body: true }, (frame) => this.see(frame));
+    // Bu arada yeniden açıldıysa sonucu öbürü bildirir.
+    if (this.opening !== opening) return;
+    this.opening = undefined;
     // Beklerken menüye dönüldüyse ya da pencere gizlendiyse kamera açık kalmasın.
     if (this.closed || !this.workout || !this.shown) return this.stopCamera();
     this.blind = !result.ok;
@@ -455,7 +462,8 @@ export class Spor {
     this.reframe(() => (this.root.dataset.camera = stream ? "on" : state === "opening" ? "" : "off"));
     // Kamera sonradan takıldıysa kendiliğinden sayılmaya başlanır.
     if (state === "on") this.blind = false;
-    else if (state === "missing" || state === "off") this.blind = true;
+    // Ara verince kamera kendiliğinden kapanır; o set yine kameranın saydığı kadardır.
+    else if (state === "missing" || (state === "off" && !this.opening && !this.workout.paused)) this.blind = true;
     this.wake();
   }
 

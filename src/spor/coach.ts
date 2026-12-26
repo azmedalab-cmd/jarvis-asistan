@@ -65,7 +65,8 @@ const TIP_MS = 1200;
 /** Burnu bundan yukarıda olanın başı kadrajdan taşıyordur. */
 const HEAD_TOP = 0.05;
 const START = 0.2;
-const FULL = 0.8;
+/** Tekrar buraya kadar yapılınca tam sayılır. */
+export const FULL = 0.8;
 /** Bundan azı kıpırdanmadır, yarım tekrar değil. */
 const HALF = 0.4;
 const HALF_MS = 600;

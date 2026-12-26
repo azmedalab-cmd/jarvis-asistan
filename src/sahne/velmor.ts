@@ -563,6 +563,8 @@ export class Velmor {
       if (way.door === from && (pass.back || !pass.shown)) {
         pass.done();
         if (pass.back) Object.assign(pass, way);
+        // Bölüm kapanırken yeniden açıldı: yolun sonunda bu kez onun içeriği belirir.
+        else Object.assign(pass, { ready: way.ready, reveal: way.reveal });
         Object.assign(pass, { back: !pass.back, shown: false });
         return new Promise((done) => (pass.done = done));
       }
@@ -739,12 +741,15 @@ export class Velmor {
       this.stop();
       return this.options.onfail?.(error);
     }
+    // Adım sırasında yeni kare istenmiş olabilir (konuk çizim göze bakacağı yeri gösterir): saat yine bu kareden sürer,
+    // yoksa hareket geçen süreyle değil ekranın hızıyla akar.
+    this.last = time;
+    this.paired = false;
     const { tempo } = this;
     this.steady = tempo === "full";
     // Adım sırasında biri yeni kare istemiş ya da çizimi durdurmuş olabilir. Hareketsizken geçiş bitince, kapanışta ekran
     // kararınca bir daha çizilmez.
     if (this.raf || this.stopped || (rested && (this.calm || this.asleep))) return;
-    this.paired = false;
     if (tempo === "full") return void (this.raf = requestAnimationFrame(this.tick));
     this.napped = tempo === "still";
     this.paired = !!this.room && (tempo === "calm" || tempo === "still");
@@ -915,6 +920,7 @@ export class Velmor {
       this.pass = undefined;
       // Yarıda kesilmiş bir gidişten dönüldüyse göz köşesinde daha açılmamıştır.
       if (room && !room.hidden && !room.born) room.grow = 1 / WAKE;
+      this.bare(pass);
       return this.landed();
     }
     const held = plan?.hold !== undefined && pass.t >= plan.hold;
@@ -939,10 +945,8 @@ export class Velmor {
   private settleIn(pass: Pass): void {
     this.pass = undefined;
     const { door, to, spots, back, blind } = pass;
-    if (!back) {
-      this.room = door && { door, seat: to, goal: to, spots, born: blind ? 0 : 1, grow: 0, hidden: blind };
-      this.bare(pass);
-    }
+    if (!back) this.room = door && { door, seat: to, goal: to, spots, born: blind ? 0 : 1, grow: 0, hidden: blind };
+    this.bare(pass);
     this.reach(pass);
     this.landed();
   }
