@@ -214,7 +214,7 @@ describe("çok sayıda komut", () => {
   });
 
   it("ses tanıma ipucu mod adı içermez", () => {
-    expect(speechHints("Friday", "tr")).toMatch(/etkinleştir.*Friday,$/);
+    expect(speechHints("Friday", "tr")).toMatch(/^Friday, .*etkinleştir.*\.$/);
     expect(speechHints("Friday", "tr")).not.toContain("mod");
   });
 });

@@ -113,8 +113,23 @@ export function mend(text: string): string {
     .join(" ");
 }
 
-function soundsLike(heard: string, name: string): boolean {
+/** "Hey Velmor" çoğu kez tek söz duyulur: "Heybelmor", "Eyvelmor". */
+const GLUED = /^[htp]?e[iy](?=.{4})/;
+/**
+ * "Velmor"un yanlış duyulan hâlleri: Felmor, Belmor, Fermor, Velmar, Wellmore. Harf saymak burada yetmiyor: "Delmor", "Velimor"
+ * ve "evvel mor" da bir harf uzaktadır ama başka sözlerdir. Biçim, üç dilde yapay seslerle ölçülerek seçildi.
+ */
+const VELMOR = /^(?:[vfb](?:[ea][lr]m(?:[oau]+re?|or[td])|elmer)|selmor)$/;
+
+function soundsLike(heard: string, name: string, pieces = 1): boolean {
   if (heard === name) return true;
+  if (name === "velmor") {
+    const rest = heard.replace(GLUED, "");
+    // "Hey"in y'si adın ilk harfini yutabiliyor: "Heyelmor".
+    if (rest !== heard && rest === "elmor") return true;
+    // Ayrı iki söz ("ver mor") ancak "vel mor" ise addır.
+    return pieces > 1 && rest === heard ? /^[vf]elmor$/.test(rest) : VELMOR.test(rest);
+  }
   const allowed = name.length >= 9 ? 2 : name.length >= 5 ? 1 : 0;
   return distance(heard, name) <= allowed;
 }
@@ -154,7 +169,7 @@ function afterName(text: string, name: string): string | null {
     for (const size of sizes) {
       if (size < 1 || i + size > tokens.length) continue;
       const heard = phonetic(tokens.slice(i, i + size).join(""));
-      if (soundsLike(heard, target)) {
+      if (soundsLike(heard, target, size)) {
         const after = tokens
           .slice(i + size)
           .join(" ")

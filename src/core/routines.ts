@@ -76,6 +76,8 @@ function matchJoined(spoken: string[], routines: Routine[]): Routine | undefined
 /**
  * Ses tanımaya verilen ipucu. Mod adları bilerek yok: denemede model, listede olmayan
  * "film modunu" listedeki "oyun modunu" diye duyup yanlış modu çalıştırdı.
+ * Ad bitmiş bir cümlede geçer. İpucu "… Velmor," diye bitince Whisper adı çoktan yazdığını sanıp sözün başındaki adı atlıyordu:
+ * "Velmor, wie spät ist es?" → "wie spät ist es?".
  */
 export function speechHints(assistantName: string, lang: Lang): string {
   const verbs = {
@@ -83,7 +85,8 @@ export function speechHints(assistantName: string, lang: Lang): string {
     de: "Öffne, schließe, starte, aktiviere, erinnere mich, Lautstärke auf",
     en: "Open, close, start, activate, remind me, set volume to",
   }[lang];
-  return `${verbs}. ${assistantName},`;
+  const open = { tr: "Spotify'ı aç", de: "öffne Spotify", en: "open Spotify" }[lang];
+  return `${assistantName}, ${open}. ${verbs}.`;
 }
 
 export function findRoutine(name: string, routines: Routine[]): Routine | undefined {

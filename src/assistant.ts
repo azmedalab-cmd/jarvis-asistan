@@ -10,11 +10,11 @@ import { isReminder, ringing } from "./core/reminders";
 import { deedText } from "./core/diary";
 import { arrange, resolveScreen } from "./core/screens";
 import { isQuestion } from "./core/facts";
-import { alike, withoutMisheardName } from "./core/sound";
+import { alike, hintsAtName, nameHeard, withoutMisheardName } from "./core/sound";
 import { startMode } from "./core/session";
 import { manyWishes } from "./core/split";
 import { LANG_PROFILES, type Store } from "./core/store";
-import { SentenceSplitter, afterWakeWord, fold, isNoise, mend, plainly, withoutName } from "./core/text";
+import { SentenceSplitter, afterWakeWord, fold, isNoise, mend, namesOf, plainly, withoutName } from "./core/text";
 import { tidyHeard } from "./core/hear";
 import { newTalk, YES } from "./core/talk";
 import type { ToolContext } from "./core/tools";
@@ -389,12 +389,20 @@ export class Assistant {
     return true;
   }
 
+  /** Adı andıran ama tutmayan söz ("Vermez müziği kapat"): aynı sese adı bekleyerek bir daha bakılır. Bunu yalnızca Türkçe model yapabilir. */
+  private async nameAgain(text: string, again: Again): Promise<string | null> {
+    const { lang, assistantName } = this.store.state.settings;
+    if (lang !== "tr" || !hintsAtName(text, assistantName)) return null;
+    const found = nameHeard(await again(namesOf(assistantName)).catch(() => []), assistantName);
+    return found === null ? null : afterWakeWord(found, assistantName);
+  }
+
   private async heard(raw: string, again: Again, who?: Who): Promise<void> {
     const text = raw.trim();
     const s = this.store.state.settings;
     if (this.lesson) return void (text && this.lesson(text, (await who?.(true).catch(() => null)) ?? null));
     if (isNoise(text) || this.speaker.audible) return;
-    const command = afterWakeWord(text, s.assistantName);
+    let command = afterWakeWord(text, s.assistantName);
     if (this.busy) {
       if (STOP_WORDS.has(fold(command ?? text))) this.interrupt(true);
       // Meşgulken söylenen kaybolmaz: iş bitince son söz cevaplanır. Ad bekleniyorsa yalnızca Velmor'a söylenen.
@@ -405,7 +413,10 @@ export class Assistant {
       }
       return;
     }
-    if (command === null && this.phase() !== "hearing") return;
+    if (command === null && this.phase() !== "hearing") {
+      command = await this.nameAgain(text, again);
+      if (command === null || this.busy || this.speaker.audible) return;
+    }
     if (await this.stranger(who)) return;
     // Zaten dinlerken tek başına söylenen "Şerbis" de addır; adını beklerken bu kadar gevşek davranılmaz.
     const called = command === null && !/\s/.test(text) && alike(text, s.assistantName) >= NAME_LIKE;

@@ -103,6 +103,15 @@ describe("yeni ad", () => {
     expect(withoutMisheardName("Velnur yarın hava nasıl", "Velmor")).toBe("yarın hava nasıl");
   });
 
+  it("yanlış duyulan ad da uyandırır; ses tanımanın gerçekten yazdıkları", () => {
+    for (const name of ["Vermor", "Fermor", "Belmor", "Velmar", "Velmour", "Felmer", "Selmor", "Heybelmor", "Heyelmor", "Heyvelmor", "Eyvelmor", "Heyvel mor", "Teybel Mor"]) expect(afterWakeWord(`${name}, saat kaç`, "Velmor"), name).toBe("saat kaç");
+  });
+
+  it("“mor” geçen ve ada benzeyen sözler uyandırmaz", () => {
+    for (const said of ["Delmor diye bir şehir var mı", "Velimor kazağını giymiş", "Evvel mor çiçekler vardı", "Hellmor diye bir şey duymadım", "Bana ver mor olanı", "Bir el mor boya sürelim", "Formu doldur", "Selma dün geldi", "Vermeer war ein Maler", "Elmer is hunting", "Walmart is closed today", "Farmer Joe lost his cow", "Er will mehr Geld haben", "Vielmehr wollte ich dich sehen", "Fehlt mir noch etwas"])
+      expect(afterWakeWord(said, "Velmor"), said).toBeNull();
+  });
+
   it("görünüş ve ses sözünde ad atılmaz, öbürlerinde atılır", () => {
     for (const cut of [afterWakeWord, withoutName]) {
       expect(cut("Jarvis görünümüne geç", "Velmor")).toBe("Jarvis görünümüne geç");
