@@ -1329,8 +1329,6 @@ export class Camera {
     }
     const fist = actionOf(this.deps.settings(), "fist");
     this.hands.fists = fist !== "";
-    // Konuşurken açık el her zaman "sus" demektir.
-    this.hands.palms = this.practice || this.deps.speaking() || actionOf(this.deps.settings(), "palm") !== "";
     const { state, event } = this.hands.update({
       hands,
       aspect: s.aspect,

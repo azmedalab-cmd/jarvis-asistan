@@ -11,7 +11,7 @@ export type Gesture = HandGesture | FaceGesture;
 
 /** `usual`: kullanıcı değiştirmediyse yapılan iş */
 export const HAND_GESTURES: { id: HandGesture; name: string; how: string; usual: string }[] = translated([
-  { id: "palm", name: "Açık eli tutmak", how: "bir saniye, kıpırdatmadan", usual: "play_pause" },
+  { id: "palm", name: "Açık eli tutmak", how: "avucunuz kameraya dönük, bir saniye kıpırdatmadan", usual: "play_pause" },
   { id: "fist", name: "Açık eli yumruk yapmak", how: "eliniz havada dursun; yeniden açınca sürer", usual: "pause" },
   { id: "swipe_right", name: "Açık eli sağa savurmak", how: "en kolayı sol elinizle; sağ elinizi önce yavaşça sola alın", usual: "next" },
   { id: "swipe_left", name: "Açık eli sola savurmak", how: "en kolayı sağ elinizle; sol elinizi önce yavaşça sağa alın", usual: "previous" },
