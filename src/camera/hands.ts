@@ -440,8 +440,6 @@ export class Hands {
   private fist = new Fist();
   /** Yumruğa bir iş bağlı mı? Değilse açık el, yumruktan sonra da eskisi gibi çalışır. */
   fists = true;
-  /** Açık ele bir iş bağlı mı? Değilse uzun duran el komut vermez ve sonra yumruk olabilir. */
-  palms = true;
 
   /** Yalnızca tek ele bakmak yeter mi? İki elle yakınlaştırırken yetmez. */
   get solo(): boolean {
@@ -714,7 +712,7 @@ export class Hands {
       }
       case "palm":
         // Masada ya da kucakta dinlenen el görüntünün altındadır (gerçek elde 0,82; bilerek tutulan el 0,63'ü geçmez).
-        if (!this.palms || this.spent || this.fist.held || this.fist.reopened || at.y > 0.76 || stood < PALM_MS) return null;
+        if (this.spent || this.fist.held || this.fist.reopened || at.y > 0.76 || stood < PALM_MS) return null;
         this.spent = true;
         // Komutunu veren el o anda kapanıyorsa ikinci komutu vermesin.
         this.fist.reset();
