@@ -18,7 +18,8 @@ import { locale, t, translated } from "../i18n";
 export type CameraState = "off" | "opening" | "missing" | "on";
 
 /** Windows yardımcısına giden istek; `key` bir tuş ya da kısayolun adıdır (electron/devices.ts, KEYS). */
-type HandAsk = Omit<HandEvent, "key" | "gesture" | "repeat"> & { key?: string };
+/** `near`: el imleci yönetiyor, ok yerine daire görünsün (0-1: parmaklar yaklaştıkça daralır); yoksa ok hemen geri gelir. */
+type HandAsk = Omit<HandEvent, "key" | "gesture" | "repeat"> & { key?: string; near?: number };
 
 export interface CameraDeps {
   settings(): Settings;
@@ -1210,11 +1211,13 @@ export class Camera {
       blocked: this.deskKnown ? this.desk.map((d) => d.box) : DESK_GUESS,
       ...(this.faceBox && { face: this.faceBox }),
     });
+    const left = state === "none" && this.handState !== "none";
     this.handState = state;
     clearTimeout(this.stuck);
     if (this.hands.dragging) this.stuck = setTimeout(() => this.release(), STUCK_MS);
     if (event) await this.perform(event);
-    else if (hands.length && performance.now() - this.quietAt > 150) await this.ask({});
+    // İnen elin ardından bir kez daha sorulur ki ok beklemeden geri gelsin.
+    else if (left || (hands.length && performance.now() - this.quietAt > 150)) await this.ask({});
   }
 
   /** Atölye'ye elleri verir. Windows'a hiçbir şey gitmez; yalnızca farenin ve klavyenin boş olup olmadığı sorulur. */
@@ -1289,8 +1292,11 @@ export class Camera {
   private async ask(event: HandAsk): Promise<void> {
     const screen = this.deps.screen(this.deps.settings().handScreen);
     // Denerken Windows'a hareket gitmez; yalnızca farenin boş olup olmadığı sorulur, basılı düğme bırakılır.
-    const move = (this.practice || this.studio || this.stage) && event.button !== "up" ? {} : event;
-    this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }) }).catch(() => 0);
+    const inside = this.practice || this.studio || this.stage;
+    const move = inside && event.button !== "up" ? {} : event;
+    const { handControl, handCursor } = this.deps.settings();
+    const near = !inside && handControl && handCursor ? this.hands.near : undefined;
+    this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }), ...(near !== undefined && { near }) }).catch(() => 0);
     this.quietAt = performance.now();
     const { studio, stage } = this;
     const busy = this.quiet < REST_MS;

@@ -29,8 +29,10 @@ export class Agent {
   private nextId = 1;
   private waiting = new Map<number, { resolve(v: any): void; reject(e: Error): void }>();
 
-  /** `event`: yardımcının sorulmadan gönderdiği haber (Pilot'ta iki kez Esc). */
-  constructor(private script: string, private event?: (name: string) => void) {}
+  private ending = false;
+
+  /** `event`: yardımcının sorulmadan gönderdiği haber (Pilot'ta iki kez Esc). `gone`: yardımcı beklenmedik biçimde kapandı. */
+  constructor(private script: string, private event?: (name: string) => void, private gone?: () => void) {}
 
   private start(): ChildProcessWithoutNullStreams {
     const child = spawn(
@@ -51,7 +53,10 @@ export class Agent {
       }
     });
     const died = () => {
-      if (this.child === child) this.child = undefined;
+      if (this.child === child) {
+        this.child = undefined;
+        if (!this.ending) this.gone?.();
+      }
       for (const w of this.waiting.values()) w.reject(new Error(t("Windows yardımcısı kapandı.")));
       this.waiting.clear();
     };
@@ -80,11 +85,13 @@ export class Agent {
   }
 
   stop(): void {
+    this.ending = true;
     this.child?.kill();
   }
 
   /** Öldürmek yerine girişini kapatır; yardımcı kendi işini toparlayıp çıkar. */
   finish(): void {
+    this.ending = true;
     this.child?.stdin.end();
   }
 }

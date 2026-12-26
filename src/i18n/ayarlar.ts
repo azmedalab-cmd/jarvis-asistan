@@ -186,6 +186,8 @@ export default {
   "Kendiliğinden seç (önce takılı kamera)": ["Automatisch wählen (zuerst die angesteckte)", "Choose automatically (plugged-in camera first)"],
   "Elimle yönet": ["Mit der Hand steuern", "Control with my hand"],
   "Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar.": ["Solange Ihre Hand an Tastatur oder Maus ist, geschieht nichts; es beginnt 1,5 Sekunden, nachdem Sie beide losgelassen haben.", "Does nothing while your hand is on the keyboard or mouse; starts 1.5 seconds after you let go of both."],
+  "Elim yönetirken imleç küçük bir daire olsun": ["Kleiner Kreis statt Mauszeiger, wenn meine Hand steuert", "Small circle instead of the pointer while my hand is in control"],
+  "Tıklanan yer dairenin ortasıdır. Fareye dokununca ya da elinizi indirince ok geri gelir.": ["Geklickt wird in der Mitte des Kreises. Der Pfeil kommt zurück, sobald Sie die Maus berühren oder die Hand senken.", "It clicks at the centre of the circle. The arrow returns when you touch the mouse or lower your hand."],
   "Elim hangi ekranı yönetsin": ["Welchen Bildschirm die Hand steuert", "Which screen my hand controls"],
   "Windows'un ana ekranı": ["Hauptbildschirm von Windows", "The Windows main screen"],
   "İmleç ve ses": ["Zeiger und Lautstärke", "Pointer and volume"],

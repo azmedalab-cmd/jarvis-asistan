@@ -97,6 +97,8 @@ export interface Settings {
   cameraDevice: string;
   /** Kameraya yapılan el hareketleri imleci ve müziği yönetsin mi. */
   handControl: boolean;
+  /** Kameradaki el imleci yönetirken ok yerine küçük daire görünsün mü (`electron/devices.ps1`, `Ring`). */
+  handCursor: boolean;
   /** El hangi ekranın imlecini yönetsin ("2"); boşsa ana ekran. */
   handScreen: string;
   /** Kullanıcının değiştirdiği hareketler: hareket → iş (`src/camera/gestures.ts`). */

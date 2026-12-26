@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
   outputDevice: "",
   cameraDevice: "",
   handControl: true,
+  handCursor: true,
   handScreen: "",
   gestures: {},
   awayAction: "",

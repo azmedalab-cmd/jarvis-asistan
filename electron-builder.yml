@@ -12,6 +12,7 @@ files:
 asarUnpack:
   - dist-electron/agent.ps1
   - dist-electron/devices.ps1
+  - dist-electron/cursor.ps1
   - dist-electron/pilot.ps1
 electronLanguages: [tr, de, en-US]
 win:

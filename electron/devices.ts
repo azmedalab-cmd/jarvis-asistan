@@ -26,6 +26,8 @@ export interface HandMove {
   zoom?: number;
   /** KEYS içindeki ad */
   key?: string;
+  /** İmleç, ok yerine küçük daire olsun: 0 parmaklar açık, 1 birleşik. Yoksa ok geri gelir. */
+  near?: number;
 }
 
 /** Gerçek fare ya da klavye kullanıldıktan sonra elin beklediği süre */
@@ -57,6 +59,8 @@ export class DeviceActions {
   /** Parlaklık istekleri sırayla uygulanır; ekranlar yavaş cevap verir. */
   private turn: Promise<unknown> = Promise.resolve();
   private holding?: ReturnType<typeof setInterval>;
+  /** Elin dairesi görünüyor olabilir */
+  private ring = false;
 
   constructor(
     private agent: Agent,
@@ -87,6 +91,7 @@ export class DeviceActions {
     const inside = (n: unknown): n is number => typeof n === "number" && n >= 0 && n <= 1;
     const at = inside(m.x) && inside(m.y) ? this.point(m.screen, m.x, m.y) : null;
     const wheel = typeof m.wheel === "number" && Number.isFinite(m.wheel) ? Math.round(Math.max(-600, Math.min(600, m.wheel))) : 0;
+    this.ring = inside(m.near);
     return this.agent.call<number>({
       cmd: "pointer",
       rest: HANDS_REST_MS,
@@ -95,7 +100,14 @@ export class DeviceActions {
       ...(wheel && { wheel }),
       ...((m.zoom === 1 || m.zoom === -1) && { zoom: m.zoom }),
       ...(m.key && Object.hasOwn(KEYS, m.key) && { vk: KEYS[m.key] }),
+      ...(inside(m.near) && { near: m.near }),
     });
+  }
+
+  /** Yardımcı, daire görünürken kapandı. Oku asıl `cursor.ps1` geri getirir; o da kapatılmışsa burası. */
+  recover(): void {
+    if (this.ring) void this.agent.call({ cmd: "arrow" }).catch(() => {});
+    this.ring = false;
   }
 
   private async outputs(): Promise<SoundOutput[]> {
