@@ -564,10 +564,11 @@ export class OrbFace {
     // Küçükken az ve kalın lif: çoğu birbirine karışıp bulanırdı.
     const random = seeded(4051);
     const many = Math.round(mix(70, 420, smooth(k)));
+    const tint = (alpha: number) => Math.round(alpha * 255).toString(16).padStart(2, "0");
     for (let i = 0; i < many; i++) {
       const a = random() * TAU;
       const [from, to] = [34 + random() * 42, r * (0.7 + random() * 0.27)];
-      g.strokeStyle = random() < 0.52 ? `rgba(${fibre.dark},${(0.12 + random() * 0.32) * fibre.power * 1.3})` : `rgba(${fibre.light},${(0.1 + random() * 0.4) * fibre.power * 1.3})`;
+      g.strokeStyle = random() < 0.52 ? `${fibre.dark}${tint(0.05 + random() * 0.13)}` : `${fibre.light}${tint(0.04 + random() * 0.17)}`;
       g.lineWidth = (0.6 + random() * 1.3) * mix(2.6, 1, smooth(k));
       g.beginPath();
       g.moveTo(Math.cos(a) * from, Math.sin(a) * from);

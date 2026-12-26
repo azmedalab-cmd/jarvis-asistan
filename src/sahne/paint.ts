@@ -1,79 +1,60 @@
-import { EYE } from "./eye";
 import { mix } from "./look";
 
-const TAU = Math.PI * 2;
 /** Resimler hep aynı çıksın diye tohumlu sayı üretici */
 export const seeded = (seed: number) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
 
-function board(w: number, h: number, scale: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** Haritanın boyu: irisin çevresi 4K ekranda da bu kadar piksel değildir. */
+const [LONG, HIGH] = [2048, 128];
+/**
+ * İrisin lifleri ve göz akının ince ışınları, açılmış hâlde: eni açı, boyu gözbebeğinin kenarından (üst) irisin kenarına.
+ * Kırmızı aydınlık lifler, yeşil aralarındaki derinlik, mavi göz akının ışınları. Renk ve ışık gölgelendiricidedir
+ * (`shaders.ts`); harita böylece küçük kalır, büyük ekranda da keskindir.
+ */
+export function strands(): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = Math.round(w * scale);
-  c.height = Math.round(h * scale);
+  [c.width, c.height] = [LONG, HIGH];
   // Ekran kartında çizilirse tarayıcı bunun için ~270 MB ayırıp bırakmıyor; bir kez çizilen resim işlemcide çizilir.
   const g = c.getContext("2d", { willReadFrequently: true })!;
-  g.scale(scale, scale);
-  return [c, g];
-}
-
-const { iris: IRIS, white: WHITE } = EYE;
-
-// Göz akı, iris ve yansıma birer kez çizilir; ölçü ve renkleri `eye.ts` içindedir.
-
-/** Göz akı, 800x460; gözbebeğinin ortası (360, 230) */
-export function sclera(): HTMLCanvasElement {
-  const [c, g] = board(800, 460, 1.5);
-  const random = seeded(77);
-  const w = g.createRadialGradient(360, 230, IRIS.r * 0.8, 360, 230, 330);
-  for (const [at, color] of WHITE.stops) w.addColorStop(at, color);
-  g.fillStyle = w;
-  g.fillRect(0, 0, 800, 460);
-  for (let i = 0; i < 150; i++) {
-    const a = random() * TAU;
-    const r1 = IRIS.r * (1.04 + random() * 0.1);
-    const r2 = r1 + 30 + random() * 130;
-    g.strokeStyle = `rgba(185,164,245,${(0.05 + random() * 0.13) * WHITE.rays})`;
-    g.lineWidth = 0.8 + random();
-    g.beginPath();
-    g.moveTo(360 + Math.cos(a) * r1, 230 + Math.sin(a) * r1);
-    g.lineTo(360 + Math.cos(a) * r2, 230 + Math.sin(a) * r2);
-    g.stroke();
-  }
-  return c;
-}
-
-/** İris, 300x300; gözbebeği ve dış halka gölgelendiricide */
-export function iris(): HTMLCanvasElement {
-  const [c, g] = board(300, 300, 2.4);
+  g.fillRect(0, 0, LONG, HIGH);
+  g.globalCompositeOperation = "lighter";
   const random = seeded(4051);
-  const shade = g.createRadialGradient(150, 150, 0, 150, 150, IRIS.r);
-  for (const [at, color] of IRIS.stops) shade.addColorStop(at, color);
-  g.fillStyle = shade;
-  g.fillRect(0, 0, 300, 300);
-  const { dark, light, power } = IRIS.fibre;
-  for (let i = 0; i < 620; i++) {
-    const a = random() * TAU;
-    const bend = a + (random() - 0.5) * 0.09;
-    const r1 = 34 + random() * 42;
-    const r2 = IRIS.r * (0.7 + random() * 0.29);
-    g.strokeStyle = random() < 0.52 ? `rgba(${dark},${(0.12 + random() * 0.32) * power})` : `rgba(${light},${(0.1 + random() * 0.4) * power})`;
-    g.lineWidth = 0.6 + random() * 1.3;
+  const between = (a: number, b: number) => mix(a, b, random());
+  /** Ortası kalın, iki ucu sivri lif; haritanın kenarını geçerse öbür yandan da çizilir. */
+  const strand = (color: string, alpha: number, x: number, y0: number, y1: number, lean: number, wide: number) => {
+    g.fillStyle = color;
+    g.globalAlpha = alpha;
+    const [top, low, half] = [y0 * HIGH, y1 * HIGH, ((y0 + y1) / 2) * HIGH];
+    for (const at of [x, x < LONG / 2 ? x + LONG : x - LONG]) {
+      g.beginPath();
+      g.moveTo(at, top);
+      g.quadraticCurveTo(at + lean * 0.3 - wide, half, at + lean, low);
+      g.quadraticCurveTo(at + lean * 0.3 + wide, half, at, top);
+      g.fill();
+    }
+  };
+  const [light, deep, ray] = ["#ff0000", "#00ff00", "#0000ff"];
+  // Derindeki geniş aralıklar, sonra üstteki ince lifler
+  for (let i = 0; i < 74; i++) strand(deep, between(0.22, 0.5), ((i + random() * 0.8) / 74) * LONG, between(0.38, 0.5), between(0.72, 0.98), between(-9, 9), between(7, 15));
+  for (let i = 0; i < 300; i++) strand(deep, between(0.16, 0.42), random() * LONG, between(-0.4, 0.42), between(0.5, 1.05), between(-7, 7), between(1.6, 3.6));
+  for (let i = 0; i < 420; i++) strand(light, between(0.14, 0.46), random() * LONG, between(-0.5, -0.05), between(0.26, 0.5), between(-4, 4), between(1.4, 3.2));
+  for (let i = 0; i < 560; i++) strand(light, between(0.12, 0.44), random() * LONG, between(0.28, 0.5), between(0.74, 1.08), between(-10, 10), between(1.8, 4.6));
+  // Liflerin düğümlendiği ince çelenk
+  const knots = Array.from({ length: 58 }, (_, i) => ({ x: ((i + random() * 0.7) / 58) * LONG, y: between(0.34, 0.47) * HIGH }));
+  g.lineCap = "round";
+  for (const [color, alpha, wide, down] of [[deep, 0.2, 8, 7], [light, 0.13, 7, 0], [light, 0.1, 3, 0]] as const) {
+    g.strokeStyle = color;
+    g.globalAlpha = alpha;
+    g.lineWidth = wide;
     g.beginPath();
-    g.moveTo(150 + Math.cos(a) * r1, 150 + Math.sin(a) * r1);
-    g.quadraticCurveTo(150 + (Math.cos(bend) * (r1 + r2)) / 2, 150 + (Math.sin(bend) * (r1 + r2)) / 2, 150 + Math.cos(a) * r2, 150 + Math.sin(a) * r2);
+    for (const at of [-LONG, 0, LONG]) knots.forEach(({ x, y }, i) => {
+      const next = knots[(i + 1) % knots.length]!;
+      const to = next.x + (i === knots.length - 1 ? LONG : 0);
+      g.moveTo(at + x, y + down);
+      g.quadraticCurveTo(at + (x + to) / 2, Math.max(y, next.y) + down + 11, at + to, next.y + down);
+    });
     g.stroke();
   }
-  return c;
-}
-
-/** Gözdeki ışık yansıması, 300x300 */
-export function glint(): HTMLCanvasElement {
-  const [c, g] = board(300, 300, 1.7);
-  for (const { x, y, rx, ry, turn, alpha } of EYE.glints) {
-    g.fillStyle = `rgba(255,255,255,${alpha})`;
-    g.beginPath();
-    g.ellipse(150 + x, 150 + y, rx, ry, turn, 0, TAU);
-    g.fill();
-  }
+  for (let i = 0; i < 190; i++) strand(ray, between(0.15, 0.6), random() * LONG, between(-0.05, 0.15), between(0.4, 1.1), between(-7, 7), between(2.4, 8));
   return c;
 }
 

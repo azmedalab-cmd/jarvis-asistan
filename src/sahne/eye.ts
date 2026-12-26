@@ -33,14 +33,14 @@ export const EYE = {
     upper: [[0, "#8A62F0"], [0.45, "#E4DBFF"], [1, "#A684FF"]],
     lower: [[0, "#CDBEFC"]],
   },
-  /** Göz akı: irisin kenarından dışarı renkler ve ince ışınların gücü */
-  white: { stops: [[0, "#9A78F2"], [0.45, "#7048D6"], [1, "#3D2292"]], rays: 0.6 },
+  /** Göz akı: irisin kenarından dışarı renkler, ince ışınların rengi ve gücü */
+  white: { stops: [[0, "#9A78F2"], [0.45, "#7048D6"], [1, "#3D2292"]], ray: "#B9A4F5", rays: 0.07 },
   iris: {
     r: 128,
     /** İrisin çevresindeki koyu halka */
     rim: { wide: 9, color: "#3B1C7E" },
     stops: [[0.42, "#FFF3CF"], [0.62, "#FFD27A"], [0.84, "#EBA648"], [1, "#A55F36"]],
-    fibre: { dark: "154,83,32", light: "255,236,180", power: 0.32 },
+    fibre: { dark: "#9A5320", light: "#FFECB4", deep: 0.5, power: 0.5 },
   },
   pupil: { r: 82, soft: 11, color: "#140A2C" },
   /** Işık yansımaları: yer, yarıçaplar, dönüklük, saydamlık */
@@ -49,7 +49,7 @@ export const EYE = {
     { x: 36, y: 38, rx: 11, ry: 11, turn: 0, alpha: 0.85 },
   ],
   /** Üst kapağın göze düşen gölgesi */
-  shade: { color: "#1A0B40", alpha: 0.38, high: 120 },
+  shade: { color: "#5A4070", alpha: 0.5, high: 120 },
   /** Yanağın kızarması; yalnızca mahcupken */
   blush: "#FF6F9C",
 } as const;
@@ -58,3 +58,6 @@ export type Stops = readonly (readonly [number, string])[];
 export const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 /** Gölgelendiriciye yazılacak renk */
 export const glslOf = (hex: string): string => `vec3(${rgbOf(hex).map((x) => x.toFixed(4)).join(", ")})`;
+/** Renk duraklarının gölgelendiricideki karşılığı; `at` yerin adıdır. */
+export const rampOf = (stops: Stops, at: string): string =>
+  stops.slice(1).reduce((made, [to, hex], i) => `mix(${made}, ${glslOf(hex)}, clamp((${at} - ${stops[i]![0].toFixed(4)}) / ${(to - stops[i]![0]).toFixed(4)}, 0.0, 1.0))`, glslOf(stops[0]![1]));

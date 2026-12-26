@@ -233,6 +233,8 @@ export class Velmor {
   private guest_: ((wire: Wire, dt: number) => boolean) | undefined;
   private hosting = false;
   private deep = 1;
+  /** Kutup ışığının o anki rengi; gözün camında yansır. */
+  private lamp: readonly number[] = PLAIN.light;
   /** Bekleme hâlinde geçen süre (sn) */
   private idle = 0;
   /** Işıkların akışı: 1 olağan, 0 göz bölümde dinlenirken */
@@ -1064,7 +1066,7 @@ export class Velmor {
 
     // Az harekette renk yayılmaz, olduğu yerde değişir.
     const [from, next] = [rgb(tint.from.light), rgb(tint.to.light)];
-    const flat = from.map((x, i) => mix(x, next[i]!, turn));
+    const flat = (this.lamp = from.map((x, i) => mix(x, next[i]!, turn)));
     const power = mix(tint.from.power, tint.to.power, turn);
     scene.back(place, {
       uEye: [scene.eye.x / w, scene.eye.y / h],
@@ -1156,6 +1158,7 @@ export class Velmor {
         uVoice: now.voice,
         uTime: this.clock,
         uBlush: now.shy,
+        uLight: this.lamp,
         uSpark: this.dust.spark,
         uShine: s.shine * (1 - shown),
         uFill: s.fill,

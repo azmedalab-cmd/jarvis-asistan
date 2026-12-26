@@ -1,7 +1,7 @@
 import { DUST_FLOATS } from "./dust";
 import { program, type Program, type Values } from "./gl";
 import { BALL_FLOATS, BALL_STRIP } from "./lids";
-import { glint, iris, noise, sclera } from "./paint";
+import { noise, strands } from "./paint";
 import * as glsl from "./shaders";
 import { STRIP, THREAD_FLOATS } from "./thread";
 import { WIRE_FLOATS, WIRES, type Wire } from "./wire";
@@ -53,7 +53,7 @@ export class Scene {
     this.ready = false;
     this.kicked = null;
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const paint = [() => null, noise, sclera, iris, glint];
+    const paint = [() => null, noise, strands];
     this.textures = paint.map(() => gl.createTexture()!);
     this.chores = paint.map((make, i) => () => {
       const image = make();
@@ -63,9 +63,9 @@ export class Scene {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, image instanceof HTMLCanvasElement);
       if (image instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
       else if (image) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      const wrap = image instanceof Uint8Array ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      // Lifler çepeçevre döner; dikey yönde kenarları vardır.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, image ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, image instanceof Uint8Array ? gl.REPEAT : gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, i > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
       if (i > 1) gl.generateMipmap(gl.TEXTURE_2D);
@@ -82,8 +82,8 @@ export class Scene {
     this.programs = {
       sky: make(glsl.FULL, glsl.SKY, { uNoise: 1 }),
       back: make(glsl.FULL, glsl.BACK, { uSky: 0, uNoise: 1 }),
-      ball: make(glsl.BALL_VERTEX, glsl.BALL, { uWhite: 2, uIris: 3, uGlint: 4 }),
-      ring: make(glsl.RING_VERTEX, glsl.RING, { uIris: 3 }),
+      ball: make(glsl.BALL_VERTEX, glsl.BALL, { uNoise: 1, uStrands: 2 }),
+      ring: make(glsl.RING_VERTEX, glsl.RING, { uStrands: 2 }),
       thread: make(glsl.THREAD_VERTEX, glsl.THREAD, {}),
       wire: make(glsl.WIRE_VERTEX, glsl.WIRE, {}),
       dust: make(glsl.DUST_VERTEX, glsl.DUST, {}),
