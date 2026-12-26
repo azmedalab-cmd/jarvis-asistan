@@ -118,7 +118,7 @@ const retryAt = new Map<string, number>();
 /** Seçilen sesin dosyası yoksa ve inmiyorsa (internet yok) elde olan sesle konuşulur; dosya gelince seçilen sese dönülür. */
 async function nearest(voice: string): Promise<{ voice: string; style: StyleTensors }> {
   if (styles.has(voice) || Date.now() >= (retryAt.get(voice) ?? 0)) {
-    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("geç")), WAIT_MS));
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), WAIT_MS));
     try {
       return { voice, style: await Promise.race([style(voice), late]) };
     } catch {
