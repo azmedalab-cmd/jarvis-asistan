@@ -60,7 +60,7 @@ export default {
   "Açık eli tutmak": ["Offene Hand halten", "Hold an open hand"],
   "Açık eli yumruk yapmak": ["Offene Hand zur Faust schließen", "Close an open hand into a fist"],
   "eliniz havada dursun; yeniden açınca sürer": ["Hand dabei oben halten; beim Öffnen geht es weiter", "keep your hand up; opening it again resumes"],
-  "bir saniye, kıpırdatmadan": ["eine Sekunde lang, ohne zu wackeln", "for one second, without moving"],
+  "avucunuz kameraya dönük, bir saniye kıpırdatmadan": ["Handfläche zur Kamera, eine Sekunde lang ruhig halten", "palm facing the camera, held still for one second"],
   "Açık eli sağa savurmak": ["Offene Hand nach rechts wischen", "Swipe an open hand right"],
   "en kolayı sol elinizle; sağ elinizi önce yavaşça sola alın": ["am leichtesten mit der linken Hand; die rechte führen Sie zuerst langsam nach links", "easiest with your left hand; bring your right hand slowly to the left first"],
   "Açık eli sola savurmak": ["Offene Hand nach links wischen", "Swipe an open hand left"],

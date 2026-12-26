@@ -7,7 +7,7 @@
  * Eller her kamera karesinde yenilenir: parmakları ve kesin yeri model okur (45-70 ms sonra), arada elin tamamı `flow.ts`
  * ile taşınır. Hızlı vuruşta modelin gözden kaçırdığı el de böyle izlenir.
  */
-import { bendsOf, between, cross, JOINTS, long, sub } from "./bones";
+import { bendsOf, between, facingOf, JOINTS, sub } from "./bones";
 import { flat, gripOf, type Grip, type Point } from "./hands";
 import { Trail, type Gray, type Shot } from "./flow";
 import { distance, middle, palmOf, sizeOf } from "./studio";
@@ -250,8 +250,7 @@ export const angleAt = (a: Point, b: Point, c: Point): number => between(sub(a, 
  * sağında, serçeninki solundadır; tersi dönünce yer değiştirirler. Sol elde tam tersidir.
  */
 export function turnOf(hand: Point[], side: Side): number {
-  const normal = cross(sub(hand[5]!, hand[0]!), sub(hand[17]!, hand[0]!));
-  const toCamera = normal.z / (long(normal) || 1);
+  const toCamera = facingOf(hand);
   return side === "right" ? -toCamera : toCamera;
 }
 

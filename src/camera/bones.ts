@@ -8,6 +8,12 @@ export const long = (a: Point) => Math.hypot(a.x, a.y, a.z);
 /** İki doğrunun arası (derece); aynı yöne bakıyorlarsa 0 */
 export const between = (a: Point, b: Point) => (Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (long(a) * long(b) || 1)))) * 180) / Math.PI;
 
+/** El düzleminin kameraya dönüklüğü: 0 yandan; ucu (1 ya da -1) tam karşıdan, işareti elin hangi yüzünün göründüğünü söyler. */
+export function facingOf(hand: Point[]): number {
+  const normal = cross(sub(hand[5]!, hand[0]!), sub(hand[17]!, hand[0]!));
+  return normal.z / (long(normal) || 1);
+}
+
 /** Parmağın eklemleri: kökünden ucuna */
 export const JOINTS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
 /** Eklemlerdeki bükülmelerin toplamı (derece): düz parmakta ilki, yumrukta ikincisi */

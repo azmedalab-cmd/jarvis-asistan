@@ -413,6 +413,24 @@ describe("el kontrolü", () => {
     q.play(80, (i) => [hand(0.5 + Math.sin(i / 3) * 0.06, 0.5, PALM)]);
     expect(q.of("gesture")).toEqual([]);
   });
+  it("yana dönük açık el komut sayılmaz; avuç kameraya dönünce sayılır", () => {
+    const turned = (degrees: number) => {
+      const h = hand(0.5, 0.45, PALM);
+      const a = (degrees * Math.PI) / 180;
+      return h.map((p) => ({ x: h[0]!.x + (p.x - h[0]!.x) * Math.cos(a), y: p.y, z: (p.x - h[0]!.x) * Math.sin(a) }));
+    };
+    const hold = (degrees: number) => {
+      const p = player();
+      p.play(60, () => [turned(degrees)]);
+      expect(p.states).toContain("palm");
+      return p;
+    };
+    expect([0, 25, -25].map((d) => hold(d).of("gesture"))).toEqual([["palm"], ["palm"], ["palm"]]);
+    expect([45, -50].map((d) => hold(d).of("gesture"))).toEqual([[], []]);
+    const p = hold(50);
+    p.play(30, () => [turned(10)]);
+    expect(p.of("gesture")).toEqual(["palm"]);
+  });
   it.each([
     ["swipe_right", (i: number) => [0.7 - Math.min(i, 7) * 0.05, 0.5]],
     ["swipe_left", (i: number) => [0.3 + Math.min(i, 7) * 0.05, 0.5]],

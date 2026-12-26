@@ -2,7 +2,7 @@
  * Kameradaki eli imleç, tıklama, kaydırma ve komut hareketlerine çevirir. Görüntüyle işi yoktur;
  * yalnızca elin 21 noktasını alır (MediaPipe sırası: 0 bilek, 5 işaret kökü, 8 işaret ucu ...).
  */
-import { bendsOf } from "./bones";
+import { bendsOf, facingOf } from "./bones";
 import { Fist } from "./fist";
 
 export interface Point {
@@ -91,6 +91,11 @@ const REACH = { left: 0.24, right: 0.76, top: 0.315, bottom: 0.815 };
 const HOLD_MS = 550;
 /** Savurmadan önce biraz duran el müziği durdurmasın. */
 const PALM_MS = 1100;
+/**
+ * Açık elin komut sayılması için kameraya dönüklüğü. Gerçek elde bir saniyenin ortalaması bilerek tutulurken en az 0,83,
+ * konuşurken en çok 0,77'dir.
+ */
+const TOWARD = 0.8;
 const REPEAT_MS = 180;
 /** Duran el bundan çok uzaklaşınca durması baştan sayılır. */
 const ROAM = 0.06;
@@ -421,6 +426,8 @@ export class Hands {
   /** Avucun son yeri ve hızı (saniyede görüntü boyu) */
   private spot?: Trace;
   private rush = 0;
+  /** Elin kameraya dönüklüğü, son yarım saniyenin ortalaması */
+  private toward = 0;
 
   private wheel = 0;
   private repeatAt = 0;
@@ -508,6 +515,8 @@ export class Hands {
     }
     const palm = hand[9]!;
     if (!this.since && palm.y > LIFT.y && f.at - this.usedAt > LIFT.ms) return { event: null, state: "busy" };
+    const facing = Math.abs(facingOf(hand.map((p) => flat(p, f.aspect))));
+    this.toward = this.since ? this.toward + (facing - this.toward) * (1 - Math.exp(-dt / 0.4)) : facing;
     if (!this.since) this.since = f.at;
     this.seenAt = this.usedAt = f.at;
     this.last = { x: palm.x, y: palm.y };
@@ -712,7 +721,7 @@ export class Hands {
       }
       case "palm":
         // Masada ya da kucakta dinlenen el görüntünün altındadır (gerçek elde 0,82; bilerek tutulan el 0,63'ü geçmez).
-        if (this.spent || this.fist.held || this.fist.reopened || at.y > 0.76 || stood < PALM_MS) return null;
+        if (this.spent || this.fist.held || this.fist.reopened || at.y > 0.76 || stood < PALM_MS || this.toward < TOWARD) return null;
         this.spent = true;
         // Komutunu veren el o anda kapanıyorsa ikinci komutu vermesin.
         this.fist.reset();
