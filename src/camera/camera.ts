@@ -4,6 +4,7 @@ import type { ActionResult, Settings } from "../core/types";
 import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
 import { shrink } from "./flow";
+import { Focus, type FocusNews } from "./focus";
 import { Gaze, type GazePoint, type HeadSeen } from "./gaze";
 import type { LitHand } from "./light";
 import { Hands, REST_MS, type Box, type HandEvent, type HandState, type Point } from "./hands";
@@ -58,6 +59,9 @@ const USUAL = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { idea
 /** Kağıt okunurken kamera büyük kareye geçince ışığı yeniden ayarlanır; en net kare bu sürede aranır. */
 const PAPER_LOOK_MS = 1300;
 const PAPER_WAIT_MS = 5000;
+/** Odak süresinde yüze ve farenin kullanılıp kullanılmadığına en geç bu aralıkla bakılır. */
+const FOCUS_FACE_MS = 2500;
+const FOCUS_USED_MS = 3000;
 const LEAVE_MS = 20_000;
 const SCAN_FRAMES = 3;
 /** Klavye ve farenin yeri bu aralıkla yeniden aranır (yalnızca el görünürken); yeri değişmiyorsa seyrek. */
@@ -268,6 +272,7 @@ export class Camera {
     return () => this.listeners.delete(fn);
   }
   private changed(): void {
+    if (this.state !== "on") this.refocus(performance.now());
     this.listeners.forEach((fn) => fn());
   }
 
@@ -313,6 +318,35 @@ export class Camera {
   onPosture(fn: (p: Posture | null) => void): () => void {
     this.postures.add(fn);
     return () => this.postures.delete(fn);
+  }
+
+  /**
+   * Odak süresi için: ekrana mı, masasına mı, telefona mı bakıyor, masada mı (`focus.ts`)? Hâl değişince çağrılır, emin
+   * olunmayan "unknown" gelir. Kamerayı açmaz; kamera kapalıyken, oyunda, Atölye'de ve ortak ekranlarda "unknown" kalır.
+   * Dinleyen yokken hiçbir şeye bakılmaz, hiçbir şey kaydedilmez. Geri dönen işlev dinlemeyi bitirir.
+   */
+  onFocus(fn: (news: FocusNews) => void): () => void {
+    if (!this.focus) {
+      this.focus = new Focus(performance.now());
+      this.unseat = this.onPresence(() => {});
+    }
+    this.focused.add(fn);
+    return () => {
+      if (!this.focused.delete(fn) || this.focused.size) return;
+      this.unseat?.();
+      this.focus = this.unseat = undefined;
+    };
+  }
+  private focus?: Focus | undefined;
+  private unseat?: (() => void) | undefined;
+  private focused = new Set<(news: FocusNews) => void>();
+  private refocus(now: number): void {
+    const { focus } = this;
+    if (!focus) return;
+    const blind = this.state !== "on" || !!this.stage || !!this.studio || this.pace === "game";
+    if (!blind && now - this.quietAt > FOCUS_USED_MS) void this.ask({});
+    const news = focus.update(now, this.here, blind);
+    if (news) this.focused.forEach((fn) => fn(news));
   }
 
   /** Şimdiki duruş: dik oturuşu örnek almak için ~1 saniye sık bakılır, ortancası döner. Bakılamıyorsa ya da kişi görünmüyorsa `null`. */
@@ -977,14 +1011,15 @@ export class Camera {
       // İmleç gezerken araya giren yüz okuması eli bekletir ve imleci takar.
       const pointing = this.studio !== undefined || (near && this.hands.solo && this.hands.pause(now) === 0);
       const awake = this.visible || this.seat.here === false;
-      const wait = this.question(now) || now < this.faceUntil ? 80 : this.presence.away ? 6000 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 * this.slow : pointing ? 4000 : near || (stirred && !awake) ? 1500 : now - this.trailAt < TRAIL_LOST_MS ? (stirred ? 2500 : 5000) : stirred ? 700 : 3000;
+      const usual = this.question(now) || now < this.faceUntil ? 80 : this.presence.away ? 6000 : FACE_GESTURES.some((g) => actionOf(this.deps.settings(), g.id)) ? 220 * this.slow : pointing ? 4000 : near || (stirred && !awake) ? 1500 : now - this.trailAt < TRAIL_LOST_MS ? (stirred ? 2500 : 5000) : stirred ? 700 : 3000;
+      const wait = this.focus && !this.presence.away ? Math.min(usual, pointing ? 4000 : FOCUS_FACE_MS) : usual;
       if (now - this.faceAt < wait) return [];
       this.faceAt = now;
       return ["face"];
     }
 
     const lost = this.seats.size > 0 && this.quiet >= REST_MS && this.seat.doubtful(now);
-    if (!this.scan && !lost) {
+    if (!this.scan && !lost && !this.focus?.wants(now)) {
       // İlk bakış, el kalkmadan yapılır; ilk hareket onu beklemesin.
       if (!this.steering || this.studio || (!near && this.deskKnown) || now - this.deskAt < (this.desk.length > 1 ? DESK_SURE_MS : DESK_MS)) return [];
     }
@@ -1137,6 +1172,7 @@ export class Camera {
     }
     if (s.face !== undefined) {
       this.read(s.face, s.at);
+      this.focus?.face(s.face && { yaw: s.face.yaw, pitch: s.face.pitch, eyes: ((s.face.shapes.eyeLookDownLeft ?? 0) + (s.face.shapes.eyeLookDownRight ?? 0)) / 2 }, s.at);
       if (s.face && !this.stage) {
         const { box } = s.face;
         const now = performance.now();
@@ -1147,6 +1183,7 @@ export class Camera {
       }
     }
     if (s.things) {
+      this.focus?.things(s.things, s.at);
       if (this.scan) {
         const { of, frames, hands } = this.scan;
         if (of !== "held" || hands) frames.push({ things: s.things, hands: hands ?? [] });
@@ -1167,6 +1204,7 @@ export class Camera {
     if (this.stage) this.present(this.stage, s);
     // Elindekini gösteren kişi o sırada bilgisayarı yönetmiyordur.
     else if (s.hands && (this.studio || this.scan?.of !== "held")) await this.follow(s.hands, s);
+    this.refocus(performance.now());
     if (this.text !== before) this.changed();
   }
 
@@ -1377,8 +1415,10 @@ export class Camera {
     const move = inside && event.button !== "up" ? {} : event;
     const { handControl, handCursor } = this.deps.settings();
     const near = !inside && handControl && handCursor ? this.hands.near : undefined;
-    this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }), ...(near !== undefined && { near }) }).catch(() => 0);
+    let known = true;
+    this.quiet = await this.deps.hand({ ...move, ...(screen && { screen }), ...(near !== undefined && { near }) }).catch(() => ((known = false), 0));
     this.quietAt = performance.now();
+    if (known) this.focus?.used(this.quietAt - this.quiet);
     const { studio, stage } = this;
     const busy = this.quiet < REST_MS;
     if (stage?.wants.hands && stage.busy !== busy) {
