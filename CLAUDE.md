@@ -69,7 +69,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - `npm run typecheck`: tip kontrolü
 - `npm run dev`: tarayıcıda önizleme (telefon sürümü gibi davranır)
 - `npm start`: masaüstü uygulamasını derleyip açar
-- `npm run dist`: Windows kurulum dosyası, `release/` içine
+- `npm run dist`: Windows kurulum dosyası, `release/` içine; sonunda paketi denetler (`scripts/check-package.mjs`: boş dosya, eksik yardımcı, yarım kurulum)
 
 ## Bozulmaması gerekenler
 
