@@ -3,6 +3,7 @@ import { add, sub, type ExerciseId, type Joints, type V } from "./figure";
 import { clamp, Ease, lerp, solve, type Body, type Rig } from "./human";
 import { drawBody, flatten, type View } from "./human-draw";
 import { ground, hoop, lightBody, mend, split, way, type Hoop, type P, type Way } from "./human-light";
+import type { Brush } from "./pen";
 import { cycle, EDGES, FROM, GESTURES, HELD, LAID, lifts, PLACE, pose, tempo, type Gesture, type Live, type Place } from "./moves";
 
 /**
@@ -377,7 +378,7 @@ export class Trainer {
     return { at: [0, lerp(0.004, TOP, rise), 0], r: lerp(lerp(0.34, 0.3, rise), 0.028, home), flat: 1 - 0.8 * home, cool: 0, alpha: 1 };
   }
 
-  draw(g: CanvasRenderingContext2D, size: number): void {
+  draw(g: Brush, size: number): void {
     g.clearRect(0, 0, size, size);
     const { body, wear } = this;
     if (this.gone || !body) return;
@@ -407,9 +408,10 @@ export class Trainer {
     }
     if (ring && ring.flat >= 0.5) hoop(g, view, ring, "front");
     mend(g, body, view, this.fix.segments, { drawn: smooth(this.fix.drawn), alpha: this.fix.alpha, clock: this.clock });
+    g.flush?.();
   }
 
-  private flesh(g: CanvasRenderingContext2D, view: View): void {
+  private flesh(g: Brush, view: View): void {
     const { body, clock } = this;
     const blink = this.calm ? 0 : Math.sin(Math.PI * part(clock, this.blinkAt, this.blinkAt + 0.13));
     drawBody(g, body!, view, { bars: this.bars(), blink, smile: this.smile.x, strain: this.effort.x, puff: this.calm || this.smile.x > 0.65 ? 0 : clamp(-this.breath.x * lerp(0, 1.2, clamp(this.tired * 1.4))) });

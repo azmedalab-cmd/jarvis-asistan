@@ -4,12 +4,13 @@ import { add, mix, type V } from "./figure";
 import { dress } from "./dress";
 import { clamp, lerp, type Body } from "./human";
 import { flatten, type View } from "./human-draw";
+import type { Brush } from "./pen";
 
 /**
  * Modelin çevresinde ışıktan olan her şey: üstünde durduğu halka, kendisinden doğduğu ışık beden, tempo ipliği ve
  * doğrusunu gösteren iplik. İplik iki çizgidir: altında geniş ve saydam ışıması, üstünde ince çekirdeği.
  */
-type G = CanvasRenderingContext2D;
+type G = Brush;
 export type P = readonly [x: number, y: number];
 
 /** Doğrusunu gösterir; uygulamadaki `GOOD` ile aynıdır. */
@@ -149,6 +150,7 @@ export function split(g: G, view: View, y: number, below: boolean): void {
   const { size, scale } = view;
   const { at: [cx, cy] } = flatten(view)([0, y, 0]);
   const [rx, ry] = [0.26 * scale, 0.26 * TILT * scale];
+  if (g.split) return g.split(cx, cy, rx, ry, below);
   g.beginPath();
   g.moveTo(0, cy);
   g.lineTo(cx - rx, cy);

@@ -12,6 +12,7 @@ import type { P } from "./human-light";
 import { amountText, blocks, Menu } from "./menu";
 import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
 import { Flight } from "./spark";
+import { brushOf } from "./pen-gl";
 import { Trainer } from "./trainer";
 import { lowerFirst, t } from "../i18n";
 import { boxOf } from "../home-scene";
@@ -96,7 +97,7 @@ export class Spor {
   private pauseButton = h("button", { type: "button", className: "ghost" });
   private skipButton = h("button", { type: "button" });
   private g = this.canvas.getContext("2d")!;
-  private mg = this.modelCanvas.getContext("2d")!;
+  private mg = brushOf(this.modelCanvas);
 
   private menuPages: Menu;
   private workout?: Workout | undefined;
@@ -205,7 +206,7 @@ export class Spor {
     this.stopCamera();
     this.deps.watch();
     delete document.body.dataset.spor;
-    vanish(this.root);
+    vanish(this.root, () => this.mg.dispose?.());
     void this.deps.glass(false);
     this.deps.closed();
   }

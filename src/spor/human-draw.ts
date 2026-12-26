@@ -1,12 +1,13 @@
 import { add, mix, sub, turned, type V } from "./figure";
 import { dress, type Tone } from "./dress";
 import { clamp, dot, lerp, unit, type Body, type Frame } from "./human";
+import type { Brush } from "./pen";
 
 /**
  * Bedeni çizer. Her parça ayrı boyanır ve uzaktan yakına sıralanır; gölgeli kenara ince bir ışık vurur, böylece model
  * Velmor'un kutup ışığının içinde durur. Giysinin rengi `dress.ts` içindedir. Bulanıklık yoktur: her karede pahalıdır.
  */
-type G = CanvasRenderingContext2D;
+type G = Brush;
 type P = readonly [x: number, y: number];
 
 const SKIN: Tone = ["#f3c8aa", "#e0a783", "#b9795c"];
@@ -134,6 +135,7 @@ export function drawBody(g: G, b: Body, view: View, extra: Extra = {}): void {
     g.strokeStyle = `rgb(9 4 22 / ${much})`;
     g.lineWidth = 0.02 * scale;
     g.lineJoin = "round";
+    g.lineCap = "butt";
     g.stroke();
   };
   const rim = (points: readonly P[], much: number) => {
