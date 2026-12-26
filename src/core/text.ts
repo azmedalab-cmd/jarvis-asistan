@@ -113,7 +113,7 @@ const GLUED = /^[htp]?e[iy](?=.{4})/;
  * "Velmor"un yanlış duyulan hâlleri: Felmor, Belmor, Fermor, Velmar, Wellmore. Harf saymak burada yetmiyor: "Delmor", "Velimor"
  * ve "evvel mor" da bir harf uzaktadır ama başka sözlerdir. Biçim, üç dilde yapay seslerle ölçülerek seçildi.
  */
-const VELMOR = /^[vfb][ea][lr]m(?:[oau]+re?|or[td])$/;
+const VELMOR = /^(?:[vfb](?:[ea][lr]m(?:[oau]+re?|or[td])|elmer)|selmor)$/;
 
 function soundsLike(heard: string, name: string, pieces = 1): boolean {
   if (heard === name) return true;
