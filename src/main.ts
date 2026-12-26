@@ -25,7 +25,9 @@ import { Aurora } from "./aurora";
 import { handView } from "./camera/hand-view";
 import { mirror } from "./camera/picture";
 import { edgeAllowed, EdgeLight } from "./edge";
-import { MODE_COLORS, openModeLight, rgbOf } from "./core/mode-color";
+import { HomeScene } from "./home-scene";
+import { PLAIN } from "./sahne/velmor";
+import { openModeLight, openModeTheme, type Rgb } from "./core/mode-color";
 import { setupMotion } from "./motion";
 import { Orb } from "./orb";
 import { platform } from "./platform";
@@ -88,6 +90,11 @@ function sourcesOf(reply: Reply): HTMLElement | null {
 // ---- Durum ----
 
 const aurora = new Aurora();
+/** Ana ekranın canlı sahnesi. O varken kutup ışığı ve eski göz çizimi durur, yokken onlar sürer. */
+const home = new HomeScene(() => ({ ...reactorState(), visible: windowVisible, able: !!window.jarvis && s().look === "velmor", working: document.body.dataset.pilot === "on", theme: openModeTheme(store.state) }), (on) => {
+  aurora.show(s().look === "velmor" && !on);
+  if (!on) reactor.wake();
+});
 
 /** Masaüstünde yüzen küre. Mikrofon açılamazsa ana pencere gelir ki nedeni okunsun. */
 const floating = window.jarvis && new Orb(window.jarvis, async () => {
@@ -96,9 +103,9 @@ const floating = window.jarvis && new Orb(window.jarvis, async () => {
   if (!answering && assistant.phase() === "off") await platform.show();
 }, () => ({ skin: s(), level: assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, camera: seeing() }));
 /** Açık modun rengi; mod yoksa seçilen görünüşünki (Velmor'da mor) */
-const edgeColor = (): string => {
-  const mode = openModeLight(store.state) ?? (s().look === "velmor" ? MODE_COLORS.purple : null);
-  return mode ? rgbOf(mode) : colorOf(s()) || "#6fd8f7";
+const edgeColor = (): Rgb => {
+  const plain = s().look === "velmor" ? PLAIN.dust! : ((colorOf(s()).match(/\d+/g) ?? [111, 216, 247]).map(Number) as unknown as Rgb);
+  return openModeLight(store.state)?.light ?? plain;
 };
 /** Başka program öndeyken Velmor konuşunca ekranın kenarları ışır. */
 const edge = window.jarvis && new EdgeLight(window.jarvis, () => ({
@@ -110,6 +117,7 @@ const edge = window.jarvis && new EdgeLight(window.jarvis, () => ({
 addEventListener("blur", () => edge?.update());
 /** Kamera şu an görüntü alıyor mu? */
 const seeing = () => !!assistant.camera?.stream;
+home.watching = seeing;
 let busyNote = "";
 function showPhase(phase: Phase): void {
   const name = s().assistantName;
@@ -128,11 +136,12 @@ function showPhase(phase: Phase): void {
   mic.textContent = assistant.isListening ? t("Mikrofon açık") : t("Mikrofon kapalı");
   floating?.tell(phase);
   edge?.tell(phase);
+  home.update();
 }
 
 function showSettings(): void {
   applySkin(s());
-  aurora.show(s().look === "velmor");
+  aurora.show(s().look === "velmor" && !home.on);
   $("name").textContent = s().assistantName;
   document.title = s().assistantName;
   voice.setAttribute("aria-pressed", String(s().speakReplies));
@@ -191,6 +200,7 @@ const assistant: Assistant = new Assistant(store, platform, {
   },
   error: (text, kind) => {
     reactor.alert();
+    home.regret();
     (atolye ?? oyun ?? spor)?.tell(text);
     tell("error", text);
     if (kind === "auth") append(message("info", t("Anahtarı Ayarlar, Serbest sohbet bölümünden değiştirebilir ya da silebilirsiniz. Silerseniz Velmor ücretsiz komutlarla çalışır.")));
@@ -243,7 +253,10 @@ if (window.jarvis) {
     silence: () => assistant.interrupt(),
     question: () => assistant.question,
     answer: (yes) => void assistant.submit(yes ? "evet" : "hayır"),
-    away: (gone) => desk.presence(!gone),
+    away: (gone) => {
+      desk.presence(!gone);
+      home.presence(!gone);
+    },
     mirror: (on) => glass.show(on),
   });
   assistant.camera.onChange(() => {
@@ -319,7 +332,7 @@ let atolye: Atolye | undefined;
 const atolyeButton = $<HTMLButtonElement>("atolye-open");
 atolyeButton.hidden = !window.jarvis;
 async function openAtolye(): Promise<Atolye> {
-  const [{ Atolye }] = await Promise.all([import("./atolye/atolye"), assistant.loadScreens()]);
+  const [{ Atolye }] = await home.through(Promise.all([import("./atolye/atolye"), assistant.loadScreens()]));
   spor?.close();
   oyun?.close();
   return (atolye ??= new Atolye({
@@ -348,7 +361,7 @@ let oyun: Oyun | undefined;
 const oyunButton = $<HTMLButtonElement>("oyun-open");
 oyunButton.hidden = !window.jarvis;
 async function openOyun(): Promise<Oyun> {
-  const { Oyun } = await import("./oyun/oyun");
+  const { Oyun } = await home.through(import("./oyun/oyun"));
   // Kamerayı aynı anda tek ekran kullanır.
   atolye?.close();
   spor?.close();
@@ -360,7 +373,10 @@ async function openOyun(): Promise<Oyun> {
       quiet: () => assistant.speaker.audible || assistant.userTalking,
     },
     records: () => store.state.games,
-    setRecord: (id, record) => store.setGame(id, record),
+    setRecord: (id, record) => {
+      if (record.best > (store.state.games[id]?.best ?? 0)) home.cheer();
+      store.setGame(id, record);
+    },
     glass: window.jarvis!.glass,
     closed: () => {
       oyun = undefined;
@@ -377,7 +393,7 @@ let spor: Spor | undefined;
 const sporButton = $<HTMLButtonElement>("spor-open");
 sporButton.hidden = !window.jarvis;
 async function openSpor(): Promise<Spor> {
-  const { Spor } = await import("./spor/spor");
+  const { Spor } = await home.through(import("./spor/spor"));
   atolye?.close();
   oyun?.close();
   return (spor ??= new Spor({
@@ -548,8 +564,10 @@ window.jarvis?.onVisible((on) => {
   atolye?.visible(on);
   oyun?.visible(on);
   spor?.visible(on);
+  home.update();
   if (on) reactor.wake();
 });
+window.jarvis?.onClosing(() => home.close());
 window.jarvis?.onTalk(() => void talk());
 
 pendingLink.addEventListener("link", (e) => {
@@ -571,6 +589,8 @@ async function refreshSetup(): Promise<void> {
     setupCard = undefined;
     return;
   }
+  // İlk açılış imzası bitmeden kurulum kartı gelmez.
+  await home.opened;
   const hasKey = await platform.hasKey();
   const web = platform.kind === "web";
   const voiceOk = s().ttsEngine === "system" || assistant.speaker.jarvisReady;
@@ -647,7 +667,7 @@ function reactorState(): ReactorState {
     // Kullanıcı yeni geldiyse göz bir an parlar.
     level: Math.max(assistant.speaker.active ? assistant.speaker.level() : assistant.micLevel, (gaze?.spark ?? 0) * 0.7),
     gaze,
-    hidden: !windowVisible || !eyeShown,
+    hidden: !windowVisible || !eyeShown || home.on,
     light: !!document.body.dataset.pace && document.body.dataset.pace !== "full",
     skin: s(),
     working: document.body.dataset.pilot === "on" || (!moment.hidden && moment.dataset.state === "start"),
@@ -660,12 +680,13 @@ new ResizeObserver(([orb]) => {
   eyeShown = orb!.contentRect.width > 0;
   if (eyeShown) reactor.wake();
 }).observe($("orb"));
-showSettings();
 for (const e of store.state.log) append(message(e.who, e.text));
 showTalk(localStorage.getItem(TALK_KEY) === "1", false);
+showSettings();
 
 async function boot(): Promise<void> {
-  await refreshSetup();
+  // Beklenmez: kurulum kartı açılış imzasını bekler, mikrofon ve komutlar beklemez.
+  void refreshSetup();
   void assistant.loadApps();
   // Cihaz yardımcısı ilk çağrıda birkaç saniyede hazırlanır; ilk komut beklemesin diye açılışta uyandırılır.
   if (platform.kind === "desktop") void platform.setup().then((setup) => store.state.modesAdded || store.addModes(setupModes(setup, newId))).catch(console.error);
