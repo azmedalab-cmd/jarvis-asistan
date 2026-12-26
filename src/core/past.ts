@@ -24,6 +24,20 @@ interface Prefs {
   months: string[];
   /** Bu ana kadar olan kayıtlar alındı */
   seen: number;
+  /** Kaç gün saklanır; 0 süresizdir */
+  days: number;
+  /** "Yeni konuşma"dan önceki son sözlerin anı: sonrası, araya sessizlik girmese de ayrı konuşmadır */
+  cuts: number[];
+}
+
+/** Bir konuşma. Ayrıca yazılmaz, sözlerden çıkarılır: sözü silinen konuşmanın başlığı bir yerde kalmaz. */
+export interface TalkRecord {
+  /** İlk sözün anı; silerken ve açarken kullanılır */
+  id: number;
+  title: string;
+  from: number;
+  to: number;
+  lines: readonly Line[];
 }
 
 const KEY = "velmor.past";
@@ -34,6 +48,11 @@ const PAUSE = HOUR / 2;
 /** Bütün geçmiş en çok bu kadar harftir (tarayıcı deposunun sınırı ~5 milyon); dolunca en eski ay düşer. */
 const ROOM = 1_500_000;
 const LONGEST = 400;
+const TITLE = 60;
+const CUTS = 300;
+/** En uzun saklama süresi (gün) */
+const DAYS_MOST = 3650;
+const cleanDays = (n: unknown) => (Number.isInteger(n) && (n as number) > 0 ? Math.min(n as number, DAYS_MOST) : 0);
 
 const by = <T>(lang: Lang, tr: T, de: T, en: T): T => ({ tr, de, en })[lang];
 
@@ -58,6 +77,8 @@ export class Past {
   private kept: Line[] = [];
   /** Kullanıcı bir şey sildikçe artar; yapay zekâ konuşmayı baştan başlatır, sileni hatırlamasın. */
   erased = 0;
+  /** Süresi dolanlara en son ne zaman bakıldı */
+  private swept = 0;
 
   constructor(private store: Store, private shelf: Shelf) {
     let raw: Partial<Prefs> = {};
@@ -66,12 +87,19 @@ export class Past {
     } catch {
       // Bozuk ayar: baştan başlanır, aylar okunabildiği kadar okunur.
     }
-    const months = Array.isArray(raw.months) ? raw.months.filter((m) => /^\d{4}-\d\d$/.test(m)) : [];
-    this.prefs = { on: raw.on !== false, share: raw.share === true, months: [...new Set(months)].sort(), seen: Number(raw.seen) || 0 };
+    // Ayar okunamasa da aylar yerindedir: son on yıla bakılır, yoksa yeni söz eskilerin üstüne yazılırdı.
+    const now = new Date();
+    const months = Array.isArray(raw.months) ? raw.months.filter((m) => /^\d{4}-\d\d$/.test(m))
+      : Array.from({ length: 121 }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1 - i, 1)).toISOString().slice(0, 7)).filter((m) => shelf.getItem(`${KEY}.${m}`));
+    this.prefs = { on: raw.on !== false, share: raw.share === true, months: [...new Set(months)].sort(), seen: Number(raw.seen) || 0, days: cleanDays(raw.days), cuts: Array.isArray(raw.cuts) ? raw.cuts.filter(Number.isFinite).slice(-CUTS) : [] };
     for (const m of this.prefs.months) this.kept.push(...this.read(m));
     this.kept.sort((a, b) => a.at - b.at);
     this.follow();
-    store.onChange(() => this.follow());
+    this.sweep();
+    store.onChange(() => {
+      this.follow();
+      if (Date.now() - this.swept > HOUR) this.sweep();
+    });
   }
 
   get on(): boolean {
@@ -80,13 +108,45 @@ export class Past {
   get share(): boolean {
     return this.prefs.share;
   }
+  /** Kaç gün saklanır; 0 süresizdir */
+  get days(): number {
+    return this.prefs.days;
+  }
   get lines(): readonly Line[] {
     return this.kept;
   }
 
-  set(patch: { on?: boolean; share?: boolean }): void {
-    this.prefs = { ...this.prefs, ...patch };
+  /** Konuşmalar, en yenisi önce. `words` verilirse yalnızca bu sözlerin geçtikleri. */
+  talks(lang: Lang, words = ""): TalkRecord[] {
+    const keys = fold(words).split(" ").filter(Boolean);
+    return talksOf(this.kept, this.prefs.cuts)
+      .filter((lines) => !keys.length || keys.every((k) => lines.some((x) => fold(x.text).includes(k))))
+      .map((lines) => ({ id: lines[0]!.at, title: titleOf(lines, lang), from: lines[0]!.at, to: lines.at(-1)!.at, lines }))
+      .reverse();
+  }
+
+  /** Bir konuşmayı bütün sözleriyle siler; uzun hafıza da aynı kaydı okuduğu için oradan da silinir. */
+  dropTalk(id: number): number {
+    const lines = new Set<string>(talksOf(this.kept, this.prefs.cuts).find((x) => x[0]!.at === id)?.map((x) => `${x.at} ${x.who} ${x.text}`));
+    return lines.size ? this.drop((x) => lines.has(`${x.at} ${x.who} ${x.text}`)) : 0;
+  }
+
+  /** Bu saklama süresi seçilirse hemen silinecek sözlerin sayısı; seçmeden önce sormak için */
+  expiring(days: number, now = Date.now()): number {
+    const most = cleanDays(days);
+    return most ? this.kept.filter((x) => x.at < now - most * DAY).length : 0;
+  }
+
+  /** Süresi dolan sözleri siler. */
+  sweep(now = Date.now()): void {
+    this.swept = Date.now();
+    if (this.prefs.days) this.drop((x) => x.at < now - this.prefs.days * DAY);
+  }
+
+  set(patch: { on?: boolean; share?: boolean; days?: number }): void {
+    this.prefs = { ...this.prefs, ...patch, days: patch.days === undefined ? this.prefs.days : cleanDays(patch.days) };
     this.savePrefs();
+    if (patch.days !== undefined) this.sweep();
   }
 
   private read(month: string): Line[] {
@@ -123,19 +183,27 @@ export class Past {
   /** Sohbet kaydına yeni eklenenleri alır. */
   private follow(): void {
     const { log } = this.store.state;
-    const last = log.at(-1);
-    if (!last || Date.parse(last.at) <= this.prefs.seen) return;
+    // Tarihi okunamayan satır atlanır.
+    const last = log.reduce((most, e) => Math.max(most, Date.parse(e.at) || 0), 0);
+    // "Yeni konuşma" sohbet kaydını boşaltır.
+    const end = this.kept.at(-1)?.at;
+    if (!log.length && end !== undefined && this.prefs.cuts.at(-1) !== end) {
+      this.prefs.cuts = [...this.prefs.cuts, end].slice(-CUTS);
+      this.savePrefs();
+    }
+    if (last <= this.prefs.seen) return;
     const from = log.findIndex((e) => Date.parse(e.at) > this.prefs.seen);
     const added: Line[] = [];
+    const have = new Set(this.kept.filter((x) => x.at > this.prefs.seen).map((x) => `${x.at} ${x.who}`));
     let hush = false;
     for (const [i, e] of log.entries()) {
       const line = i >= from ? asLine(e) : null;
       if (!line) continue;
       // Gizli sözün cevabı da gizlidir: "şifrem 1234" → "1234'ü yazmadım".
       if (line.who === "user") hush = unfit(e.text);
-      if (this.prefs.on && !hush && !e.secret && !unfit(e.text)) added.push(line);
+      if (this.prefs.on && !hush && !e.secret && !unfit(e.text) && !have.has(`${line.at} ${line.who}`)) added.push(line);
     }
-    this.prefs.seen = Date.parse(last.at);
+    this.prefs.seen = last;
     if (!added.length) return this.savePrefs();
     this.kept.push(...added);
     let size = this.kept.reduce((n, x) => n + x.text.length + 24, 0);
@@ -176,13 +244,33 @@ export class Past {
   }
 }
 
+/** Sözleri konuşmalara ayırır, sırasıyla. */
+function talksOf(lines: readonly Line[], cuts: readonly number[]): Line[][] {
+  const ends = new Set(cuts);
+  const talks: Line[][] = [];
+  for (const line of lines) {
+    const before = talks.at(-1)?.at(-1);
+    if (before && line.at - before.at < PAUSE && !(ends.has(before.at) && line.at > before.at)) talks.at(-1)!.push(line);
+    else talks.push([line]);
+  }
+  return talks;
+}
+
+/** Kısa başlık: konuşulan ilk konu; yalnızca selam ve komut varsa ilk söz */
+export function titleOf(lines: readonly Line[], lang: Lang): string {
+  const mine = lines.filter((x) => x.who === "user");
+  const said = (mine.find((x) => worth(x.text, lang)) ?? mine[0] ?? lines[0])?.text.replace(/\s+/g, " ").trim().replace(/[.,;:!]+$/, "") ?? "";
+  const short = said.length > TITLE ? `${said.slice(0, TITLE).replace(/\s+\S*$/, "")}…` : said;
+  return short.charAt(0).toLocaleUpperCase({ tr: "tr-TR", de: "de-DE", en: "en-GB" }[lang]) + short.slice(1);
+}
+
 /** Pencere bu olayı yakalar ve durdurur. */
 export const SHOW_PAST = "velmor:past";
 
 const made = new WeakMap<Store, Past>();
 /** Söz yapılmadan denenirken (`effectOf`) geçmiş okunur ama hiçbir şey yazılmaz, silinmez. */
 export function rehearsePast(copy: Store, real: Store, touched: () => void): void {
-  made.set(copy, Object.create(pastOf(real), { set: { value: touched }, drop: { value: () => (touched(), 0) }, open: { value: () => (touched(), true) } }));
+  made.set(copy, Object.create(pastOf(real), { set: { value: touched }, drop: { value: () => (touched(), 0) }, dropTalk: { value: () => (touched(), 0) }, sweep: { value: () => {} }, open: { value: () => (touched(), true) } }));
 }
 /** Kaydın geçmişi; ilk istendiğinde açılır ve o andan sonra kaydı kendisi izler. */
 export function pastOf(store: Store, shelf?: Shelf): Past {
@@ -217,7 +305,7 @@ export function kin(a: string, b: string): boolean {
 
 /** Bilgisayara verilen komut, selam, kısa onay: "nerede kalmıştık"ta anılmaz. */
 const ORDER: Record<Lang, RegExp> = {
-  tr: /\b(?:ac|acar misin|kapat\w*|baslat\w*|durdur\w*|kis\w*|yukselt\w*|artir\w*|azalt\w*|sustur|kilitle\w*|oynat\w*|gec|geri al|sil|yaz|tikla|goster|kur|hatirlat\w*|calistir\w*|etkinlestir\w*|tasi|yap|ver|oku|onar|temizle|bitir)$|^(?:saat|hava|haber\w*|bugun ayin|tarih|merhaba|selam|gunaydin|iyi (?:geceler|aksamlar|gunler)|nasilsin|naber|ne haber|tesekkur\w*|sag ?ol\w*|evet|hayir|tamam|olur|peki|dur|sus|devam)\b/,
+  tr: /\b(?:\w+[aeiu]r ?m[iu]s[iu]n(?:iz)?|ac|acar misin|kapat\w*|baslat\w*|durdur\w*|kis\w*|yukselt\w*|artir\w*|azalt\w*|sustur|kilitle\w*|oynat\w*|gec|geri al|sil|yaz|tikla|goster|kur|hatirlat\w*|calistir\w*|etkinlestir\w*|tasi|yap|ver|oku|onar|temizle|bitir)$|^(?:saat|hava|haber\w*|tarih)(?: \S+){0,2}$|^(?:bugun ayin|merhaba|selam|gunaydin|iyi (?:geceler|aksamlar|gunler)|nasilsin|naber|ne haber|tesekkur\w*|sag ?ol\w*|evet|hayir|tamam|olur|peki|dur|sus|devam)\b/,
   de: /^(?:offne|schliess\w*|starte|stopp\w*|mach\w*|spiel\w*|stell\w*|schalte|zeig\w*|erinner\w*|wie spat|wie viel uhr|wetter|hallo|guten|danke\w*|ja|nein|okay|gut)\b/,
   en: /^(?:open|close|start|stop|play|pause|turn|set|show|mute|remind|what time|weather|hello|hi|good (?:morning|evening|night)|thank\w*|yes|no|ok|okay|sure)\b/,
 };
@@ -329,10 +417,21 @@ export function whenName(at: number, lang: Lang, now: Date): string {
 
 /** Süren ya da sonraya bırakılan iş */
 const OPEN: Record<Lang, RegExp> = {
-  tr: /\b(?:bitmedi|bitiremedim|bitirem\w*|yarim (?:kaldi|birakt\w*|biraktim)|yetismedi|yetistiremedim|devam (?:edecegim|edecegiz|ederiz|edeyim|edelim)|sonra (?:bakar\w*|hallede\w*|yapar\w*|devam\w*|bitir\w*)|(?:yarin|aksama|haftaya|sonra) (?:bitir\w*|devam\w*|tamamla\w*)|kaldigim|(?:uzerinde|uzerine|icin) calisiyor\w*|calisiyorum|hazirliyor(?:um|uz)|yaziyor(?:um|uz)|tasarliyor(?:um|uz)|gelistiriyor(?:um|uz)|ogreniyorum|yapmaya (?:calisiyor\w*|basladi\w*)|\w+meye basladi[mk]|\w+maya basladi[mk]|bitirmem (?:lazim|gerek)|yapmam (?:lazim|gerek)|\w{3,}m[ae]m (?:lazim|gerek\w*)|\w{3,}m[ae]liyim)\b/,
-  de: /\b(?:noch nicht fertig|nicht geschafft|halb fertig|mache? (?:ich )?(?:morgen|spater) weiter|spater weiter|morgen weiter|arbeite (?:gerade |noch )?an|schreibe (?:gerade |noch )?an|bereite \w+ \w* ?vor|lerne (?:gerade |noch )?(?:fur|an)|muss (?:noch|ich noch)|ich muss)\b/,
-  en: /\b(?:not (?:finished|done) yet|unfinished|half done|continue (?:tomorrow|later)|finish (?:it )?(?:tomorrow|later)|working on|writing (?:a|an|my|the)|preparing|studying for|learning (?:for|to)|still (?:have|need) to|i (?:have|need) to|haven't finished|havent finished)\b/,
+  tr: /\b(?:bitmedi|bitiremedim|bitirem\w*|yarim (?:kaldi|birakt\w*|biraktim)|yetismedi|yetistiremedim|devam (?:edecegim|edecegiz|ederiz|edeyim|edelim)|sonra (?:bakar\w*|hallede\w*|yapar\w*|devam\w*|bitir\w*)|(?:yarin|aksama|haftaya|sonra) (?:bitir\w*|devam\w*|tamamla\w*)|kaldigim|(?:uzerinde|uzerine|icin) calisiyor\w*|calisiyorum|hazirliyor(?:um|uz)|yaziyor(?:um|uz)|tasarliyor(?:um|uz)|gelistiriyor(?:um|uz)|ogreniyorum|arastiriyor(?:um|uz)|hazirlaniyor(?:um|uz)|ugrasiyor(?:um|uz)|tamamlayamadi[mk]|(?:kismi|bolumu|tarafi|sonu|ozeti|girisi|sunumu|odevi) kaldi|yapmaya (?:calisiyor\w*|basladi\w*)|\w+meye basladi[mk]|\w+maya basladi[mk]|bitirmem (?:lazim|gerek)|yapmam (?:lazim|gerek)|\w{3,}m[ae]m (?:lazim|gerek\w*)|\w{3,}m[ae]liyim)\b/,
+  de: /\b(?:noch nicht fertig|nicht fertig geworden|fehl(?:t|en) (?:mir )?noch|nicht geschafft|halb fertig|mache? (?:ich )?(?:morgen|spater) weiter|spater weiter|morgen weiter|arbeite (?:gerade |noch )?an|schreibe (?:gerade |noch )?an|bereite \w+ \w* ?vor|lerne (?:gerade |noch )?(?:fur|an)|muss (?:noch|ich noch)|ich muss)\b/,
+  en: /\b(?:not (?:finished|done) yet|unfinished|half done|continue (?:tomorrow|later)|finish (?:it )?(?:tomorrow|later)|working on|writing (?:a|an|my|the)|preparing|studying for|learning (?:for|to)|still (?:have|need) to|i (?:have|need) to|haven't finished|havent finished|(?:couldn't|could not|couldnt) finish)\b/,
 };
+/** Şu an söylenen söz yarım kalan ("left") ya da süren ("busy") bir iş mi? `OPEN`dan dardır: "gitmem lazım" iş değildir. */
+const NOW: Record<Lang, ["left" | "busy", RegExp][]> = {
+  tr: [["left", /\b(?:bitmedi|bitiremedi[mk]|tamamlayamadi[mk]|yarim (?:kaldi|birakt\w*)|yetismedi|yetistiremedi[mk]|(?:kismi|bolumu|tarafi|sonu|ozeti|girisi|sunumu|odevi) kaldi)$/], ["busy", /\b(?:calisiyorum|hazirliyorum|hazirlaniyorum|yaziyorum|tasarliyorum|gelistiriyorum|ogreniyorum|arastiriyorum|ugrasiyorum)$/]],
+  de: [["left", /\b(?:noch nicht fertig|nicht fertig geworden|nicht geschafft|halb fertig|fehl(?:t|en) (?:mir )?noch)\b/], ["busy", /\bich (?:arbeite|schreibe|lerne|recherchiere|programmiere|baue|bereite)\b/]],
+  en: [["left", /\b(?:not (?:finished|done)(?: yet)?|unfinished|half done|(?:haven't|havent|have not|couldn't|couldnt|could not) finish(?:ed)?|still (?:have|need) to)\b/], ["busy", /\bi(?:'m| am) (?:working on|writing|preparing|studying for|researching|building|learning)\b/]],
+};
+export function saysWork(text: string, lang: Lang): "left" | "busy" | null {
+  const t = fold(text);
+  if (t.split(" ").length < 3 || isAsking(text, lang) || !keywords(text, lang).length) return null;
+  return NOW[lang].find(([, re]) => re.test(t))?.[0] ?? null;
+}
 const DONE: Record<Lang, RegExp> = {
   tr: /\b(?:bitti|bitirdi[mk]|hallettim|hallettik|tamamladi[mk]|tamamlandi|vazgecti[mk]|iptal ettim|teslim ettim|cozdum|gecti bile|yaptim bitti)\b/,
   de: /\b(?:fertig geworden|ist fertig|bin fertig|erledigt|geschafft|abgegeben|aufgegeben)\b/,
@@ -372,8 +471,8 @@ export function lastTopic(lines: readonly Line[], lang: Lang): { said: Line; rep
 }
 
 /** Bir zaman aralığında konuşulan başlıca sözler, sırasıyla */
-export function topicsIn(lines: readonly Line[], span: Pick<Span, "from" | "to">, lang: Lang, most = 5): Line[] {
-  const mine = lines.filter((x) => x.who === "user" && x.at >= span.from && x.at < span.to && worth(x.text, lang));
+export function topicsIn(lines: readonly Line[], span: Pick<Span, "from" | "to">, lang: Lang, most = 5, skip: (text: string) => boolean = () => false): Line[] {
+  const mine = lines.filter((x) => x.who === "user" && x.at >= span.from && x.at < span.to && worth(x.text, lang) && !skip(x.text));
   const apart = mine.filter((x, i) => !mine.slice(0, i).some((y) => search([y], x.text, lang, 0.7).length));
   return apart.slice(-most);
 }

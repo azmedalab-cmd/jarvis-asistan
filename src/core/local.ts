@@ -3,8 +3,8 @@ import { recall, span } from "./about";
 import { AGREED, asksFact, carried, type Known as Told, isName, isOwn, REFUSED, research, shorter, sideBySide, subjectOf, unknowable, unknown, wantsLess, wantsMore } from "./know";
 import { aboutPerson, fromPack } from "./pack";
 import { applyManner, aside, mannerWish, rehearseManner, social } from "./persona";
-import { keywords, pastOf, rehearsePast, search } from "./past";
-import { asksOwnPast, fromPast, pastWish, resumeWith, tellPast, withReplies } from "./past-talk";
+import { keywords, kin, pastOf, rehearsePast, search } from "./past";
+import { asksOwnPast, fromPast, noteWork, pastWish, resumeWith, tellPast, withReplies } from "./past-talk";
 import { wantedOf } from "./relations";
 import { reckoned } from "./sums";
 import { fromWikidata } from "./wikidata";
@@ -913,6 +913,20 @@ function remembered(text: string, ctx: LocalContext, sir: (s: string) => string)
   return null;
 }
 
+/** Almanca ve İngilizcede notlar olduğu gibi alıntılanır: "Was weißt du über mich?", "What is my cat called?" */
+function fromNotes(text: string, notes: string[], lang: "de" | "en", sir: (s: string) => string): string | null {
+  const t = fold(text).replace(/[?.!]+$/, "");
+  const quote = (n: string) => (lang === "de" ? `„${n.replace(/[.!]+$/, "")}“` : `“${n.replace(/[.!]+$/, "")}”`);
+  const all = lang === "de"
+    ? /^(?:was weisst du (?:alles )?uber mich|was hast du dir (?:alles )?(?:gemerkt|notiert)|was habe ich mir notiert|(?:zeig\w*|lies)(?: mir)? (?:meine|die) notizen(?: vor)?|meine notizen)$/
+    : /^(?:what do you (?:know|remember) about me|what (?:did|have) (?:i|you) noted?(?: down)?|(?:show|read)(?: me)? (?:my|the) notes|my notes)$/;
+  if (all.test(t)) return notes.length ? (lang === "de" ? `Das habe ich mir notiert: ${notes.map(quote).join(", ")}.` : `This is what I have noted: ${notes.map(quote).join(", ")}.`) : sir(lang === "de" ? "Ich habe mir noch nichts notiert" : "I have not noted anything yet");
+  if (!/\b(?:my|our|i|am|mein\w*|unser\w*|ich)\b/.test(t) || !(/\?\s*$/.test(text) || /^(?:w(?:as|er|ie|o|ann|elche\w*|hat|ho|here|hen|hich)|how)\b/.test(t))) return null;
+  const keys = keywords(text, lang).filter((x) => !/^(?:called|names?|namen?|heiss\w*)$/.test(x));
+  const note = keys.length ? [...notes].reverse().find((n) => { const have = keywords(n, lang); return keys.every((k) => have.some((h) => kin(k, h))); }) : undefined;
+  return note ? sir(lang === "de" ? `Das haben Sie mir gesagt: ${quote(note)}` : `You told me: ${quote(note)}`) : null;
+}
+
 async function understand(text: string, ctx: LocalContext): Promise<string | null> {
   const { store } = ctx.tools;
   const { lang, honorific } = store.state.settings;
@@ -1378,7 +1392,7 @@ async function alone(
     for (const m of plans) store.forget(m.id);
     return sir("Anladım, onu planlarınızdan çıkardım");
   }
-  const known = recall(text, notes, now, settings.honorific);
+  const known = settings.lang === "tr" ? recall(text, notes, now, settings.honorific) : fromNotes(text, notes, settings.lang, sir);
   if (known) return known;
   if (fact) {
     if (fact.ask && ctx.talk) ctx.talk.expects = { kind: "fact", what: fact.ask };
@@ -1446,8 +1460,8 @@ async function alone(
       return left ? sir(left) : "Neye ne kadar kaldığını soruyorsunuz? Örneğin “Doğum günüme kaç saat kaldı?” diyebilirsiniz.";
     }
   }
-  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|^(sen |jarvis |velmor )*(ne ise|neye) yar\w*$|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir(HELP);
-  return null;
+  if (/\b(ne|neler)( \S+){0,2} (yapabil(iyor|ir)\w*|yaparsin)$|^yardim( et| eder misin)?$|^(sen |jarvis |velmor )*(ne ise|neye) yar\w*$|\bwas kannst du\b|\bwhat can you do\b|^help$|^hilfe$/.test(t)) return sir({ tr: HELP, de: HELP_DE, en: HELP_EN }[settings.lang]);
+  return noteWork(text, { store, lang: settings.lang, talk: (ctx.talk ??= newTalk()), random: ctx.random ?? Math.random });
 }
 
 /** Hafızadan ve kullanıcı açıkça istediği için Hakkımda kutusundan siler. */
@@ -1480,6 +1494,14 @@ async function forgetting(what: string[] | "all" | "last", ctx: LocalContext, si
   if (!texts.length) return sir(gonePast ? `Notlarımda yoktu; eski konuşmalarımızdan bununla ilgili ${gonePast} sözü sildim` : "Hafızamda buna uyan bir kayıt bulamadım");
   return `${sir(`Unuttum: ${texts.map((x) => `“${x.trim()}”`).join(", ")}`)}${gonePast ? ` Eski konuşmalardan da ${gonePast} söz sildim.` : ""}`;
 }
+
+/** Almanca ve İngilizcede yalnızca o dilde gerçekten anlaşılan işler sayılır. */
+const HELP_DE =
+  "Ich starte Ihre Modi, öffne und schließe Programme, öffne Webseiten, suche im Internet, regle die Lautstärke, stelle Timer, sage Uhrzeit und Wetter, lese Nachrichten vor, rechne, merke mir Notizen und beantworte Wissensfragen. " +
+  "Ich erinnere mich an unsere früheren Gespräche und kann den Computer sperren oder nach Rückfrage herunterfahren. Dateien, Kalender, Erinnerungen und Aufgaben verstehe ich ohne Ihren eigenen Schlüssel bisher nur auf Türkisch";
+const HELP_EN =
+  "I start your modes, open and close programs, open websites, search the web, adjust the volume, set timers, tell you the time and the weather, read the news, do sums, keep notes and answer general questions. " +
+  "I remember our earlier conversations, and I can lock the computer or, once you confirm, shut it down. Files, calendar, reminders and tasks I so far only understand in Turkish, unless you add your own key";
 
 export const HELP =
   "Modlarınızı çalıştırır, uygulama ve site açıp kapatır, ses ve müziği ayarlar, öndeki programda sizin yerinize tıklayıp yazarım. " +
