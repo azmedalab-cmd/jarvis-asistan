@@ -31,6 +31,7 @@
         <div id="said">
           <p id="heard"></p>
           <p id="said-text" role="status"></p>
+          <p id="said-note" role="status"></p>
           <button id="said-more" class="ghost" type="button" hidden>Tamamını göster</button>
         </div>
         <p id="status" role="status"></p>
@@ -62,6 +63,7 @@
         <button id="atolye-open" class="toggle" type="button" hidden>Atölye</button>
         <button id="spor-open" class="toggle" type="button" hidden>Spor</button>
         <button id="oyun-open" class="toggle" type="button" hidden>Oyunlar</button>
+        <button id="modes-open" class="toggle" type="button" hidden>Modlar</button>
         <button id="talk-open" class="toggle" type="button" aria-expanded="false"><span class="to-talk">Sohbet</span><span class="to-home">Ana ekran</span></button>
       </nav>
     </main>
@@ -70,6 +72,7 @@
 
     <dialog id="settings" aria-labelledby="settings-title">
       <div class="sheet-head">
+        <button id="back-settings" class="ghost" type="button"><span class="icon" style="--icon: var(--i-back)"></span><span class="label">Bölümler</span></button>
         <h2 id="settings-title">Ayarlar</h2>
         <h3 id="panel-title"></h3>
         <button id="close-settings" class="ghost" type="button"><span class="icon" style="--icon: var(--i-close)"></span><span class="label">Kapat</span></button>
@@ -77,6 +80,7 @@
       <nav id="tabs" role="tablist" aria-label="Ayar bölümleri"></nav>
       <div id="panel" role="tabpanel"></div>
       <aside id="settings-side"><p id="settings-tip"></p></aside>
+      <p id="settings-note" hidden>Kamera ve Ekranlar yalnızca bilgisayarda vardır. Ad, modlar ve hafıza, Genel bölümünden dosyayla taşınır.</p>
     </dialog>
 
     <dialog id="confirm" aria-labelledby="confirm-text">

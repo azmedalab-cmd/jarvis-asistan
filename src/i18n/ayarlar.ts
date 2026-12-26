@@ -235,6 +235,7 @@ export default {
   "Henüz bir düzeltme yok.": ["Noch keine Korrekturen.", "No corrections yet."],
   "Genel": ["Allgemein", "General"],
   "Ses": ["Ton", "Sound"],
+  "Kamera ve Ekranlar yalnızca bilgisayarda vardır. Ad, modlar ve hafıza, Genel bölümünden dosyayla taşınır.": ["Kamera und Bildschirme gibt es nur auf dem Computer. Name, Modi und Gedächtnis übertragen Sie unter Allgemein als Datei.", "Camera and Screens are only on the computer. Move your name, modes and memory as a file under General."],
   "Modlar": ["Modi", "Modes"],
   "Ekranlar": ["Bildschirme", "Screens"],
   "Kamera": ["Kamera", "Camera"],

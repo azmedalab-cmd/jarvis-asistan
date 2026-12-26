@@ -25,11 +25,15 @@ function greeting(honorific: string): string {
 
 /** Bundan uzun söz (harf) ana ekranda küçük yazılır. */
 const LONG = 90;
+/** Cevaptan bu kadar (ms) sonra gelen sorun, cevabı silmez; altına yazılır. */
+const FRESH_MS = 8000;
 
 /** Gözün altındaki söz: Velmor'un son cevabı, henüz yoksa selamı. Sığmayan cevabın tamamı Sohbet'tedir. */
 export function setupSaid(store: Store, openTalk: () => void): { heard(text: string): void; write(text: string, bad?: boolean): void; add(text: string): void } {
   const [box, heard, line, more] = [$("said"), $("heard"), $("said-text"), $("said-more")];
+  const note = $("said-note");
   let empty = true;
+  let answered = -Infinity;
   /** Uzun söz küçük yazılır; ona da sığmayanın tamamı Sohbet'te okunur. */
   const fit = () => {
     line.dataset.size = line.textContent!.length > LONG ? "small" : "";
@@ -39,7 +43,11 @@ export function setupSaid(store: Store, openTalk: () => void): { heard(text: str
     if (empty) line.textContent = `${greeting(store.state.settings.honorific)} ${t("Sizin için ne yapabilirim?")}`;
   };
   const write = (text: string, bad = false) => {
+    const keep = bad && performance.now() - answered < FRESH_MS;
+    note.textContent = keep ? text : "";
+    if (keep) return;
     empty = false;
+    answered = -Infinity;
     box.dataset.bad = String(bad);
     line.textContent = text;
     fit();
@@ -56,6 +64,7 @@ export function setupSaid(store: Store, openTalk: () => void): { heard(text: str
     },
     add(text) {
       line.append(text);
+      answered = performance.now();
       fit();
     },
   };

@@ -795,6 +795,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   const drawTabs = () => tabs.replaceChildren(...TABS.map(([id, label, , image]) => {
     const b = h("button", { type: "button", role: "tab", "aria-controls": "panel", onclick: () => {
       current = id;
+      dialog.dataset.at = "page";
       editing = null;
       panel.scrollTop = 0;
       b.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -822,6 +823,22 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     next.focus();
     next.click();
   });
+  // Dar ekranda bölümler önce liste olarak durur, seçilince bölüm açılır (`data-at`). Geniş ekranda ikisi yan yanadır.
+  const narrow = matchMedia("(max-width: 820px)");
+  $("settings-note").hidden = desktop;
+  const toList = () => {
+    dialog.dataset.at = "list";
+    editing = null;
+    void render();
+    tabs.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
+  };
+  $("back-settings").addEventListener("click", toList);
+  // Esc ve telefonun geri hareketi önce listeye döner.
+  dialog.addEventListener("cancel", (e) => {
+    if (e.target !== dialog || !narrow.matches || dialog.dataset.at === "list") return;
+    e.preventDefault();
+    toList();
+  });
   $("close-settings").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     giveBack();
@@ -838,8 +855,9 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
   });
 
   return {
-    async open(tab = current): Promise<void> {
-      current = tab;
+    async open(tab?: string): Promise<void> {
+      current = tab ?? current;
+      if (tab || !dialog.open) dialog.dataset.at = tab ? "page" : "list";
       await render();
       if (dialog.open) return;
       borrow();
