@@ -1,4 +1,5 @@
 import "./styles.css";
+import "./cursor.css";
 import "./atolye/atolye.css";
 import "./oyun/oyun.css";
 import "./spor/spor.css";
@@ -25,6 +26,8 @@ import { setupLook, setupSaid, showStatus } from "./look";
 import { applySkin, colorOf } from "./look-settings";
 import { Aurora } from "./aurora";
 import { handView } from "./camera/hand-view";
+import { REST_MS } from "./camera/hands";
+import { handDrives } from "./cursor";
 import { mirror } from "./camera/picture";
 import { edgeAllowed, EdgeLight } from "./edge";
 import { HomeScene } from "./home-scene";
@@ -243,7 +246,11 @@ if (window.jarvis) {
   const glass = mirror(() => assistant.camera!);
   assistant.camera = new Camera({
     settings: s,
-    hand: bridge.hand,
+    hand: async (event) => {
+      const quiet = await bridge.hand(event);
+      handDrives(event.near !== undefined && quiet >= REST_MS);
+      return quiet;
+    },
     screen: (number) => assistant.screens.find((x) => String(x.number) === number && x.connected)?.id,
     say: (text) => assistant.say(text),
     modes: () => store.state.routines,
