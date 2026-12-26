@@ -146,7 +146,7 @@ interface Pass extends Way {
  *     velmor.sit({ eye, spots });               // o ekranın kutuları belli oldu ya da değişti
  *     velmor.be("sohbet", eye);                 // kapısız: uygulama o ekranda açıldı
  *     velmor.hide(); velmor.wakeAt(box);        // oyun sürerken göz kapanır, sonuçta verilen kutuda uyanır
- *     velmor.guest = (wire, dt) => busy;        // bölümün ışıktan çizgileri, gözle aynı tuvale (`tape.ts`)
+ *     velmor.guest = (wire, dt) => busy;        // bölümün ışıktan çizgileri, gözle aynı tuvale (`oyun/yaris.ts`)
  *     await velmor.close();                     // kapanış: göz işarete, işaret kıvılcıma döner
  *     velmor.pace = "light";                    // document.body.dataset.pace
  *     velmor.stop(); velmor.start(); velmor.dispose();
@@ -167,8 +167,6 @@ export class Velmor {
   tone: Tone = "manager";
   /** Açılışın anları; yazılar ve sesler buna bağlanabilir. */
   onmoment?: ((moment: Moment) => void) | undefined;
-  /** Bölümün ışıktan çizgileri: her karede çağrılır, tele yazdığı gözün arkasına çizilir. Kıpırdadığı sürece `true` döner. */
-  guest?: ((wire: Wire, dt: number) => boolean) | undefined;
 
   private to: Mood = "waiting";
   private now: Look = { ...LOOKS.waiting };
@@ -224,7 +222,8 @@ export class Velmor {
   /** Bölümdeyken ışıkların kısılması */
   private hush = 0;
   private wire = new Wire();
-  /** `guest` son karede kıpırdıyordu. */
+  /** Bölümün çizgileri; son karede kıpırdıyorsa `hosting` */
+  private guest_: ((wire: Wire, dt: number) => boolean) | undefined;
   private hosting = false;
   private deep = 1;
   /** Bekleme hâlinde geçen süre (sn) */
@@ -390,6 +389,11 @@ export class Velmor {
     this.rhythm = pace;
     if (pace === "game") this.halt();
     else this.wake();
+  }
+  /** Bölümün ışıktan çizgileri: her karede çağrılır, tele yazdığı gözün arkasına çizilir. Kıpırdadığı sürece `true` döner. */
+  set guest(draw: ((wire: Wire, dt: number) => boolean) | undefined) {
+    this.guest_ = draw;
+    this.wake();
   }
   /** Bakılacak yer: -1 sol/üst, 1 sağ/alt. Kamera kullanıcının yerini buraya verir. */
   look(x: number, y: number): void {
@@ -1040,7 +1044,7 @@ export class Velmor {
     // Kapının kurduğu şey büyük gözün gözbebeğindedir; köşede doğan gözün arkasında kalır.
     wire.clear();
     const hoop = (this.hoop = pass && !calm ? this.build(pass, place, corner ? Infinity : at) : undefined);
-    this.hosting = !!this.guest?.(wire, dt);
+    this.hosting = !!this.guest_?.(wire, dt);
     const front = at > 0 || (pass && !glide && born === 1);
     if (visible && front) this.drawEye(s, place, echo, at, born);
     scene.wire(wire);

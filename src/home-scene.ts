@@ -158,6 +158,8 @@ export class HomeScene {
   private gaze?: { x: number; y: number } | undefined;
   /** Göz bir bölümün gösterdiği yere bakıyor; kullanıcının yüzünü izlemez. */
   private pointed = false;
+  /** Göz, bölüm izin verene kadar kapalı: kutusu yokmuş gibi davranılır. */
+  private held = false;
   /** Onay penceresinin sorusu; gözün altındaysa kıvılcımın ineceği yer. Sahne hazır olunca bir kez oynar. */
   private asking: { at?: Point | undefined; lit: () => void; shown: boolean } | undefined;
   private question: object | undefined;
@@ -256,10 +258,10 @@ export class HomeScene {
   cheer(): void {
     this.glad = performance.now();
   }
-  /** Aynı duygu üst üste gelmez; sahne ekranda değilken hiç gelmez. */
-  feel(name: Feeling): void {
+  /** Aynı duygu üst üste gelmez (`again`: gelir); sahne ekranda değilken hiç gelmez. */
+  feel(name: Feeling, again = false): void {
     const now = performance.now();
-    if (!this.on || now - (this.felt.get(name) ?? -Infinity) < FEEL_AGAIN_MS) return;
+    if (!this.on || (!again && now - (this.felt.get(name) ?? -Infinity) < FEEL_AGAIN_MS)) return;
     this.felt.set(name, now);
     this.velmor!.tone = TONE[this.voice()];
     this.velmor!.feel(name);
@@ -272,10 +274,22 @@ export class HomeScene {
     if (at) this.velmor!.lookAt(at.x, at.y);
     else this.velmor!.lookAway();
   }
-  /** Bir ışık göze döndü: kırpar, izin varsa duygusunu da gösterir. */
-  lit(name: Feeling): void {
+  /** Göz kırpar: bir ışık döndü, puan yerine oturdu. Duygusu verilirse ve izin varsa onu da gösterir. */
+  lit(name?: Feeling): void {
     if (this.on) this.velmor!.blink();
-    this.feel(name);
+    if (name) this.feel(name);
+  }
+  /** Oyun biterken göz, `false` denene kadar kapalı kalır: ip oradan geçince uyanır. Başka ekrana geçilince unutulur. */
+  hold(on: boolean): void {
+    if (this.held === on) return;
+    this.held = on;
+    this.update();
+  }
+  /** Bölümün ışıktan çizgileri gözle aynı tuvale çizilir (`Velmor.guest`); boş verilirse biter. Sahne ekranda değilse `false` döner, bölüm kendisi çizer. */
+  guest(draw: Velmor["guest"]): boolean {
+    if (draw && !this.on) return false;
+    if (this.velmor) this.velmor.guest = draw;
+    return true;
   }
 
   // ---- İş anları (`sahne/work.ts`) ----
@@ -467,7 +481,8 @@ export class HomeScene {
   private follow(to: Door | undefined, eye: HTMLElement): void {
     if (this.making || this.switching) return;
     const velmor = this.velmor!;
-    const box = boxOf(eye);
+    if (to !== this.door) this.held = false;
+    const box = this.held ? undefined : boxOf(eye);
     const host = eye.parentElement;
     // Ayarlar bir bölümün üstünde açılırsa kapı yoktur: göz köşesinde kapanır, Ayarlar'daki yerinde uyanır.
     const over = to === "ayarlar" && isSection(this.door);

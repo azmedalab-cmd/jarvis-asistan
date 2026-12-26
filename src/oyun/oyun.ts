@@ -1,7 +1,7 @@
 import type { Camera } from "../camera/camera";
 import type { StageFrame, StageWants } from "../camera/stage";
 import type { GameRecord } from "../core/types";
-import { h, icon } from "../dom";
+import { $, h, icon } from "../dom";
 import { HandLayer, LightHands, type LitHand } from "../camera/light";
 import { Reader } from "./eller";
 import { clamp, Skill, type Hand, type Input, type Round } from "./kit";
@@ -11,12 +11,16 @@ import { cursor, dropSprites, Effects, write } from "./resim";
 import { Sounds, type SoundDeps } from "./sesler";
 import { t } from "../i18n";
 import { showPicture } from "../camera/picture";
-import type { Behind } from "../home-scene";
+import { boxOf, type Behind } from "../home-scene";
+import type { Box } from "../sahne/doors";
 import { barButton, lend, Says, vanish, workBar } from "../work";
+import { inkOf, lively, Race, type Stage } from "./yaris";
 
 export interface OyunDeps {
   camera: Camera;
   sound: SoundDeps;
+  /** Gözün sahnesi: oyun biterken eski rekorun ipi oraya çizilir (`yaris.ts`). */
+  scene: Stage;
   records(): Record<string, GameRecord>;
   setRecord(id: string, record: GameRecord): void;
   /** Görüntü pencere düğmelerinin altında da sürsün. */
@@ -45,6 +49,20 @@ const SLACK = 22;
 const MENU_WANTS: StageWants = { hands: 2 };
 /** Oyun sürerken yalnızca bu satırdaki (piksel) düğmelere bakılır. */
 const BAR_PX = 80;
+/** Önceki bölümün yazıları ve biten oyunun son karesi bu sürede kaybolur (motion.css). */
+const GONE_MS = 140;
+const AWAY_ANIM_MS = 330;
+
+/** Basılan düğmenin karşılığı hemen yola çıkar; kendiliğinden kalkan çubuk ağırdan. */
+const GLIDE = { card: { duration: 520, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }, bar: { duration: 620, easing: "cubic-bezier(0.45, 0, 0.1, 1)" } };
+/** Parça eski yerinden yenisine süzülür; boyu da birlikte değişir. */
+function glide(el: HTMLElement, from: Box | undefined, how: keyof typeof GLIDE): boolean {
+  const to = boxOf(el);
+  if (!from || !to || !lively()) return false;
+  const transform = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.w / to.w}, ${from.h / to.h})`;
+  el.animate([{ transformOrigin: "0 0", transform }, { transformOrigin: "0 0", transform: "none" }], GLIDE[how]);
+  return true;
+}
 
 /**
  * Oyun ekranı: elle ve vücutla oynanan oyunlar. `main.ts` yalnızca açılırken yükler; `close` her şeyi
@@ -68,8 +86,9 @@ export class Oyun implements Behind {
   private bar = workBar(this.toMenu, barButton(t("Kapat"), "close", () => this.close()));
   /** Seçim ekranında sol altta Velmor ve sözü; öbür bölümlerde söz alttaki satırda yazar. */
   private says = new Says();
-  /** Sonuçta göz, puanın üstüne geçer. */
+  /** Sonuçta göz, puanın üstüne geçer; puan eski rekorun ipine koşar. */
   private eyeBack?: (() => void) | undefined;
+  private race?: Race | undefined;
 
   private reader = new Reader();
   private effects = new Effects();
@@ -129,6 +148,7 @@ export class Oyun implements Behind {
     };
     const size = new ResizeObserver(() => this.resize());
     size.observe(this.root);
+    on(this.root, "scroll", () => this.race?.fit(), { capture: true, passive: true });
     this.off.push(() => size.disconnect(), this.deps.camera.onChange(() => this.showCamera()));
     // Ana ekranın Esc tuşu (konuşmayı kes) araya girmesin.
     on(window, "keydown", (e: KeyboardEvent) => {
@@ -150,6 +170,7 @@ export class Oyun implements Behind {
     this.size = { w, h: high, scale };
     this.canvas.width = Math.round(w * scale);
     this.canvas.height = Math.round(high * scale);
+    this.race?.fit();
   }
 
   // ---- Kamera ----
@@ -184,7 +205,10 @@ export class Oyun implements Behind {
   visible(on: boolean): void {
     if (this.closed || on === !this.asleep) return;
     this.asleep = !on;
-    if (!on) this.sounds.sing(false);
+    if (!on) {
+      this.sounds.sing(false);
+      this.race?.settle();
+    }
     cancelAnimationFrame(this.raf);
     this.reader.reset();
     if (!on) {
@@ -225,19 +249,48 @@ export class Oyun implements Behind {
     this.root.dataset.phase = phase;
     this.phaseAt = performance.now();
     this.demo = this.fill = undefined;
+    // Sahnesiz görünüşlerde göz, sonucun yazılarıyla birlikte söner; menüde köşesine süzülür.
+    if (phase === "ready" && lively() && !("scene" in document.body.dataset)) setTimeout(() => this.phase === "ready" && this.giveEye(), GONE_MS);
+    else this.giveEye();
+    this.aimed.clear();
+    const playing = phase === "count" || phase === "play";
+    this.panel.hidden = playing;
+    delete this.panel.dataset.enter;
+    // Biten oyunun göstergeleri sonuç gelirken söner.
+    this.hudBox.classList.toggle("gone", !playing);
+    this.hudBox.hidden = !playing && phase !== "end";
+    this.toMenu.hidden = phase === "menu";
+    if (!playing) this.sounds.hush();
+    if (phase !== "end" || !lively()) return this.clear();
+    // Biten oyun, ipi bırakılmış balon gibi yukarı kaçar.
+    this.canvas.classList.add("away");
+    setTimeout(() => this.phase === "end" && this.clear(), AWAY_ANIM_MS);
+  }
+  private giveEye(): void {
     this.eyeBack?.();
     this.eyeBack = undefined;
-    this.aimed.clear();
-    this.panel.hidden = phase === "count" || phase === "play";
-    this.hudBox.hidden = phase !== "count" && phase !== "play";
-    this.toMenu.hidden = phase === "menu";
-    if (phase !== "count" && phase !== "play") this.sounds.hush();
-    this.clear();
+  }
+  /** Yeni bölümün kutusu; öncekinin yazıları olduğu yerde söner, düğmelerine artık basılmaz. */
+  private turn(className = ""): void {
+    const old = this.panel;
+    const { dataset } = document.body;
+    const soft = lively() && !!old.firstChild && !old.hidden;
+    this.panel = h("div", { className: `oy-panel ${className}` });
+    // Kapı açılırken yazılar zaten kapının ardından gelir. Sonuçtan çıkarken önce göz kapanır.
+    if (soft && !("pass" in dataset || "arrive" in dataset)) this.panel.dataset.enter = old.dataset.race ? "late" : "";
+    old.after(this.panel);
+    if (!soft) return old.remove();
+    old.inert = true;
+    old.classList.add("gone");
+    setTimeout(() => old.remove(), GONE_MS);
   }
 
   private menu(): void {
+    const eye = $("orb");
+    const from = this.eyeBack && boxOf(eye);
     this.round = this.game = undefined;
     this.go("menu");
+    this.turn("menu");
     void this.want(MENU_WANTS);
     const records = this.deps.records();
     const pictures: (() => void)[] = [];
@@ -245,7 +298,7 @@ export class Oyun implements Behind {
       const picture = h("canvas", { width: DEMO.w, height: DEMO.h });
       pictures.push(() => picture.isConnected && g.demo(picture.getContext("2d")!, g.still));
       const best = records[g.id]?.best;
-      return h("button", { type: "button", onclick: () => this.ready(g) }, picture, h("strong", {}, g.name), h("span", {}, best ? t`Rekorunuz ${best}` : t("Henüz oynamadınız")));
+      return h("button", { type: "button", onclick: () => this.ready(g, picture) }, picture, h("strong", {}, g.name), h("span", {}, best ? t`Rekorunuz ${best}` : t("Henüz oynamadınız")));
     };
     this.panel.replaceChildren(h("h2", {}, t("Ne oynayalım?")), h("div", { className: "oy-cards" }, ...GAMES.map(card)));
     this.panel.scrollTop = 0;
@@ -257,21 +310,42 @@ export class Oyun implements Behind {
     draw();
     const most = GAMES.filter((g) => records[g.id]?.best).sort((a, b) => records[b.id]!.plays - records[a.id]!.plays)[0];
     this.says.idle(most ? t`${most.name} rekorunuz ${records[most.id]!.best}. Bugün kırar mısınız?` : t("İlk oyun sizden, alkış benden."));
+    glide(eye, from, "card");
+    this.race?.toEye(eye);
   }
 
-  /** Tanıtım: ne yapılacağı canlı çizimle gösterilir; oyuncu görününce oyun kendiliğinden başlar. */
-  private ready(game: Game): void {
+  /**
+   * Tanıtım: ne yapılacağı canlı çizimle gösterilir; oyuncu görününce oyun kendiliğinden başlar. `card`: seçilen oyunun
+   * resmi; olduğu yerden büyür ve canlanır.
+   */
+  private ready(game: Game, card?: HTMLElement): void {
+    const from = card && boxOf(card);
     this.game = game;
     this.go("ready");
+    this.turn();
     void this.want(game.wants);
     const picture = h("canvas", { className: "demo", width: DEMO.w, height: DEMO.h });
     this.fill = h("i", {});
-    this.panel.replaceChildren(h("h2", {}, game.name), picture, h("p", { className: "line" }, game.line), h("div", { className: "oy-wait" }, h("div", {}, this.fill), h("p", {}, "")));
+    const bar = h("div", {}, this.fill);
+    this.panel.append(h("h2", {}, game.name), picture, h("p", { className: "line" }, game.line), h("div", { className: "oy-wait" }, bar, h("p", {}, this.hint(false))));
     this.demo = { g: picture.getContext("2d")!, draw: game.demo, from: performance.now() };
     this.seenAt = Infinity;
+    if (from) {
+      // Resim karta sığdırılmıştır, kutusu resimden büyük olabilir.
+      const k = Math.min(from.w / DEMO.w, from.h / DEMO.h);
+      const [w, high] = [DEMO.w * k, DEMO.h * k];
+      if (glide(picture, { x: from.x + (from.w - w) / 2, y: from.y + (from.h - high) / 2, w, h: high }, "card")) {
+        picture.style.animation = "none";
+        this.demo.from -= game.still * 1000;
+      }
+    }
+    // Gerilen ip bekleme çubuğu olur; çubuk dolunca süre çubuğuna dönüşür (`count`).
+    if (this.race) bar.style.visibility = "hidden";
+    this.race?.toBar(bar, () => (bar.style.visibility = ""));
   }
 
   private count(): void {
+    const bar = boxOf(this.fill!.parentElement!);
     const saved = this.deps.records()[this.game!.id];
     this.round = this.game!.make(new Skill(saved ? saved.level * WARM_UP : undefined));
     this.go("count");
@@ -283,8 +357,31 @@ export class Oyun implements Behind {
     this.paused = false;
     this.shownScore = -1;
     this.showHud();
+    glide(this.hud.time.parentElement!, bar, "bar");
   }
 
+  /** Süre bitti: sonuç gelir, puan eski rekorun ipine koşar. */
+  private end(input: Input): void {
+    const { g, size, hud } = this;
+    const round = this.round!;
+    const best = this.deps.records()[this.game!.id]?.best ?? 0;
+    const bar = hud.time.parentElement!;
+    const start = { score: round.score, best, from: inkOf(hud.score), bar: boxOf(bar), lit: round.left / round.length };
+    // Son kare ellersiz çizilir: kaçan yalnızca oyundur, eller düğmelerin üstünde sürer.
+    this.clear();
+    g.setTransform(size.h * size.scale, 0, 0, size.h * size.scale, 0, 0);
+    round.draw(g, input);
+    this.effects.draw(g, 0);
+    this.finish();
+    const { panel, marks } = this;
+    const won = round.score > best;
+    const win = () => won && this.sounds.play("win", { vary: 0 });
+    if (!won) this.sounds.play("end", { vary: 0 });
+    const page = { panel, eye: panel.querySelector<HTMLElement>(".oy-eye")!, title: panel.querySelector("h2")!, digits: [...panel.querySelectorAll<HTMLElement>(".total span span")], layer: marks, bar };
+    if (start.from && start.bar) this.race = Race.start(page, { ...start, from: start.from, bar: start.bar }, this.deps.scene, !lively(), win);
+    if (!this.race) win();
+  }
+  /** Rekoru yazar, sonuç ekranını kurar. */
   private finish(): void {
     const { game, round } = this;
     if (!game || !round) return;
@@ -292,7 +389,6 @@ export class Oyun implements Behind {
     const best = round.score > (before?.best ?? 0);
     this.deps.setRecord(game.id, { best: Math.max(before?.best ?? 0, round.score), level: round.skill.level, plays: (before?.plays ?? 0) + 1 });
     this.go("end");
-    this.sounds.play(best ? "win" : "end", { vary: 0 });
     // Vücut oyununda eller izlenmez; düğmelere basılabilsin diye ele geçilir.
     void this.want(MENU_WANTS);
     const button = (text: string, className: string, glyph: string, run: () => void) => h("button", { type: "button", className, onclick: run }, icon(glyph), text);
@@ -300,8 +396,9 @@ export class Oyun implements Behind {
     this.eyeBack = lend("orb", eye);
     this.panel.replaceChildren(eye,
       h("h2", {}, best && before?.best ? t("Yeni rekor!") : best ? t("İlk rekorunuz!") : t("Süre bitti")),
-      h("p", { className: "total" }, String(round.score)),
-      h("p", { className: "line" }, [best ? before?.best && t`Eskisi ${before.best} idi` : t`Rekorunuz ${before!.best}`, round.bestChain > 2 && t`Art arda en çok ${round.bestChain}`].filter(Boolean).map((x) => `${x}.`).join(" ")),
+      // Rakamlar ayrı ayrı koşar; ekran okuyucu sayıyı bütün okur.
+      h("p", { className: "total" }, h("span", { role: "img", "aria-label": String(round.score) }, ...[...String(round.score)].map((x) => h("span", {}, x)))),
+      h("p", { className: "line" }, [before?.best && (best ? t`Eskisi ${before.best} idi` : t`Rekorunuz ${before.best}`), round.bestChain > 2 && t`Art arda en çok ${round.bestChain}`].filter(Boolean).map((x) => `${x}.`).join(" ")),
       h("div", { className: "row" }, button(t("Yeniden oyna"), "again", "reset", () => this.ready(game)), button(t("Oyunlar"), "ghost", "oy-grid", () => this.menu())));
   }
 
@@ -311,6 +408,7 @@ export class Oyun implements Behind {
     this.wanted++;
     cancelAnimationFrame(this.raf);
     this.off.forEach((fn) => fn());
+    this.race?.drop();
     this.eyeBack?.();
     this.says.stop();
     this.bar.off();
@@ -362,6 +460,7 @@ export class Oyun implements Behind {
     }
     this.useButtons(hands);
     this.showCursors(hands);
+    this.race?.tick(dt);
     if (this.phase === "ready") this.waiting(hands, at);
     if (this.demo) this.showDemo(at);
   };
@@ -382,10 +481,14 @@ export class Oyun implements Behind {
     else if (this.seenAt === Infinity) this.seenAt = at;
     const k = here ? Math.min((at - this.seenAt) / READY_MS, (at - this.phaseAt) / INTRO_MS) : 0;
     this.fill!.style.transform = `scaleX(${clamp(k).toFixed(3)})`;
-    const text = here ? t("Sizi görüyorum, başlıyoruz.") : this.game!.wants.body ? t("Başınız ve omuzlarınız görünsün: biraz geri çekilin.") : t("Elinizi kameraya gösterin.");
+    const text = this.hint(here);
     const line = this.fill!.parentElement!.nextElementSibling!;
     if (line.textContent !== text) line.textContent = text;
     if (k >= 1) this.count();
+  }
+
+  private hint(here: boolean): string {
+    return here ? t("Sizi görüyorum, başlıyoruz.") : this.game!.wants.body ? t("Başınız ve omuzlarınız görünsün: biraz geri çekilin.") : t("Elinizi kameraya gösterin.");
   }
 
   private playing(input: Input): void {
@@ -409,7 +512,7 @@ export class Oyun implements Behind {
       this.sounds.play("tick", { vary: 0 });
     }
     this.showHud();
-    if (round.over) this.finish();
+    if (round.over) this.end(input);
   }
 
   private counting(input: Input, here: boolean): void {
@@ -458,6 +561,7 @@ export class Oyun implements Behind {
   private clear(): void {
     this.g.setTransform(1, 0, 0, 1, 0, 0);
     this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.canvas.classList.remove("away");
     if (this.phase !== "play") this.effects.clear();
   }
 

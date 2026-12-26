@@ -41,6 +41,7 @@ export default {
   "Bu oyun için kamera gerekir.": ["Dieses Spiel braucht die Kamera.", "This game needs the camera."],
   "Fareyle de oynayabilirsiniz.": ["Sie können auch mit der Maus spielen.", "You can also play with the mouse."],
   "Rekorunuz {0}": ["Ihr Rekord: {0}", "Your best: {0}"],
+  "Rekor": ["Rekord", "Best"],
   "Henüz oynamadınız": ["Noch nicht gespielt", "Not played yet"],
   "Ne oynayalım?": ["Was spielen wir?", "What shall we play?"],
   "Seçmek için parmağınızı üstüne getirin, baş ve işaret parmağınızı birleştirin. Fareyle de seçebilirsiniz.": ["Zeigen Sie mit dem Finger auf ein Spiel und führen Sie Daumen und Zeigefinger zusammen. Mit der Maus geht es auch.", "To choose, point at a game and bring your thumb and index finger together. The mouse works too."],

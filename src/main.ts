@@ -374,6 +374,7 @@ const openOyun = (): Promise<Oyun> => home.through("oyun", async () => {
       volume: () => (s().uiSounds ? s().uiVolume : 0),
       quiet: () => assistant.speaker.audible || assistant.userTalking,
     },
+    scene: home,
     records: () => store.state.games,
     setRecord: (id, record) => {
       if (record.best > (store.state.games[id]?.best ?? 0)) home.cheer();

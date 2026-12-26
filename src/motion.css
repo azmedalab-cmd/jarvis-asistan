@@ -327,6 +327,29 @@
   #spor[data-end=""] .sp-week { animation: rise 420ms var(--arrive) 280ms backwards; }
   #spor[data-end=""] .sp-stack .new { animation: land 360ms var(--arrive) calc(560ms + min(var(--n), 8) * 90ms) backwards; }
 
+  /* ---- Oyunlar: puanın eski rekorun ipine koşusu src/oyun/yaris.ts içindedir; burada yalnızca çevresi ---- */
+
+  @keyframes flee { to { opacity: 0; transform: translateY(-9vh); } }
+  .oy-stage.away { animation: flee 320ms ease-in forwards; }
+  .oy-panel.gone { opacity: 0; transition: opacity 130ms ease-out; }
+  .oy-hud :is(.chain, .hearts) { transition: opacity 200ms ease-out, visibility 200ms; }
+  .oy-hud.gone :is(.chain, .hearts) { opacity: 0; }
+  .oy-panel[data-enter="late"], .oy-panel[data-enter="late"] ~ .oy-foot { --late: 200ms; }
+  .oy-panel[data-enter] > :not(.oy-cards), .oy-panel[data-enter] .oy-cards > button { animation: rise 420ms var(--arrive) calc(var(--late, 0ms) + (sibling-index() - 1) * 45ms) backwards; }
+  /* Bekleme çubuğu sonuçtan gelen iptir, yerinde durur. */
+  .oy-panel[data-enter="late"] > .oy-wait { animation-name: appear; }
+  .oy-panel[data-enter] ~ .oy-foot .says-text { animation: rise 420ms var(--arrive) var(--late, 0ms) backwards; }
+  .oy-panel[data-enter=""] ~ .oy-foot .says-eye { animation: appear 300ms ease-out; }
+  /* Süre çubuğu bekleme çubuğundan süzülür (oyun.ts); puan ile canlar yerine iner. */
+  #oyun[data-phase="count"] .oy-hud > :not(.time) { animation: fall var(--grand) ease-out backwards; }
+  /* Göz, süre çubuğu ip olup inerken uyanır; sahne varken kendi açılır. */
+  body:not([data-scene]) .oy-panel[data-race] .oy-eye { animation: appear 420ms ease-out 180ms backwards; }
+  /* Başlık ile söz, puan yerine oturunca gelir; düğmeler hemen. */
+  .oy-panel[data-race] .row { animation: appear 300ms ease-out 150ms backwards; }
+  .oy-panel[data-race="run"] :is(h2, .line) { opacity: 0; }
+  .oy-panel[data-race="done"] :is(h2, .line) { animation: rise 500ms var(--arrive) backwards; }
+  .oy-panel[data-race="done"] .line { animation-delay: 90ms; }
+
   /* ---- Atölye ----
    * Canlı görüntünün üstünde her kare yeniden birleştirilir: burada yalnızca küçük parçalar hareket eder.
    * Modelin belirmesi, silinmesi ve dağılması 3D sahnenin içindedir (src/atolye/hologram.ts).
