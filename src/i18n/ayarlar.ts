@@ -48,6 +48,8 @@ export default {
   "Bilgisayar açılınca arka planda hazır bekler.": ["Wartet nach dem Einschalten im Hintergrund auf Sie.", "Waits ready in the background when the computer starts."],
   "Oyunda hafif çalış": ["Beim Spielen sparsam arbeiten", "Run light during games"],
   "Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır.": ["Solange ein Spiel oder eine Vollbild-App läuft, arbeiten Kamera und Animationen langsamer; die Leistung bleibt dem Spiel.", "While a game or full-screen app is open, the camera and animations slow down; the power goes to the game."],
+  "Kullanım süresi": ["Nutzungszeit", "Screen time"],
+  "Hangi programda ne kadar kaldığınızı sayar: yalnızca program adları, yalnızca bu bilgisayarda. “Bugün bilgisayarda ne kadar kaldım?” diye sorun.": ["Zählt, wie lange Sie welches Programm nutzen: nur Programmnamen, nur auf diesem Computer. Abfragen geht bisher nur auf Türkisch.", "Counts how long you use each program: program names only, on this computer only. For now you can ask about it in Turkish only."],
   "Oyun özeti": ["Spielbericht", "Game summary"],
   "Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir.": ["Sagt nach dem Spiel, wie lange Sie gespielt haben; nach einer OBS-Aufnahme bietet er an, den Ordner zu öffnen.", "Tells you how long you played when a game closes; if you recorded with OBS, offers to open the folder."],
   "Masaüstünde küre": ["Kugel auf dem Desktop", "Orb on the desktop"],

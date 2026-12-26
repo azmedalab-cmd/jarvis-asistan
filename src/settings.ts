@@ -125,7 +125,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "pilot" | "orb" | "greet" | "cameraPicture" | "postureWatch", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "webSearch" | "wakeWord" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "appTime" | "pilot" | "orb" | "greet" | "cameraPicture" | "postureWatch", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -178,6 +178,8 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           h("span", {}, t("Windows ile başlat"), h("span", {}, t("Bilgisayar açılınca arka planda hazır bekler.")))),
         check("lightMode", t("Oyunda hafif çalış"), t("Oyun ya da tam ekran bir uygulama açıkken kamera ve animasyonlar yavaşlar; bilgisayarın gücü oyuna kalır.")),
         check("gameSummary", t("Oyun özeti"), t("Oyun kapanınca ne kadar oynadığınızı söyler; OBS ile kayıt aldıysanız klasörünü açmayı önerir.")),
+        // Süreyi soran sözler şimdilik yalnızca Türkçedir; başka dilde yalnızca kapatmak için görünür.
+        (s().lang === "tr" || s().appTime) && check("appTime", t("Kullanım süresi"), t("Hangi programda ne kadar kaldığınızı sayar: yalnızca program adları, yalnızca bu bilgisayarda. “Bugün bilgisayarda ne kadar kaldım?” diye sorun.")),
         check("pilot", t("Pilot"), t("“Kaydet'e tıkla”, “aşağı kaydır” ya da “arama kutusuna hava yaz” deyince öndeki programı kendi imleciyle kullanır. Göndermeden, silmeden ve satın almadan önce sorar; iki kez Esc durdurur."))),
       group(t("Ayarları taşı"),
         h("p", { className: "hint" }, t("Ad, modlar ve hafızayı laptop ile telefon arasında taşır. API anahtarı dosyaya yazılmaz.")),
