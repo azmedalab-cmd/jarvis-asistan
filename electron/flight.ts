@@ -9,11 +9,15 @@ export interface Flight {
   /** Gövdenin yolun başındaki ve sonundaki yönü (derece): sayfadaki --from ve --to */
   from: number;
   to: number;
+  /** Kürenin oyuğundaki dik duruş, `to`ya en kısa yandan: --up */
+  up: number;
 }
 /** Uçuşun süresi (ms): kullanıcı ne yapılacağını görsün ve isterse durdursun. Sayfadaki `fly` da bu kadar sürer. */
 export const FLIGHT_MS = 380;
 /** Konunca gövdenin yönü; sayfadaki --rest */
 const REST = 52;
+/** Kürenin oyuğunda dik duran V'nin yönü */
+const UP = -90;
 /** Yolun kavisi, uzaklığın payı; uzun yolda bu kadar pikselle sınırlı */
 const BEND = { part: 0.17, most: 120 };
 
@@ -36,5 +40,6 @@ export function flight(from: Spot, to: Spot): Flight {
     },
     from: closest(body(from, pull), end),
     to: end,
+    up: closest(UP, end),
   };
 }

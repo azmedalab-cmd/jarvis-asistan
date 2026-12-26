@@ -23,6 +23,10 @@ const TIP = 80;
 const REST_MS = 1_200;
 /** Katlanıp sönmesi (ms); sayfadaki `gone` ile aynı */
 const GONE_MS = 220;
+/** Küreye konan V, kürenin kendi ışığı yanana kadar bu kadar (ms) üstünde kalır. */
+const SEAT_MS = 100;
+/** Dönüşün bu payından sonra imleç dikleşmeye ve altına dönmeye başlamıştır. */
+const TURNED = 0.55;
 
 const TROUBLE: Record<string, string> = translated({
   slow: "Program zamanında cevap vermedi.",
@@ -214,7 +218,7 @@ type Area = { x: number; y: number; w: number; h: number };
 /** İmlecin çıktığı ve döndüğü yer: yüzen küre (`orb.ts`). Küre ekranda değilse yeri boştur. */
 export interface Nest {
   at(): Spot | null;
-  /** Işığı yola çıkarır; çıktığı yeri verir. */
+  /** V'yi yola çıkarır; çıktığı yeri verir. */
   leave(to: Spot): Promise<Spot | null>;
   follow(to: Spot): void;
   /** İmleç döndü; `caught` değilse yolda söndü. */
@@ -222,16 +226,16 @@ export interface Nest {
 }
 
 /**
- * Velmor'un kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. Yüzen kürenin kenarında
- * dolanan ışıktır: oradan kıvılcım olarak fırlar, yolda kanatlanır, işi bitince küreye döner. Küre ekranda değilse farenin
- * yanından çıkar, olduğu yerde söner. Duruşları `public/imlec.html` içindeki sınıflardır; hiçbiri işi bekletmez.
+ * Velmor'un kendi imleci: tıklamaları geçiren, küçük, saydam bir pencere. Gerçek fareye dokunmaz. Yüzen kürenin oyuğundaki
+ * altın V'dir: oradan kalkar, yolda kanatlanır, işi bitince yerine oturur. Küre ekranda değilse farenin yanındaki bir
+ * kıvılcımdan çıkar, olduğu yerde söner. Duruşları `public/imlec.html` içindeki sınıflardır; hiçbiri işi bekletmez.
  */
 class Pointer {
   private win?: BrowserWindow | undefined;
   /** Durduğu ya da uçarken geçtiği yer; ekranda değilse boştur. */
   private at?: Spot | undefined;
-  /** Küreye dönüyor: gövdesi kıvılcıma küçülmüştür. */
-  private homing = false;
+  /** Küreye dönüşün neresinde (0-1); dönmüyorsa 0 */
+  private homing = 0;
   private closing = false;
   /** Her uçuşun numarası; yenisi başlayınca eskisi bırakılır. */
   private trip = 0;
@@ -249,7 +253,7 @@ class Pointer {
     }));
     w.setIgnoreMouseEvents(true);
     w.setAlwaysOnTop(true, "screen-saver");
-    w.on("closed", () => this.win === w && ((this.win = this.at = undefined), (this.homing = false)));
+    w.on("closed", () => this.win === w && ((this.win = this.at = undefined), (this.homing = 0)));
     void w.loadURL("app://jarvis/imlec.html").catch(() => {});
     return w;
   }
@@ -259,11 +263,14 @@ class Pointer {
     this.prepare();
     clearTimeout(this.later);
     const end = screen.screenToDipPoint({ x: Math.round(to.x), y: Math.round(to.y) });
-    const spark = !this.at || this.homing;
-    this.homing = false;
-    if (this.at) this.nest.follow(end);
-    const from = this.at ?? (await this.nest.leave(end)) ?? screen.getCursorScreenPoint();
-    return this.fly(from, end, spark ? "fly spark" : "fly", watched);
+    const upright = this.homing > TURNED;
+    this.homing = 0;
+    if (this.at) {
+      this.nest.follow(end);
+      return this.fly(this.at, end, upright ? "fly rise" : "fly", watched);
+    }
+    const nest = await this.nest.leave(end);
+    return this.fly(nest ?? screen.getCursorScreenPoint(), end, nest ? "fly rise" : "fly spark", watched);
   }
 
   /** Kaydırılan sayfanın üstünde yüzünü yöne döner ve dalar. */
@@ -287,6 +294,8 @@ class Pointer {
     const left = () => trip !== this.trip || w.isDestroyed();
     if (left()) return "left";
     w.showInactive();
+    // Kürenin üstünde kalsın.
+    w.moveTop();
     const since = performance.now();
     for (let part = 0; part < 1; ) {
       await new Promise((r) => setTimeout(r, STEP_MS));
@@ -294,6 +303,7 @@ class Pointer {
       const mouse = screen.getCursorScreenPoint();
       if (watched && Math.abs(mouse.x - start.x) + Math.abs(mouse.y - start.y) > MOVED) return this.vanish(), "moved";
       part = Math.min(1, (performance.now() - since) / FLIGHT_MS);
+      if (this.homing) this.homing = Math.max(this.homing, part);
       this.place(path.at(part));
     }
     return "there";
@@ -305,7 +315,7 @@ class Pointer {
 
   /** Sayfanın sınıfını değiştirir; aynı sınıf yeniden verilirse hareketi baştan başlar. */
   pose(name: string, path?: Flight): Promise<unknown> {
-    const turns = path ? `b.style.setProperty("--from","${path.from}deg");b.style.setProperty("--to","${path.to}deg");` : "";
+    const turns = path ? `b.style.setProperty("--from","${path.from}deg");b.style.setProperty("--to","${path.to}deg");b.style.setProperty("--up","${path.up}deg");` : "";
     // Rengi seçilen görünüşündür; ayar arada değişmiş olabilir (`src/look-settings.ts`).
     const code = `{const b=document.body,c=localStorage.getItem("jarvis.renk")||"";b.style.setProperty("--c",c);b.toggleAttribute("data-own",!!c);${turns}b.className="";void b.offsetWidth;b.className="${name}"}`;
     return this.win?.webContents.executeJavaScript(code).catch(() => {}) ?? Promise.resolve();
@@ -322,17 +332,21 @@ class Pointer {
     const nest = this.nest.at();
     if (!this.at || !this.win) return;
     if (!nest) return this.vanish();
-    this.homing = true;
+    this.homing = 0.01;
+    // Taş, konacak V'ye öne dönük durur.
+    this.nest.follow(nest);
     if ((await this.fly(this.at, nest, "fly home", false)) !== "there") return;
-    this.homing = false;
+    this.homing = 0;
     this.at = undefined;
-    this.win?.hide();
     this.nest.back(true);
+    const { trip } = this;
+    await new Promise((r) => setTimeout(r, SEAT_MS));
+    if (trip === this.trip && !this.at) this.win?.hide();
   }
   /** Olduğu yerde katlanıp söner. */
   private vanish(): void {
     this.trip++;
-    this.homing = false;
+    this.homing = 0;
     this.at = undefined;
     this.nest.back(false);
     void this.pose("gone");

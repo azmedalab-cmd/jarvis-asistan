@@ -4,44 +4,17 @@
     <meta charset="utf-8" />
     <title>Velmor</title>
     <!--
-      Masaüstünde yüzen küre. Bu sayfada kod yoktur: durumu ana pencere yazar (`src/orb.ts`), body[data-phase]:
-      off, lost, waiting, hearing, thinking, speaking. Velmor'un gözü ve Ultron tuvale çizilir. Reaktörün hareketini --t
-      sürer (saniye): ana pencere onu saniyede 12 kez yazar, beklerken ve küre gizliyken hiç yazmaz. CSS animation
-      kullanmayın: ekranın hızında çizilir ve boşuna yorar.
+      Masaüstünde yüzen küre. Bu sayfada kod yoktur: taşı ana pencere tuvale çizer (`src/orb.ts`, `src/sahne/orb.ts`),
+      saniyede en çok 12 kez, dururken hiç. CSS animation kullanmayın: ekranın hızında çizilir ve boşuna yorar.
     -->
     <style>
-      :root { --arc: #6fd8f7; --ember: #ffb85c; --off: #68809a; --bad: #ff9c91; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
-      button { position: absolute; inset: 6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; --c: var(--arc); outline: none; }
-      i { position: absolute; border-radius: 50%; box-sizing: border-box; }
-      canvas { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); display: none; }
-      /* Ultron'un yalnızca içi tuvale çizilir (src/ultron.ts), koyu zemin ve kenar burada kalır. */
-      :is([data-look="velmor"], [data-look="ultron"]) canvas { display: block; }
-      :is([data-look="velmor"], [data-look="ultron"]) :is(.ring, .core, .wave) { display: none; }
-      /* Velmor'un gözü kenarıyla ve ışığıyla birlikte bütün pencereye çizilir (src/sahne/orb.ts). */
-      [data-look="velmor"] .shell { display: none; }
-      [data-look="velmor"] canvas { inset: -6px; width: 76px; height: 76px; }
-      [data-look="ultron"] .shell { background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 16%, #070c13), #070c13 74%); }
-      .shell { inset: 0; background: radial-gradient(circle at 50% 42%, #16283a, #070c13 72%); border: 1.5px solid color-mix(in srgb, var(--c) 55%, #070c13); }
-      .ring { inset: 9px; border: 2.5px solid color-mix(in srgb, var(--c) 85%, transparent); border-right-color: transparent; border-left-color: transparent; }
-      .ring::after { content: ""; position: absolute; inset: 3px; border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); border-radius: 50%; }
-      .core { inset: 21px; background: radial-gradient(circle, #fff 12%, var(--c) 46%, color-mix(in srgb, var(--c) 28%, transparent) 62%, transparent 72%); }
-      .wave { inset: 0; border: 2px solid var(--c); opacity: 0; }
-      /* Kamera açık: pencere gizliyken de belli olsun. */
-      .seeing { top: 3px; right: 3px; width: 11px; height: 11px; border: 2px solid #05020b; background: #f1ecff; display: none; }
-      [data-camera="on"] .seeing { display: block; }
-      button:hover .shell { border-color: var(--c); }
-      [data-phase="off"] button { --c: var(--off); }
-      [data-phase="lost"] button { --c: var(--bad); }
-      [data-phase="speaking"] button { --c: var(--ember); }
-      [data-phase="off"] .core, [data-phase="waiting"] .core { opacity: 0.65; }
-      body { --t: 0; --part: calc(mod(var(--t), 1.6) / 1.6); }
-      [data-phase="hearing"] .wave { opacity: calc(0.8 - 0.8 * var(--part)); transform: scale(calc(0.45 + 0.55 * var(--part))); }
-      [data-phase="thinking"] .ring { transform: rotate(calc(var(--t) * 250deg)); }
-      [data-phase="speaking"] .core { transform: scale(calc(1 + 0.22 * sin(var(--t) * 7rad))); }
+      button { position: absolute; inset: 6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; outline: none; }
+      /* Işıması ve gölgesi de sığsın diye tuval bütün pencereyi kaplar. */
+      canvas { position: absolute; inset: -6px; width: 76px; height: 76px; }
     </style>
   </head>
-  <body data-phase="off">
-    <button type="button" aria-label="Velmor"><i class="shell"></i><i class="wave"></i><i class="ring"></i><i class="core"></i><canvas></canvas><i class="seeing"></i></button>
+  <body>
+    <button type="button" aria-label="Velmor"><canvas></canvas></button>
   </body>
 </html>

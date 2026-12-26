@@ -1,232 +1,216 @@
-import { EYE } from "./eye";
-import { Glyph, type GlyphName } from "./glyph";
-import { ball, BALL_FLOATS, BALL_STRIP, LINES, lids, pose as draw, type Face, type Line } from "./lids";
 import { clamp, mix, smooth, type Mood } from "./look";
-import { seeded } from "./paint";
-import { ROWS, type Thread } from "./thread";
+import { dipOf, dressOf, FILL, Stone, type Dress, type Light, type Rgb } from "./stone";
 
 /**
- * Yüzen küre: Velmor masaüstüne bu yuvarlak pencereden bakar. Göz, ana ekrandakiyle aynı çizgilerdir, yalnızca yakından
- * görünür; kürenin kenarı da ekranın kenar ışığıyla aynı maddeden bir ışık ipliğidir.
+ * Yüzen küre: Velmor'un masaüstündeki gece taşı (`stone.ts`). Her şeyi oyuğundaki ışıkla anlatır: ışık V'de erimiş altın
+ * gibi durur; seslenince uçlara yürür, düşünürken oyukları dolaşır, taş eğilince yana akar. "Evet"te V'nin yalnızca kısa
+ * ve uzun kolu yanar, logo bir onay işaretine döner. Taşın üstüne ayrıca simge konmaz.
  *
  * Küre saniyede en çok 12 kez çizilir (uygulamada fazlası işlemciyi yorar). Elle çizilen filmlerin hızı da budur: onun
- * için burada süre değil resim sayılır. Her geçiş, tek tek seçilmiş birkaç duruştur (`INTO`, `ACTS`); arada hesaplanmış
- * ara resim yoktur, hızlı bakışta iris yana uzar (`smear`). Yarıda kalan geçişin yerine yenisi hemen başlayabilir.
+ * için burada süre değil resim sayılır. Her geçiş, tek tek seçilmiş birkaç duruştur (`INTO`, `ACTS`); `k`, o resimde eski
+ * duruştan yenisine ne kadar varıldığıdır. Yarıda kalan geçişin yerine yenisi hemen başlayabilir.
  */
 export const ORB = {
   /** Saniyedeki resim */
   frames: 12,
-  /** Pencerenin eni ve kürenin yarıçapı (CSS pikseli); aradaki pay kenarın dalgası ve ışıması içindir. */
+  /** Pencerenin eni ve kürenin yarıçapı (CSS pikseli); aradaki pay ışıması ve gölgesi içindir. */
   size: 76,
-  radius: 30,
+  radius: (76 / 2) * FILL,
 } as const;
 
-/** Kürenin yarıçapına sığan göz birimi ve kürenin ortasına gelen yer */
-const SPAN = 226;
-const MIDDLE = { x: 2, y: -22 };
-/** Bu kadar yaklaşınca gözbebeği küreyi kaplar, iris altın bir kenar olarak kalır: işaretler böyle okunur. */
-const DEEP = 1.92;
-/** Uyurken göz geriye çekilir (`zoom` eksi): kapanan kapak bütün yayıyla görünür, yoksa düz bir çizgi gibi durur. */
-const BACK = -0.4;
-/** Geri çekilmiş gözün ortası */
-const ASLEEP = { x: 22, y: 10 };
-const TAU = Math.PI * 2;
-type Rgb = readonly [number, number, number];
-const LILAC: Rgb = [185, 164, 245];
-const GOLD: Rgb = [255, 206, 120];
-
-export interface Pose extends Face {
-  /** Gözbebeğinin büyüklüğü, bakışın yeri (birim), irisin gittiği yöne uzaması */
-  pupil: number;
-  x: number;
-  y: number;
-  smear: number;
-  /** Başın eğilmesi (radyan); bütün kürenin esnemesi (artı uzar, eksi basılır) ve kalkması (küre yarıçapının payı) */
-  roll: number;
+export interface Pose extends Light {
+  /** Bütün kürenin esnemesi (artı uzar, eksi basılır) ve kalkması (yarıçapın payı) */
   squash: number;
   rise: number;
-  /** Gözbebeğine yaklaşma, 0-1 */
-  zoom: number;
-  /** İşaretin görünürlüğü ve büyümesi; zilin, tokmağın salınımı; noktanın zıplaması */
-  glyph: number;
-  pop: number;
-  swing: number;
-  clap: number;
-  hop: number;
-  /** Kenarın parlaklığı; ışığın dipten iki yana yürümesi (0-1), kopukluğu (radyan) */
-  rim: number;
-  run: number;
-  gap: number;
-  /** Gözün sönüklüğü ve yanağın kızarması */
-  dim: number;
-  shy: number;
-  /** Kürenin çizilmişliği: 0 yok, 1 tam */
-  born: number;
+  /** O resimde halkadan yayılmaya başlayan dalganın gücü */
+  toll: number;
 }
-const OPEN: Pose = {
-  lid: 0.04, tilt: 0, smile: 0, brow: 0, pupil: 1, x: 0, y: 0, smear: 0, roll: 0, squash: 0, rise: 0, zoom: 0, glyph: 0, pop: 0, swing: 0, clap: 0, hop: 0,
-  rim: 0.5, run: 1, gap: 0, dim: 0, shy: 0, born: 1,
-};
 export type OrbPhase = Exclude<Mood, "error" | "asleep">;
-/** Hâlin durduğu yer. Dinlerken ve konuşurken sese göre, düşünürken dönen ışıkla bunun üstünde oynar. */
+
+const WAITING: Pose = {
+  yaw: 0.12, pitch: 0.105, roll: 0, sink: 0, lo: -0.525, hi: 0.525, soft: 0.25, heat: 0.75, ring: 0.75, arc: 0.45, chase: 0, turn: 0, halo: 0.25, warm: 0, life: 1, born: 1, squash: 0, rise: 0, toll: 0,
+};
+/** Hâlin durduğu yer. Dinlerken ve konuşurken sese göre, düşünürken dolaşan ışıkla bunun üstünde oynar. */
 const REST: Record<OrbPhase, Pose> = {
-  // Mikrofon kapalıyken gözü de kapalıdır.
-  off: { ...OPEN, lid: 1, smile: 0.5, zoom: BACK, rim: 0.24, dim: 0.22 },
-  // Mikrofona ulaşamıyor: iplik kopuk, bakışı mahcup.
-  lost: { ...OPEN, lid: 0.3, tilt: 0.95, smile: 0.16, brow: 0.3, x: -36, y: 20, roll: 0.06, rim: 0.42, gap: 0.95, shy: 1, dim: 0.12 },
-  waiting: { ...OPEN, smile: 0.12 },
-  hearing: { ...OPEN, lid: -0.08, pupil: 1.22, brow: 0.35, rim: 1 },
-  thinking: { ...OPEN, lid: 0.1, pupil: 0.84, x: 46, y: -25, brow: 0.2, rim: 0.34 },
-  speaking: { ...OPEN, lid: 0, pupil: 1.16, glyph: 1, rim: 0.85 },
+  // Mikrofon kapalı: ışığı sönmüş, logo öne düşmüştür.
+  off: { ...WAITING, yaw: 0.075, pitch: -0.225, lo: 0, hi: 0, heat: 0, ring: 0, arc: 0, halo: 0, life: 0 },
+  // Mikrofona ulaşamıyor: ışık yalnızca bir kola, o da yarıya kadar çıkabilir.
+  lost: { ...WAITING, yaw: -0.16, pitch: -0.1, roll: 0.14, lo: -0.5, hi: -0.02, soft: 0.16, heat: 0.5, ring: 0.06, arc: 0.12, halo: 0.12, life: 0.5 },
+  waiting: WAITING,
+  hearing: { ...WAITING, yaw: 0, pitch: 0, lo: -1.05, hi: 1.05, heat: 0.95, ring: 0.9, arc: 0.9, halo: 0.34 },
+  thinking: { ...WAITING, yaw: 0, pitch: 0, lo: -0.3, hi: 0.3, heat: 0.55, ring: 0.8, arc: 0.4, chase: 1, halo: 0.27 },
+  speaking: { ...WAITING, yaw: 0, pitch: 0, lo: -0.74, hi: 0.74, heat: 1.05, ring: 1.05, arc: 0.6, halo: 0.42, warm: 0.7 },
 };
 
-type Sheet = readonly Partial<Pose>[];
-/** Hâle geçerken sırayla çizilen duruşlar; yazılmayan kol o hâlin kendisidir. */
+type Frame = Partial<Pose> & { k?: number };
+type Sheet = readonly Frame[];
+/** Işığı dibe toplar: atılmadan önceki soluk */
+const GATHER: Frame = { k: 0.5, lo: -0.16, hi: 0.16, soft: 0.12, heat: 1.35, arc: 0.3, chase: 0, squash: -0.06 };
+/** Hâle geçerken sırayla çizilen duruşlar; yazılmayan kol eski duruşla yeninin arasıdır. */
 const INTO: Record<OrbPhase, Sheet> = {
-  // Uyuklar: kapağı düşer, bir an direnir, sonra bırakır.
-  off: [
-    { lid: 0.4, y: 8, smile: 0, zoom: 0, rim: 0.42, dim: 0 }, { lid: 0.76, y: 16, smile: 0, zoom: 0, rim: 0.38, dim: 0 }, { lid: 0.46, y: 12, smile: 0, zoom: 0, rim: 0.36, dim: 0, brow: 0.6 }, { lid: 0.66, y: 14, smile: 0.1, zoom: BACK * 0.15, rim: 0.32, dim: 0.06 },
-    { smile: 0.2, zoom: BACK * 0.5, rim: 0.28, dim: 0.12, squash: -0.05 }, { smile: 0.35, zoom: BACK * 0.86, dim: 0.18, squash: 0.015 },
-  ],
-  // İplik kopar: göz irkilir, sıkıca kırpar, sonra kaçırır.
+  // Işık dibe çekilir, soğur; logo öne düşer.
+  off: [{ k: 0.22 }, { k: 0.45 }, { k: 0.38, pitch: 0.02 }, { k: 0.66 }, { k: 0.84 }, { k: 0.95 }],
+  // Yükselmek ister, bir kolda kırılır; bir kez daha dener.
   lost: [
-    { lid: -0.2, tilt: 0, pupil: 0.72, x: 14, y: -10, brow: 1.1, gap: 0.3, squash: 0.08, shy: 0, rim: 1 }, { lid: -0.18, tilt: 0, pupil: 0.7, x: 18, y: -12, brow: 1.1, gap: 1.35, squash: 0.03, shy: 0, rim: 0.8 },
-    { lid: 0.95, tilt: 0, gap: 0.8, squash: -0.06, shy: 0.3, rim: 0.6 }, { lid: 0.9, tilt: 0.3, gap: 1.05, shy: 0.6 }, { lid: 0.55, tilt: 0.8, x: -18, y: 14 }, { lid: 0.36 },
+    { k: 0.3, lo: -0.85, hi: 0.8, heat: 1.15, ring: 0.9, squash: 0.05 }, { k: 0.5, lo: -0.6, hi: 0.3, heat: 0.5, ring: 0.25, squash: -0.05 }, { k: 0.8, lo: -0.2, hi: 0.1, heat: 0.35 },
+    { k: 0.8, lo: -0.75, hi: 0.35, heat: 0.85, ring: 0.3, squash: 0.02 }, { lo: -0.6, hi: 0.1, heat: 0.6 }, { lo: -0.4, heat: 0.42 },
   ],
-  // Yerleşir: bir kez ağır ağır kırpar, kenarın ışığı iner.
-  waiting: [{ lid: 0.45, rim: 0.8 }, { lid: 1, smile: 0.25, rim: 0.7, squash: -0.02 }, { lid: 1, smile: 0.25, rim: 0.62 }, { lid: 0.55, rim: 0.56 }, { lid: 0.18, squash: 0.01 }],
-  // Seslenince: önce kısılıp basılır, sonra sıçrayıp açılır; ışık dipten iki yana yürüyüp tepede kapanır.
-  hearing: [{ lid: 0.42, pupil: 0.9, brow: -0.2, squash: -0.085, run: 0, rim: 0.7 }, { lid: -0.24, pupil: 1.02, brow: 1.2, squash: 0.1, rise: 0.09, run: 0.5 }, { lid: -0.16, pupil: 1.4, brow: 0.8, squash: -0.03, rise: 0.02, run: 0.92 }, { pupil: 1.27, squash: 0.012 }],
-  // Bakışı önce ters yana iner, sonra yukarı sıçrar.
-  thinking: [{ lid: 0.6, x: -16, y: 12, pupil: 0.96, squash: -0.03, rim: 0.7 }, { lid: 0.2, x: 20, y: -12, smear: 0.55, rim: 0.5 }, { lid: 0, x: 54, y: -28, brow: 0.7, rim: 0.4 }],
-  // Işık gözbebeğine dalar, göz kırpıp ağzını açar gibi halkayı yakar.
-  speaking: [{ lid: 0.55, x: 14, y: -8, smear: 0.4, glyph: 0, pupil: 0.95 }, { lid: 1, smile: 0.55, glyph: 0, squash: -0.05 }, { lid: -0.1, pupil: 1.34, brow: 0.6, glyph: 1, pop: -0.45, squash: 0.06 }, { pupil: 1.22, pop: 0.14 }],
+  // Uçlardaki ışık ağır ağır iner, kora döner; taş kendi köşesine bakar.
+  waiting: [{ k: 0.22 }, { k: 0.46 }, { k: 0.68 }, { k: 0.85 }, { k: 0.96 }],
+  // Seslenince: ışık dibe toplanır, uçlara fırlar, yayları tutuşturur.
+  hearing: [GATHER, { lo: -0.72, hi: 0.72, soft: 0.14, heat: 1.35, arc: 0.45, squash: 0.08, rise: 0.06 }, { lo: -1.25, hi: 1.25, heat: 1.3, ring: 1.3, arc: 1.15, halo: 0.5, squash: -0.025, toll: 0.6 }, { ring: 1.05, squash: 0.01 }],
+  // Işık dibe toplanıp yola çıkar.
+  thinking: [GATHER, { k: 0.8, lo: -0.2, hi: 0.2, heat: 1, chase: 0.6, squash: 0.03 }],
+  speaking: [GATHER, { lo: -1.05, hi: 1.05, heat: 1.5, ring: 1.4, halo: 0.6, warm: 1, squash: 0.06, rise: 0.03, toll: 0.9 }, { heat: 1.2, squash: -0.02 }],
 };
-/** Küre belirir: ışık dipten iki yana çizer, tepede kavuşur; kapalı göz bir an gülümser ve açılır. */
+const DARK: Frame = { heat: 0, ring: 0, arc: 0, halo: 0 };
+/** Belirir: havada bir kıvılcım, ondan V, V'nin çevresinde taş; ışık yayları da yakıp yerine iner. */
 const SHOW: Sheet = [
-  { born: 0.1, lid: 1, rim: 1, dim: 1 }, { born: 0.38, lid: 1, rim: 1, dim: 1 }, { born: 0.74, lid: 1, rim: 1, dim: 0.7 }, { lid: 1, smile: 0.4, rim: 1, dim: 0.2, squash: -0.05 },
-  { lid: 1, smile: 0.4, rim: 0.85, squash: -0.02 }, { lid: -0.14, pupil: 0.86, brow: 0.9, squash: 0.08, rise: 0.05, rim: 0.7 }, { lid: -0.04, pupil: 1.14, brow: 0.3, squash: -0.02, rim: 0.6 },
+  { ...DARK, born: 0, yaw: 0, pitch: 0, chase: 0, lo: -0.05, hi: 0.05, soft: 0.05, heat: 1.7 }, { ...DARK, born: 0, yaw: 0, pitch: 0, chase: 0, lo: -0.5, hi: 0.5, soft: 0.1, heat: 1.6 },
+  { ...DARK, born: 0, yaw: 0, pitch: 0, chase: 0, lo: -1.25, hi: 1.25, heat: 1.5, ring: 0.5 }, { born: 0.36, yaw: 0, pitch: 0, chase: 0, lo: -1.25, hi: 1.25, heat: 1.35, ring: 1.3, arc: 0.3, halo: 0 },
+  { born: 0.74, yaw: 0, pitch: 0, chase: 0, lo: -1.2, hi: 1.2, heat: 1.2, ring: 1.2, arc: 1, halo: 0, squash: 0.03 }, { yaw: 0, pitch: 0, chase: 0, lo: -1.1, hi: 1.1, heat: 1.05, ring: 1.05, arc: 1, halo: 0.5, squash: -0.04 },
+  { k: 0.4, squash: 0.02 }, { k: 0.75 },
 ];
-/** Belirirken gözün açıldığı resim */
-const OPENS = 5;
-/** Oyun açılınca ya da ayar kapanınca: göz yumulur, iplik dibe toplanır, bir kıvılcım kalır. */
-const HIDE: Sheet = [{ lid: 0.6, rim: 0.7 }, { lid: 1, smile: 0.4, rim: 0.8, squash: -0.04 }, { lid: 1, born: 0.68, dim: 0.6, rim: 1 }, { lid: 1, born: 0.3, dim: 1, rim: 1 }, { lid: 1, born: 0.08, dim: 1, rim: 1 }, { born: 0, dim: 1, lid: 1 }];
+/** Oyun açılınca ya da ayar kapanınca: taş kenardan V'ye doğru erir, ışık dibine akıp bir kıvılcımla söner. */
+const HIDE: Sheet = [
+  { k: 0, yaw: 0, pitch: 0, lo: -1.1, hi: 1.1, heat: 1.15, ring: 1.1, arc: 0.8, squash: -0.03 }, { yaw: 0, pitch: 0, born: 0.72, lo: -1.2, hi: 1.2, heat: 1.3, ring: 1.1, arc: 0.6, halo: 0 },
+  { ...DARK, yaw: 0, pitch: 0, born: 0.32, lo: -1.2, hi: 1.2, heat: 1.4, ring: 0.8 }, { ...DARK, yaw: 0, pitch: 0, born: 0, lo: -0.7, hi: 0.7, heat: 1.4 }, { ...DARK, yaw: 0, pitch: 0, born: 0, lo: -0.08, hi: 0.08, soft: 0.05, heat: 1.6 },
+];
+/** Haber verirken hâli ne olursa olsun uyanık ve öne dönüktür. */
+const AWAKE: Pose = { ...WAITING, yaw: 0, pitch: 0, ring: 1, arc: 0.7, halo: 0.36 };
+const awake = (more: Frame): Frame => ({ ...AWAKE, ...more });
+/** Bekleyen soruda durduğu yer: başı eğik, halkası parlak, ışığı iki kolda dengede. */
+const ASKING = awake({ roll: -0.22, lo: -0.62, hi: 0.62, soft: 0.12, heat: 0.95, ring: 1.45, arc: 1, halo: 0.42, warm: 0.35 }) as Pose;
+/** Işık yana akar: `s` artıysa sol kol dolar, sağ kol boşalır. */
+const slosh = (s: number, more: Frame = {}): Frame => awake({ lo: -0.62 - s, hi: 0.62 - s, soft: 0.14, heat: 1.1, ring: 1.1, ...more });
+/** Onay işareti: V'nin sol kolunun dibe yakın yarısı ve sağ kolunun tamamı; kalemle yazılır gibi soldan sağa yürür. */
+const TICK = { lo: -0.5, hi: 1.3, soft: 0.07, heat: 1.35, ring: 0.12, arc: 0.3, roll: -0.2, halo: 0.4, warm: 0.6 };
+const tick = (more: Frame): Frame => awake({ ...TICK, ...more });
+const WRITE: Sheet = [
+  tick({ lo: -0.5, hi: -0.3, roll: -0.08 }), tick({ hi: 0.05, roll: -0.12 }), tick({ hi: 0.5, roll: -0.17 }), tick({ hi: 1.3, heat: 1.6, pitch: -0.12, squash: -0.05, toll: 1, halo: 0.6, warm: 1 }), tick({ pitch: 0.05, squash: 0.03 }),
+  ...Array.from({ length: 6 }, () => tick({})),
+];
+const BACK: Sheet = [{ k: 0.35 }, { k: 0.7 }, { k: 0.92 }];
+/** Zil gibi sallanan taş: ışığı bir resim geriden iki kola çarpar; her vuruşta halkadan bir dalga yayılır. */
+const BELL: Sheet = Array.from({ length: 15 }, (_, n) => {
+  const at = (m: number) => 0.34 * Math.exp(-m / 7.5) * Math.sin(((m + 1) * Math.PI) / 3);
+  return slosh(1.7 * at(n - 0.8), { roll: at(n), rise: 0.12 * Math.abs(at(n)), ring: 1.1 + (n % 3 === 1 ? 0.5 : 0) * Math.exp(-n / 9), toll: n % 3 === 1 && n < 11 ? Math.exp(-n / 9) : 0, warm: 0.6 * Math.exp(-n / 9) });
+});
+/** Işığını Pilot'un imlecine verir: V kalkıp gider, oyuk boş kalır; taş geri teper. */
+const THROW: Sheet = [{ halo: 0.6, warm: 0.9, arc: 1, squash: 0.08, rise: 0.05 }, { halo: 0.42, warm: 0.4, squash: -0.05, rise: -0.05 }, { squash: 0.015 }];
+const GIVEN: Frame = { lo: 0, hi: 0, heat: 0, ring: 0, chase: 0, arc: 0.75, halo: 0.3, warm: 0 };
+/** V yerine oturur: oyuk bir anda dolar, taş ezilip toparlanır. */
+const CATCH: Sheet = [awake({ lo: -1.25, hi: 1.25, heat: 1.6, ring: 1.5, arc: 1, halo: 0.65, warm: 1, squash: -0.08, rise: -0.05, toll: 1 }), awake({ lo: -1.1, hi: 1.1, heat: 1.25, ring: 1.2, arc: 0.9, squash: 0.045 }), { k: 0.5, squash: -0.01 }, { k: 0.85 }];
 
-/** İşaret gösterirken göz, hâli ne olursa olsun açık, düz ve parlaktır. */
-const PLAIN: Partial<Pose> = { lid: -0.1, tilt: 0, smile: 0, brow: 0, x: 0, y: 0, dim: 0, shy: 0 };
-const near = (more: Partial<Pose>): Partial<Pose> => ({ ...PLAIN, lid: -0.05, zoom: 1, glyph: 1, pupil: 1.22, ...more });
-/** Bekleyen onayda durduğu yer */
-const ASKING = near({ roll: -0.1, rim: 0.5 });
-const IN: Sheet = [{ ...PLAIN, zoom: 0.16, glyph: 0, squash: -0.07 }, { ...PLAIN, zoom: 0.62, glyph: 0.5, pop: -0.5, pupil: 1.2 }];
-/** İşaretten çekilir, kırpar, açılır. Sonunda kapalı duracak göz açılmaz (`shuts`). */
-const AWAY: Sheet = [{ ...PLAIN, zoom: 0.7, glyph: 0.8, pop: -0.3, pupil: 1.2 }, { ...PLAIN, zoom: 0.18, glyph: 0, lid: 0.4 }, { lid: 1, smile: 0.4 }, { lid: 0.3 }];
-const shuts = (phase: OrbPhase) => REST[phase].lid >= 1;
-const still = (more: Partial<Pose>, frames: number): Sheet => Array.from({ length: frames }, () => near(more));
-/** Işığını fırlatır: gövdesi ters yana teper, sonra gözü ışığın ardında kalır. Uçuş ilk resimle birlikte başlar. */
-const THROW: Sheet = [{ lid: -0.2, pupil: 0.86, brow: 0.9, squash: 0.09, rise: 0.05, rim: 1 }, { lid: -0.06, pupil: 0.92, squash: -0.045, rise: -0.04, rim: 0.5 }, { squash: 0.015, rim: 0.36 }];
-/** Işığı geri gelir: çarpınca ezilir, göz kırpar, kenar bir an parlar. */
-const CATCH: Sheet = [{ lid: 0.3, squash: -0.09, rise: -0.05, rim: 1 }, { lid: 1, smile: 0.5, squash: -0.03, rim: 0.9 }, { lid: 0.2, smile: 0.5, squash: 0.05, rim: 0.7 }];
 export type OrbTask = "remind" | "ask" | "yes" | "no" | "done";
-/** Kısa işler. `glyphs`: hangi resimde neye döner, kaç resimde; `true` ise kalemle yazılır. */
-const ACTS: Record<OrbTask, { sheet: Sheet; glyphs: readonly (readonly [frame: number, name: GlyphName, frames: number, written?: boolean])[] }> = {
-  // Zil: küre de zil gibi sallanır.
-  remind: {
-    glyphs: [[1, "bell", 2]],
-    sheet: [
-      ...IN, near({ swing: 0.42, clap: -0.3, roll: 0.13, rise: 0.05, squash: 0.05 }), near({ swing: 0.12, clap: 0.38, roll: 0.05 }), near({ swing: -0.38, clap: 0.42, roll: -0.12 }), near({ swing: -0.1, clap: -0.3, roll: -0.03 }), near({ swing: 0.32, clap: -0.4, roll: 0.09 }),
-      near({ swing: 0.08, clap: 0.26, roll: 0.02 }), near({ swing: -0.24, clap: 0.32, roll: -0.06 }), near({ swing: -0.05, clap: -0.18 }), near({ swing: 0.14, clap: -0.2, roll: 0.03 }), near({ clap: 0.1 }), ...still({}, 3), ...AWAY,
-    ],
-  },
-  // Soru işareti çizilir, noktası iki kez zıplar; cevaba kadar durur, o sırada hiç çizilmez.
-  ask: {
-    glyphs: [[1, "ask", 3]],
-    sheet: [...IN, near({ pop: 0.12 }), near({ roll: -0.04 }), near({ hop: -15, roll: -0.12 }), near({ hop: -9, roll: -0.12 }), near({ roll: -0.1 }), near({ hop: -7, roll: -0.1 })],
-  },
-  yes: { glyphs: [[0, "check", 3, true]], sheet: [near({}), near({}), near({}), near({ rise: -0.07, pop: 0.14, squash: -0.05 }), near({ rise: 0.05, squash: 0.03 }), ...still({}, 4), ...AWAY] },
-  no: { glyphs: [[0, "flat", 3]], sheet: [near({}), near({ roll: 0.05 }), near({ roll: -0.05 }), near({ roll: 0.02 }), ...still({}, 3), ...AWAY] },
-  done: { glyphs: [[1, "check", 3, true]], sheet: [...IN, near({}), near({}), near({ rise: -0.07, pop: 0.14, squash: -0.05 }), near({ rise: 0.05, squash: 0.03 }), ...still({}, 4), ...AWAY] },
+/** Kısa işler */
+const ACTS: Record<OrbTask, Sheet> = {
+  remind: [GATHER, ...BELL, ...BACK],
+  // Tartar: ışık bir kola, bir öbürüne akar, dengede durur; cevaba kadar öyle kalır ve hiç çizilmez.
+  ask: [GATHER, slosh(0.55, { roll: 0.2 }), slosh(0.62, { roll: 0.24 }), slosh(-0.3, { roll: -0.08 }), slosh(-0.62, { roll: -0.27 }), slosh(-0.4, { roll: -0.27 }), slosh(0.16, { roll: -0.2, ring: 1.3 }), { squash: 0.02, toll: 0.8 }],
+  yes: [{ k: 0, lo: -0.5, hi: -0.1, soft: 0.1, heat: 1.2 }, ...WRITE, ...BACK],
+  // Başını sallar; ışığı uçlardan dibe çekilip söner.
+  no: [slosh(0.1, { yaw: -0.36, lo: -0.6, hi: 0.5 }), slosh(0, { yaw: 0.34, lo: -0.42, hi: 0.5, heat: 0.95, ring: 0.8 }), slosh(0, { yaw: -0.26, lo: -0.34, hi: 0.24, heat: 0.8, ring: 0.5 }), slosh(0, { yaw: 0.16, lo: -0.14, hi: 0.18, heat: 0.65, ring: 0.3, arc: 0.4 }), ...Array.from({ length: 4 }, () => slosh(0, { lo: -0.02, hi: 0.02, heat: 0.4, ring: 0.1, arc: 0.25, halo: 0.2 })), ...BACK],
+  done: [GATHER, ...WRITE, ...BACK],
 };
 
-/** Az harekette işaretin durduğu resim sayısı */
+/** Az harekette kısa işin durduğu duruş ve resim sayısı */
+const HOLD: Record<OrbTask, Frame> = { remind: slosh(0, { ring: 1.5, warm: 0.6 }), ask: {}, yes: tick({}), no: slosh(0, { lo: -0.02, hi: 0.02, heat: 0.4, ring: 0.1 }), done: tick({}) };
 const STILL = 20;
-/** Düşünürken kenarda dolanan ışığın bir resimde gittiği yol ve kuyruğu (radyan): kuyruk yoldan uzundur, sıçramaz. */
-const COMET = { step: TAU / 14, tail: 1.05 };
-/** Sesin dipten tepeye varması kaç resim sürer */
+/** Dolaşan ışığın bir resimde gittiği yol: turu 2,4 saniye sürer. */
+const STRIDE = 1 / 29;
+/** Sesin dipten uçlara varması kaç resim sürer */
 const ECHO = 5;
-/** Kopan ipliğin yeri: sağ üst */
-const CUT = -0.9;
-const rgb = ([r, g, b]: Rgb, a = 1) => `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)} / ${a.toFixed(3)})`;
-const blend = (a: Rgb, b: Rgb, k: number): Rgb => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+/** Taşın yüzünde yayılan dalga: halkanın kıyısından başlar, bir resimde bu kadar gider, kenarda biter. */
+const WAVE = { from: 0.34, stride: 0.115, to: 1.62, fade: 0.93 };
+
+const between = (a: Pose, b: Pose, k: number): Pose => {
+  if (k >= 1) return { ...b };
+  const out = { ...b };
+  for (const key of Object.keys(b) as (keyof Pose)[]) out[key] = mix(a[key], b[key], k);
+  return { ...out, turn: b.turn, squash: b.squash, rise: b.rise, toll: b.toll };
+};
 
 export class OrbFace {
-  /** Açık modun ışığı: kenarın rengi. Mod yoksa Velmor'un moru */
-  tint?: Rgb | undefined;
-  /** Az hareket: hâller geçişsiz değişir, sesle oynamaz; işaretler durduğu yerde görünür. */
+  /** Az hareket: hâller geçişsiz değişir, sesle oynamaz; kısa işler durduğu yerde görünür. */
   calm = false;
+  /** Kamera açık: taşa gömülü mercek yanar. */
+  camera = false;
 
+  private dress: Dress = dressOf();
+  private dressed = "";
+  private stone = new Stone();
   private sheet: Sheet = [];
   private at = 0;
+  /** Geçişin başladığı duruş */
+  private from: Pose = { ...WAITING, born: 0 };
+  private now: Pose = { ...WAITING, born: 0 };
   private task?: OrbTask | undefined;
   /** Cevap bekliyor */
   private asking = false;
   private shown = false;
-  /** Işığı dışarıda: Pilot'un imleci olmuştur, kenarda dolanan yoktur. */
+  /** Işığı dışarıda: Pilot'un imleci olmuştur, oyuğu boştur. */
   private sent = false;
-  private glyph = new Glyph();
-  private now: Pose = { ...OPEN };
-  private echo: number[] = Array(ECHO + 2).fill(0);
-  private comet = -0.6;
-  /** Farenin üstünde gezindiği yer (-1..1), basılması ve sürüklenirken gittiği yön */
+  private echo: number[] = Array(ECHO + 1).fill(0);
+  private waves: [at: number, power: number][] = [];
+  private comet = 0;
+  /** Farenin üstünde gezindiği ya da imlecin uçtuğu yer (-1..1); taş ağırdır, oraya yumuşayarak döner (`gaze`, gücü `on`). */
   private aim?: { x: number; y: number } | undefined;
+  private gaze = { x: 0, y: 0, on: 0 };
   private held = 0;
+  /** Sürüklenirken istenen ve varılan yuvarlanma */
+  private tug = { x: 0, y: 0 };
   private pull = { x: 0, y: 0 };
-
-  private lids = lids();
-  private edge = new Float32Array(BALL_STRIP * BALL_FLOATS);
-  private art?: { size: number; iris: HTMLCanvasElement; glow: HTMLCanvasElement };
+  private paper?: { size: number; canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; image: ImageData } | undefined;
 
   /** Gizli başlar; `show(true)` ile belirir. */
   constructor(private phase: OrbPhase = "waiting") {}
 
   // ---- Söylenenler ----
 
+  /** `own`: Ultron'un ya da reaktörün rengi, `loud`: konuşurken aldığı renk · `mode`: açık modun ışığı */
+  wear(own?: Rgb, mode?: Rgb, loud?: Rgb): void {
+    const name = [own, mode, loud].join("|");
+    if (name === this.dressed) return;
+    this.dressed = name;
+    this.dress = dressOf(own, mode, loud);
+  }
   /** Hâl değişti. */
   tell(phase: OrbPhase): void {
     if (phase === this.phase) return;
     this.phase = phase;
-    if (this.asking || this.task || !this.shown) return;
+    if (phase === "thinking") this.comet = 0;
+    if (this.asking || this.task || !this.shown || this.sent) return;
     this.play(INTO[phase]);
   }
   /** Hatırlatma, onay, bitti. `ask` cevabı (`yes`, `no`) ya da `release` gelene kadar durur. */
   work(task: OrbTask): void {
     if (!this.shown) return;
-    // Soru küre gizliyken sorulmuştur: işareti ekranda yokken cevabı işarete bükülemez.
+    // Soru küre gizliyken sorulmuştur: başı eğik durmuyorken cevabı veremez.
     if (!this.asking && task === "no") return;
     if (!this.asking && task === "yes") task = "done";
     this.asking = task === "ask";
     this.task = task;
-    const { sheet, glyphs } = ACTS[task];
-    this.play(this.calm ? (this.asking ? [] : still({}, STILL)) : sheet);
-    if (this.calm) this.glyph.set(glyphs[0]![1], 0);
+    this.play(this.calm ? (this.asking ? [] : Array.from({ length: STILL }, () => HOLD[task])) : ACTS[task]);
   }
   release(): void {
     if (!this.asking) return;
     this.asking = false;
-    if (this.calm) this.task = undefined;
-    this.play(AWAY);
+    this.task = undefined;
+    this.play(BACK);
   }
-  /** Işığı Pilot'un imleci olarak yola çıkar. Çıktığı yeri verir: kürenin ortasına göre (CSS pikseli). */
+  /** Işığı Pilot'un imleci olarak yola çıkar. V'nin dibinin yerini verir: kürenin ortasına göre (CSS pikseli). */
   send(): { x: number; y: number } {
     this.sent = true;
+    const { x, y } = dipOf(this.now);
     this.play(THROW);
-    const angle = Math.PI / 2 + this.comet;
-    return { x: Math.cos(angle) * ORB.radius, y: Math.sin(angle) * ORB.radius };
+    return { x: x * ORB.radius, y: y * ORB.radius };
   }
   /** Işığı yine kendisinindir; `caught`: imleç küreye döndü, yoksa yolda söndü. */
   take(caught: boolean): void {
     this.sent = false;
     this.aim = undefined;
-    if (caught && this.shown && !this.asking) this.play(CATCH);
+    if (this.shown && !this.asking) this.play(caught ? CATCH : BACK);
   }
   /** Küre görünür ya da çekilir. */
   show(on: boolean): void {
@@ -234,15 +218,13 @@ export class OrbFace {
     this.shown = on;
     this.asking = false;
     this.task = undefined;
-    // Gözü zaten kapalıysa açmadan belirir ve çekilir.
-    const shut = shuts(this.phase);
-    this.play(on ? (shut ? SHOW.slice(0, OPENS) : SHOW) : shut ? HIDE.slice(1) : HIDE);
+    this.play(on ? SHOW : HIDE);
   }
-  /** Fare üstündeyken ona bakar (-1..1); verilmezse kendi hâline döner. */
+  /** Fare üstündeyken ona döner (-1..1); verilmezse kendi hâline döner. */
   look(at?: { x: number; y: number }): void {
     this.aim = at;
   }
-  /** Basılınca ezilir. */
+  /** Basılınca oyuk içeri çekilir, ışığı kollarda yükselir. */
   press(on: boolean): void {
     this.held = on ? 1 : -1;
   }
@@ -250,67 +232,82 @@ export class OrbFace {
   drag(x: number, y: number): void {
     const far = Math.hypot(x, y);
     const k = far ? smooth(far / 26) / far : 0;
-    this.pull = { x: x * k, y: y * k };
+    this.tug = { x: x * k, y: y * k };
   }
-  /** Kenarında ışık dolanıyor: düşünürken; ama Pilot'un imleci dışarıdayken ve cevap beklerken değil. */
+  /** Oyuklarında ışık dolaşıyor: düşünürken; ama ışığı dışarıdayken ve cevap beklerken değil. */
   private get roams(): boolean {
     return this.phase === "thinking" && this.shown && !this.sent && !this.asking;
   }
   private play(sheet: Sheet): void {
     this.sheet = this.calm && !this.task ? [] : sheet;
     this.at = 0;
+    this.from = { ...this.now };
   }
 
   // ---- Bir resim ----
 
   /** Bir sonraki duruşa geçer. Artık değişmeyecekse `true`: yeni bir haber gelene kadar çizmek gerekmez. */
   frame(level = 0): boolean {
-    const { phase, sheet, echo, pull } = this;
+    const { phase, sheet, echo, gaze, pull, tug, aim, waves } = this;
     const loud = (phase === "hearing" || phase === "speaking") && this.shown && !this.calm;
     const heard = loud ? clamp(level) : 0;
+    const rose = heard - echo[0]!;
     echo.pop();
     echo.unshift(heard);
-    const act = !this.calm && this.task && ACTS[this.task];
-    for (const [when, name, frames, written] of act ? act.glyphs : []) if (when === this.at) this.glyph.set(name, frames / ORB.frames, written);
-    this.glyph.step(1 / ORB.frames);
 
-    const rest = this.asking ? { ...REST[phase], ...ASKING } : REST[phase];
-    const now: Pose = (this.now = { ...rest, ...sheet[this.at] });
+    const rest: Pose = this.asking ? ASKING : this.sent ? { ...REST[phase], ...GIVEN } : REST[phase];
     const moving = this.at < sheet.length;
+    const { k = 1, ...own } = sheet[this.at] ?? {};
+    const now: Pose = (this.now = { ...between(this.from, rest, k), ...own });
+    // Seçilmiş duruştan sonra gelen ara resimler ondan başlar.
+    if (moving && k >= 1) this.from = { ...now };
     if (moving) this.at++;
-    if (moving && this.task && !this.asking && this.at >= sheet.length - (shuts(phase) ? 1 : 0)) {
-      this.at = sheet.length;
-      this.task = undefined;
-    }
-    if (!this.shown && !moving) now.born = 0;
-    // Görünmeyen işaret hep sesin halkasıdır; yenisi ondan bükülür.
-    if (!now.glyph) this.glyph.set("loop", 0);
+    if (moving && this.task && !this.asking && this.at >= sheet.length) this.task = undefined;
+    if (!this.shown && !moving) now.born = now.heat = now.halo = 0;
 
-    // Kapalı göz ve işaretler sesle oynamaz.
-    if (now.zoom === 0 && !moving) {
-      if (phase === "hearing") now.pupil += 0.2 * heard;
-      if (phase === "speaking") {
-        now.pupil += 0.1 * heard;
-        now.pop += 0.42 * heard - 0.24;
-        now.squash += 0.022 * heard;
-        now.smile += 0.22 * heard;
-        now.brow += 0.35 * heard;
-      }
+    // Yayılan dalgalar; konuşurken her hecenin başında bir yenisi
+    for (const wave of waves) {
+      wave[0] += WAVE.stride;
+      wave[1] *= WAVE.fade;
     }
-    if (this.roams && !this.calm) this.comet += COMET.step;
-    if (this.aim && now.zoom === 0 && now.lid < 0.9) {
-      now.x = this.aim.x * 62;
-      now.y = this.aim.y * 34;
-      now.lid = Math.min(now.lid, 0) - 0.06;
+    while (waves[0] && waves[0][0] > WAVE.to) waves.shift();
+    const last = waves.at(-1)?.[0] ?? 9;
+    const free = !moving && !this.task && !this.asking;
+    if (now.toll && !this.calm) waves.push([WAVE.from, now.toll]);
+    else if (free && phase === "speaking" && heard > 0.12 && last > WAVE.from + 3.5 * WAVE.stride && (rose > 0.08 || last > 1.2)) waves.push([WAVE.from + 0.1, 0.4 + 0.6 * heard]);
+    for (const [at, power] of waves) now.halo += 0.16 * power * Math.exp(-(((at - 1.5) / 0.16) ** 2));
+
+    if (free && !this.sent) {
+      if (phase === "hearing") Object.assign(now, { lo: now.lo - 0.2 * heard, hi: now.hi + 0.2 * heard, ring: now.ring + 0.2 * heard, arc: now.arc + 0.2 * heard, halo: now.halo + 0.08 * heard });
+      if (phase === "speaking") Object.assign(now, { lo: now.lo - 0.42 * heard, hi: now.hi + 0.42 * heard, heat: now.heat + 0.35 * heard, ring: now.ring + 0.4 * heard, arc: now.arc + 0.35 * heard, halo: now.halo + 0.14 * heard, warm: now.warm + 0.3 * heard, squash: 0.02 * heard });
     }
-    if (this.held) now.squash += this.held > 0 ? -0.1 : 0.07;
+    if (this.roams && !this.task) {
+      // Işık dolaşır, taş onun bulunduğu yana hafifçe döner.
+      if (!this.calm && this.at > 1) this.comet = (this.comet + STRIDE) % 1;
+      now.turn = this.comet;
+      const a = Math.PI * (4 * this.comet - 0.4);
+      const side = this.comet < 0.5 ? 1 : -1;
+      if (!this.calm) Object.assign(now, { yaw: now.yaw + side * 0.17 * Math.sin(Math.PI * ((this.comet * 2) % 1)), pitch: now.pitch + 0.13 * Math.sin(a) });
+    } else now.chase = 0;
+    // Bakış ve yuvarlanma her resimde yolun yarısından biraz çoğunu alır; varınca durur.
+    const ease = (a: number, b: number) => (this.calm || Math.abs(a - b) < 0.015 ? b : mix(a, b, 0.58));
+    const turns = !!aim && now.born === 1 && !this.task && !this.asking;
+    if (turns) Object.assign(gaze, gaze.on ? { x: ease(gaze.x, aim.x), y: ease(gaze.y, aim.y) } : aim);
+    gaze.on = ease(gaze.on, turns ? 1 : 0);
+    Object.assign(pull, { x: ease(pull.x, tug.x), y: ease(pull.y, tug.y) });
+    const turning = gaze.on !== (turns ? 1 : 0) || (turns && (gaze.x !== aim.x || gaze.y !== aim.y));
+    if (gaze.on) Object.assign(now, { yaw: mix(now.yaw, 0.52 * gaze.x, gaze.on), pitch: mix(now.pitch, -0.46 * gaze.y, gaze.on) });
+    if (gaze.on && !this.sent && free && phase === "waiting") Object.assign(now, { lo: now.lo - 0.16 * gaze.on, hi: now.hi + 0.16 * gaze.on, heat: now.heat + 0.12 * gaze.on, arc: now.arc + 0.2 * gaze.on });
+    if (this.held && now.born === 1) {
+      const k = this.held > 0 ? 1 : -0.35;
+      Object.assign(now, { sink: Math.max(0, k), squash: now.squash - 0.06 * k });
+      if (now.heat > 0 && k > 0) Object.assign(now, { lo: now.lo - 0.24, hi: now.hi + 0.24, heat: now.heat + 0.2 });
+    }
     const dragged = Math.hypot(pull.x, pull.y);
-    if (dragged > 0.02 && now.lid < 0.9) {
-      // Rüzgâra karşı gider gibi kısar, gittiği yere bakar.
-      Object.assign(now, { x: pull.x * 66, y: pull.y * 34, lid: Math.max(now.lid, 0.22 * dragged), smile: 0.5 * dragged });
-    }
+    // Gittiği yöne yuvarlanır; ışığı geride kalan kola yığılır.
+    if (dragged > 0.02) Object.assign(now, { yaw: 0.6 * pull.x, pitch: -0.5 * pull.y, roll: now.roll - 0.16 * pull.x, lo: now.lo - 0.45 * pull.x, hi: now.hi - 0.45 * pull.x });
     // Son duruştan sonra hâlin kendisi de bir kez çizilir.
-    const rested = !moving && !loud && (!this.roams || this.calm) && !echo.some((v) => v > 0.02) && this.held >= 0 && dragged < 0.02;
+    const rested = !moving && !loud && !turning && (!this.roams || this.calm) && !waves.length && !echo.some((v) => v > 0.02) && this.held >= 0 && dragged < 0.02;
     if (this.held < 0) this.held = 0;
     return rested;
   }
@@ -319,276 +316,35 @@ export class OrbFace {
 
   /** `size`: tuvalin eni (piksel); küre ortasındadır. */
   draw(g: CanvasRenderingContext2D, size: number): void {
-    const { now } = this;
-    g.clearRect(0, 0, size, size);
-    if (now.born <= 0) return;
-    const { glow } = this.paint(size);
-    const px = size / ORB.size;
-    const r = ORB.radius * px;
-    g.save();
-    g.translate(size / 2, size / 2 - now.rise * r);
-    g.rotate(now.roll * (now.zoom > 0 ? 1 : 0.5));
+    const { now, stone } = this;
+    const paper = this.sheetOf(size);
+    if (now.born <= 0 && now.heat <= 0) return g.clearRect(0, 0, size, size);
+    stone.draw(paper.image.data, size, now, this.dress, this.phase === "hearing" ? this.echo : [], this.waves, this.camera);
     const { x, y } = this.pull;
     const far = Math.hypot(x, y);
-    const way = Math.atan2(y, x);
+    if (!now.squash && !now.rise && far <= 0.02) return g.putImageData(paper.image, 0, 0);
+    // Esnerken: resim ara tuvalden çekilerek çizilir.
+    paper.g.putImageData(paper.image, 0, 0);
+    g.clearRect(0, 0, size, size);
+    g.save();
+    g.translate(size / 2, size / 2 - now.rise * (size / 2) * FILL);
     g.scale(1 - 0.7 * now.squash, 1 + now.squash);
     if (far > 0.02) {
       // Sürüklenince gittiği yöne uzar.
+      const way = Math.atan2(y, x);
       g.rotate(way);
-      g.scale(1 + 0.09 * far, 1 - 0.07 * far);
+      g.scale(1 + 0.05 * far, 1 - 0.04 * far);
       g.rotate(-way);
     }
-    const loud = this.echo[0]!;
-    g.globalAlpha = clamp((0.16 + 0.4 * now.rim + 0.3 * loud) * smooth(now.born * 1.4));
-    g.drawImage(glow, -size / 2, -size / 2, size, size);
-    g.globalAlpha = smooth((now.born - 0.3) / 0.6);
-    this.eye(g, r);
-    g.globalAlpha = 1;
-    this.rim(g, r, px);
+    g.drawImage(paper.canvas, -size / 2, -size / 2);
     g.restore();
   }
-
-  private eye(g: CanvasRenderingContext2D, r: number): void {
-    const { now, lids: line, edge } = this;
-    const { iris } = this.art!;
-    g.save();
-    g.beginPath();
-    g.arc(0, 0, r, 0, TAU);
-    g.clip();
-    const back = g.createRadialGradient(0, -r * 0.15, 0, 0, -r * 0.15, r * 1.1);
-    back.addColorStop(0, "#1c0e3d");
-    back.addColorStop(1, "#06030d");
-    g.fillStyle = back;
-    g.fillRect(-r, -r, 2 * r, 2 * r);
-    const k = (r / SPAN) * mix(1, DEEP, now.zoom);
-    const [far, to] = now.zoom < 0 ? [now.zoom / BACK, ASLEEP] : [now.zoom, { x: 0, y: 0 }];
-    g.scale(k, k);
-    g.translate(-mix(MIDDLE.x, to.x, far), -mix(MIDDLE.y, to.y, far));
-    draw(now, line);
-    if (now.lid < 0.97) {
-      ball(now, edge);
-      g.save();
-      g.beginPath();
-      for (let i = 0; i < ROWS; i++) g.lineTo(edge[i * 8]!, edge[i * 8 + 1]!);
-      for (let i = ROWS - 1; i >= 0; i--) g.lineTo(edge[i * 8 + 4]!, edge[i * 8 + 5]!);
-      g.clip();
-      const { white, pupil, iris: ring, shade } = EYE;
-      const fill = g.createRadialGradient(now.x, now.y, ring.r * 0.8, now.x, now.y, 330);
-      for (const [at, color] of white.stops) fill.addColorStop(at, color);
-      g.fillStyle = fill;
-      g.fillRect(-420, -260, 860, 460);
-      const disc = (radius: number, color: string) => {
-        g.fillStyle = color;
-        g.beginPath();
-        g.arc(0, 0, radius, 0, TAU);
-        g.fill();
-      };
-      g.save();
-      g.translate(now.x, now.y);
-      const turn = Math.atan2(now.y, now.x);
-      g.rotate(turn);
-      g.scale(1 + now.smear, 1 - 0.28 * now.smear);
-      g.rotate(-turn);
-      disc(ring.r + ring.rim.wide, ring.rim.color);
-      g.drawImage(iris, -150, -150, 300, 300);
-      disc(pupil.r * now.pupil, pupil.color);
-      if (now.glyph > 0.02) this.sign(g);
-      g.restore();
-      // Üst kapağın gölgesi
-      const top = mix(-146, 122, clamp(now.lid));
-      const dark = g.createLinearGradient(0, top, 0, top + shade.high);
-      dark.addColorStop(0, "rgb(26 11 64 / 0.4)");
-      dark.addColorStop(1, "rgb(26 11 64 / 0)");
-      g.fillStyle = dark;
-      if (now.zoom < 0.5) g.fillRect(-420, top - 40, 860, shade.high + 40);
-      g.fillStyle = "#fff";
-      const shine = 1 - smooth(now.zoom * 2.2);
-      for (const { x, y, rx, ry, turn: lean, alpha } of EYE.glints) {
-        if (!shine) break;
-        g.globalAlpha = alpha * shine;
-        g.beginPath();
-        // Küçükken seçilsin diye biraz iridir.
-        g.ellipse(now.x * 0.35 + x, now.y * 0.35 + y, rx * 1.12, ry * 1.12, lean, 0, TAU);
-        g.fill();
-      }
-      g.restore();
-    }
-    for (const name of LINES) this.brush(g, line[name], name);
-    if (now.dim > 0.01) {
-      g.globalAlpha *= now.dim;
-      g.fillStyle = "#06030d";
-      g.fillRect(-900, -900, 1800, 1800);
-    }
-    g.restore();
-  }
-  /** Gözbebeğindeki altın işaret */
-  private sign(g: CanvasRenderingContext2D): void {
-    const { now, glyph } = this;
-    glyph.lay(clamp(now.pupil / 1.08, 0.5, 1.2) * (1 + now.pop), now.swing, now.clap, now.hop, 0, 0);
-    const { data, dot } = glyph;
-    g.save();
-    g.globalAlpha *= clamp(now.glyph);
-    g.strokeStyle = g.fillStyle = rgb(GOLD);
-    g.lineCap = "round";
-    // Uzaktan okunsun diye çizgisi ana ekrandakinden kalındır.
-    const bold = mix(1.7, 1.55, clamp(now.zoom));
-    for (let i = 1; i < ROWS; i++) {
-      const [a, b] = [(i - 1) * 3, i * 3];
-      if (data[a + 2]! <= 0 || data[b + 2]! <= 0) continue;
-      g.lineWidth = (data[a + 2]! + data[b + 2]!) * bold;
-      g.beginPath();
-      g.moveTo(data[a]!, data[a + 1]!);
-      g.lineTo(data[b]!, data[b + 1]!);
-      g.stroke();
-    }
-    if (dot[2]! > 0) {
-      g.beginPath();
-      g.arc(dot[0]!, dot[1]!, dot[2]! * 1.25, 0, TAU);
-      g.fill();
-    }
-    g.restore();
-  }
-  /** Bir kapak çizgisi: ucuna doğru incelen fırça izi */
-  private brush(g: CanvasRenderingContext2D, { x, y, w }: Thread, name: Line): void {
-    const { stops, from, to } = PAINTS[name];
-    const color = g.createLinearGradient(from, 0, to, 0);
-    for (const [at, hex] of stops) color.addColorStop(at, hex);
-    g.fillStyle = name === "lower" && this.now.shy ? "#efb0dd" : color;
-    g.beginPath();
-    for (const side of [1, -1]) for (let n = 0; n < ROWS; n++) {
-      const i = side > 0 ? n : ROWS - 1 - n;
-      const [a, b] = [Math.max(0, i - 1), Math.min(ROWS - 1, i + 1)];
-      const [dx, dy] = [x[b]! - x[a]!, y[b]! - y[a]!];
-      const d = Math.hypot(dx, dy) || 1;
-      g.lineTo(x[i]! - (dy / d) * w[i]! * side, y[i]! + (dx / d) * w[i]! * side);
-    }
-    g.fill();
-  }
-
-  /** Kenar: dipten iki yana uzanan tek iplik. Sesle dalgalanır, düşünürken üstünde bir ışık dolanır, kopunca uçları açılır. */
-  private rim(g: CanvasRenderingContext2D, r: number, px: number): void {
-    const { now, echo, comet, tint = LILAC } = this;
-    const roaming = this.roams && now.born === 1;
-    // Dipte ve tepede eğimi sıfırdır; iki yarı köşe yapmadan birleşir.
-    const heard = (far: number) => {
-      const at = ((1 - Math.cos(Math.PI * far)) / 2) * ECHO;
-      const i = Math.min(ECHO, Math.floor(at));
-      return mix(echo[i]!, echo[i + 1]!, at - i);
-    };
-    // Sabun köpüğü gibi titrer: iki ayrı dalga, sesin son resimlerdeki değişmesiyle.
-    const [ring, second] = [echo[0]! - echo[2]!, echo[1]! - echo[3]!];
-    const round = (a: number) => a - TAU * Math.round(a / TAU);
-    const light = g.createConicGradient(Math.PI / 2, 0, 0);
-    const soft = g.createConicGradient(Math.PI / 2, 0, 0);
-    const base = blend(tint, GOLD, clamp(now.zoom) * 0.75);
-    const STOPS = 48;
-    for (let i = 0; i <= STOPS; i++) {
-      // Dipten başlayıp soldan dolanır; `far` dibe uzaklık.
-      const a = (i / STOPS) * TAU;
-      const far = 1 - Math.abs(1 - i / (STOPS / 2));
-      const lit = smooth((now.run * 1.3 - far) / 0.3);
-      const head = now.run < 1 && now.run > 0 ? Math.exp(-(((far - now.run) / 0.12) ** 2)) : 0;
-      const tip = now.born < 1 ? Math.exp(-(((far - now.born) / 0.1) ** 2)) : 0;
-      const behind = (((comet - a) % TAU) + TAU) % TAU;
-      const tail = roaming ? Math.exp(-behind / COMET.tail) : 0;
-      const power = clamp(mix(Math.min(now.rim, 0.34), now.rim, lit) + 0.45 * heard(far) * lit + head + tail + tip);
-      const warm = clamp(Math.max(head * 0.7, tip, tail ** 1.6));
-      const color = blend(blend(base, [240, 232, 255], 0.55 * power ** 2), GOLD, warm);
-      light.addColorStop(i / STOPS, rgb(color, 0.28 + 0.72 * power));
-      soft.addColorStop(i / STOPS, rgb(color, 0.34 * power));
-    }
-    g.beginPath();
-    const N = 96;
-    let up = true;
-    for (let i = 0; i <= N; i++) {
-      const t = (i / N) * 2 - 1;
-      const far = Math.abs(t);
-      const angle = Math.PI / 2 + t * Math.PI;
-      const cut = Math.abs(round(angle - CUT)) - now.gap / 2;
-      if (far > now.born || (now.gap && cut < 0)) {
-        up = true;
-        continue;
-      }
-      // Kopan uçlar dışarı kıvrılır.
-      const curl = now.gap ? 0.2 * Math.exp(-cut / 0.16) : 0;
-      const wave = 0.075 * heard(far) + 0.03 * ring * Math.cos(2 * Math.PI * far) + 0.022 * second * Math.cos(3 * Math.PI * far);
-      const reach = r * (1 + (now.born < 1 ? 0 : wave) + curl);
-      const [x, y] = [Math.cos(angle) * reach, Math.sin(angle) * reach];
-      if (up) g.moveTo(x, y);
-      else g.lineTo(x, y);
-      up = false;
-    }
-    if (now.born === 1 && !now.gap) g.closePath();
-    g.lineJoin = g.lineCap = "round";
-    // Açık renk zeminde de seçilsin diye en altta koyu bir iplik vardır.
-    g.strokeStyle = `rgb(6 3 13 / ${0.55 * smooth(now.born * 1.5)})`;
-    g.lineWidth = 3.4 * px;
-    g.stroke();
-    g.strokeStyle = soft;
-    g.lineWidth = 5 * px;
-    g.stroke();
-    g.strokeStyle = light;
-    g.lineWidth = mix(1.5, 1.9, now.rim) * px;
-    g.stroke();
-    if (!roaming) return;
-    // Dolanan ışığın başı
-    const angle = Math.PI / 2 + comet;
-    const [x, y] = [Math.cos(angle) * r, Math.sin(angle) * r];
-    for (const [wide, alpha] of [[4.2, 0.28], [1.9, 1]] as const) {
-      g.fillStyle = rgb([255, 222, 150], alpha);
-      g.beginPath();
-      g.arc(x, y, wide * px, 0, TAU);
-      g.fill();
-    }
-  }
-
-  /** Değişmeyen resimler: iris ve ışıma. Boy değişince yeniden çizilir; işlemcide, ekran kartının belleğini tutmasın. */
-  private paint(size: number) {
-    if (this.art?.size === size) return this.art;
-    const k = (size / ORB.size) * (ORB.radius / SPAN) * DEEP;
-    const board = (wide: number) => {
-      const c = document.createElement("canvas");
-      c.width = c.height = Math.max(8, Math.round(wide));
-      return [c, c.getContext("2d", { willReadFrequently: true })!] as const;
-    };
-    const { r, stops, fibre } = EYE.iris;
-    const [iris, g] = board(300 * k);
-    g.scale(iris.width / 300, iris.width / 300);
-    g.translate(150, 150);
-    const fill = g.createRadialGradient(0, 0, 0, 0, 0, r);
-    for (const [at, color] of stops) fill.addColorStop(at, color);
-    g.fillStyle = fill;
-    g.beginPath();
-    g.arc(0, 0, r, 0, TAU);
-    g.fill();
-    // Küçükken az ve kalın lif: çoğu birbirine karışıp bulanırdı.
-    const random = seeded(4051);
-    const many = Math.round(mix(70, 420, smooth(k)));
-    const tint = (alpha: number) => Math.round(alpha * 255).toString(16).padStart(2, "0");
-    for (let i = 0; i < many; i++) {
-      const a = random() * TAU;
-      const [from, to] = [34 + random() * 42, r * (0.7 + random() * 0.27)];
-      g.strokeStyle = random() < 0.52 ? `${fibre.dark}${tint(0.05 + random() * 0.13)}` : `${fibre.light}${tint(0.04 + random() * 0.17)}`;
-      g.lineWidth = (0.6 + random() * 1.3) * mix(2.6, 1, smooth(k));
-      g.beginPath();
-      g.moveTo(Math.cos(a) * from, Math.sin(a) * from);
-      g.lineTo(Math.cos(a) * to, Math.sin(a) * to);
-      g.stroke();
-    }
-    const [glow, h] = board(size);
-    const half = size / 2;
-    const [inner, outer] = [((ORB.radius - 1) / ORB.size) * size, half];
-    const light = h.createRadialGradient(half, half, inner, half, half, outer);
-    for (const [at, alpha] of [[0, 0.75], [0.35, 0.3], [0.7, 0.08], [1, 0]] as const) light.addColorStop(at, `rgb(139 92 246 / ${alpha})`);
-    h.fillStyle = light;
-    h.fillRect(0, 0, size, size);
-    // İçi boştur: küre henüz çizilirken arkasında bir daire görünmez.
-    h.globalCompositeOperation = "destination-out";
-    h.beginPath();
-    h.arc(half, half, inner, 0, TAU);
-    h.fill();
-    return (this.art = { size, iris, glow });
+  /** Ara tuval: işlemcide durur, ekran kartının belleğini tutmaz. */
+  private sheetOf(size: number) {
+    if (this.paper?.size === size) return this.paper;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext("2d", { willReadFrequently: true })!;
+    return (this.paper = { size, canvas, g, image: g.createImageData(size, size) });
   }
 }
-
-const PAINTS = Object.fromEntries(LINES.map((name) => [name, { stops: EYE.lines[name], from: EYE.lines.x[0], to: EYE.lines.x[1] }])) as unknown as Record<Line, { stops: readonly (readonly [number, string])[]; from: number; to: number }>;

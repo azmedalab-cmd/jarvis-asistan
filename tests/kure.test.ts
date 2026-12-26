@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flight, FLIGHT_MS } from "../electron/flight";
 import { Orb } from "../src/orb";
-import { ORB, OrbFace, type OrbPhase, type OrbTask } from "../src/sahne/orb";
+import { ORB, OrbFace, type OrbPhase, type OrbTask, type Pose } from "../src/sahne/orb";
+import { dipOf, dressOf, Stone, type Rgb } from "../src/sahne/stone";
 import type { OrbLight } from "../electron/orb";
 
-/** İşaretlerin çizgisi tarayıcıda ölçülür; burada düz bir çizgidir. */
-const line = { setAttribute: () => {}, getTotalLength: () => 100, getPointAtLength: (x: number) => ({ x, y: 0 }) };
-beforeEach(() => void vi.stubGlobal("document", { createElementNS: () => line }));
 afterEach(() => void vi.unstubAllGlobals());
 
 const PHASES: OrbPhase[] = ["off", "lost", "waiting", "hearing", "thinking", "speaking"];
@@ -15,7 +13,7 @@ const until = (face: OrbFace, limit = 60, level = 0) => {
   for (let n = 1; n <= limit; n++) if (face.frame(level)) return n;
   return limit;
 };
-const poseOf = (face: OrbFace) => (face as unknown as { now: Record<string, number> }).now;
+const poseOf = (face: OrbFace) => (face as unknown as { now: Pose }).now;
 const shown = (phase: OrbPhase) => {
   const face = new OrbFace(phase);
   face.show(true);
@@ -23,17 +21,32 @@ const shown = (phase: OrbPhase) => {
   return face;
 };
 
-describe("yüzen kürenin gözü", () => {
+/** Kürenin şimdiki resmi; `at`: ortasına göre yer (yarıçapın payı, y yukarı), rengi ve saydamlığı */
+const SIZE = 152;
+function pictureOf(face: OrbFace, own?: Rgb, camera = false) {
+  const data = new Uint8ClampedArray(SIZE * SIZE * 4);
+  new Stone().draw(data, SIZE, poseOf(face), dressOf(own), [], [], camera);
+  return (x: number, y: number) => {
+    const r = (ORB.radius * SIZE) / ORB.size;
+    const i = (Math.round(SIZE / 2 - y * r) * SIZE + Math.round(SIZE / 2 + x * r)) * 4;
+    return { r: data[i]!, g: data[i + 1]!, b: data[i + 2]!, a: data[i + 3]! };
+  };
+}
+/** Öne dönükken V'nin dibi, sol ve sağ kolunun ortası ve ucuna yakın yeri */
+const DIP = [0, -0.52] as const;
+const arm = (side: number, k: number) => [side * 0.5 * k, -0.6 + 1.185 * k] as const;
+
+describe("yüzen küre", () => {
   it("beklerken, kapalıyken ve sorarken çizim durur; dinlerken, düşünürken ve konuşurken sürer", () => {
     expect(PHASES.map((phase) => until(shown(phase), 40) < 40)).toEqual([true, true, true, false, false, false]);
     // Onay beklerken hâl hâlâ "düşünüyor"dur, ama küre kullanıcıyı bekler.
     const face = shown("thinking");
     face.work("ask");
-    expect(until(face, 40)).toBeLessThan(20);
-    expect(poseOf(face)).toMatchObject({ glyph: 1, zoom: 1 });
+    expect(until(face, 40)).toBeLessThan(24);
+    expect(poseOf(face).roll).toBeLessThan(-0.15);
     face.work("yes");
     until(face, 40);
-    expect(poseOf(face)).toMatchObject({ glyph: 0, zoom: 0 });
+    expect(poseOf(face)).toMatchObject({ roll: 0, chase: 1 });
   });
 
   it("az harekette her haberde tek resim çizilir", () => {
@@ -42,43 +55,128 @@ describe("yüzen kürenin gözü", () => {
     face.show(true);
     expect(until(face)).toBe(1);
     expect(PHASES.map((phase) => (face.tell(phase), until(face, 40, 0.8)))).toEqual([1, 1, 1, 1, 1, 1]);
+    face.look({ x: 1, y: 0 });
+    expect(until(face)).toBe(1);
   });
 
-  it("gizliyken haberlerle görünür olmaz, sonradan gelen cevap işareti kesik başlatmaz", () => {
+  it("gizliyken haberlerle görünür olmaz, sonradan gelen cevap yarıdan başlamaz", () => {
     const face = new OrbFace("waiting");
     for (const task of ["remind", "ask", "done"] as OrbTask[]) face.work(task);
     face.tell("speaking");
     face.frame();
-    expect(poseOf(face).born).toBe(0);
+    expect(poseOf(face)).toMatchObject({ born: 0, heat: 0 });
     face.show(true);
     until(face);
-    expect(poseOf(face)).toMatchObject({ born: 1, zoom: 0 });
-    // Soru küre gizliyken sorulmuş: "hayır" hiçbir şey yapmaz, "evet" işaretine yaklaşarak başlar.
+    expect(poseOf(face).born).toBe(1);
+    // Soru küre gizliyken sorulmuş: "hayır" hiçbir şey yapmaz, "evet" ışığını toplayarak başlar.
     face.work("no");
     face.frame();
-    expect(poseOf(face).zoom).toBe(0);
+    expect(poseOf(face).yaw).toBe(0);
     face.work("yes");
     face.frame();
-    expect(poseOf(face).zoom).toBeLessThan(0.3);
+    expect(poseOf(face).hi).toBeLessThan(0.3);
   });
 
   it("çekilince çizimi biter ve boş kalır", () => {
     const face = shown("waiting");
     face.show(false);
     expect(until(face)).toBeLessThanOrEqual(ORB.frames);
-    expect(poseOf(face).born).toBe(0);
+    expect(poseOf(face)).toMatchObject({ born: 0, heat: 0 });
   });
 
-  it("imleç dışarıdayken kenarında ışık dolanmaz, ona bakar; dönünce kendi hâline geçer", () => {
+  it("geçişler sıçramaz: belirirken küre bir daha kaybolmaz, bekleyişe dönerken ışık geri yükselmez", () => {
+    const face = new OrbFace("waiting");
+    face.show(true);
+    const born: number[] = [];
+    for (let i = 0; i < 12; i++) born.push((face.frame(), poseOf(face).born));
+    expect(born).toEqual([...born].sort((a, b) => a - b));
+    face.tell("speaking");
+    until(face, 20, 0.6);
+    face.tell("waiting");
+    const reach: number[] = [];
+    for (let i = 0; i < 8; i++) reach.push((face.frame(), poseOf(face).hi));
+    expect(reach).toEqual([...reach].sort((a, b) => b - a));
+  });
+
+  it("imleç dışarıdayken oyuğu boştur ve ona döner; imleç gelince ışığı yerine oturur", () => {
     const face = shown("thinking");
     const from = face.send();
-    expect(Math.hypot(from.x, from.y)).toBeCloseTo(ORB.radius);
+    expect(from.y).toBeGreaterThan(ORB.radius * 0.4);
     face.look({ x: -0.8, y: 0.2 });
-    expect(until(face, 40)).toBeLessThan(10);
-    expect(poseOf(face).x).toBeLessThan(-40);
+    expect(until(face, 40)).toBeLessThan(20);
+    expect(poseOf(face)).toMatchObject({ heat: 0, ring: 0, chase: 0 });
+    expect(poseOf(face).yaw).toBeLessThan(-0.3);
     face.take(true);
+    face.frame();
+    expect(poseOf(face).heat).toBeGreaterThan(1);
     expect(until(face, 40)).toBe(40);
-    expect(poseOf(face).x).toBeGreaterThan(0);
+    expect(poseOf(face).chase).toBe(1);
+  });
+});
+
+describe("gece taşı", () => {
+  const warm = ({ r, b }: { r: number; b: number }) => r - b;
+
+  it("beklerken V'nin dibi kor gibidir, uçları karanlık; dinlerken ışık uçlara varır; kapalıyken söner", () => {
+    const look = (phase: OrbPhase) => {
+      const face = shown(phase);
+      Object.assign(poseOf(face), { yaw: 0, pitch: 0 });
+      const at = pictureOf(face);
+      const { r, g } = at(...DIP);
+      return { dip: warm(at(...DIP)), light: r + g, tip: warm(at(...arm(1, 0.9))) };
+    };
+    const [waiting, hearing, off] = [look("waiting"), look("hearing"), look("off")];
+    expect(waiting.dip).toBeGreaterThan(80);
+    expect(waiting.tip).toBeLessThan(0);
+    expect(hearing.light).toBeGreaterThan(waiting.light + 15);
+    expect(hearing.tip).toBeGreaterThan(60);
+    expect(Math.max(off.dip, off.tip)).toBeLessThan(0);
+  });
+
+  it("biten işte V'nin yalnızca kısa sol yarısı ve uzun sağ kolu yanar: onay işareti", () => {
+    const face = shown("waiting");
+    face.work("done");
+    for (let i = 0; i < 9; i++) face.frame();
+    Object.assign(poseOf(face), { roll: 0 });
+    const at = pictureOf(face);
+    expect([warm(at(...arm(-1, 0.25))), warm(at(...arm(1, 0.5))), warm(at(...arm(1, 0.85)))].every((v) => v > 80)).toBe(true);
+    expect(warm(at(...arm(-1, 0.8)))).toBeLessThan(20);
+  });
+
+  it("ışığı seçilen görünüşün rengindedir", () => {
+    const face = shown("hearing");
+    const [gold, red, ice] = [undefined, [255, 74, 60], [111, 216, 247]].map((own) => pictureOf(face, own as Rgb | undefined)(...arm(1, 0.4)));
+    expect(gold!.r).toBeGreaterThan(gold!.g);
+    expect(gold!.g).toBeGreaterThan(gold!.b + 60);
+    expect(red!.r).toBeGreaterThan(red!.g + 60);
+    expect(ice!.b).toBeGreaterThan(ice!.r + 40);
+  });
+
+  it("kamera açıkken merceği her hâlde parlaktır, kapalıyken yoktur", () => {
+    for (const phase of PHASES) {
+      const face = shown(phase);
+      const bright = (camera: boolean) => Math.min(...Object.values(pictureOf(face, undefined, camera)(0.69, 0.5)));
+      expect(bright(true)).toBeGreaterThan(215);
+      expect(bright(false)).toBeLessThan(170);
+    }
+  });
+
+  it("belirirken önce havada yalnızca ışık vardır; taşın yeri saydamdır", () => {
+    const face = new OrbFace("waiting");
+    face.show(true);
+    for (let i = 0; i < 3; i++) face.frame();
+    const at = pictureOf(face);
+    expect(at(...arm(1, 0.5)).a).toBeGreaterThan(200);
+    expect(at(0.75, -0.3).a).toBeLessThan(12);
+    expect(pictureOf(shown("waiting"))(0.75, -0.3).a).toBe(255);
+  });
+
+  it("V'nin dibinin yeri, taşın dönüşüyle birlikte bilinir", () => {
+    const front = dipOf({ yaw: 0, pitch: 0, roll: 0 });
+    expect(front.x).toBeCloseTo(0);
+    expect(front.y).toBeCloseTo(0.6, 1);
+    expect(dipOf({ yaw: 0.4, pitch: 0, roll: 0 }).x).toBeGreaterThan(0.25);
+    expect(dipOf({ yaw: 0, pitch: 0.3, roll: 0 }).y).toBeLessThan(front.y);
   });
 });
 
@@ -107,16 +205,17 @@ describe("kürenin penceresi", () => {
   /** Sahte sayfa: çizim sayılır, olaylar elle verilir. */
   function world(look: "velmor" | "reactor" = "velmor") {
     const drawn = { frames: 0 };
-    const paper = new Proxy({}, { get: (_, key) => (key === "clearRect" ? () => void drawn.frames++ : () => (/Gradient/.test(String(key)) ? { addColorStop: () => {} } : undefined)), set: () => true });
+    // Görünen tuvale her resimde ya bir kez hazır resim konur ya da silinip esnetilerek çizilir.
+    const pen = (count: boolean) => new Proxy({}, { get: (_, key) => (count && (key === "clearRect" || key === "putImageData") ? () => void drawn.frames++ : (w: number, h: number) => (key === "createImageData" ? { data: new Uint8ClampedArray(w * h * 4) } : undefined)), set: () => true });
+    const paper = pen(true);
+    const draft = pen(false);
     const on: Record<string, Handler> = {};
     const listen = (name: string, fn: Handler) => (on[name] = fn);
     const canvas = { clientWidth: 76, width: 0, height: 0, getContext: () => paper };
     const button = { offsetWidth: 64, offsetHeight: 64, title: "", addEventListener: listen, setPointerCapture: () => {} };
-    const style = { setProperty: () => {}, removeProperty: () => {} };
-    const body = { dataset: {} as Record<string, string>, style, querySelector: () => button };
-    const page = { closed: false, devicePixelRatio: 1, close: () => (page.closed = true), addEventListener: (_: string, fn: () => void) => (page.ready = fn), ready: () => {}, document: { body, addEventListener: listen, querySelector: (q: string) => (q === "canvas" ? canvas : button) } };
+    const page = { closed: false, devicePixelRatio: 1, close: () => (page.closed = true), addEventListener: (_: string, fn: () => void) => (page.ready = fn), ready: () => {}, document: { addEventListener: listen, querySelector: (q: string) => (q === "canvas" ? canvas : button) } };
     vi.stubGlobal("window", { open: () => page });
-    vi.stubGlobal("document", { createElement: () => ({ getContext: () => paper }), createElementNS: () => line });
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => draft }) });
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
     const calls: string[] = [];
@@ -131,7 +230,7 @@ describe("kürenin penceresi", () => {
       talk,
       () => ({ skin: { look, ultronColor: "red" }, level: 0, camera: false }),
     );
-    return { orb, page, body, calls, drawn, on, left, talk, tell: (news: OrbLight) => light(news) };
+    return { orb, page, calls, drawn, on, left, talk, tell: (news: OrbLight) => light(news) };
   }
   const run = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   const open = async (look?: "velmor" | "reactor") => {
@@ -198,10 +297,10 @@ describe("kürenin penceresi", () => {
     expect(w.page.closed).toBe(true);
   });
 
-  it("oyundayken kapatılan küre de kapanır; reaktör görünüşü beklemeden gizlenir", async () => {
+  it("oyundayken kapatılan küre de kapanır", async () => {
     const w = await open("reactor");
     w.orb.update(true, true);
-    await run(100);
+    await run(800);
     expect(w.calls).toEqual(["göster", "gizle"]);
     w.orb.update(false, true);
     expect(w.page.closed).toBe(true);
@@ -223,16 +322,18 @@ describe("kürenin penceresi", () => {
     expect(w.drawn.frames).toBe(0);
   });
 
-  it("Pilot'un imleci kürenin kenarından çıkar; reaktörde ortasından", async () => {
-    const w = await open();
-    w.tell({ to: { x: -400, y: -300 }, first: true });
-    expect(Math.hypot(w.left[0]!.x, w.left[0]!.y)).toBeCloseTo(ORB.radius);
-    w.tell({ to: { x: -200, y: -300 }, first: false });
-    expect(w.left).toHaveLength(1);
-    w.tell({ caught: true });
-    await run(1000);
-    const r = await open("reactor");
-    r.tell({ to: { x: -400, y: -300 }, first: true });
-    expect(r.left).toEqual([{ x: 0, y: 0 }]);
+  it("Pilot'un imleci V'nin dibinden bir kez çıkar, her görünüşte", async () => {
+    for (const look of ["velmor", "reactor"] as const) {
+      const w = await open(look);
+      w.tell({ to: { x: -400, y: -300 }, first: true });
+      expect(w.left[0]!.y).toBeGreaterThan(10);
+      w.tell({ to: { x: -200, y: -300 }, first: false });
+      expect(w.left).toHaveLength(1);
+      w.tell({ caught: true });
+      await run(2000);
+      w.drawn.frames = 0;
+      await run(1000);
+      expect(w.drawn.frames).toBe(0);
+    }
   });
 });

@@ -6,6 +6,8 @@
 <!--
   Pilot'un imleci. Velmor'un V'sidir: iki kanat, arasında altın halka. Uçarken kanatlarını kapatır, konunca açar,
   tıklarken göz kırpar gibi kapatıp açar; yazarken kapalı kanatlar dolma kalemin ucudur, halka da ortasındaki delik.
+  Yüzen kürenin (gece taşı) oyuğundaki altın V'dir de: ondan kalkar, ona oturur. Küreden çıkarken ve ona varırken
+  görünen altın V (.cast), kürenin çizdiğiyle aynı boy ve biçimdedir (`src/sahne/stone.ts`, `emblem`).
   Bu sayfada kod yoktur, body'nin sınıfını ana süreç yazar (`electron/pilot.ts`, `Pointer`):
 
     fly           uçuş (380 ms); gövdenin yönü --from ve --to ile gelir (`electron/flight.ts`)
@@ -13,15 +15,17 @@
     type, open    yazarken kalem; yazı bitince yeniden kanatlanır
     down, up      kaydırırken
     gone          kullanıcı fareyi alınca kıvılcıma katlanıp söner (200 ms)
-    fly spark     küreden çıkarken kıvılcımdan açılır · fly home: küreye kıvılcım olarak döner
+    fly rise      küreden: altın V dik kalkar, yolda kanatlanır · fly home: küreye döner, dikleşip altın V olarak oturur;
+                  dik duruşun açısı --up ile gelir
+    fly spark     küre ekranda yokken: farenin yanındaki kıvılcımdan açılır
 
   Ucu sayfanın ortasıdır (80, 80); yeri değişirse ana süreçteki TIP de değişmeli. Dururken hiçbir animasyon sürmez.
 -->
 <style>
 /* Velmor'un moru ve altını. Öbür görünüşlerin kendi rengi vardır (--c, `data-own`); onlarda altın yoktur. */
 html,body{margin:0;height:100%;overflow:hidden;background:transparent}
-body{--line:#9a78ff;--gold:#f2c566;--hot:#ffd27a;--rest:52deg;--open:18deg;--out:cubic-bezier(.16,1,.3,1)}
-body[data-own]{--line:var(--c);--gold:color-mix(in srgb,var(--c) 30%,#fff);--hot:color-mix(in srgb,var(--c) 55%,#fff)}
+body{--line:#9a78ff;--gold:#f2c566;--hot:#ffd27a;--melt:#ffb84a;--core:#fff0b4;--rest:52deg;--open:18deg;--out:cubic-bezier(.16,1,.3,1)}
+body[data-own]{--line:var(--c);--gold:color-mix(in srgb,var(--c) 30%,#fff);--hot:color-mix(in srgb,var(--c) 55%,#fff);--melt:var(--c);--core:color-mix(in srgb,var(--c) 40%,#fff)}
 svg{position:absolute;left:0;top:0;width:160px;height:160px;overflow:visible}
 .turn{rotate:var(--rest)}
 .wing{rotate:calc(var(--side)*var(--open))}
@@ -35,10 +39,14 @@ svg{position:absolute;left:0;top:0;width:160px;height:160px;overflow:visible}
 .ring circle{fill:none;stroke:var(--gold);stroke-width:3}
 .ring .ink{stroke:#0b0518;stroke-width:6}
 .body{transform-origin:21px 0}
-.tail,.arc{opacity:0}
+.tail,.arc,.cast,.heat{opacity:0}
+.cast{fill:url(#altin)}
+.heat{fill:url(#sicak)}
 .arc{fill:none;stroke:color-mix(in srgb,var(--line) 45%,#fff);stroke-width:2.6;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .arc.ink{stroke:#0b0518;stroke-width:5}
 stop{stop-color:var(--line)}
+stop.core{stop-color:var(--core)}
+stop.melt{stop-color:var(--melt)}
 stop.lit{stop-color:color-mix(in srgb,var(--line) 48%,#fff)}
 
 .fly .turn{animation:turn 380ms linear both}
@@ -54,19 +62,41 @@ stop.lit{stop-color:color-mix(in srgb,var(--line) 48%,#fff)}
 @keyframes bead{0%{scale:1}16%,62%{scale:.6}100%{scale:1.14}}
 @keyframes veil{0%{opacity:.5}12%,70%{opacity:0}100%{opacity:.5}}
 @keyframes tail{0%{opacity:0;scale:.3 1}20%{opacity:1;scale:1}55%{opacity:.9;scale:.85 1}90%,100%{opacity:0;scale:.3 .6}}
-/* Küreden çıkan kıvılcım yolda kanatlanır, dönerken yeniden kıvılcım olur. */
-.fly.spark .stretch{animation-name:born}
-.fly.spark .tail{animation-name:comet}
-.fly.home .stretch{animation-name:back}
+/* Küreden: altın V oyuğundan kalkar, burnunu yola çevirip kanat olur. */
+.fly:is(.rise,.home) :is(.cast,.heat,.blade,.rind){animation:melt 380ms linear both}
+.fly:is(.rise,.home) :is(.blade,.rind){animation-name:cool}
+.fly.rise .turn{animation-name:lift}
+.fly.rise .wing{animation-name:unlock}
+.fly.rise .stretch{animation-name:leave}
+.fly.rise .ring{animation-name:loose}
+.fly.rise .tail{animation-name:comet}
+@keyframes lift{0%,9%{rotate:var(--up);animation-timing-function:cubic-bezier(.5,0,.3,1)}46%,58%{rotate:var(--to);animation-timing-function:cubic-bezier(.3,0,.3,1)}100%{rotate:var(--rest)}}
+@keyframes unlock{0%,12%{rotate:calc(var(--side)*23deg)}38%,62%{rotate:0deg}100%{rotate:calc(var(--side)*25deg)}}
+@keyframes leave{0%{scale:1}14%{scale:1.24}38%{scale:1.2 .86}60%{scale:1.12 .92}100%{scale:1}}
+@keyframes loose{0%,10%{scale:1;translate:1.3px 0}38%,62%{scale:.6;translate:0}100%{scale:1.14}}
+@keyframes melt{0%,16%{opacity:1}44%,100%{opacity:0}}
+@keyframes cool{0%,14%{opacity:0}40%,100%{opacity:1}}
+/* Küreye: yolun sonunda dikleşir, kanatları açılıp altına döner ve oyuğa oturur. */
 .fly.home .turn{animation-name:straight}
-.fly.home .wing{animation-name:shut}
+.fly.home .wing{animation-name:lock}
+.fly.home .stretch{animation-name:land}
+.fly.home .ring{animation-name:seat}
 .fly.home .gap{animation:none;opacity:0}
 .fly.home .tail{animation-name:last}
+.fly.home :is(.cast,.heat){animation-name:cast}
+.fly.home :is(.blade,.rind){animation-name:fade}
+@keyframes straight{0%{rotate:var(--rest);animation-timing-function:var(--out)}24%,52%{rotate:var(--to);animation-timing-function:cubic-bezier(.4,0,.2,1)}86%,100%{rotate:var(--up)}}
+@keyframes lock{0%{rotate:calc(var(--side)*var(--open))}16%,56%{rotate:0deg;animation-timing-function:var(--out)}88%,100%{rotate:calc(var(--side)*23deg)}}
+@keyframes land{0%{scale:1}18%{scale:1.2 .86}54%{scale:1.12 .92}80%{scale:1.26;animation-timing-function:cubic-bezier(.5,0,.8,.5)}100%{scale:1}}
+@keyframes seat{0%{scale:1}16%,56%{scale:.6;translate:0}88%,100%{scale:1;translate:1.3px 0}}
+@keyframes cast{0%,52%{opacity:0}80%,100%{opacity:1}}
+@keyframes fade{0%,54%{opacity:1}84%,100%{opacity:0}}
+/* Küre yokken: farenin yanındaki kıvılcım yolda kanatlanır. */
+.fly.spark .stretch{animation-name:born}
+.fly.spark .tail{animation-name:comet}
 @keyframes born{0%,14%{scale:.06}46%{scale:1.2 .86}60%{scale:1.12 .92}100%{scale:1}}
 @keyframes comet{0%{opacity:0;scale:.05 1}8%{opacity:1;scale:.3 1.3}26%{opacity:1;scale:1 1.2}55%{opacity:.9;scale:.85 1}90%,100%{opacity:0;scale:.3 .6}}
-@keyframes back{0%{scale:1}18%{scale:1.2 .86}56%,100%{scale:.06}}
-@keyframes last{0%{opacity:0;scale:.3 1}20%{opacity:1;scale:1}60%{opacity:1;scale:1 1.2}92%{opacity:1;scale:.12 1.3}100%{opacity:0;scale:.05 1}}
-@keyframes straight{0%{rotate:var(--rest);animation-timing-function:var(--out)}26%,100%{rotate:var(--to)}}
+@keyframes last{0%{opacity:0;scale:.3 1}20%{opacity:1;scale:1}50%{opacity:.9;scale:.85 1}76%,100%{opacity:0;scale:.2 .8}}
 @keyframes shut{0%{rotate:calc(var(--side)*var(--open))}16%,100%{rotate:0deg}}
 
 /* Tıklama: kanatlar şaklar, uçtan logonun iki yayı açılır. */
@@ -131,6 +161,8 @@ stop.lit{stop-color:color-mix(in srgb,var(--line) 48%,#fff)}
 <svg viewBox="-80 -80 160 160" aria-hidden="true">
 <defs>
 <linearGradient id="kanat" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="37" y2="0"><stop class="lit"/><stop offset=".5"/><stop class="lit" offset="1"/></linearGradient>
+<linearGradient id="altin" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="38" y2="0"><stop class="core"/><stop class="melt" offset=".9"/></linearGradient>
+<radialGradient id="sicak"><stop class="melt" stop-opacity=".62"/><stop class="melt" offset=".45" stop-opacity=".22"/><stop class="melt" offset="1" stop-opacity="0"/></radialGradient>
 <linearGradient id="iplik" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="78" y2="0"><stop style="stop-color:#fff"/><stop offset=".1" style="stop-color:var(--hot)"/><stop offset=".45"/><stop offset="1" stop-opacity="0"/></linearGradient>
 </defs>
 <g class="turn">
@@ -140,16 +172,17 @@ stop.lit{stop-color:color-mix(in srgb,var(--line) 48%,#fff)}
 <path class="arc ink" d="M8.200 -23.600A25 25 0 0 1 8.200 23.600"/><path class="arc" d="M8.200 -23.600A25 25 0 0 1 8.200 23.600"/>
 </g>
 <g class="stretch">
+<circle class="heat" cx="17" cy="0" r="34"/>
 <g class="body">
-<g class="wing low"><path class="ink" d="M0 0C9 5 21 5.200 37 .400C25 .200 11 -1.600 0 0Z"/></g>
-<g class="wing high"><path class="ink" d="M0 0C9 -5 21 -5.200 37 -.400C25 -.200 11 1.600 0 0Z"/></g>
+<g class="wing low"><path class="ink rind" d="M0 0C9 5 21 5.200 37 .400C25 .200 11 -1.600 0 0Z"/></g>
+<g class="wing high"><path class="ink rind" d="M0 0C9 -5 21 -5.200 37 -.400C25 -.200 11 1.600 0 0Z"/></g>
 <path class="gap" d="M4 0L29 -8.500V8.500Z"/>
 </g>
 <g class="body">
-<g class="wing low"><path class="blade" d="M0 0C9 5 21 5.200 37 .400C25 .200 11 -1.600 0 0Z"/></g>
-<g class="wing high"><path class="blade" d="M0 0C9 -5 21 -5.200 37 -.400C25 -.200 11 1.600 0 0Z"/></g>
+<g class="wing low"><path class="blade" d="M0 0C9 5 21 5.200 37 .400C25 .200 11 -1.600 0 0Z"/><path class="cast" d="M-0.2 2.9L3.4 3.1L7.3 3.3L11.4 3.5L15.5 3.6L19.9 3.5L24.0 3.4L28.1 3.0L31.9 2.3L35.5 1.4L38.6 0.3L38.6 -0.3L35.6 0.3L32.1 0.7L28.3 0.7L24.3 0.4L20.2 0.0L15.9 -0.6L11.7 -1.3L7.6 -1.9L3.8 -2.6L0.2 -3.1A3.2 3.2 0 0 0 -0.2 2.9Z"/></g>
+<g class="wing high"><path class="blade" d="M0 0C9 -5 21 -5.200 37 -.400C25 -.200 11 1.600 0 0Z"/><path class="cast" d="M-0.2 -2.9L3.4 -3.1L7.3 -3.3L11.4 -3.5L15.5 -3.6L19.9 -3.5L24.0 -3.4L28.1 -3.0L31.9 -2.3L35.5 -1.4L38.6 -0.3L38.6 0.3L35.6 -0.3L32.1 -0.7L28.3 -0.7L24.3 -0.4L20.2 -0.0L15.9 0.6L11.7 1.3L7.6 1.9L3.8 2.6L0.2 3.1A3.2 3.2 0 0 1 -0.2 -2.9Z"/></g>
 </g>
-<g class="ring"><circle class="ink" cx="21" cy="0" r="4.100"/><circle cx="21" cy="0" r="4.100"/></g>
+<g class="ring"><circle class="ink rind" cx="21" cy="0" r="4.100"/><circle cx="21" cy="0" r="4.100"/></g>
 </g>
 </g>
 </svg>

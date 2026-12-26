@@ -3,20 +3,21 @@ import type { Bridge } from "../electron/preload";
 import type { ReactorState } from "./reactor";
 import { colorOf } from "./look-settings";
 import { ORB, OrbFace, type OrbTask } from "./sahne/orb";
-import { figureOf, skinKey, type Figure } from "./velmor";
+import type { Rgb } from "./sahne/stone";
 import { translated } from "./i18n";
 
 /**
  * Masaüstünde yüzen küre: her zaman üstte duran küçük Velmor. Tıklanınca dinler (cevap sırasında susturur), sürüklenir,
  * sağ tıklanınca Velmor'un penceresi açılır. Penceresi ana pencereyle aynı süreçte açılır, bu yüzden ayrı bir tarayıcı
- * süreci kadar bellek istemez. Velmor'un gözü (`sahne/orb.ts`) ve Ultron sayfadaki tuvale çizilir, reaktör
- * `public/kure.html` içindedir. Saniyede en çok `ORB.frames` kez çizilir; hareketi bitince saati durur.
+ * süreci kadar bellek istemez. Kürenin kendisi `sahne/orb.ts` içindedir, buradan sayfadaki tuvale çizilir: saniyede en
+ * çok `ORB.frames` kez; hareketi bitince saati durur.
  */
 const PLACE_KEY = "jarvis.kure";
 /** Bundan az oynayan basış tıklamadır (nokta). */
 const DRAG = 5;
-/** Ultron ve reaktör yalnızca bu hâllerde kıpırdar. */
-const MOVING: Phase[] = ["hearing", "thinking", "speaking"];
+/** Reaktörün rengi ve konuşurken aldığı renk (`styles.css`, --arc ve --ember) */
+const ICE: Rgb = [111, 216, 247];
+const EMBER: Rgb = [255, 184, 92];
 
 const HINT: Record<Phase, string> = translated({
   off: "Mikrofon kapalı. Tıklayınca dinler.",
@@ -39,8 +40,8 @@ function savedPlace(): Place | null {
 
 interface OrbState extends Pick<ReactorState, "skin" | "level"> {
   camera: boolean;
-  /** Açık modun ışığı: kenarı o renkte olur. */
-  light?: readonly [number, number, number] | undefined;
+  /** Açık modun ışığı: yayları ve ışıması o renkte olur. */
+  light?: Rgb | undefined;
 }
 
 export class Orb {
@@ -54,9 +55,7 @@ export class Orb {
   private beat?: ReturnType<typeof setInterval> | undefined;
   /** Çizilecek hareket kalmadı; saat sıradaki vuruşta durur. */
   private rested = true;
-  private face?: OrbFace | undefined;
-  private figure?: Figure | undefined;
-  private worn = "";
+  private face = new OrbFace(this.phase);
   /** Tutulup sürüklenirken farenin yeri: şimdi ve son çizimde */
   private grip?: { now: Place; last: Place } | undefined;
   /** Pilot'un imlecinin yönü; imleç küredeyken boş */
@@ -81,13 +80,13 @@ export class Orb {
 
   tell(phase: Phase): void {
     this.phase = phase;
-    this.face?.tell(phase);
+    this.face.tell(phase);
     this.draw();
   }
-  /** Hatırlatma, onay ve biten iş; yalnızca Velmor'un gözü gösterir. */
+  /** Hatırlatma, onay ve biten iş */
   work(task: OrbTask | "release"): void {
-    if (task === "release") this.face?.release();
-    else this.face?.work(task);
+    if (task === "release") this.face.release();
+    else this.face.work(task);
     this.draw();
   }
 
@@ -97,7 +96,7 @@ export class Orb {
     if (!page) return;
     this.page = page;
     this.shown = this.closing = false;
-    this.worn = "";
+    this.face = new OrbFace(this.phase);
     page.addEventListener("DOMContentLoaded", () => this.ready(page), { once: true });
   }
 
@@ -112,12 +111,12 @@ export class Orb {
       dragging = false;
       button.setPointerCapture(e.pointerId);
       void this.bridge.orbDrag("start");
-      this.face?.press(true);
+      this.face.press(true);
       this.wake();
     });
     button.addEventListener("pointermove", (e) => {
       const now = { x: e.screenX, y: e.screenY };
-      if (!from) this.face?.look({ x: (2 * e.offsetX) / button.offsetWidth - 1, y: (2 * e.offsetY) / button.offsetHeight - 1 });
+      if (!from) this.face.look({ x: (2 * e.offsetX) / button.offsetWidth - 1, y: (2 * e.offsetY) / button.offsetHeight - 1 });
       else {
         dragging ||= Math.hypot(now.x - from.x, now.y - from.y) > DRAG;
         if (!dragging) return;
@@ -127,15 +126,15 @@ export class Orb {
       this.wake();
     });
     button.addEventListener("pointerleave", () => {
-      this.face?.look(this.aim);
+      this.face.look(this.aim);
       this.wake();
     });
     const drop = async (e: PointerEvent) => {
       if (!from) return;
       from = null;
       this.grip = undefined;
-      this.face?.press(false);
-      this.face?.drag(0, 0);
+      this.face.press(false);
+      this.face.drag(0, 0);
       this.wake();
       if (!dragging) return void (e.type === "pointerup" && this.talk());
       const at = await this.bridge.orbDrag("end");
@@ -155,7 +154,7 @@ export class Orb {
   private show(on: boolean): void {
     if (on === this.shown) return void (!on && this.closing && !this.beat && this.hide());
     this.shown = on;
-    this.face?.show(on);
+    this.face.show(on);
     if (on) void this.bridge.orbShow(true);
     this.wake();
   }
@@ -165,20 +164,20 @@ export class Orb {
     this.page = undefined;
   }
 
-  // ---- Pilot'un imleci kürenin ışığıdır: ondan çıkar, ona döner. ----
+  // ---- Pilot'un imleci kürenin V'sidir: oyuğundan çıkar, oyuğuna döner. ----
 
-  /** İmleç `to`ya uçuyor (kürenin ortasına göre, nokta): göz onu izler. `first`: küreden şimdi çıkıyor */
+  /** İmleç `to`ya uçuyor (kürenin ortasına göre, nokta): taş ona döner. `first`: küreden şimdi çıkıyor */
   private follow(to: Place, first: boolean): void {
     // Yakına daha az, uzağa daha çok döner.
     const far = Math.hypot(to.x, to.y) + 160;
     this.aim = { x: to.x / far, y: to.y / far };
-    this.face?.look(this.aim);
-    if (first) void this.bridge.orbLeft(this.face?.send() ?? { x: 0, y: 0 });
+    this.face.look(this.aim);
+    if (first) void this.bridge.orbLeft(this.face.send());
     this.wake();
   }
   private take(caught: boolean): void {
     this.aim = undefined;
-    this.face?.take(caught);
+    this.face.take(caught);
     this.wake();
   }
 
@@ -189,25 +188,16 @@ export class Orb {
     if (this.shown) this.wake();
   }
 
-  /** Hâli, görünüşü ve rengi sayfaya yazar. */
+  /** Açıklaması, rengi ve kameranın işareti */
   private dress(): void {
-    const { body } = this.page?.document ?? {};
-    if (!body) return;
+    const button = this.page?.document.querySelector("button");
+    if (!button) return;
     const { skin, camera, light } = this.state();
-    body.dataset.phase = this.phase;
-    body.dataset.camera = camera ? "on" : "";
-    body.dataset.look = skin.look === "reactor" ? "" : skin.look === "velmor" ? "velmor" : "ultron";
-    const button = body.querySelector("button");
-    if (button) button.title = HINT[this.phase];
-    const color = colorOf(skin);
-    for (const name of ["--arc", "--ember"]) color ? body.style.setProperty(name, color) : body.style.removeProperty(name);
-    if (this.worn !== skinKey(skin)) {
-      this.worn = skinKey(skin);
-      this.face = skin.look === "velmor" ? new OrbFace(this.phase) : undefined;
-      this.figure = this.face ? undefined : figureOf(skin, true);
-      this.face?.show(this.shown);
-    }
-    if (this.face) this.face.tint = light;
+    button.title = HINT[this.phase];
+    this.face.camera = camera;
+    if (skin.look === "velmor") this.face.wear(undefined, light);
+    else if (skin.look === "reactor") this.face.wear(ICE, light, EMBER);
+    else this.face.wear((colorOf(skin).match(/\d+/g) ?? ICE).map(Number) as unknown as Rgb, light);
   }
 
   /** Yeni bir haber var: saat durmuşsa yeniden kurulur. Sık gelen haber çizimi sıklaştırmaz. */
@@ -226,35 +216,19 @@ export class Orb {
       if (!this.shown) this.hide();
       return;
     }
-    const { face, figure, phase, grip } = this;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const { level } = this.state();
-    if (face) {
-      face.calm = still;
-      if (grip) {
-        face.drag(grip.now.x - grip.last.x, grip.now.y - grip.last.y);
-        grip.last = grip.now;
-      }
-      this.rested = face.frame(level);
-    } else {
-      const moving = this.shown && !still && MOVING.includes(phase);
-      this.rested = !moving;
-      // Beklerken hareket yoktur: yeni hâline bir kerede geçer.
-      if (moving) figure?.step(phase, level, false, 1 / ORB.frames);
-      else for (let i = 0; i < 25; i++) figure?.step(phase, 0, false, 0.08, true);
-      if (!figure && moving) this.page?.document.body?.style.setProperty("--t", (performance.now() / 1000).toFixed(2));
+    const { face, grip } = this;
+    face.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (grip) {
+      face.drag(grip.now.x - grip.last.x, grip.now.y - grip.last.y);
+      grip.last = grip.now;
     }
-    this.paint();
-  }
-
-  private paint(): void {
+    this.rested = face.frame(this.state().level);
     const canvas = this.page?.document.querySelector("canvas");
-    const g = canvas?.getContext("2d");
-    if (!canvas || !g || !(this.face ?? this.figure)) return;
+    // İşlemcide durur: bu kadar küçük tuval ekran kartında yer tutmasın, kartın sıkıştırması kıyısında leke bırakmasın.
+    const g = canvas?.getContext("2d", { willReadFrequently: true });
+    if (!canvas || !g) return;
     const size = Math.round(canvas.clientWidth * (this.page!.devicePixelRatio || 1));
     if (canvas.width !== size) canvas.width = canvas.height = size;
-    if (this.face) return this.face.draw(g, size);
-    g.clearRect(0, 0, size, size);
-    this.figure!.draw(g, size, size);
+    face.draw(g, size);
   }
 }
