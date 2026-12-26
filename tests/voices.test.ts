@@ -5,6 +5,7 @@ import type { ToolContext } from "../src/core/tools";
 import type { Settings } from "../src/core/types";
 import { ALL_SOURCES, OWN_VOICES, buildVoice, sourcesOf, type Style } from "../src/voice/identity";
 import { effectOf, voiceOf } from "../src/voice/speaker";
+import { asks, cleanForTts } from "../src/voice/tts-text";
 
 const memory = () => {
   const kept = new Map<string, string>();
@@ -64,6 +65,18 @@ describe("sesin kurulması", () => {
   it("hazır ses yalnızca kendi dosyasını ister", () => {
     expect(sourcesOf("F2")).toEqual(["F2"]);
     expect(sourcesOf("gece")).toContain("M2");
+  });
+});
+
+describe("okunuş", () => {
+  it("adı Türkçede vurguyla okunur, içinde geçtiği başka söz ve öteki diller değişmez", () => {
+    expect(cleanForTts("Ben Velmor.", "tr").normalize("NFC")).toBe("Ben Vélmor.");
+    expect(cleanForTts("Velmor'un sesi, Velmorlar", "tr").normalize("NFC")).toBe("Vélmor'un sesi, Velmorlar.");
+    expect(cleanForTts("I am Velmor.", "en")).toBe("I am Velmor.");
+    expect(cleanForTts("Guten Abend, Sir. Sirup?", "de").normalize("NFC")).toBe("Guten Abend, Sör. Sirup?");
+  });
+  it("soru yalnızca sona bakılarak bilinir", () => {
+    expect(["Hazır mısınız?", "“Kapatayım mı?”", "Nasıl? Tamam.", "Bitti."].map(asks)).toEqual([true, true, false, false]);
   });
 });
 

@@ -9,7 +9,7 @@ import type { Effect } from "./effect";
 import { ALL_SOURCES, PRESETS, buildVoice, isOwn, sourcesOf, type Style } from "./identity";
 import { WEIGHTS, splitWeights } from "./onnx";
 import { calm, polish } from "./pcm";
-import { cleanForTts } from "./tts-text";
+import { asks, cleanForTts } from "./tts-text";
 
 export interface Utterance {
   text: string;
@@ -35,6 +35,11 @@ const REPO = "https://huggingface.co/Supertone/supertonic-3/resolve/main/";
 const MODELS = ["duration_predictor", "text_encoder", "vector_estimator", "vocoder"] as const;
 const MODEL_BYTES = 398_100_000;
 const CACHE = "jarvis-voice-v3";
+/** Yalnızca sıradaki modele giden ara sonuçlar ekran kartında kalır: her adımda işlemciye inip geri çıkmaları ilk sesi geciktiriyordu. */
+const STAYS: Partial<Record<(typeof MODELS)[number], ort.InferenceSession.SessionOptions["preferredOutputLocation"]>> = {
+  text_encoder: "gpu-buffer",
+  vector_estimator: "gpu-buffer",
+};
 /** Gürültü giderme adımı: çoğu daha temiz, azı daha hızlı. */
 const STEPS = 6;
 
@@ -71,6 +76,7 @@ async function load(device: Device): Promise<void> {
       executionProviders: [device],
       graphOptimizationLevel: "all",
       externalData: [{ path: WEIGHTS, data }],
+      ...(device === "webgpu" && STAYS[name] && { preferredOutputLocation: STAYS[name] }),
     });
   }
   const cfg = await json("onnx/tts.json");
@@ -104,17 +110,26 @@ async function style(name: string): Promise<StyleTensors> {
   return s;
 }
 
-/** Stil dosyası yoksa ve inmiyorsa (internet yok) elde olan sesle konuşulur; dosya gelince seçilen sese dönülür. */
+/** Eksik stil dosyası bu kadar beklenir; inmezse bir süre yeniden denenmez ki internetsizken her cümle gecikmesin. */
+const WAIT_MS = 4000;
+const RETRY_MS = 60_000;
+const retryAt = new Map<string, number>();
+
+/** Seçilen sesin dosyası yoksa ve inmiyorsa (internet yok) elde olan sesle konuşulur; dosya gelince seçilen sese dönülür. */
 async function nearest(voice: string): Promise<{ voice: string; style: StyleTensors }> {
-  let failed: unknown;
-  for (const name of new Set([voice, ...styles.keys(), ...PRESETS])) {
+  if (styles.has(voice) || Date.now() >= (retryAt.get(voice) ?? 0)) {
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("geç")), WAIT_MS));
     try {
-      return { voice: name, style: await style(name) };
-    } catch (e) {
-      failed ??= e;
+      return { voice, style: await Promise.race([style(voice), late]) };
+    } catch {
+      retryAt.set(voice, Date.now() + RETRY_MS);
     }
   }
-  throw failed;
+  const cache = await caches.open(CACHE);
+  for (const name of new Set([...styles.keys(), ...PRESETS])) {
+    if (styles.has(name) || (await cache.match(`${REPO}voice_styles/${name}.json`))) return { voice: name, style: await style(name) };
+  }
+  return { voice, style: await style(voice) };
 }
 
 function noise(length: number): Float32Array {
@@ -127,7 +142,7 @@ function noise(length: number): Float32Array {
 
 async function synthesize({ text, lang, speed }: Utterance, { ttl, dp }: StyleTensors): Promise<Float32Array> {
   const { sessions: s, indexer, sampleRate, chunkSize, latentDim } = loaded!;
-  const tagged = `<${lang}>${cleanForTts(text)}</${lang}>`;
+  const tagged = `<${lang}>${cleanForTts(text, lang)}</${lang}>`;
   const ids = BigInt64Array.from(Array.from({ length: tagged.length }, (_, i) => BigInt(indexer[tagged.charCodeAt(i)] ?? -1)));
   const text_ids = new ort.Tensor("int64", ids, [1, ids.length]);
   const text_mask = new ort.Tensor("float32", new Float32Array(ids.length).fill(1), [1, 1, ids.length]);
@@ -151,9 +166,12 @@ async function synthesize({ text, lang, speed }: Utterance, { ttl, dp }: StyleTe
       current_step: new ort.Tensor("float32", Float32Array.of(step), [1]),
       total_step,
     });
+    latent.dispose();
     latent = out.denoised_latent as typeof latent;
   }
   const { wav_tts } = await s.vocoder.run({ latent });
+  latent.dispose();
+  text_emb!.dispose();
   return polish((wav_tts!.data as Float32Array).slice(0, samples), sampleRate);
 }
 
@@ -202,7 +220,7 @@ async function handle(m: TtsIn): Promise<void> {
   const said = await voiceOf(m);
   const pcm = m.effect === "velmor" ? calm(said, loaded!.sampleRate) : said;
   if (m.id < cancelledBefore) return;
-  post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t, effect: m.effect, asks: /\?["'”’)]*$/.test(m.text.trim()) }, [pcm.buffer]);
+  post({ type: "audio", id: m.id, pcm, sampleRate: loaded!.sampleRate, ms: performance.now() - t, effect: m.effect, asks: asks(m.text) }, [pcm.buffer]);
 }
 
 let queue = Promise.resolve();

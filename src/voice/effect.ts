@@ -17,7 +17,7 @@ const VELMOR = {
   /** Cümlenin son anlarında (sn) ses bu orana kadar yavaşça iner; soruda yükselir */
   landing: 0.45,
   fall: 0.955,
-  rise: 1.05,
+  rise: 1.12,
 };
 
 /** Velmor efektinin yankısı (sn) */

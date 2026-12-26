@@ -10,13 +10,25 @@ const REPLACE: [RegExp, string][] = [
   [/\s+/g, " "],
 ];
 
+/**
+ * Yazıldığı gibi okununca yanlış çıkan sözler. Türkçede "ben Velmor", "ben Belmor" ya da "Vel Mor" oluyordu; vurgu işareti
+ * ilk heceyi belirginleştirir (24 denemede doğru: işaretsiz 15, işaretli 21). Almancada "Sir" "Zir" okunuyordu.
+ */
+const SPOKEN: Partial<Record<string, [RegExp, string][]>> = {
+  tr: [[/(?<!\p{L})Velmor(?!\p{L})/gu, "Vélmor"]],
+  de: [[/(?<!\p{L})Sir(?!\p{L})/gu, "Sör"]],
+};
+
 /** Supertonic'in beklediği sadeleştirme; sonda noktalama yoksa cümle yarım okunuyor. */
-export function cleanForTts(text: string): string {
+export function cleanForTts(text: string, lang = ""): string {
   let t = text;
-  for (const [from, to] of REPLACE) t = t.replace(from, to);
+  for (const [from, to] of [...REPLACE, ...(SPOKEN[lang] ?? [])]) t = t.replace(from, to);
   t = t.trim().normalize("NFKD");
   return /[.!?;:,'")}…]$/.test(t) ? t : `${t}.`;
 }
+
+/** Soru cümlesiyle mi bitiyor? Sonu yükselerek okunur (`effect.ts`). */
+export const asks = (text: string): boolean => /\?["'”’)\s]*$/.test(text);
 
 /** Bundan uzun cümle, ilk sesi geciktirmesin diye virgülden bölünür. */
 const LONG = 160;
