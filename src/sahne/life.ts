@@ -45,6 +45,21 @@ export class Life {
     return this.blinkAt >= 0 || this.startled >= 0 || chase || (jump.at < jump.time && Math.hypot(jump.toX - jump.fromX, jump.toY - jump.fromY) > 30);
   }
 
+  /** Kendiliğinden kıpırdamasına kalan süre (sn); kıpırdıyorsa 0. Yalnızca bu anlarda çizilen gözün saati (`velmor.ts`). */
+  due(look: Look): number {
+    const { jump, target } = this;
+    if (this.moving || jump.at < jump.time) return 0;
+    const blink = Math.max(this.nextBlink / look.blink, this.steadyUntil - this.clock);
+    return Math.max(0, target ? blink : Math.min(blink, this.hold));
+  }
+  /** Çizilmeden geçen süre */
+  pass(seconds: number, look: Look): void {
+    this.clock += seconds;
+    this.nextBlink -= seconds * look.blink;
+    this.hold -= seconds;
+    this.small.hold -= seconds;
+  }
+
   /** Bakılacak yer, -1 ile 1 arası; `null` olunca kendi hâline döner. */
   look(x: number, y: number): void {
     this.target = { x: clamp(x, -1, 1) * GAZE.x, y: clamp(y, -1, 1) * GAZE.y };

@@ -1,3 +1,4 @@
+import { beat } from "./beat";
 import { Player, type Act, type Lever, type Trip, type Wave } from "./act";
 import { BACK, DOORS, glide as slide, homeward, RETURN, RETURNED, SCAN, SLID, type Box, type Door, type Hoop, type Plan, type Seat, type Sight } from "./doors";
 import { Dust } from "./dust";
@@ -46,6 +47,12 @@ export interface VelmorOptions {
  */
 const GAP = { full: 1000 / 60, calm: 1000 / 30, quiet: 1000 / 20, light: 1000 / 12, asleep: 1000 / 8 };
 const QUIET_AFTER = 12;
+/**
+ * Bölümde ve sohbette göz bu kadar saniye bekleyince dinlenir: ışıklar yavaşlayıp durur. Ondan sonra yalnızca göz
+ * kırpınca ya da bakışı kayınca çizilir; arada en çok `NAP` saniye beklenir. Seslenince ışıklar yeniden akar.
+ */
+const REST_AFTER = 4;
+const NAP = 20;
 /** Bundan uzun aralık (ms) takılmadır. */
 const STUCK = 34;
 /** Gözbebeğinin dalarkenki büyüklüğü */
@@ -228,6 +235,14 @@ export class Velmor {
   private deep = 1;
   /** Bekleme hâlinde geçen süre (sn) */
   private idle = 0;
+  /** Işıkların akışı: 1 olağan, 0 göz bölümde dinlenirken */
+  private drift = 1;
+  /** Son çizimden sonra göz kıpırdayana kadar beklendi. */
+  private napped = false;
+  /** Sıradaki kare bölümün öbür çizimleriyle birlikte beklenir (`beat.ts`). */
+  private paired = false;
+  /** Duran kutup ışığının resmi hazır; yeniden çizilmez. */
+  private skyStill = false;
   /** Göz yeni yerine süzülüyor. */
   private settling = false;
   /** Kendiliğinden gelen küçük anlara kalan süre: uyanıkken ateşböceği, uyurken düş */
@@ -273,6 +288,7 @@ export class Velmor {
   private fit(quality: number): void {
     this.quality = quality;
     this.scene.measure(quality);
+    this.skyStill = false;
     if (this.scene.ready && this.on && !document.hidden && !this.lost) this.draw(0);
     this.wake();
   }
@@ -280,6 +296,7 @@ export class Velmor {
     const { scene } = this;
     scene.build();
     scene.measure(this.quality);
+    this.skyStill = false;
     // Yankı hep açık gözün biçimidir; o ve projektör bir kez hazırlanır.
     const awake = lids();
     pose({ lid: 0, tilt: 0, smile: 0, brow: 0 }, awake);
@@ -650,7 +667,7 @@ export class Velmor {
   /** Denemede bakılır. */
   get debug() {
     const { lid, x, y, pupil } = this.life;
-    return { quality: this.quality, tempo: this.tempo, running: this.running, sign: this.sign?.at, lid, x, y, pupil };
+    return { quality: this.quality, tempo: this.tempo, drift: this.drift, running: this.running, sign: this.sign?.at, lid, x, y, pupil };
   }
 
   // ---- Döngü ----
@@ -694,8 +711,8 @@ export class Velmor {
       return;
     }
     const gap = this.last ? time - this.last : 0;
-    // Hızlı ekranda da saniyede 60'tan çok çizilmez.
-    if (gap && gap < GAP.full - 4) {
+    // Hızlı ekranda da saniyede 60'tan çok çizilmez. Bölümde modelle aynı karede çizilir.
+    if (gap && (gap < GAP.full - 4 || (this.paired && !beat(time)))) {
       this.raf = requestAnimationFrame(this.tick);
       return;
     }
@@ -705,10 +722,17 @@ export class Velmor {
     if (gap && this.steady) this.judge(gap);
     // Kapıda bir kerelik takılma (ekran kurulurken) atlanmaz, hareket kaldığı yerden sürer; bilgisayar hep yavaşsa zaman olduğu gibi akar.
     const most = this.pass && this.before < STUCK ? STUCK / 1000 : 0.1;
-    this.before = gap;
+    // Dinlenirken geçen süre yalnızca gözün saatine yazılır; hareketi baştan başlar.
+    const slept = this.napped ? Math.max(0, gap / 1000 - 1 / 60) : 0;
+    this.napped = false;
+    this.before = slept ? 0 : gap;
+    if (slept) {
+      this.life.pass(slept, this.pose);
+      if (this.idle) this.idle += slept;
+    }
     let rested = false;
     try {
-      rested = this.step(clamp(gap / 1000 || 1 / 60, 0, most));
+      rested = this.step(slept ? 1 / 60 : clamp(gap / 1000 || 1 / 60, 0, most));
     } catch (error) {
       this.stop();
       return this.options.onfail?.(error);
@@ -718,29 +742,37 @@ export class Velmor {
     // Adım sırasında biri yeni kare istemiş ya da çizimi durdurmuş olabilir. Hareketsizken geçiş bitince, kapanışta ekran
     // kararınca bir daha çizilmez.
     if (this.raf || this.stopped || (rested && (this.calm || this.asleep))) return;
-    if (tempo === "full") this.raf = requestAnimationFrame(this.tick);
-    else
-      this.nap = setTimeout(() => {
-        this.nap = undefined;
-        this.raf = requestAnimationFrame(this.tick);
-      }, GAP[tempo] - 12);
+    this.paired = false;
+    if (tempo === "full") return void (this.raf = requestAnimationFrame(this.tick));
+    this.napped = tempo === "still";
+    this.paired = !!this.room && (tempo === "calm" || tempo === "still");
+    const wait = tempo === "still" ? Math.max(GAP.calm, Math.min(NAP, this.due) * 1000) : GAP[tempo];
+    this.nap = setTimeout(() => {
+      this.nap = undefined;
+      this.raf = requestAnimationFrame(this.tick);
+    }, wait - 12);
   };
+  /** Dinlenen gözün kıpırdamasına kalan süre (sn); kapalıyken hiç kıpırdamaz. */
+  private get due(): number {
+    return this.room?.born && this.to !== "asleep" ? this.life.due(this.pose) : Infinity;
+  }
   /** Kapanış bitti; ekran karanlık */
   private get asleep(): boolean {
     return this.sign?.way === -1 && this.sign.at <= 0;
   }
-  private get tempo(): keyof typeof GAP {
-    if (this.rhythm === "light") return "light";
+  private get tempo(): keyof typeof GAP | "still" {
+    const light = this.rhythm === "light" && "light";
     const { to, life, tint, acts, pass, room, sign, waves } = this;
-    if (this.hosting || room?.grow) return "full";
+    if (this.hosting || room?.grow) return light || "full";
     const still = to === "waiting" || to === "off" || to === "lost" || to === "asleep";
-    if (acts.slow && still) return "calm";
+    if (acts.slow && still) return light || "calm";
     // Bölümde asıl iş kameranın ve modelindir, göz de küçüktür: yarım tempo yeter.
     const aside = !pass && !!room && !DOORS[room.door].glide;
-    const full = aside ? "calm" : "full";
+    const full = light || (aside ? "calm" : "full");
     if (!still || this.hot || this.settling || life.moving || tint.busy || acts.busy || pass || room?.seat !== room?.goal || (sign && !this.asleep) || waves.some((w) => w.at < 1.6)) return full;
+    if (!this.drift) return this.due ? "still" : light || "calm";
     if (to === "asleep") return this.now.lid === 1 ? "asleep" : full;
-    if (aside) return this.idle > QUIET_AFTER ? "asleep" : "light";
+    if (light || aside) return "light";
     return this.idle > QUIET_AFTER ? "quiet" : this.idle > 0 ? "calm" : "full";
   }
 
@@ -773,7 +805,11 @@ export class Velmor {
     this.settling = !this.scene.settle(reach(dt, 0.22));
     const rested = ease(now, LOOKS[this.to], reach(dt, calm ? 0.12 : 0.24));
     const level = clamp(this.level);
-    this.idle = rested && !level && (this.to === "waiting" || this.to === "off" || this.to === "lost") ? this.idle + dt : 0;
+    this.idle = rested && !level && (this.to === "waiting" || this.to === "off" || this.to === "lost" || (this.room && this.to === "asleep")) ? this.idle + dt : 0;
+    const resting = !!this.room && !this.pass && !this.hosting && this.idle > REST_AFTER;
+    this.drift += ((resting ? 0 : 1) - this.drift) * reach(dt, resting ? 0.9 : 0.35);
+    if (resting && this.drift < 0.02) this.drift = 0;
+    const flow = dt * this.drift;
     this.voice += (level - this.voice) * reach(dt, level > this.voice ? 0.035 : 0.11);
     if (this.tint.step(dt)) this.shift();
     const { from, to, shift } = this.tint;
@@ -797,15 +833,17 @@ export class Velmor {
       // Gözbebeği `life` içinde ağır uyar; hareketin payı çizerken eklenir.
       for (const k in acts.now) if (k in look && k !== "pupil") look[k as keyof Look] += acts.value(k as Lever);
       look.lid = Math.min(1, look.lid);
-      this.clock += dt;
-      this.skyClock += dt * look.flow;
-      life.rest = clamp((this.idle - QUIET_AFTER) / 20) * 1.5;
+      this.clock += flow;
+      this.skyClock += flow * look.flow;
+      // Kullanıcı başka işteyken göz daha seyrek bakınır ve kırpar.
+      life.rest = Math.max(clamp((this.idle - QUIET_AFTER) / 20), 1 - this.drift) * 1.5;
+      look.blink *= 1 - 0.35 * (1 - this.drift);
       life.step(dt, look, this.voice);
       this.turn(dt);
       this.sing(dt);
       // Boşta geçen her saniye sayılır; başka programa bakılırken gelmez.
       if ((this.idle || this.to === "asleep") && this.rhythm === "full" && (this.nextWhim -= dt) < 0 && this.options.auto !== false) this.whim();
-      this.flash(dt);
+      this.flash(flow);
       for (const wave of this.waves) wave.at += dt;
       this.steaming = acts.value("steam") > 0.001 ? this.steaming + dt : 0;
       this.travel(dt);
@@ -998,18 +1036,19 @@ export class Velmor {
     const turn = smooth(tint.part(shift.light));
     const reveal = s.reveal * (1 - acts.value("dark"));
     const count = QUALITY[this.quality]!.dust;
+    const flow = dt * this.drift;
     const edges = this.bounds(base);
     // Kod satırları rengin sınırıyla birlikte yazılır; öteki biçimlerin çizildiği yeri hareket söyler.
     const formed = atHome ? 1 : 0;
     const scan = shift.way !== WAY.across || acts.form !== shift.form ? acts.value("scan") : turn < 1 ? mix(edges.left, edges.right, turn * 1.28 - 0.14) : Infinity;
-    if (dt)
+    if (flow)
       this.dust.step({
-        dt, time: clock, look: now, level: voice, ...edges, rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0, eyeX: offX, eyeY: offY, small,
+        dt: flow, time: clock, look: now, level: voice, ...edges, rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0, eyeX: offX, eyeY: offY, small,
         form: acts.form, order: acts.value("order") * formed, scan, steam: acts.value("steam"), beam: acts.value("beam") * formed,
         wind: acts.value("wind"), fall: acts.value("fall"), sigh: now.breath * Math.cos(clock * 1.45), fly: [acts.value("fly") * near, acts.value("flyX"), acts.value("flyY")],
       }, count);
 
-    scene.sky({
+    if (this.drift || !this.skyStill) scene.sky({
       uTime: this.skyClock,
       uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 - 0.4 * this.hush) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
       uReveal: reveal * 1.6,
@@ -1021,6 +1060,7 @@ export class Velmor {
       uSize: [w / unit, h / unit],
       ...echo,
     });
+    this.skyStill = !this.drift;
 
     // Az harekette renk yayılmaz, olduğu yerde değişir.
     const [from, next] = [rgb(tint.from.light), rgb(tint.to.light)];

@@ -15,6 +15,7 @@ import { Flight } from "./spark";
 import { Trainer } from "./trainer";
 import { lowerFirst, t } from "../i18n";
 import { boxOf } from "../home-scene";
+import { beat } from "../sahne/beat";
 import { showPicture } from "../camera/picture";
 import { barButton, Says, vanish, workBar } from "../work";
 
@@ -39,8 +40,6 @@ export interface SporDeps {
   closed(): void;
 }
 
-/** Kullanıcının iskeleti saniyede ~30 kez çizilir: vücut modeli daha hızlı bilgi vermez, ekran kartı ona kalsın. */
-const FRAME_MS = 31;
 /** Duran kişiye model hareketi yeniden göstermeye başlar. */
 const IDLE_MS = 2500;
 /** Yanlış bu kadar sürünce sesle de söylenir; aynı söz ve herhangi iki söz arasındaki en kısa süre */
@@ -120,7 +119,8 @@ export class Spor {
   /** Modelin son çiziminden beri geçen süre (sn) */
   private owed = 0;
   private loopAt = 0;
-  private drawnAt = 0;
+  /** Kullanıcının tuvalinde silinecek çizgi var. */
+  private marked = false;
   /** Sıradaki çizim; 0 ise çizilmiyor */
   private raf = 0;
   private rest?: ReturnType<typeof setTimeout> | undefined;
@@ -573,9 +573,10 @@ export class Spor {
     const dt = Math.min(0.1, (now - this.loopAt) / 1000);
     this.loopAt = now;
     for (const flight of this.flights) if (flight.step(dt)) this.flights.delete(flight);
-    this.drawModel(now, dt);
-    if (!this.workout || now - this.drawnAt < FRAME_MS) return;
-    this.drawnAt = now;
+    // Kullanıcının iskeleti saniyede ~30 kez çizilir: vücut modeli daha hızlı bilgi vermez, ekran kartı ona kalsın.
+    const due = beat(now);
+    this.drawModel(now, dt, due);
+    if (!this.workout || !due) return;
     const { stage } = this.workout;
     this.workout.tick(now);
     if (this.workout.stage !== stage) this.moved();
@@ -595,13 +596,13 @@ export class Spor {
   }
 
   /** Modelin bir çizimi. Kullanıcı hareketteyken onunla ilerler, durunca doğrusunu yeniden gösterir. */
-  private drawModel(now: number, dt: number): void {
+  private drawModel(now: number, dt: number, due: boolean): void {
     const { trainer, workout, verdict: v } = this;
     if (!trainer) return;
     this.owed += dt;
     // Tam ekran bir uygulama açıkken yarı sıklıkta çizilir.
     const fps = (document.body.dataset.pace || "full") === "full" ? trainer.fps : trainer.fps / 2;
-    if (this.owed < 1 / fps - 0.002) return;
+    if (fps > 30 ? this.owed < 0.014 : !due || this.owed < 1 / fps - 0.012) return;
     if (v && workout && v.state !== "away" && EXERCISES[workout.task.id].unit === "rep" && (v.state === "work" || v.progress > 0.12)) this.movedAt = now;
     trainer.step(Math.min(0.1, this.owed), {
       id: workout?.task.id ?? this.leaving, stage: !workout ? "rest" : workout.paused ? "paused" : workout.stage === "rest" ? "rest" : "work",
@@ -622,7 +623,9 @@ export class Spor {
 
   private drawUser(now: number): void {
     const { g, canvas, frame, verdict: v, workout } = this;
-    g.clearRect(0, 0, canvas.width, canvas.height);
+    // Boş tuval silinmez: ekranın tamamı boşuna yeniden kurulur.
+    if (this.marked) g.clearRect(0, 0, canvas.width, canvas.height);
+    this.marked = !!v && !!frame?.body && !frame.body.lost;
     const spot = v && frame?.body && !frame.body.lost ? drawBody(g, frame.body, v, this.area(frame.aspect), Math.min(120, now - frame.at), now) : null;
     const fault = v?.faults[0];
     if (fault && fault.text !== this.fixed.text) this.fixed = { text: fault.text, at: now };
