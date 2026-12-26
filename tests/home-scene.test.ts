@@ -1,15 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { openModeTheme } from "../src/core/mode-color";
 import type { AppState } from "../src/core/types";
-import { atHome, moodOf } from "../src/home-scene";
+import { covered, moodOf, whereIs } from "../src/home-scene";
 
 describe("ana ekranın canlı sahnesi", () => {
-  it("yalnızca ana ekranda çizilir", () => {
-    expect(atHome(true, {}, true)).toBe(true);
-    expect(atHome(false, {}, true)).toBe(false);
-    // Ayarlar gözü ödünç alır.
-    expect(atHome(true, {}, false)).toBe(false);
-    for (const open of ["talk", "atolye", "oyun", "spor"]) expect(atHome(true, { [open]: "" }, true), open).toBe(false);
+  it("gözün bulunduğu ekran sayfadan anlaşılır", () => {
+    expect(whereIs({}, false)).toBeUndefined();
+    expect(whereIs({ talk: "" }, false)).toBe("sohbet");
+    // Bölüm sohbetin üstünde açılır; Ayarlar gözü hepsinden ödünç alır.
+    for (const section of ["atolye", "spor", "oyun"]) {
+      expect(whereIs({ talk: "", [section]: "open" }, false)).toBe(section);
+      expect(whereIs({ [section]: "open" }, true)).toBe("ayarlar");
+    }
+  });
+
+  it("kamera görüntüsünün arkasında çizilmez", () => {
+    expect(covered({ picture: "on", atolye: "open" })).toBe(true);
+    expect(covered({ picture: "on", oyun: "open" })).toBe(true);
+    // Spor'da görüntü pencerenin yalnızca bir kısmındadır.
+    expect(covered({ picture: "on", spor: "open" })).toBe(false);
+    expect(covered({ picture: "on" })).toBe(false);
+    expect(covered({ atolye: "open" })).toBe(false);
   });
 
   it("uyku ve mahcupluk işin önüne geçmez", () => {

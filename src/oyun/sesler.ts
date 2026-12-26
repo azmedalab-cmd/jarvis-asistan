@@ -110,9 +110,12 @@ export class Sounds {
 
   constructor(private deps: SoundDeps) {}
 
-  /** Bütün sesler toplam birkaç milisaniyede hesaplanır. */
-  prepare(): void {
-    for (const name of Object.keys(MAKE) as Sound[]) this.get(name);
+  /** Bütün sesler hazırlanır; hepsi bir anda 80 ms sürüyordu, birer birer yapılınca hiçbir kare beklemez. */
+  async prepare(): Promise<void> {
+    for (const name of Object.keys(MAKE) as Sound[]) {
+      this.get(name);
+      await new Promise((r) => setTimeout(r, 30));
+    }
   }
 
   private get(name: Sound): { list: HTMLAudioElement[]; next: number } {

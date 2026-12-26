@@ -261,6 +261,7 @@ if (window.jarvis) {
       home.presence(!gone);
     },
     mirror: (on) => glass.show(on),
+    calm: () => home.calm(),
   });
   assistant.camera.onChange(() => {
     showCamera();
@@ -329,13 +330,16 @@ cameraButton.addEventListener("click", async () => {
   if (!result.ok) tell("error", result.message);
 });
 
+/** Bölümün kodu fare düğmesine gelince yüklenir; tıklayınca kapı onu beklerken takılmasın. */
+const early = (button: HTMLElement, load: () => Promise<unknown>) => button.addEventListener("pointerenter", () => void load().catch(() => {}), { once: true });
+
 // ---- Atölye: 3D modeller; kodu ve Three.js yalnızca açılınca yüklenir ----
 
 let atolye: Atolye | undefined;
 const atolyeButton = $<HTMLButtonElement>("atolye-open");
 atolyeButton.hidden = !window.jarvis;
-async function openAtolye(): Promise<Atolye> {
-  const [{ Atolye }] = await home.through(Promise.all([import("./atolye/atolye"), assistant.loadScreens()]));
+const openAtolye = (): Promise<Atolye> => home.through("atolye", async () => {
+  const [{ Atolye }] = await Promise.all([import("./atolye/atolye"), assistant.loadScreens()]);
   spor?.close();
   oyun?.close();
   return (atolye ??= new Atolye({
@@ -355,7 +359,8 @@ async function openAtolye(): Promise<Atolye> {
       atolyeButton.focus();
     },
   }));
-}
+});
+early(atolyeButton, () => import("./atolye/atolye"));
 atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => tell("error", t`Atölye açılamadı: ${e instanceof Error ? e.message : e}`)));
 
 // ---- Oyun: elle ve vücutla oynanan oyunlar; kodu yalnızca açılınca yüklenir ----
@@ -363,8 +368,8 @@ atolyeButton.addEventListener("click", () => void openAtolye().catch((e) => tell
 let oyun: Oyun | undefined;
 const oyunButton = $<HTMLButtonElement>("oyun-open");
 oyunButton.hidden = !window.jarvis;
-async function openOyun(): Promise<Oyun> {
-  const { Oyun } = await home.through(import("./oyun/oyun"));
+const openOyun = (): Promise<Oyun> => home.through("oyun", async () => {
+  const { Oyun } = await import("./oyun/oyun");
   // Kamerayı aynı anda tek ekran kullanır.
   atolye?.close();
   spor?.close();
@@ -387,7 +392,8 @@ async function openOyun(): Promise<Oyun> {
       oyunButton.focus();
     },
   }));
-}
+});
+early(oyunButton, () => import("./oyun/oyun"));
 oyunButton.addEventListener("click", () => void openOyun().catch((e) => tell("error", t`Oyun açılamadı: ${e instanceof Error ? e.message : e}`)));
 
 // ---- Spor: hareket düzeltme ve spor programı; kodu yalnızca açılınca yüklenir ----
@@ -395,8 +401,8 @@ oyunButton.addEventListener("click", () => void openOyun().catch((e) => tell("er
 let spor: Spor | undefined;
 const sporButton = $<HTMLButtonElement>("spor-open");
 sporButton.hidden = !window.jarvis;
-async function openSpor(): Promise<Spor> {
-  const { Spor } = await home.through(import("./spor/spor"));
+const openSpor = (): Promise<Spor> => home.through("spor", async () => {
+  const { Spor } = await import("./spor/spor");
   atolye?.close();
   oyun?.close();
   return (spor ??= new Spor({
@@ -413,7 +419,8 @@ async function openSpor(): Promise<Spor> {
       sporButton.focus();
     },
   }));
-}
+});
+early(sporButton, () => import("./spor/spor"));
 sporButton.addEventListener("click", () => void openSpor().catch((e) => tell("error", t`Spor açılamadı: ${e instanceof Error ? e.message : e}`)));
 
 /** Kısa sözün anlamı açık ekrana bağlıdır: "geri al", "kaç oldu", "devam". */
@@ -467,10 +474,12 @@ const TALK_KEY = "velmor.sohbet";
 const talkOpen = $<HTMLButtonElement>("talk-open");
 /** `keep`: kullanıcının seçimi; bir sonraki açılışta da öyle gelir. */
 function showTalk(on: boolean, keep = true): void {
-  document.body.toggleAttribute("data-talk", on);
+  home.slide(on ? "sohbet" : undefined, () => {
+    document.body.toggleAttribute("data-talk", on);
+    if (on) log.scrollTop = log.scrollHeight;
+  });
   talkOpen.setAttribute("aria-expanded", String(on));
   if (keep) localStorage.setItem(TALK_KEY, on ? "1" : "");
-  if (on) log.scrollTop = log.scrollHeight;
 }
 talkOpen.addEventListener("click", () => showTalk(!document.body.hasAttribute("data-talk")));
 const said = setupSaid(store, () => showTalk(true));

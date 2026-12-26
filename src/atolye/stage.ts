@@ -61,6 +61,8 @@ export class Stage implements Table {
   private sharp = 0;
   private pace = { sum: 0, frames: 0 };
   private drags = 0;
+  /** Kapı açılıyor: gelen model, kapının ışık düzlemi geçene kadar görünmez. */
+  private held = false;
   /** Silinmekte olanlar: dokunulmaz, sayılmaz, silinince bellekten çıkar. */
   private leaving: Hologram[] = [];
   private calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -112,8 +114,25 @@ export class Stage implements Table {
   }
   /** Gelecek modelin penceredeki yeri, 0-1 */
   get next(): Spot {
-    const p = this.free().project(this.camera);
+    return this.seen(this.free());
+  }
+  /** Kapının kutusunun yeri: açılırken gelen modelin, o daha yoksa geleceği yerin */
+  get entry(): Spot {
+    const model = this.models.at(-1);
+    return model ? this.seen(model.position.clone()) : this.next;
+  }
+  private seen(at: Vector3): Spot {
+    const p = at.project(this.camera);
     return { x: (p.x + 1) / 2, y: (1 - p.y) / 2 };
+  }
+  hold(): void {
+    this.held = !this.plain;
+  }
+  /** Bekletilen model `time` saniyede, aşağıdan yukarı belirir. */
+  reveal(time: number): void {
+    this.held = false;
+    for (const m of this.models) m.reveal(time);
+    this.wake();
   }
 
   add(info: HoloInfo, parts: (PartData | SamplePart)[]): Hologram {
@@ -124,7 +143,7 @@ export class Stage implements Table {
     model.turn(-0.5, 0, 0, 0);
     model.turn(0, 0.32, 0, 0);
     model.root.quaternion.copy(model.quaternion);
-    if (!this.plain) model.arrive();
+    if (!this.plain) model.arrive(this.held);
     this.models.push(model);
     this.scene.add(model.root);
     this.focus = model;

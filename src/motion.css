@@ -112,13 +112,13 @@
   body[data-phase="thinking"] .aura .think,
   body[data-phase="lost"] .aura .lost { opacity: 1; }
 
-  body[data-scene] > :is(header, main) { transition: opacity 420ms ease-out; }
-  body:is([data-opening], [data-pass]) > main, body:is([data-opening="all"], [data-pass]) > header { transition-duration: 240ms; }
+  body[data-scene] > :is(header, main) { transition: opacity 420ms ease-out, scale 600ms var(--arrive); }
+  body:is([data-opening], [data-pass]) > main, body:is([data-opening="all"], [data-pass]) > header { transition: opacity 240ms ease-out, scale 600ms ease-in; }
   /* Modun yazısı, gözün geçişine göre gelir (`Velmor.textIn`). */
-  body[data-scene] #moment :is(h2, .state) { animation-delay: var(--mode-in, 0s); }
-  body[data-scene] #moment::before, body[data-scene] #moment::after { content: none; }
+  body[data-scene]:not([data-talk]) #moment :is(h2, .state) { animation-delay: var(--mode-in, 0s); }
+  body[data-scene]:not([data-talk]) #moment::before, body[data-scene]:not([data-talk]) #moment::after { content: none; }
   /* İkisi de gözün altındadır: biri gitmeden öbürü gelmez. */
-  body[data-scene] #moment[hidden] { transition-duration: 110ms; }
+  body[data-scene]:not([data-talk]) #moment[hidden] { transition-duration: 110ms; }
   body[data-scene] :is(#said, #status) { transition: opacity var(--smooth) ease-out 110ms; }
   body[data-scene] main:has(#moment:not([hidden])) :is(#said, #status) { transition: opacity 80ms; }
   #orb { transition: transform 600ms var(--arrive); }
@@ -264,6 +264,46 @@
   .preview[hidden] { opacity: 0; }
   @starting-style { .preview:not([hidden]) { opacity: 0; } }
 
+  /* ---- Kapılar (`home-scene.ts`): ekran kapı açılırken kurulur ve görünmez (`data-pass`), sonra parça parça gelir ---- */
+
+  @keyframes near { from { opacity: 0; scale: 0.94; } }
+  @keyframes unlined { from { border-color: transparent; background-color: transparent; } }
+  body[data-pass=""] > main { scale: 1.12; }
+  body[data-pass="slide"] > main { transition: opacity 100ms ease-out; }
+  /* Bölümden dönülüyor: ana ekranın yazıları bölümünkilerin üstünde bir an belirmez. */
+  body[data-pass=""][data-arrive="ana"] > :is(header, main) { transition: none; }
+  body[data-scene] > :is(#atolye, #oyun, #spor) { animation: none; transition: opacity 200ms ease-out; }
+  body > :is(#atolye, #oyun, #spor).gone { opacity: 0; }
+  body[data-arrive] :is(#atolye, #oyun, #spor) > .work-bar,
+  body[data-arrive="atolye"] #atolye :is(.says, .at-quick, form),
+  body[data-arrive="spor"] #spor :is(.sp-today > h2, .sp-today li, .sp-today > .row, .sp-week, .sp-pick > h3, .sp-pick button, .sp-foot, .sp-score, .sp-model),
+  body[data-arrive="oyun"] #oyun :is(.oy-panel > *, .oy-cards > button, .oy-foot),
+  body[data-arrive="sohbet"] main :is(.talk-head, #welcome, #log > :nth-last-child(-n + 8), #composer, #status, .stage-actions, #doors) { animation: near 550ms var(--arrive) var(--late, 0ms) backwards; }
+  body[data-pass] :is(main, #atolye, #oyun, #spor) * { animation-play-state: paused !important; }
+
+  body[data-arrive="atolye"] #atolye { .says { --late: 110ms; } .at-quick { --late: 160ms; } form { --late: 210ms; } }
+  body[data-arrive="spor"] #spor {
+    .sp-today > h2, .sp-score { --late: 50ms; }
+    .sp-today li { --late: calc(60ms + sibling-index() * 50ms); }
+    .sp-week, .sp-model { --late: 130ms; }
+    .sp-pick > h3 { --late: 200ms; }
+    .sp-pick button { --late: calc(230ms + sibling-index() * 20ms); }
+    .sp-today > .row, .sp-foot { --late: 260ms; }
+  }
+  body[data-arrive="oyun"] #oyun {
+    .oy-panel > * { --late: calc(sibling-index() * 40ms); }
+    .oy-cards > button { --late: calc(95ms + sibling-index() * 35ms); }
+    .oy-foot { --late: 260ms; }
+  }
+  /* Sağdakiler iplik çekilirken, soldakiler gözün ardından, panelin zemini en son belirir. */
+  body[data-arrive="sohbet"] main {
+    .talk { animation: unlined 300ms ease-out 380ms backwards; }
+    .talk-head { --late: 40ms; }
+    #log > :nth-last-child(-n + 8) { --late: calc(60ms + max(0, 8 - sibling-count() + sibling-index()) * 25ms); }
+    #composer, #status { --late: 300ms; }
+    .stage-actions, #doors { --late: 360ms; }
+  }
+
   /* ---- Atölye ----
    * Canlı görüntünün üstünde her kare yeniden birleştirilir: burada yalnızca küçük parçalar hareket eder.
    * Modelin belirmesi, silinmesi ve dağılması 3D sahnenin içindedir (src/atolye/hologram.ts).
@@ -291,6 +331,8 @@
   #atolye[data-busy] .at-wait i + i { animation-duration: 2.4s; animation-direction: reverse; }
 }
 
+/* Kapı açılırken modelin yerinde kapının ışıktan kutusu döner. */
+#atolye[data-door] .at-wait { display: none; }
 .at-wait { position: absolute; top: 0; left: 0; width: 0; height: 0; opacity: 0; visibility: hidden; pointer-events: none; }
 #atolye[data-busy] .at-wait { opacity: 1; visibility: visible; }
 /* Aydınlık görüntüde de seçilsin diye altında koyu, kenarı yumuşak bir zemin durur. */

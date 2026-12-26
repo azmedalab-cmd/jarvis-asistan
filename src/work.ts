@@ -37,6 +37,21 @@ export function lend(id: string, host: HTMLElement): () => void {
   };
 }
 
+/** Kapanan ekran bu sürede söner (motion.css). */
+const GONE_MS = 200;
+
+/** Kapanan ekranı sayfadan çıkarır, sonra `free` belleği boşaltır. Göz arkada kapıdan geçiyorsa ekran önce söner. */
+export function vanish(root: HTMLElement, free: () => void = () => {}): void {
+  const end = () => {
+    root.remove();
+    free();
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("scene" in document.body.dataset) || document.hidden) return end();
+  root.inert = true;
+  root.classList.add("gone");
+  setTimeout(end, GONE_MS);
+}
+
 /** Üst çubuktaki düğme; dar pencerede yalnızca simgesi görünür. */
 export const barButton = (text: string, glyph: string, onclick: () => void) =>
   h("button", { type: "button", className: "ghost", title: text, onclick }, icon(glyph), h("span", { className: "label" }, text));

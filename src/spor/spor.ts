@@ -11,7 +11,7 @@ import { amountText, blocks, demo, Menu } from "./menu";
 import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
 import { lowerFirst, t } from "../i18n";
 import { showPicture } from "../camera/picture";
-import { barButton, Says, workBar } from "../work";
+import { barButton, Says, vanish, workBar } from "../work";
 
 export interface SporDeps {
   camera: Camera;
@@ -177,8 +177,8 @@ export class Spor {
     this.sleep();
     this.off.forEach((fn) => fn());
     this.stopCamera();
-    this.root.remove();
     delete document.body.dataset.spor;
+    vanish(this.root);
     void this.deps.glass(false);
     this.deps.closed();
   }

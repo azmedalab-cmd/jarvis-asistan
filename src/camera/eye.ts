@@ -21,14 +21,18 @@ export class Eye {
 
   constructor(
     readonly model: Model,
-    private on: { sight(s: Sight): void; progress(): void; error(message: string): void },
+    private on: { sight(s: Sight): void; progress(): void; error(message: string): void; calm(): Promise<void> | undefined },
   ) {}
 
   load(): Promise<void> {
     if (this.loaded) return Promise.resolve();
     return (this.loading ??= new Promise<void>((done, fail) => {
-      this.settle = { done, fail };
-      this.send({ type: "load", look: this.model, cpu: this.cpu });
+      const mine = (this.settle = { done, fail });
+      const send = () => void (this.settle === mine && this.send({ type: "load", look: this.model, cpu: this.cpu }));
+      // Yüklenen model ekran kartını doldurur: o sırada bir ekran açılıyorsa hareketi takılmasın, bitmesi beklenir.
+      const calm = this.on.calm();
+      if (calm) calm.then(send).catch(fail);
+      else send();
     }).finally(() => (this.loading = this.settle = undefined)));
   }
 

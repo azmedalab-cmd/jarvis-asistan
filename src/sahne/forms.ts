@@ -43,6 +43,33 @@ export const beamPaint: Paint = (_x, y, out) => {
   out[3] = smooth(k * 9) * (1 - k) ** 1.2;
 };
 
+/**
+ * Atılan iplik: gözbebeğindeki halkadan (`from`) ekranın kenarının dışına. `loft`: havada kabarması, 0 gergin; `pluck`:
+ * çekilince titremesi
+ */
+export function cast(out: Thread, from: readonly [number, number], end: readonly [number, number], loft: number, pluck: number, time: number): void {
+  const [x0, y0] = from;
+  const [x3, y3] = end;
+  const [x1, x2] = [mix(x0, x3, 0.3), mix(x0, x3, 0.72)];
+  const [y1, y2] = [mix(y0, y3, 0.3) + 16 - 190 * loft, mix(y0, y3, 0.72) + 12 - 130 * loft];
+  for (let i = 0; i < ROWS; i++) {
+    const k = i / (ROWS - 1);
+    const q = 1 - k;
+    const [a, b, c, d] = [q * q * q, 3 * q * q * k, 3 * q * k * k, k * k * k];
+    out.x[i] = a * x0 + b * x1 + c * x2 + d * x3;
+    out.y[i] = a * y0 + b * y1 + c * y2 + d * y3 + pluck * 10 * Math.sin(Math.PI * k) * Math.sin(k * 11 - time * 46);
+    out.w[i] = 1.9;
+  }
+}
+/** İplik halkada altındır, uzaklaştıkça Velmor'un moru */
+export const castPaint: Paint = (x, y, out) => {
+  const k = smooth((Math.hypot(x, y) - 50) / 90);
+  out[0] = mix(0.97, 0.725, k);
+  out[1] = mix(0.79, 0.643, k);
+  out[2] = mix(0.42, 0.98, k);
+  out[3] = 1;
+};
+
 /** Ekranın kenarları (birim) */
 export interface Room {
   left: number;

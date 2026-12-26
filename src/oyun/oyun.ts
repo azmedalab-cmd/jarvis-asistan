@@ -11,7 +11,8 @@ import { cursor, dropSprites, Effects, write } from "./resim";
 import { Sounds, type SoundDeps } from "./sesler";
 import { t } from "../i18n";
 import { showPicture } from "../camera/picture";
-import { barButton, lend, Says, workBar } from "../work";
+import type { Behind } from "../home-scene";
+import { barButton, lend, Says, vanish, workBar } from "../work";
 
 export interface OyunDeps {
   camera: Camera;
@@ -53,7 +54,7 @@ const BAR_PX = 80;
  */
 const lit = (x: Hand): LitHand => ({ id: x.id, points: x.points, pinch: x.down, faint: x.lost || x.sure < 0.4 });
 
-export class Oyun {
+export class Oyun implements Behind {
   private root: HTMLElement;
   private video = h("video", { muted: true, autoplay: true, playsInline: true, "aria-hidden": "true" });
   private canvas = h("canvas", { className: "oy-stage", "aria-label": t("Oyun alanı") });
@@ -118,7 +119,7 @@ export class Oyun {
     void deps.glass(true);
     this.menu();
     this.raf = requestAnimationFrame(this.tick);
-    setTimeout(() => !this.closed && this.sounds.prepare(), 400);
+    setTimeout(() => !this.closed && void this.sounds.prepare(), 400);
   }
 
   private listen(): void {
@@ -239,14 +240,21 @@ export class Oyun {
     this.go("menu");
     void this.want(MENU_WANTS);
     const records = this.deps.records();
+    const pictures: (() => void)[] = [];
     const card = (g: Game) => {
       const picture = h("canvas", { width: DEMO.w, height: DEMO.h });
-      g.demo(picture.getContext("2d")!, g.still);
+      pictures.push(() => picture.isConnected && g.demo(picture.getContext("2d")!, g.still));
       const best = records[g.id]?.best;
       return h("button", { type: "button", onclick: () => this.ready(g) }, picture, h("strong", {}, g.name), h("span", {}, best ? t`Rekorunuz ${best}` : t("Henüz oynamadınız")));
     };
     this.panel.replaceChildren(h("h2", {}, t("Ne oynayalım?")), h("div", { className: "oy-cards" }, ...GAMES.map(card)));
     this.panel.scrollTop = 0;
+    // Kapı açılırken kartlar daha görünmez: resimler birer birer çizilir ki kapı takılmasın.
+    const draw = () => {
+      pictures.shift()?.();
+      if (pictures.length) "pass" in document.body.dataset ? requestAnimationFrame(draw) : draw();
+    };
+    draw();
     const most = GAMES.filter((g) => records[g.id]?.best).sort((a, b) => records[b.id]!.plays - records[a.id]!.plays)[0];
     this.says.idle(most ? t`${most.name} rekorunuz ${records[most.id]!.best}. Bugün kırar mısınız?` : t("İlk oyun sizden, alkış benden."));
   }
@@ -310,13 +318,17 @@ export class Oyun {
     this.sounds.hush();
     if (!this.asleep) this.deps.camera.closeStage();
     this.video.srcObject = null;
-    this.canvas.width = this.canvas.height = 0;
     this.overlay.drop();
     dropSprites();
-    this.root.remove();
     delete document.body.dataset.oyun;
+    vanish(this.root, () => (this.canvas.width = this.canvas.height = 0));
     void this.deps.glass(false);
     this.deps.closed();
+  }
+
+  /** Kapı (`home-scene.ts`): patlayan balonun parçaları kartların ya da tanıtımın çerçevesine sarılır. */
+  spots(): HTMLElement[] {
+    return [...this.panel.querySelectorAll<HTMLElement>(".oy-cards > button, .demo")];
   }
 
   /** Sohbet arkada kaldığı için Velmor'un sözleri de burada görünür: seçerken gözün yanında, oynarken alttaki satırda. */

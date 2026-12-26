@@ -154,7 +154,7 @@ export class Hologram {
   /** Sunumda: parçalar ve ışıkları yavaşça geçer. */
   presented = false;
   private sweep = { value: SWEPT };
-  private built = { now: 1, to: 1, wait: 0 };
+  private built = { now: 1, to: 1, wait: 0, time: BUILD.arrive };
   private fit: number;
   private inner: boolean;
   /** Bırakınca kısa süre dönmeyi sürdürür. */
@@ -259,15 +259,19 @@ export class Hologram {
     this.parts[part]?.hold.set(0, 0, by).applyQuaternion(this.root.quaternion.clone().invert());
   }
 
-  /** Işık çizgisiyle belirir. */
-  arrive(): void {
-    this.built = { now: 0, to: 1, wait: 0 };
+  /** Işık çizgisiyle belirir; `held` ise `reveal` çağrılana kadar görünmez. */
+  arrive(held = false): void {
+    this.built = { now: 0, to: 1, wait: held ? Infinity : 0, time: BUILD.arrive };
     this.shown = this.scale * 0.8;
     this.root.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -0.9));
   }
+  /** Bekletilen model `time` saniyede belirir. */
+  reveal(time: number): void {
+    if (this.built.wait === Infinity) Object.assign(this.built, { wait: 0, time });
+  }
   /** Işık çizgisi geri inerek siler; `wait` saniye sonra başlar. */
   leave(wait: number): void {
-    this.built = { now: this.built.now, to: 0, wait };
+    this.built = { now: this.built.now, to: 0, wait, time: BUILD.leave };
     this.stop();
   }
   get gone(): boolean {
@@ -280,7 +284,7 @@ export class Hologram {
     b.wait -= dt;
     // Modelin hazırlanması bir kareyi uzatırsa hareketin başı atlanmasın.
     dt = Math.min(dt, 1 / 30);
-    if (b.wait <= 0) b.now = b.to ? Math.min(1, b.now + dt / BUILD.arrive) : Math.max(0, b.now - dt / BUILD.leave);
+    if (b.wait <= 0) b.now = b.to ? Math.min(1, b.now + dt / b.time) : Math.max(0, b.now - dt / b.time);
     const r = this.radius * 1.15;
     this.sweep.value = b.now === 1 ? SWEPT : (this.root.position.y + r * (2 * smooth(b.now) - 1)) / far;
     return true;

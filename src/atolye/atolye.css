@@ -3,7 +3,7 @@
 #atolye-open {
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E");
 }
-body[data-atolye] > :is(header, main) { display: none; }
+body[data-atolye]:not([data-pass]) > :is(header, main) { display: none; }
 
 #atolye {
   /*
@@ -78,7 +78,9 @@ body:not([data-look="velmor"]) #atolye { background: radial-gradient(90% 80% at 
 @media (max-width: 1000px) {
   .at-foot { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 0 18px 14px; }
   /* Model yazının arkasına inebilir. */
-  .at-foot { background: linear-gradient(to top, var(--ground) 70%, transparent); }
+  .at-foot, body[data-scene] #atolye :is(.says-text, .at-ask) { background: linear-gradient(to top, var(--ground) 70%, transparent); }
+  /* Canlı sahnenin gözü yazıların arkasındadır; karartma yalnızca yazının altında durur. */
+  body[data-scene] #atolye .at-foot { background: none; }
   .at-foot > :not(.at-caption) { width: 100%; }
   .at-cards { inset: 68px 18px 262px; gap: 12px; }
   .at-cards button { padding: 9px 9px 14px; border-radius: 18px; }

@@ -15,8 +15,11 @@ export interface Air extends Room {
   level: number;
   /** Gözün içine girerken tozların akış hızı; çıkarken eksi */
   rush: number;
-  /** Göz ekrandaysa 1 */
+  /** Göz ekrandaysa 1; tasarımdaki yerinden uzaklığı ve küçüklüğü */
   eye: number;
+  eyeX: number;
+  eyeY: number;
+  small: number;
   /** Dizildikleri biçim, dizilmenin payı (0-1) ve biçimin çizildiği yer (`Place.when`) */
   form: Form | undefined;
   order: number;
@@ -73,7 +76,7 @@ export class Dust {
   }
 
   step(air: Air, count: number): void {
-    const { dt, time, look, level, left, right, top, bottom, rush, eye, waves, form, order, scan, steam, beam, wind, fall, sigh, fly } = air;
+    const { dt, time, look, level, left, right, top, bottom, rush, eye, eyeX, eyeY, small, waves, form, order, scan, steam, beam, wind, fall, sigh, fly } = air;
     const { x, y, vx, vy, z, life, phase, data } = this;
     const k = reach(dt, 0.4);
     const gather = look.gather * eye;
@@ -103,7 +106,8 @@ export class Dust {
     for (let i = 0; i < count; i++) {
       const near = z[i]!;
       const p = phase[i]!;
-      const [px, py] = [x[i]!, y[i]!];
+      // Akış gözün o anki yerine göredir; tozun yeri tasarımdaki göze göre saklanır.
+      const [px, py] = [x[i]! - eyeX, y[i]! - eyeY];
       const r = Math.hypot(px, py) || 1;
       const [ux, uy] = [px / r, py / r];
       const drift = (0.35 + near) * Math.max(0, look.flow) ** 0.5;
@@ -150,29 +154,30 @@ export class Dust {
       const set = laid && (placed || laid.form.alone) ? smooth(order * 1.6 - (placed ? nodes[n + 7]! : 0.3) * 0.6) : 0;
       const when = nodes[n + 8]!;
       const bar = placed ? set * smooth((scan - when) / (40 + wide * 2)) : 0;
-      x[i] = px + flowX * dt * (1 - set);
-      y[i] = py + flowY * dt * (1 - set);
+      x[i]! += flowX * dt * (1 - set);
+      y[i]! += flowY * dt * (1 - set);
       if (set && placed) {
         x[i]! += (nodeX - x[i]!) * pullTo * set;
         y[i]! += (nodeY - y[i]!) * pullTo * set;
       }
       life[i] = Math.min(1, life[i]! + dt / 1.1);
 
-      const now = Math.hypot(x[i]!, y[i]!);
-      if (gather > 0.3 && now < 74) {
+      const now = Math.hypot(x[i]! - eyeX, y[i]! - eyeY);
+      if (gather > 0.3 && now < 74 * small) {
         // İrise vardı: ışığını verir, uzaktan yeniden doğar.
         this.spark = Math.min(1, this.spark + 0.16);
         this.born(i, air, true);
       } else if (x[i]! < left - EDGE || x[i]! > right + EDGE || y[i]! < top - EDGE || y[i]! > bottom + EDGE)
         // Savrulup çıkan toz kenarda birikmez, boşalan yerlerde yeniden belirir.
         this.born(i, air, Math.hypot(vx[i]!, vy[i]!) > 40);
-      else if (rush < -0.2 && now < 60) this.born(i, air, true);
+      // Dönerken tozlar ortaya akar; aynı oranda bazıları boşalan kenarlarda yeniden doğar ki ortada yığılmasınlar.
+      else if (rush < -0.2 && (now < 60 || this.random() < -rush * (0.5 + near) * 2 * dt)) this.born(i, air, true);
 
       const twinkle = 0.62 + 0.38 * Math.sin(time * (0.6 + (p % 1.3)) + p * 7);
       const close = near > 0.8;
       let light = (close ? 0.075 : 0.16 + near * 0.62) * twinkle * life[i]!;
       // Beklerken göz temiz kalır; toplanırken tozlar gözün üstünden irise varır.
-      light *= 1 - eye * (1 - clamp(gather * 1.4)) * (1 - clamp((Math.hypot(x[i]! * 0.62, y[i]!) - 170) / 90));
+      light *= 1 - eye * (1 - clamp(gather * 1.4)) * (1 - clamp((Math.hypot((x[i]! - eyeX) * 0.62, y[i]! - eyeY) / small - 170) / 90));
       // Uykuda tozlar da sönükleşir.
       light *= 0.45 + 0.55 * clamp(look.sky);
       if (beam) {
@@ -233,23 +238,31 @@ export class Dust {
 
   private born(i: number, air: Air, anywhere: boolean): void {
     const { random, x, y } = this;
-    const { left, right, top, bottom, rush, look } = air;
+    const { left, right, top, bottom, rush, look, eyeX, eyeY } = air;
     this.life[i] = 0;
     this.vx[i] = this.vy[i] = 0;
     if (rush > 0.2) {
-      // İçeri dalarken tozlar ortadan doğup kenarlara akar.
+      // İçeri dalarken tozlar ortadan kenarlara akar; her yerde doğarlar ki dalış bitince ortada yığılmasınlar.
       const a = random() * 6.283;
-      const r = 40 + random() * 200;
+      const r = 40 + Math.sqrt(random()) * Math.hypot(right - left, bottom - top) * 0.5;
       x[i] = Math.cos(a) * r;
       y[i] = Math.sin(a) * r;
       this.life[i] = 0.4;
       return;
     }
-    if (anywhere || look.gather > 0.3 || rush < -0.2) {
+    if (rush < -0.2) {
+      const [u, v] = [random() * 2 - 1, random() * 2 - 1];
+      const out = (0.6 + 0.4 * random()) / Math.max(Math.abs(u), Math.abs(v), 0.01);
+      x[i] = (left + right) / 2 + ((right - left) / 2) * u * out;
+      y[i] = (top + bottom) / 2 + ((bottom - top) / 2) * v * out;
+      this.life[i] = 0.3;
+      return;
+    }
+    if (anywhere || look.gather > 0.3) {
       do {
         x[i] = left + random() * (right - left);
         y[i] = top + random() * (bottom - top);
-      } while (Math.hypot(x[i]!, y[i]!) < 300);
+      } while (Math.hypot(x[i]! - eyeX, y[i]! - eyeY) < 300);
       return;
     }
     // Akış sağa ve yukarı: sol ya da alt kenardan girer. Uyurken üstten iner.

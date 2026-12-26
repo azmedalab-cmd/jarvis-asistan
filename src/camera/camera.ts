@@ -41,6 +41,8 @@ export interface CameraDeps {
   away(gone: boolean): void;
   /** Kullanıcının kendi görüntüsünü köşede küçük gösterir ya da kaldırır. */
   mirror(on: boolean): void;
+  /** Bir ekranın kapısı (`home-scene.ts`) sürüyorsa bitince çözülür; kapı yoksa boştur. */
+  calm?(): Promise<void> | undefined;
 }
 
 const HAND_TEXT: Record<HandState, string> = translated({
@@ -241,6 +243,7 @@ export class Camera {
         this.pass();
       },
       progress: () => this.changed(),
+      calm: () => deps.calm?.(),
       error: (message: string) => this.scan?.done(no(message)),
     };
     this.eyes = { hands: new Eye("hands", on), hand: new Eye("hand", on), body: new Eye("body", on), face: new Eye("face", on), things: new Eye("things", on) };
@@ -614,6 +617,8 @@ export class Camera {
 
   close(): void {
     this.run++;
+    // Yarım kalan yükleme sürerse ekran kartı kapanıştan sonra da dolu kalır.
+    for (const eye of Object.values(this.eyes)) if (!eye.loaded) eye.stop();
     this.disconnect();
     this.guard = undefined;
     this.scan?.done(no(t("Kamera kapandı.")));

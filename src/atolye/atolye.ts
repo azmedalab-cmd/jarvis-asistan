@@ -18,7 +18,9 @@ import { t } from "../i18n";
 import { mark } from "../i18n/mark";
 import { HandLayer } from "../camera/light";
 import { showPicture } from "../camera/picture";
-import { barButton, Says, workBar } from "../work";
+import type { Behind } from "../home-scene";
+import type { Box } from "../sahne/velmor";
+import { barButton, Says, vanish, workBar } from "../work";
 
 export interface AtolyeDeps {
   /** Yazı kutusuna yazılan soru ya da istek Velmor'a gider: "hava nasıl" */
@@ -55,6 +57,9 @@ const HELP_MOUSE = mark("Sol tuşla çevirin, sağ tuşla taşıyın, tekerlekle
 /** Elle de basılabilen düğmeler */
 const TOUCH = ".at-cards button, .at-quick button";
 
+/** Kapının kutusu, ortadaki modelin boyundadır (pencerenin boyuna oranı). */
+const MODEL = 0.6;
+
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Mark {
@@ -72,7 +77,7 @@ interface Mark {
  * Dışarıdan kullanım: `hear` söylenen sözün işlerini yapar ve sonucu sesli söyler; `command("bana bir motor göster")` yazılmış gibi çalışır. Ayrı ayrı: `show`, `split`, `join`,
  * `reset`, `showPc`, `present`, `partName`.
  */
-export class Atolye {
+export class Atolye implements Behind {
   private root: HTMLElement;
   private video = h("video", { muted: true, autoplay: true, playsInline: true, "aria-hidden": "true" });
   private canvas = h("canvas", { "aria-label": t("3D modeller") });
@@ -188,12 +193,30 @@ export class Atolye {
     this.deps.camera.closeStudio();
     this.video.srcObject = null;
     this.stopWorker();
-    this.stage.dispose();
+    this.stage.sleep(true);
     this.lights.drop();
-    this.root.remove();
     delete document.body.dataset.atolye;
+    vanish(this.root, () => this.stage.dispose());
     void this.deps.models.glass(false);
     this.deps.closed();
+  }
+
+  // ---- Kapı (`home-scene.ts`): ışıktan bir kutu döner, ışık düzlemi alttan geçerken kutu silinir, model belirir ----
+
+  spots(): Box[] {
+    const { clientWidth: w, clientHeight: high } = this.root;
+    const { x, y } = this.stage.entry;
+    const long = Math.min(w, high) * MODEL;
+    this.stage.hold();
+    this.root.dataset.door = "";
+    return [{ x: x * w - long / 2, y: y * high - long / 2, w: long, h: long }];
+  }
+  loading(): boolean {
+    return "busy" in this.root.dataset;
+  }
+  reveal(time: number): void {
+    delete this.root.dataset.door;
+    this.stage.reveal(time);
   }
 
   /** Pencere gizlenince ne çizilir ne de kamera kullanılır; geri gelince sürer. */

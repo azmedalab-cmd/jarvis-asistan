@@ -3,7 +3,7 @@ import type { Pace } from "./core/activity";
 import type { Persona } from "./core/persona";
 import { $, h } from "./dom";
 import type { Tone } from "./sahne/feelings";
-import { createVelmor, type Feeling, type Mood, type Spot, type Theme, type Velmor } from "./sahne/velmor";
+import { createVelmor, type Box, type Door, type Feeling, type Mood, type Spot, type Theme, type Velmor } from "./sahne/velmor";
 
 /** Bu kadar süre kimse seslenmez ve dokunmazsa göz uyur. */
 const SLEEP_MS = 10 * 60_000;
@@ -22,6 +22,12 @@ const AWAY_MS = 8000;
 const DARK_MS = 4200;
 /** Gözün çizimi bu kadar kez kaybolursa (ekran kartı sıfırlanırsa) eski çizimde kalınır. */
 const LOSSES = 3;
+/** Sohbet açılıp kapanırken eski yerleşimin yazıları bu sürede söner, sonra yenisine geçilir. */
+const FADE_MS = 100;
+/** Kapısı açılan ekran bu sürede kurulamazsa göz onu beklemeden yola çıkar. */
+const SET_OUT_MS = 260;
+/** Gidilen ekranın parçaları bu süre içinde yerine gelir (motion.css, `data-arrive`). */
+const ARRIVE_MS = 1300;
 type Voice = Exclude<Persona, "auto">;
 /** Seçilen kişilik duyguyu nasıl yaşar */
 const TONE: Record<Voice, Tone> = { steward: "manager", friend: "friend", formal: "serious", coach: "coach" };
@@ -41,9 +47,46 @@ export interface HomeState {
   theme: Theme | null;
 }
 
-/** Sahne ne zaman çizilir: yalnızca bilgisayarda, ana ekranda. Sohbet, Ayarlar, Atölye, Spor ve Oyunlar'da eski, hafif göz vardır. */
-export const atHome = (shown: boolean, data: DOMStringMap | Record<string, string | undefined>, eyeAtHome: boolean): boolean =>
-  shown && eyeAtHome && !["talk", "atolye", "oyun", "spor"].some((k) => k in data);
+/** Bir kapının (`sahne/doors.ts`) açtığı ekranın kapıya söyledikleri */
+export interface Behind {
+  /** Kapının kuracağı kutular: oyun kartları, modelin yeri (CSS pikseli). `reveal` gelecekse çağrılır. */
+  spots?(): (Box | HTMLElement)[];
+  /** İçerik daha hazır değil: Atölye'nin kutusu dönerek bekler. */
+  loading?(): boolean;
+  /** Işık düzlemi alttan yukarı `time` saniyede geçiyor; içerik şimdi belirmeli. */
+  reveal?(time: number): void;
+}
+
+const SECTIONS = ["atolye", "spor", "oyun"] as const;
+const isSection = (door: Door | undefined) => !!door && (SECTIONS as readonly string[]).includes(door);
+
+/** Gözün bulunduğu ekran; ana ekranda `undefined` */
+export function whereIs(data: DOMStringMap | Record<string, string | undefined>, inSettings: boolean): Door | undefined {
+  return inSettings ? "ayarlar" : SECTIONS.find((k) => k in data) ?? ("talk" in data ? "sohbet" : undefined);
+}
+/** Kameranın görüntüsü bütün pencereyi örtüyorsa sahne arkada boşuna çizilmez. */
+export const covered = (data: DOMStringMap | Record<string, string | undefined>): boolean => data.picture === "on" && ("atolye" in data || "oyun" in data);
+
+/** Parçanın yerleşimdeki kutusu; büyüme, basma ve giriş hareketleri sayılmaz. Görünmüyorsa `undefined` */
+function boxOf(el: HTMLElement): Box | undefined {
+  const { offsetWidth: w, offsetHeight: h } = el;
+  if (!w || !h) return undefined;
+  let [x, y] = [0, 0];
+  for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) {
+    x += at.offsetLeft + (at === el ? 0 : at.clientLeft - at.scrollLeft);
+    y += at.offsetTop + (at === el ? 0 : at.clientTop - at.scrollTop);
+  }
+  return { x, y, w, h };
+}
+/** Son değişiklik ekrana çizildi. Pencere o sırada gizlendiyse çizilmez, yine de beklenmez. */
+const painted = () => new Promise<void>((done) => {
+  requestAnimationFrame(() => setTimeout(done));
+  setTimeout(done, 60);
+});
+const toBox = (x: Box | HTMLElement) => (x instanceof HTMLElement ? boxOf(x) ?? [] : x);
+const same = (a: Box, b: Box | undefined) => !!b && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) < 0.5;
+/** Ana ekranda göz, kutusunun ortasındadır. */
+const spotOf = ({ x, y, w, h }: Box): Spot => ({ x: x + w / 2, y: y + h / 2, unit: Math.min(w / 800, h / 460) });
 
 /** Gözün hâli. Uyku ve mahcupluk yalnızca Velmor boştayken görünür; iş her zaman önce gelir. */
 export function moodOf(phase: Phase, { working, sorry, asleep }: { working: boolean; sorry: boolean; asleep: boolean }): Mood {
@@ -55,8 +98,12 @@ export function moodOf(phase: Phase, { working, sorry, asleep }: { working: bool
 
 /**
  * Velmor'un canlı sahnesini (`src/sahne/`) uygulamaya bağlar. Göz, HTML'deki göz düğmesinin (`#orb`) yerinde durur: yazı
- * uzayınca düğme küçülür, sahnedeki göz de onunla. WebGL2 yoksa ya da ekran kartı kaybolursa `on` hep `false` kalır ve
- * eski çizim (`reactor.ts`) sürer.
+ * uzayınca düğme küçülür, sahnedeki göz de onunla. Düğme başka ekrana geçince (`lend`) göz de kapıdan oraya geçer.
+ *
+ * - Atölye, Spor ve Oyunlar `through` ile açılır: ekran kapı açılırken gizlice kurulur, kapı bitince görünür.
+ * - Sohbet `slide` ile açılıp kapanır; Ayarlar'ın açıldığı ve ekranların kapandığı sayfadan anlaşılır (`update`).
+ *
+ * WebGL2 yoksa ya da ekran kartı kaybolursa `on` hep `false` kalır ve eski çizim (`reactor.ts`) sürer.
  */
 export class HomeScene {
   /** Sahne şu an ekranda; eski çizim ve kutup ışığı o sırada durur. */
@@ -73,7 +120,19 @@ export class HomeScene {
   private closed = false;
   private closing = false;
   private opening = false;
-  private inside = false;
+  /** Gözün bulunduğu ya da gitmekte olduğu ekran, oradaki kutusu ve kutunun içinde olduğu parça */
+  private door: Door | undefined;
+  private box: Box | undefined;
+  private host: Element | null = null;
+  /** Kapısı açılan ekran daha kuruluyor. */
+  private making = false;
+  /** Sahne yeni göründü: yer değiştiyse kapısız geçilir. */
+  private fresh = true;
+  /** Her geçişin numarası; yenisi başlayınca eskisinin bitişi sayılmaz. */
+  private turn_ = 0;
+  private seen = new Set<Door>();
+  /** Sohbetin bekleyen yerleşim değişikliği */
+  private switching: (() => void) | undefined;
   private asleep = false;
   private sorry = { asked: -Infinity, until: 0 };
   private felt = new Map<Feeling, number>();
@@ -81,8 +140,9 @@ export class HomeScene {
   private touched = performance.now();
   private left = 0;
   private gaze?: { x: number; y: number } | undefined;
-  private timers: Record<"feed" | "sleep" | "sorry" | "away" | "dark", ReturnType<typeof setTimeout> | undefined> = { feed: undefined, sleep: undefined, sorry: undefined, away: undefined, dark: undefined };
+  private timers: Record<"feed" | "sleep" | "sorry" | "away" | "dark" | "arrive", ReturnType<typeof setTimeout> | undefined> = { feed: undefined, sleep: undefined, sorry: undefined, away: undefined, dark: undefined, arrive: undefined };
   private done!: () => void;
+  private watch: (host: Element | null | undefined) => void;
 
   /** `changed`: sahne açıldı ya da kapandı */
   constructor(private read: () => HomeState, private changed: (on: boolean) => void) {
@@ -95,9 +155,13 @@ export class HomeScene {
     });
     this.canvas.addEventListener("webglcontextrestored", () => this.update());
     const again = () => this.update();
-    new MutationObserver(again).observe(document.body, { attributes: true, attributeFilter: ["data-talk", "data-atolye", "data-oyun", "data-spor", "data-look", "data-pace"] });
-    new ResizeObserver(again).observe($("orb"));
+    new MutationObserver(again).observe(document.body, { attributes: true, attributeFilter: ["data-talk", "data-atolye", "data-oyun", "data-spor", "data-look", "data-pace", "data-picture"] });
+    const size = new ResizeObserver(again);
+    size.observe($("orb"));
+    // Bölümde göz, yanındaki yazı uzayınca yer değiştirir ama boyu aynı kalır.
+    this.watch = (host) => (size.disconnect(), size.observe($("orb")), host && size.observe(host));
     addEventListener("resize", again);
+    addEventListener("scroll", ({ target }) => this.on && this.door && target instanceof Element && target.contains($("orb")) && this.update(), { capture: true, passive: true });
     addEventListener("blur", () => {
       this.left = performance.now();
       this.later("away", AWAY_MS, again);
@@ -112,12 +176,15 @@ export class HomeScene {
     const { body } = document;
     const state = this.read();
     const eye = $("orb");
-    const home = !this.broken && atHome(state.visible && state.able, body.dataset, !!eye.closest(".stage"));
-    if (home) this.velmor ??= this.make();
-    const on = home && !!this.velmor && !this.velmor.lost;
+    const able = !this.broken && state.visible && state.able;
+    if (able) this.velmor ??= this.make();
+    // Kapı açılırken sahne görünmelidir; görüntü ondan sonra örter.
+    const hidden = covered(body.dataset) && !("pass" in body.dataset);
+    const on = able && !hidden && !!this.velmor && !this.velmor.lost;
     // Telefonda, öbür görünüşte, kurulamıyorsa ya da ilk ekran sahne değilse kimse açılışı beklemez.
     if (!on && state.visible) this.done();
-    if (home && !on) delete body.dataset.pass;
+    if (able && !on) delete body.dataset.pass;
+    if (!able) this.fresh = true;
     if (on !== this.on) this.turn(on);
     if (!on) return;
     const velmor = this.velmor!;
@@ -130,7 +197,12 @@ export class HomeScene {
       this.sorry = { asked: -Infinity, until: now + ERROR_MS };
       this.later("sorry", ERROR_MS + 50, () => this.update());
     }
-    velmor.place(this.spot(eye));
+    this.follow(whereIs(body.dataset, !!eye.closest("#settings")), eye);
+    // Atölye, Spor ve Oyunlar'da kullanıcı işinin başındadır: göz orada uyumaz.
+    if (isSection(this.door)) {
+      this.asleep = false;
+      this.touched = now;
+    }
     velmor.theme = theme;
     body.style.setProperty("--mode-in", `${velmor.textIn}s`);
     velmor.mood = moodOf(phase, { working, sorry: now < this.sorry.until, asleep: this.asleep });
@@ -150,7 +222,7 @@ export class HomeScene {
   }
   /** Kullanıcı masadan kalktı ya da geldi (kamera söyler). */
   presence(here: boolean): void {
-    this.asleep = !here;
+    this.asleep = !here && !isSection(this.door);
     this.touched = performance.now();
     this.update();
     if (here) this.feel("greet");
@@ -168,36 +240,139 @@ export class HomeScene {
     this.velmor!.feel(name);
   }
 
-  /** Öbür ekran yüklenirken gözün içinden geçer. Sahne ekranda değilse yalnızca yükler. */
-  async through<T>(load: Promise<T>): Promise<T> {
-    if (!this.on || this.velmor!.pace === "game") return load;
-    this.inside = true;
-    document.body.dataset.pass = "";
+  /**
+   * Bölümün kapısı: göz açılırken `make` o ekranı kurar, ekran kapı bitene kadar görünmez (`data-pass`). Söz, ekran kurulunca
+   * biter; içinde yapılacaklar kapıyı beklemez. Sahne ekranda değilse yalnızca kurar.
+   */
+  async through<T extends object>(door: Door, make: () => Promise<T>): Promise<T> {
+    const velmor = this.velmor;
+    if (!this.on || velmor!.pace === "game" || this.door === door || document.querySelector("dialog[open]")) return make();
+    let room: (T & Behind) | undefined;
+    let open = false;
+    let gone = false;
+    this.switching?.();
+    this.making = true;
+    const turn = this.depart(door, "");
+    const go = () => {
+      if (gone || turn !== this.turn_) return;
+      gone = true;
+      const shown = velmor!.enter(door, {
+        ready: () => !!room && !room.loading?.(),
+        reveal: (time) => {
+          open = true;
+          room?.reveal?.(time);
+        },
+        quick: this.seen.has(door),
+      });
+      this.seen.add(door);
+      void shown.then(() => this.land(turn));
+    };
+    const late = setTimeout(go, SET_OUT_MS);
     try {
-      const [loaded] = await Promise.all([load, this.velmor!.enter()]);
-      // Öbür ekran açılınca sahne kapanır; açılmadıysa göz geri gelir.
-      setTimeout(() => this.on && this.back(), 400);
-      return loaded;
-    } catch (error) {
-      this.back();
-      throw error;
+      // Önce yazılar sönmeye başlar, sonra ekran kurulur: o ~0,1 sn'de sayfa donar. Göz ardından yola çıkar, hareketi takılmaz.
+      await painted();
+      room = await make();
+      go();
+    } finally {
+      clearTimeout(late);
+      if (turn === this.turn_) {
+        this.making = false;
+        // Kurulamadıysa göz geldiği ekrana döner.
+        if (!room) delete document.body.dataset.pass;
+        this.update();
+      }
     }
+    const sit = () => {
+      if (turn === this.turn_ && !open) velmor!.sit({ spots: (room!.spots?.() ?? []).flatMap(toBox) });
+    };
+    sit();
+    // Sözle istenen iş ekranı hemen değiştirebilir: doğrudan bir oyun açılır.
+    requestAnimationFrame(sit);
+    return room;
   }
-  private back(): void {
-    if (!this.inside) return;
-    this.inside = false;
-    // Yazılar, göz yerine otururken gelir.
-    document.body.dataset.pass = "";
-    setTimeout(() => delete document.body.dataset.pass, this.velmor!.calm ? 0 : 640);
-    void this.velmor!.leave().then(() => {
-      if (performance.now() - this.glad < FEEL_AGAIN_MS) this.feel("joy");
-      this.glad = -Infinity;
-    });
+  /** Süren kapı bitince çözülür, kapı yoksa boştur: ekran kartını dolduran hazırlık kapının ortasına gelmesin. */
+  calm(): Promise<void> | undefined {
+    return this.on ? this.velmor!.landing : undefined;
+  }
+  /** Sohbetin kapısı. `change` yerleşimi değiştirir; önce eski yazılar söner. */
+  slide(door: "sohbet" | undefined, change: () => void): void {
+    this.switching?.();
+    const { velmor } = this;
+    const eye = $("orb");
+    if (!this.on || velmor!.calm || velmor!.pace === "game" || (this.door && this.door !== "sohbet") || this.door === door || "opening" in document.body.dataset) return change();
+    // Yeni yerler, bir an geçilip ölçülerek bulunur; ekrana çizilmeden geri dönülür.
+    const { body } = document;
+    const before = "talk" in body.dataset;
+    const talk = document.querySelector<HTMLElement>(".talk")!;
+    const old = boxOf(talk);
+    body.toggleAttribute("data-talk", !!door);
+    const [box, panel] = [boxOf(eye), door ? boxOf(talk) : old];
+    body.toggleAttribute("data-talk", before);
+    // Kapanırken iplik, panelin şimdiki kenarından geri çekilir.
+    if (!door && panel) velmor!.sit({ spots: [panel] });
+    this.go(door, box, panel && [panel], "slide");
+    const timer = setTimeout(() => this.switching?.(), FADE_MS);
+    this.switching = () => {
+      clearTimeout(timer);
+      this.switching = undefined;
+      change();
+    };
+  }
+  /** Gözün gittiği ekran sayfadakiyle aynı mı bakar; değilse oraya geçirir, aynıysa kutusunu izler. */
+  private follow(to: Door | undefined, eye: HTMLElement): void {
+    if (this.making || this.switching) return;
+    const velmor = this.velmor!;
+    const box = boxOf(eye);
+    const host = eye.parentElement;
+    // Ayarlar bir bölümün üstünde açılırsa kapı yoktur: göz köşesinde kapanır, Ayarlar'daki yerinde uyanır.
+    const over = to === "ayarlar" && isSection(this.door);
+    const moved = to !== this.door && !over;
+    if (host !== this.host) this.watch(to && host?.parentElement);
+    if (moved && (this.fresh || isSection(to))) {
+      velmor.be((this.door = to), box);
+      if (!to) velmor.place(box ? spotOf(box) : null, true);
+    } else if (moved) this.go(to, box);
+    else if (!to) velmor.place(box ? spotOf(box) : null);
+    else if (!box) {
+      if (this.box) velmor.hide();
+    } else if (host !== this.host || !this.box) velmor.wakeAt(box);
+    else if (!same(box, this.box)) velmor.sit({ eye: box });
+    this.fresh = false;
+    this.box = box;
+    this.host = host;
+  }
+  private go(to: Door | undefined, box: Box | undefined, spots: Box[] = [], pass: "" | "slide" | undefined = isSection(this.door) ? "" : undefined): void {
+    const velmor = this.velmor!;
+    const turn = this.depart(to, pass);
+    if (!to) velmor.place(box ? spotOf(box) : null, true);
+    void (to ? velmor.enter(to, { eye: box, spots }) : velmor.leave()).then(() => this.land(turn));
+    if (to) return;
+    // Oyundaki rekorun sevinci, göz yerine oturunca gelir.
+    if (performance.now() - this.glad < FEEL_AGAIN_MS) this.feel("joy");
+    this.glad = -Infinity;
+  }
+  /** Yola çıkılır: `pass` boşsa bütün ekran, "slide" ise yalnızca sohbetle ana ekranın yazıları kapı bitene kadar görünmez. */
+  private depart(to: Door | undefined, pass: "" | "slide" | undefined): number {
+    const { dataset } = document.body;
+    this.door = to;
+    if (pass === undefined) delete dataset.pass;
+    else dataset.pass = pass;
+    this.later("arrive");
+    dataset.arrive = to ?? "ana";
+    return ++this.turn_;
+  }
+  private land(turn: number): void {
+    if (turn !== this.turn_) return;
+    this.switching?.();
+    const { dataset } = document.body;
+    delete dataset.pass;
+    this.later("arrive", ARRIVE_MS, () => delete dataset.arrive);
+    this.update();
   }
 
-  /** Pencere kapanırken: göz işarete, işaret kıvılcıma döner. Sahne ekranda değilse hemen biter. */
+  /** Pencere kapanırken: göz işarete, işaret kıvılcıma döner. Bölümde, Ayarlar'da ve sahne ekranda değilken hemen biter. */
   async close(): Promise<void> {
-    if (!this.on || this.closing || this.velmor!.pace === "game") return;
+    if (!this.on || this.closing || this.velmor!.pace === "game" || (this.door && this.door !== "sohbet")) return;
     this.closing = true;
     document.body.dataset.opening = "all";
     await this.velmor!.close();
@@ -252,26 +427,16 @@ export class HomeScene {
     if (on) {
       this.gaze = undefined;
       this.velmor!.start();
-      if (this.inside) this.back();
     } else {
       // Kapanıştan ya da görülmeden kesilen açılıştan sonra pencere gelince kısa açılış oynar.
       this.closed ||= this.closing || this.opening;
       this.closing = this.opening = false;
       for (const name of ["feed", "sleep", "sorry", "away"] as const) this.later(name);
       this.velmor?.stop();
-      delete document.body.dataset.opening;
-      // Öbür ekran açılırken kalır: dönüşte yazılar gözün önünde bir an görünmesin.
-      if (!this.inside) delete document.body.dataset.pass;
+      this.later("arrive");
+      for (const name of ["opening", "pass", "arrive"]) delete document.body.dataset[name];
     }
     this.changed(on);
-  }
-
-  /** Göz düğmesinin ortası; büyüme ve basma hareketleri sayılmaz. */
-  private spot(eye: HTMLElement): Spot | null {
-    const { offsetLeft, offsetTop, offsetWidth, offsetHeight, offsetParent } = eye;
-    if (!offsetWidth || !offsetHeight || !offsetParent) return null;
-    const box = offsetParent.getBoundingClientRect();
-    return { x: box.left + offsetLeft + offsetWidth / 2, y: box.top + offsetTop + offsetHeight / 2, unit: Math.min(offsetWidth / 800, offsetHeight / 460) };
   }
 
   /** Ses konuşurken ve dinlerken, bakış kamera açıkken okunur. */

@@ -206,17 +206,22 @@ body:not([data-look="velmor"]) .bar .mark { display: none; }
 #scene { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 body[data-scene] #scene[data-ready] { opacity: 1; }
 body[data-scene] :is(.aura, #reactor), body[data-scene] #orb::before { display: none; }
-body[data-scene] .stage { justify-content: flex-start; gap: 12px; padding-bottom: 12px; background: none; }
-body[data-look="velmor"][data-scene] .stage > #orb { width: min(100%, 88.9vh); }
-/* Açılışta, kapanışta ve gözün içinden geçerken yazılar görünmez; düğmeler yine çalışır. */
-body:is([data-opening], [data-pass]) > main, body:is([data-opening="all"], [data-pass]) > header { opacity: 0; }
+body[data-scene] .stage { background: none; }
+body[data-scene]:not([data-talk]) .stage { justify-content: flex-start; gap: 12px; padding-bottom: 12px; }
+body[data-look="velmor"][data-scene]:not([data-talk]) .stage > #orb { width: min(100%, 88.9vh); }
+/* Göz başka ekrana geçerken yeri durur: sönen yazılar yukarı atlamaz. */
+body[data-scene] .stage:not(:has(> #orb))::before { content: ""; width: min(100%, 780px, 82vh); min-height: 0; aspect-ratio: 80 / 46; }
+body[data-scene]:not([data-talk]) .stage:not(:has(> #orb))::before { width: min(100%, 88.9vh); }
+/* Açılışta, kapanışta ve gözün içinden geçerken yazılar görünmez; açılışta düğmeler yine çalışır. */
+body:is([data-opening], [data-pass]) > main, body:is([data-opening="all"], [data-pass=""]) > header, body[data-pass] > :is(#atolye, #oyun, #spor) { opacity: 0; }
+body[data-pass=""] > :is(header, main, #atolye, #oyun, #spor), .gone { pointer-events: none; }
 /* Mod anı gözün altındadır: geçişi örtmez. */
-body[data-scene] #moment { justify-content: flex-start; padding: calc(61vh - 62px) 28px 0; background: none; }
-body[data-scene] #moment .card { width: min(100%, 700px); padding: 0; border: 0; background: none; text-align: center; }
-body[data-scene] #moment h2 { font-size: clamp(26px, 4.6vh, 42px); line-height: 1.15; }
-body[data-scene] #moment ol { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; max-height: 11vh; margin-top: 8px; }
-body[data-scene] #moment li { gap: 7px; padding: 2px 0; border: 0; font-size: 14.5px; }
-body[data-scene] #moment li .what { flex: none; max-width: 210px; }
+body[data-scene]:not([data-talk]) #moment { justify-content: flex-start; padding: calc(61vh - 62px) 28px 0; background: none; }
+body[data-scene]:not([data-talk]) #moment .card { width: min(100%, 700px); padding: 0; border: 0; background: none; text-align: center; }
+body[data-scene]:not([data-talk]) #moment h2 { font-size: clamp(26px, 4.6vh, 42px); line-height: 1.15; }
+body[data-scene]:not([data-talk]) #moment ol { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; max-height: 11vh; margin-top: 8px; }
+body[data-scene]:not([data-talk]) #moment li { gap: 7px; padding: 2px 0; border: 0; font-size: 14.5px; }
+body[data-scene]:not([data-talk]) #moment li .what { flex: none; max-width: 210px; }
 
 /* ---- Ana ekran: ortada göz, altında söz ve yazı kutusu, en altta kapılar. Sohbet yanda açılır (`body[data-talk]`). ---- */
 
@@ -444,7 +449,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--ground) 72%, transparent
 #settings { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; overflow: hidden; background: transparent; }
 #settings::backdrop { background: none; }
 /* Arkada yalnızca zemin ve ışığı kalır. */
-body:has(#settings[open]) > :is(.bar, main) { visibility: hidden; }
+body:has(#settings[open]) > :is(.bar, main, #atolye, #oyun, #spor) { visibility: hidden; }
 body:has(#settings[open]) .aurora { opacity: 0.5; }
 #settings[open] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(200px, 260px) minmax(0, 780px) minmax(220px, 1fr); }
 .sheet-head { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: end; min-height: 92px; padding-bottom: 14px; -webkit-app-region: drag; }

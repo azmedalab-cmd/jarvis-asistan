@@ -2,7 +2,7 @@ import { EVEN, IN, OUT, type Act } from "./act";
 import { DREAMING, FAN } from "./forms";
 
 /** Bir anlık duygular. `greet` kullanıcıyı görüp tanımaktır; uyku bir hâldir (`look.ts`, `asleep`). */
-export type Feeling = "joy" | "curious" | "surprised" | "shy" | "proud" | "greet";
+export type Feeling = "joy" | "curious" | "surprised" | "shy" | "proud" | "greet" | "thrill";
 /** Kişilikler: sadık menajer, şakacı dost, ciddi asistan, koç */
 export type Tone = "manager" | "friend" | "serious" | "coach";
 
@@ -102,6 +102,21 @@ const ACTS = {
     },
     waves: [[0.01, { speed: 1800, wide: 200, power: 1.3, push: 1300, fade: 0.42, line: 0.7 }]],
     blinks: [[0.5, 0.8], [0.82, 0.8]],
+  },
+  /** Önünde bir ip kopar: gözü açılır, geri çekilir, tozlar savrulur. Kısadır; ardından `joy` gelir. */
+  thrill: {
+    time: 0.95,
+    keys: {
+      lid: [[0.05, -0.16, OUT], [0.42, -0.13], [0.95, 0]],
+      brow: [[0.06, 1.6, OUT], [0.45, 1.1], [0.95, 0]],
+      near: [[0.07, 0.045, OUT], [0.45, 0.03], [0.95, 0]],
+      rise: [[0.07, -34, OUT], [0.45, -20], [0.95, 0]],
+      pupil: [[0.06, -0.3, OUT], [0.3, -0.24], [0.95, 0]],
+      glow: [[0.06, 1.4, OUT], [0.95, 0]],
+      line: [[0.06, 0.3, OUT], [0.6, 0]],
+      sky: [[0.08, 0.7, OUT], [0.95, 0]],
+    },
+    waves: [[0.01, { speed: 1700, wide: 210, power: 1.6, push: 1100, fade: 0.45 }]],
   },
   /** Gözünü kaçırır, yanağı kızarır, bir ara kaçamak bakar, tatlı tatlı gülümser. */
   shy: {
