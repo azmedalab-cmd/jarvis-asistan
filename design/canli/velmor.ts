@@ -1,8 +1,9 @@
-import { Player, type Act, type Lever, type Wave } from "./act";
+import { Player, type Act, type Lever, type Trip, type Wave } from "./act";
 import { Dust } from "./dust";
 import { DOZE, DREAMS, feeling, FIREFLY, type Feeling, type Tone } from "./feelings";
-import { beam, beamPaint, STEAM, steam } from "./forms";
+import { beam, beamPaint, cast, castPaint, STEAM, steam } from "./forms";
 import type { Values } from "./gl";
+import { Glyph } from "./glyph";
 import { GAZE, Life } from "./life";
 import { ball, LINES, lids, PAINT, pose, type Face, type Line } from "./lids";
 import { clamp, ease, LOOKS, mix, reach, smooth, type Look, type Mood } from "./look";
@@ -13,11 +14,13 @@ import { WAY } from "./shifts";
 import { AWAKE, moments, SCORES, sparkAt, stage, type Moment, type ScoreName, type Stage } from "./sign";
 import { bend, ROWS, strip, thread, type Paint } from "./thread";
 import { PLAIN, Tint, unit as rgb, type Theme } from "./tint";
+import { WORK, type Task } from "./work";
 
 export type { Feeling, Tone } from "./feelings";
 export type { Mood } from "./look";
 export type { Moment } from "./sign";
 export { PLAIN, type Theme } from "./tint";
+export type { Task } from "./work";
 export type Pace = "full" | "light" | "game";
 
 export interface VelmorOptions {
@@ -37,11 +40,14 @@ const QUIET_AFTER = 12;
 const DIVE = { in: 1.05, out: 0.95 };
 /** Gözbebeğinin dalarkenki büyüklüğü */
 const WIDE = 1.12;
-/** İpliklerin şeritleri: ilk üçü kapaklar, sonra kıvılcımın izi, gözün yankısı (üst ve alt), projektör, buhar */
+/** İpliklerin şeritleri: ilk üçü kapaklar, sonra kıvılcımın izi, gözün yankısı (üst ve alt), projektör, buhar, atılan iplik */
 const TRAIL = 3;
 const ECHO_AT = 4;
 const BEAM = 6;
 const STEAM_AT = 7;
+const CAST = 10;
+/** Kıvılcımın kuyruğu: kaç saniye önceki yerine uzanır */
+const TAIL = 0.11;
 /** Gözün yarı eni: yankısı bu ölçüyle büyür. */
 const HALF = 344;
 const WHITE: Paint = (_x, _y, out) => void out.fill(1);
@@ -58,6 +64,7 @@ const HURRY = 7;
  *     velmor.theme = { light: [r, g, b], power: 0.6, lid: 0.4, pupil: 1.1 };   // açık mod; null: modsuz
  *     velmor.level = 0.6;                       // ses gücü 0-1 (Velmor'un ya da kullanıcının sesi)
  *     velmor.tone = "friend"; velmor.feel("joy");  // kişilik ve bir anlık duygu
+ *     velmor.work("ask", point);                // iş anı: hatırlatma, arama, bulma, bitirme, onay
  *     velmor.look(0.3, -0.1);                   // bakılacak yer, -1..1; `lookAt` tuvaldeki piksel; `lookAway` bırakır
  *     await velmor.enter();                     // gözün içinden geçer, bitince öbür ekran gösterilir
  *     await velmor.leave();                     // geri döner
@@ -133,6 +140,12 @@ export class Velmor {
   private lids = lids();
   private drawn = { upper: thread(), lower: thread(), crease: thread() } satisfies Record<Line, unknown>;
   private trail = thread();
+  private glyph = new Glyph();
+  /** Kıvılcımın gittiği ya da geldiği yer (CSS pikseli), varınca haber verilen ve yola çıktığı açı */
+  private aim?: { x: number; y: number } | undefined;
+  private touched?: (() => void) | undefined;
+  private from = 0;
+  private reel = 0;
   private long: Record<Line, number> = { crease: 300, lower: 300, upper: 380 };
   /** Çizilmiş kapakların yüzü; değişmedikçe yeniden hesaplanmaz. */
   private face: Face = { lid: NaN, tilt: 0, smile: 0, brow: 0 };
@@ -182,6 +195,8 @@ export class Velmor {
   set mood(mood: Mood) {
     if (mood === this.to) return;
     this.to = mood;
+    // Arama yalnızca düşünürken sürer; onay, cevabı söylenirken de bekler.
+    if (mood !== "thinking" && this.acts.playing(WORK.search)) this.release();
     if (!this.calm) {
       if (mood === "error") this.life.flinch();
       if (mood === "asleep") this.act(DOZE);
@@ -196,6 +211,34 @@ export class Velmor {
     this.act(act, size, speed, side);
     this.idle = 0;
     this.wake();
+  }
+  /**
+   * İş anı (`work.ts`); en çok bir saniye sürer, hiçbir işi bekletmez. `search` ile `ask` cevabı gelene ya da `release`
+   * çağrılana kadar bekler. `at`: kıvılcımın gittiği yer (`ask`) ya da geldiği düğme (`yes`), tuvalde CSS pikseli. Söz,
+   * kıvılcım varınca biter; çizim duruyorsa ya da az harekette hemen.
+   */
+  work(task: Task, at?: { x: number; y: number }, side: 1 | -1 = 1): Promise<void> {
+    if (this.calm || this.sign || this.dive.at || this.dive.way || (this.options.auto !== false && !this.running)) return Promise.resolve();
+    this.arrived();
+    // Bulunan şey, atılan ipliğin olduğu yandan gelir.
+    this.act(WORK[task], this.tone === "serious" ? 0.6 : 1, 1, task === "found" && this.acts.playing(WORK.search) ? this.acts.side : side);
+    this.aim = at;
+    this.from = this.comet;
+    // Görünen işaret (soru işareti) yenisine bükülür; görünmüyorsa her şey sesin halkasından başlar.
+    if (this.acts.value("glyph") < 0.05) this.glyph.set("loop", 0);
+    this.idle = 0;
+    this.wake();
+    return new Promise((done) => (this.touched = done));
+  }
+  /** Bekleyen iş anını bırakır: arama bitti ya da onay başka yoldan verildi. */
+  release(): void {
+    this.acts.release();
+    this.wake();
+  }
+  private arrived(): void {
+    const { touched } = this;
+    this.touched = undefined;
+    touched?.();
   }
   /** Kendiliğinden gelen küçük an: uyurken bir düş, uyanıkken gözün izlediği ateşböceği. Deneme sayfası elle çağırır. */
   whim(): void {
@@ -220,7 +263,7 @@ export class Velmor {
   }
   private act(act: Act, size = 1, speed = 1, side = 1): void {
     this.acts.play(act, size, speed, side);
-    this.life.steady(act.time / speed + 0.5);
+    this.life.steady((act.hold ?? act.time) / speed + 0.5);
   }
   /** Son istenen modun yazısı bu kadar saniye sonra gelmeli; az harekette hemen. */
   get textIn(): number {
@@ -367,6 +410,7 @@ export class Velmor {
     this.raf = 0;
     if (this.dive.way) this.arrive();
     if (this.sign) this.settle();
+    this.arrived();
   }
   private tick = (time: number): void => {
     this.raf = 0;
@@ -444,9 +488,17 @@ export class Velmor {
     look.pupil *= 1 + (mix(from.pupil, to.pupil, eye) - 1) * now.bond;
     if (calm) {
       acts.stop();
+      this.arrived();
       life.still(look);
     } else {
-      acts.step(dt, (w) => this.wave(w), (slow) => life.shift(slow));
+      this.glyph.step(dt);
+      acts.step(dt, {
+        wave: (w) => this.wave(w),
+        blink: (slow) => life.shift(slow),
+        glyph: (name, time, written) => this.glyph.set(name, time, written),
+        touch: () => this.arrived(),
+      });
+      this.reel += dt * 15 * acts.value("reel");
       // Gözbebeği `life` içinde ağır uyar; hareketin payı çizerken eklenir.
       for (const k in acts.now) if (k in look && k !== "pupil") look[k as keyof Look] += acts.value(k as Lever);
       look.lid = Math.min(1, look.lid);
@@ -642,7 +694,7 @@ export class Velmor {
     if (visible && !calm) this.drawBehind(place, near);
     if (visible) this.drawEye(s, place, echo, at);
     const beaming = acts.value("beam") * near;
-    if (visible && beaming > 0) scene.thread(BEAM, place, { uDraw: 9, uShape: [0, 1, 0, 0.6 * beaming], uGhost: [...this.pale(0.45), -1], uPulseAt: clock * 0.9 });
+    if (visible && beaming > 0) scene.thread(BEAM, place, { uOneWay: 0, uDraw: 9, uShape: [0, 1, 0, 0.6 * beaming], uGhost: [...this.pale(0.45), -1], uPulseAt: clock * 0.9 });
 
     const [old, fresh] = [rgb(tint.from.dust ?? tint.from.light), rgb(tint.to.dust ?? tint.to.light)];
     // Tozlar gözle birlikte büyümez; yanından akıp geçer.
@@ -651,9 +703,9 @@ export class Velmor {
 
   /** Göz ya da göze dönen işaret. `at`: gözün içine dalmanın payı */
   private drawEye(s: Stage, place: Values, echo: Values, at: number): void {
-    const { scene, pose: now, life, acts, voice, sign } = this;
+    const { scene, pose: now, life, acts, voice, sign, glyph } = this;
     const look = 1 - smooth(at * 2.5);
-    const [see, fx, fy] = [acts.value("see"), acts.value("flyX"), acts.value("flyY")];
+    const [see, fx, fy] = [clamp(acts.value("see")), acts.value("flyX"), acts.value("flyY")];
     // Ateşböceği varken bakış ondadır: yakınken hızla, uzaklaştıkça az döner.
     const [seeX, seeY] = acts.value("fly") ? [(GAZE.x * fx) / Math.hypot(fx, 330), (GAZE.y * fy) / Math.hypot(fy, 150)] : [acts.value("seeX"), acts.value("seeY")];
     const [x, y] = [mix(life.x, seeX, see), mix(life.y, seeY, see)];
@@ -665,10 +717,18 @@ export class Velmor {
       scene.ring(place, { uAt: [0, 0], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
 
     const open = s.turn > 0 ? clamp((1 - lid) * 10) : 0;
+    const wide = (life.pupil + acts.value("pupil")) * s.pupil;
+    const shown = clamp(acts.value("glyph")) * look;
+    // İşaret gözbebeğine sığar: modun gözbebeği küçükse o da küçülür.
+    const fit = clamp(wide / 1.08, 0.5, 1.2);
+    if (shown > 0) glyph.lay(fit * (1 + acts.value("pop")), acts.value("swing"), acts.value("clap"), acts.value("hop"), acts.value("reel"), this.reel);
     if (open > 0)
       scene.eyeball(place, {
         uGaze: [x * look * s.shine, y * look * s.shine],
-        uPupil: mix((life.pupil + acts.value("pupil")) * s.pupil, WIDE, smooth(at * 1.7)),
+        uPupil: mix(wide, WIDE, smooth(at * 1.7)),
+        uSign: shown,
+        uFresh: clamp(acts.value("pop") * 5),
+        ...(shown > 0 && { uGlyph: glyph.data, uDot: glyph.dot }),
         uGrow: s.grow,
         uInner: this.inner,
         uOuter: this.outer,
@@ -680,7 +740,7 @@ export class Velmor {
         uTime: this.clock,
         uBlush: now.shy,
         uSpark: this.dust.spark,
-        uShine: s.shine,
+        uShine: s.shine * (1 - shown),
         uFill: s.fill,
         uWindow: smooth((at - 0.12) / 0.5),
         uOpen: open,
@@ -695,6 +755,7 @@ export class Velmor {
       uPulseAt: this.pulse,
       uGlintAt: shine > 0 ? mix(-400, 440, shine) : s.glint,
       uFront: sign ? 1 : 0,
+      uOneWay: 0,
       uGhost: [0, 0, 0, 0],
       ...echo,
     };
@@ -703,9 +764,56 @@ export class Velmor {
       if (hoop ? s.hoop <= 0 : s.wings <= 0 || (name === "crease" && s.turn <= 0)) return;
       scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * s.gap * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
     });
-    if (!spark.show) return;
-    scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75] });
-    scene.ring(place, { uAt: sparkAt(spark.at), uSpread: 154, uOut: 3.6, uIn: 0, uHot: 1, uBloom: spark.bloom, uFibre: 0, uShow: spark.show });
+    if (spark.show) this.drawSpark(place, line, sparkAt(spark.at), spark.bloom, spark.show);
+    else if (!sign && look === 1) this.errand(place, line, [x, y], fit, clamp(lid));
+  }
+  /** Kıvılcım ve arkasındaki iz (`trace`) */
+  private drawSpark(place: Values, line: Values, [x, y]: readonly number[], bloom: number, show: number): void {
+    const { scene } = this;
+    scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75 * show], uOneWay: 0 });
+    scene.ring(place, { uAt: [x!, y!], uSpread: 154, uOut: 3.6, uIn: 0, uHot: 1, uBloom: bloom, uFibre: 0, uShow: show });
+  }
+  /** İş anında gözün dışına çıkan ışıklar: yola çıkan kıvılcım ve atılan iplik */
+  private errand(place: Values, line: Values, [x, y]: readonly [number, number], fit: number, lid: number): void {
+    const { scene, acts, trail, aim } = this;
+    const drawn = acts.value("cast");
+    if (drawn > 0) {
+      const { right } = this.bounds();
+      const { side } = acts;
+      // Beklerken gergin bir yay gibi durur ve hafifçe salınır.
+      const loft = acts.value("loft") + 0.05 * Math.sin(this.clock * 1.9);
+      const rim = fit * (1 + acts.value("pop"));
+      cast(trail, [x + side * 36 * rim, y - 28 * rim], [side * (right + 60), -96], loft, acts.value("pluck"), this.clock);
+      const long = strip(trail, castPaint, scene.threads, CAST) * 2;
+      const point = (k: number) => {
+        const at = clamp(k) * (ROWS - 1);
+        const i = Math.min(ROWS - 2, Math.floor(at));
+        return [mix(trail.x[i]!, trail.x[i + 1]!, at - i), mix(trail.y[i]!, trail.y[i + 1]!, at - i)];
+      };
+      const glow = (k: number, size: number, show: number) => scene.ring(place, { uAt: point(k), uSpread: 40 + 30 * size, uOut: size, uIn: 0, uHot: 1, uBloom: 0.3 * size, uFibre: 0, uShow: show });
+      scene.shape("thread");
+      // Göz kapanınca iplik kapağın altında kalır.
+      const under = lid > 0.3 ? (150 * smooth((lid - 0.3) / 0.5)) / long : 0;
+      scene.thread(CAST, place, line, { uDraw: drawn, uLong: long, uShape: [under, 1, 0, 1], uFront: 1, uOneWay: 1, uPulse: 0 });
+      if (drawn < 1) glow(drawn, 4, smooth(drawn * 12));
+      // Beklerken bulunanlar damla damla göze akar.
+      const busy = smooth(drawn - 1.1);
+      if (busy) for (let i = 0; i < 3; i++) {
+        const k = 1 - ((this.clock * 0.42 + i / 3) % 1);
+        glow(k, 2.3, busy * smooth((k - under) * 14) * smooth((1 - k) * 14));
+      }
+    }
+    const [cos, sin] = place.uRoll as number[];
+    const [cx, cy] = place.uCenter as number[];
+    const scale = place.uScale as number;
+    // Düğmenin ekrandaki yeri, gözün eğilmesi ve süzülmesi çıkarılarak gözün ölçüsüne çevrilir.
+    const [dx, dy] = aim ? [(aim.x * scene.dense - cx!) / scale, (aim.y * scene.dense - cy!) / scale] : [0, 0];
+    const trip: Trip = { angle: this.from, scale: fit, target: aim && [dx * cos! + dy * sin!, dy * cos! - dx * sin!] };
+    const spark = acts.spark(trip);
+    if (spark[2] <= 0.003) return;
+    this.trace((back) => acts.spark(trip, TAIL * back));
+    scene.shape("thread");
+    this.drawSpark(place, line, spark, 1.2, spark[2]);
   }
 
   /** Modun renginde, beyaza yaklaştırılmış ışık */
@@ -717,7 +825,7 @@ export class Velmor {
   private drawBehind(place: Values, near: number): void {
     const { scene, waves, steaming, trail, acts } = this;
     const scale = place.uScale as number;
-    const ghost = (show: number, thin: number): Values => ({ uDraw: 9, uShape: [0, 1, 0, show], uGhost: [...this.pale(0.4), thin], uPulseAt: 0 });
+    const ghost = (show: number, thin: number): Values => ({ uOneWay: 0, uDraw: 9, uShape: [0, 1, 0, show], uGhost: [...this.pale(0.4), thin], uPulseAt: 0 });
     for (const { at, from, speed, fade, line } of waves) {
       const far = from + at * speed;
       if (!line || far < 4 || at > 1.2) continue;
@@ -750,7 +858,7 @@ export class Velmor {
       // Kıvrım V'den ayrılır: kökü aynıdır, ucu kanadın üst tüyü gibi geriden gelir.
       bend(VEE_THREAD, rest.crease, (far) => s.share(far * 1.35), drawn.crease, s.fold, s.wings);
       bend(HOOP_THREAD, rest.lower, (far) => s.share(far * 0.6), drawn.lower);
-      if (s.spark.show) this.trace(s.spark.at, sign.way);
+      if (s.spark.show) this.trace((back) => sparkAt(s.spark.at - sign.way * 0.2 * back));
     }
     ball(face, scene.ball, sign && { upper: drawn.upper, lower: drawn.lower, rest: rest.lower });
     LINES.forEach((name, slot) => {
@@ -768,12 +876,12 @@ export class Velmor {
     });
     scene.shape("ball", "thread");
   }
-  /** Kıvılcımın arkasında bıraktığı iz; kapanışta göğe dönerken altında kalır. */
-  private trace(at: number, way: 1 | -1): void {
+  /** Kıvılcımın arkasında bıraktığı iz; `path` 0'da şimdiki, 1'de izin ucundaki yeri verir. Kapanışta göğe dönerken altında kalır. */
+  private trace(path: (back: number) => readonly [x: number, y: number, ...rest: number[]]): void {
     const { trail } = this;
     for (let i = 0; i < ROWS; i++) {
       const k = i / (ROWS - 1);
-      [trail.x[i], trail.y[i]] = sparkAt(at - way * 0.2 * (1 - k));
+      [trail.x[i], trail.y[i]] = path(1 - k);
       trail.w[i] = 2.8 * k ** 1.5;
     }
     strip(trail, (_x, _y, out) => void out.set([1, 0.8, 0.45, 1]), this.scene.threads, TRAIL);

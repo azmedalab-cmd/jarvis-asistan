@@ -2,7 +2,7 @@
 import { EdgeLight } from "./edge";
 import type { Mood } from "./look";
 import { seeded } from "./paint";
-import { createVelmor, PLAIN, type Feeling, type Theme, type Tone } from "./velmor";
+import { createVelmor, PLAIN, type Feeling, type Task, type Theme, type Tone } from "./velmor";
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 const query = new URLSearchParams(location.search);
@@ -27,6 +27,16 @@ const FEEL: Record<Feeling, [string, string]> = {
   shy: ["Mahcupluk", "Yanlış dosyayı açmışım. Görmemiş olun."],
   proud: ["Gurur", "Masaüstünüz toplandı. Bir simge bile kaçamadı."],
   greet: ["Tanıma", "Hoş geldiniz efendim. Yeriniz hâlâ sıcak."],
+};
+/** İş anının adı ve sözü; uygulamada söz cevaptan gelir. */
+const WORK: Record<Task, [string, string]> = {
+  remind: ["Hatırlatma", "On dakika sonra diş hekiminiz var efendim. Cesaretinizi de alın."],
+  done: ["İş bitti", "Kırk iki fotoğraf yerine yerleşti."],
+  search: ["Arama", "Kira sözleşmenizi arıyorum."],
+  found: ["Dosya bulundu", "Buldum: kira sözleşmesi. İndirilenler’in dibinde uyuyormuş."],
+  ask: ["Onay isteme", "On iki dosya çöpe gidecek. Onaylıyor musunuz?"],
+  yes: ["Onaylandı", "Silindi. Bir daha görüşmezsiniz."],
+  no: ["Vazgeçildi", "Peki efendim, hepsi yerinde duruyor."],
 };
 const TONES: Record<Tone, string> = { manager: "Menajer", friend: "Dost", serious: "Ciddi", coach: "Koç" };
 
@@ -105,6 +115,7 @@ function tell(name: string, text: string, small = SAY.waiting![2], gap = "28ms")
 }
 function set(mood: Mood): void {
   velmor.mood = mood;
+  body.remove("soruyor", "yandi");
   body.remove("acilis");
   say(mood);
   hear();
@@ -116,6 +127,22 @@ function feel(name: Feeling, side: 1 | -1 = 1): void {
   velmor.feel(name, side);
   tell(...FEEL[name]);
 }
+const [no, yes] = document.querySelectorAll<HTMLElement>("#onay button");
+/** İş anı. Onayda düğmeler hemen basılabilir; kıvılcım varınca yalnızca aydınlanırlar. */
+function work(task: Task, side: 1 | -1 = 1): void {
+  const [left, right] = [no!.getBoundingClientRect(), yes!.getBoundingClientRect()];
+  const asking = task === "ask";
+  if (task === "search") set("thinking");
+  else if (velmor.mood !== "waiting") set("waiting");
+  body.toggle("soruyor", asking);
+  if (!asking) body.remove("yandi");
+  const y = left.top + left.height / 2;
+  const at = asking ? { x: (left.right + right.left) / 2, y } : task === "yes" ? { x: right.left + right.width / 2, y } : undefined;
+  void velmor.work(task, at, side).then(() => asking && body.contains("soruyor") && body.add("yandi"));
+  tell(...WORK[task], task === "search" ? SAY.thinking![2] : undefined);
+}
+no!.onclick = () => work("no");
+yes!.onclick = () => work("yes");
 function tone(name: Tone): void {
   velmor.tone = name;
   pressed("tone", name);
@@ -191,6 +218,7 @@ for (const name of Object.keys(MODES)) button(name, () => mode(name), { mode: na
 button("Kenar ışığı", () => desk(!edge.lit));
 for (const name of Object.keys(FEEL) as Feeling[]) button(FEEL[name][0], () => feel(name));
 button("Küçük an", () => velmor.whim());
+for (const name of Object.keys(WORK) as Task[]) button(WORK[name][0], () => work(name));
 for (const name of Object.keys(TONES) as Tone[]) button(TONES[name], () => tone(name), { tone: name });
 tone("manager");
 
@@ -260,6 +288,21 @@ if (film) {
         [0.4, () => velmor.whim()],
       ],
     },
+    is: {
+      length: 21,
+      plan: [
+        [0, () => set("waiting")],
+        [0.6, () => work("remind")],
+        [3.2, () => (set("thinking"), tell("Görev sürüyor", "Fotoğrafları klasörüne taşıyorum.", "Bir an"))],
+        [5, () => work("done")],
+        [7.4, () => work("search")],
+        [9.8, () => work("found")],
+        [12.3, () => work("ask")],
+        [14.6, () => work("yes")],
+        [17, () => (work("ask"), tell("Onay isteme", "Rapor bütün ekibe gitsin mi?"))],
+        [18.8, () => work("no")],
+      ],
+    },
     imza: {
       length: 14,
       plan: [
@@ -304,5 +347,5 @@ if (film) {
     if (e.key === "h" || e.key === "H") body.toggle("sade");
     if (e.key === "Escape" && document.body.dataset.yer === "oda") void leave();
   });
-  Object.assign(window, { velmor, edge, deneme: { mode, desk, feel, tone, ready: performance.now() - began, set, open, close, enter, leave } });
+  Object.assign(window, { velmor, edge, deneme: { mode, desk, feel, work, tone, ready: performance.now() - began, set, open, close, enter, leave } });
 }

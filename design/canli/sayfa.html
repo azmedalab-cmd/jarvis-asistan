@@ -26,6 +26,16 @@ form i{margin-left:auto;width:2.75rem;height:2.75rem;border-radius:50%;backgroun
 nav{position:absolute;left:0;right:0;bottom:1.9rem;display:flex;justify-content:center;gap:3.4rem}
 nav button{display:flex;align-items:center;gap:.69rem;font-size:1.06rem;color:#E8E0FC}
 nav svg{width:1.5rem;height:1.5rem}
+/* Onay: düğmeler hemen basılabilir; kıvılcım aralarına inince ışık ikisine de yayılır. */
+#onay{position:absolute;left:0;right:0;top:80.4vh;display:flex;justify-content:center;gap:1.1rem;visibility:hidden;opacity:0}
+#onay button{position:relative;isolation:isolate;overflow:hidden;height:3.4rem;min-width:9rem;padding:0 1.9rem;border-radius:1.7rem;border:1px solid rgb(185 164 245/.36);background:rgb(24 10 54/.78);color:#E8E0FC;font-size:1.12rem;font-weight:600}
+#onay button::before{content:"";position:absolute;inset:-1px;z-index:-1;clip-path:circle(0 at 100% 50%);background:rgb(185 164 245/.2)}
+#onay button:last-child::before{clip-path:circle(0 at 0 50%);background:var(--altin)}
+body.soruyor #onay{visibility:visible;opacity:1}
+body.soruyor form{visibility:hidden}
+body.yandi #onay button::before{clip-path:circle(150% at 100% 50%)}
+body.yandi #onay button:last-child::before{clip-path:circle(150% at 0 50%)}
+body.yandi #onay button:last-child{color:#2a1c05;border-color:transparent}
 /* Mod açıkken karşılama yazısının yeri (ana-ekran.html ile aynı) */
 #mod{position:absolute;left:0;right:0;top:61.8vh;text-align:center;visibility:hidden;opacity:0}
 #mod p{margin:0;font:400 2.63rem/1.15 "Sitka Display",Georgia,serif}
@@ -71,6 +81,9 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
   @keyframes yaklas{from{opacity:0;scale:.86}}
   @keyframes gel{from{opacity:0;translate:0 .7rem}}
   #soz span{display:inline-block;animation:gel .5s var(--gel) backwards;animation-delay:calc(var(--i)*var(--ara,28ms) + var(--bekle,0ms))}
+  body.yandi #onay button{transition:color .14s .05s,border-color .2s}
+  body.yandi #onay button::before{transition:clip-path .38s cubic-bezier(.3,.7,.3,1)}
+  body.soruyor #onay button{animation:gel .4s var(--gel) backwards}
   #masa{transition:opacity .25s ease-out,visibility .25s}
   /* Modun yazısı, geçişin istediği anda gelir (velmor.textIn). */
   body.modda #mod>*{animation:gel .6s var(--gel) backwards var(--gelis,0s)}
@@ -94,6 +107,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
 <div id="soz"><p></p><small></small></div>
 <div id="mod"></div>
 <form>Ne yapalım?<i><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></i></form>
+<div id="onay"><button type="button">Vazgeç</button><button type="button">Evet, sil</button></div>
 <nav><button type="button"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Atölye</button>
 <button type="button"><svg viewBox="0 0 24 24"><path d="M6.500 7v10M3.500 9.500v5M17.500 7v10M20.500 9.500v5M6.500 12h11"/></svg>Spor</button>
 <button type="button"><svg viewBox="0 0 24 24"><path d="M12 15c-4 0-6.500-3-6.500-6.500S8.500 2.500 12 2.500s6.500 2.500 6.500 6S16 15 12 15zM12 15c1.500 2.500-1.500 4 0 6.500"/></svg>Oyunlar</button>

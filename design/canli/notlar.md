@@ -12,6 +12,8 @@ Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ek
 |---|---|
 | `mood` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` (`assistant.ts` içindeki `Phase` ile aynı adlar), `error` ve `asleep`. Geçiş kendiliğinden yumuşaktır |
 | `feel(ad, yan)` | Bir anlık duygu: `joy`, `curious`, `surprised`, `shy`, `proud`, `greet`. O anki hâlin üstüne biner, 1,5-3 saniyede kendiliğinden geçer, cevabı bekletmez. `yan` -1 ise sola bakar |
+| `work(iş, yer)` | İş anı: `remind`, `done`, `search`, `found`, `ask`, `yes`, `no`. En çok 1 saniye; döndürdüğü söz kıvılcım varınca biter, hiçbir iş onu beklememeli |
+| `release()` | Bekleyen iş anını (`search`, `ask`) bırakır |
 | `tone` | Kişilik: `manager` (sadık menajer ve uyumlu), `friend`, `serious`, `coach` |
 | `theme` | Açık modun ışığı, göz hâli ve geçişinin biçimi: `{ light: [r, g, b], power, lid, pupil, style }`, `tasarim.md` "Mod açıkken" tablosundan; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
 | `textIn` | Son istenen modun yazısı kaç saniye sonra gelmeli (0,34-0,5; az harekette 0) |
@@ -58,6 +60,23 @@ Yeni bir hareket yazmak, bir çizelge yazmaktır (`act.ts`, `Act`): her kolun ha
 Kişilik duygunun boyunu değiştirir: menajer ölçülüdür, dost gözünü yumup iki kez zıplar ve tanıyınca göz kırpar, koç hızlıdır, ciddi asistan yalnızca bakışıyla belli eder. Aynı duygu üst üste gelmesin: arada en az birkaç dakika olsun, günlük işlerde hiç gelmesin.
 
 **Uyku** (`mood = "asleep"`): masada kimse yokken ya da uzun süre kimse seslenmeyince. Uyuklar, irkilip toparlanır, uyur; soluk alıp verir. Arada bir düş görür: tozlar yıldız gibi dizilip koyun, kahve, kâğıt uçak, ay ya da roket çizer, o da gülümser. Seslenince doğrudan `hearing` verilir. Boş beklerken de birkaç dakikada bir gözüne bir ateşböceği takılır. İkisi de kendiliğinden gelir (`whim`), arka plandayken gelmez.
+
+## İş anları
+
+Çizelgeleri `work.ts`, işaretleri `glyph.ts` içindedir. Gözbebeğindeki altın halka (konuşurken sesle dalgalanan halka) Velmor'un kalemi, açılışta düşen altın kıvılcım elidir.
+
+| İş | Ne zaman | Ne olur |
+|---|---|---|
+| `remind` | Hatırlatma ya da sayaç çaldı | Kıvılcım tepeden düşer, halka zil olur; göz de zil gibi sallanır |
+| `done` | Uzun iş bitti | Düşünürken irisin çevresinde dönen ışık yolundan ayrılıp gözbebeğine onay işaretini yazar |
+| `search` | Dosya, Vikipedi, haber, takvim aranıyor; `mood = "thinking"` ile birlikte | Ucunda kıvılcım olan iplik ekranın dışına atılır, gergin bekler, üstünden ışık damlaları göze akar. Hâl değişince kendiliğinden çekilir |
+| `found` | Aranan dosya bulundu | İplik çekilir, kıvılcım sayfayı gözbebeğine getirir |
+| `ask` | Onay isteniyor | Halka soru işaretine açılır, başını yana eğer; noktasından sıçrayan kıvılcım düğmelerin arasına iner. Cevaba kadar öyle durur |
+| `yes`, `no` | Onayın cevabı | Işık basılan düğmeden göze döner, soru işareti onay olur; vazgeçilince düz bir çizgiye inip söner |
+
+- **Düğmeler kıvılcımı beklemez:** soru gelir gelmez basılabilirler, kıvılcım varınca yalnızca aydınlanırlar (`sayfa.ts`, `work`). `yer`, tuvalde CSS pikselidir: `ask` için iki düğmenin arası, `yes` için basılan düğme.
+- Az harekette, oyunda ve pencere gizliyken hiçbiri oynamaz, söz hemen biter; bilgi yazıda ve seste zaten vardır.
+- Yeni bir işaret eklemek `glyph.ts` içine bir SVG yolu yazmaktır.
 
 Toza yeni bir biçim vermek için `forms.ts` içine bir çizim (SVG yolu) eklemek yeter.
 

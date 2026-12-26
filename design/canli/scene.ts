@@ -13,7 +13,7 @@ export const QUALITY = [
   { scale: 0.5, sky: 240, dust: 50 },
 ] as const;
 /** Aynı anda çizilebilecek iplik sayısı */
-export const SLOTS = 10;
+export const SLOTS = 11;
 
 /** Ekran kartı tarafı: programlar, resimler, köşeler ve sırayla çizilen katmanlar. Ne çizileceğini `velmor.ts` söyler. */
 export class Scene {
