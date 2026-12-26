@@ -1,10 +1,12 @@
-// Deneme sayfasını tek dosya yapar: node design/canli/yap.mjs  ->  design/canli.html
+// Deneme sayfalarını tek dosya yapar: node design/canli/yap.mjs  ->  design/canli.html, design/canli-kure.html
 import { build } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
-const { outputFiles } = await build({ entryPoints: [here("sayfa.ts")], bundle: true, write: false, format: "iife", target: "chrome130", charset: "utf8" });
-const page = readFileSync(here("sayfa.html"), "utf8");
-writeFileSync(here("../canli.html"), page.replace("/*KOD*/", () => outputFiles[0].text.replaceAll("</script", "<\\/script")));
-console.log("design/canli.html hazır");
+for (const [name, out] of [["sayfa", "canli.html"], ["masa", "canli-kure.html"]]) {
+  const { outputFiles } = await build({ entryPoints: [here(`${name}.ts`)], bundle: true, write: false, format: "iife", target: "chrome130", charset: "utf8", loader: { ".html": "text" } });
+  const page = readFileSync(here(`${name}.html`), "utf8");
+  writeFileSync(here(`../${out}`), page.replace("/*KOD*/", () => outputFiles[0].text.replaceAll("</script", "<\\/script")));
+  console.log(`design/${out} hazır`);
+}

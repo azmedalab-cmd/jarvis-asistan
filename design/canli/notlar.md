@@ -1,12 +1,12 @@
 # Velmor'un canlı sahnesi
 
-`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
+`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci ayrı sayfadadır: `../canli-kure.html`. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
 
 Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ekranların kapıları aynı ipliklerin başka biçimleridir (`thread.ts`); hiçbiri kaybolup yenisi gelmez, biri öbürüne bükülür.
 
 ## Uygulamaya taşırken
 
-`sayfa.ts`, `sayfa.html` ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
+Deneme sayfaları (`sayfa.*`, `masa.*`, `odalar/`, `tur.d.ts`) ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
 
 | Kol | Ne |
 |---|---|
@@ -118,6 +118,40 @@ Başka program öndeyken Velmor konuşunca dört kenar eşit ve ince yanar (`edg
 | `step(dt)` | Saniyede `EDGE.frames` kez çağrılır (oyunda `EDGE.slow`); bütünüyle sönünce `true` döner, pencere o zaman gizlenir. Işık değişmediyse çizmez |
 
 Ses alt ortadan çıkıp iki yandan dolaşır; payı küçüktür (`echo.share`), ışık her an dört kenarda eşit görünür. Sekiz küçük resim bir kez boyanır, sonra yalnızca saydamlıkları değişir; her karede yeniden boyamayın.
+
+## Küre ve Pilot'un imleci
+
+Küre (`orb.ts`), Velmor'un masaüstüne baktığı yuvarlak penceredir: göz aynı gözdür, yakından görünür; kenarı da kenar ışığının ipliğidir. İmleç logonun V'sidir (`imlec.html`): iki kanat ve altın halka.
+
+**12 resimlik film.** Küre saniyede en çok 12 kez çizilebildiği için hareketler elle çizilmiş film gibi kurulur: her geçiş sırayla yazılmış birkaç duruştur (`INTO`, `ACTS`, `SHOW`, `THROW`…), arada hesaplanmış ara resim yoktur. Bir hareketi değiştirmek, listedeki duruşu değiştirmektir.
+
+| Kol | Ne |
+|---|---|
+| `tell(hâl)` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` |
+| `work(iş)`, `release()` | `remind`, `ask`, `yes`, `no`, `done`; `ask` cevaba kadar durur, `release` sorusuz bırakır |
+| `show(açık)` | Işık dipten iki yana çizilip küreyi kurar; çekilirken aynı yoldan söner. Pencere, çizim bitince gizlenmeli |
+| `look({x, y})` | Bakılacak yer (-1..1): fare üstündeyken ona, Pilot çalışırken imlece bakar; boş çağrılınca bırakır |
+| `press(basılı)`, `drag(x, y)` | Basınca ezilir; sürüklenince bir resimde aldığı yol kadar uzar, gittiği yere bakar |
+| `send()`, `take()` | Kenarındaki ışığı imleç olarak fırlatır (çıktığı yeri verir), dönünce tutar |
+| `tint`, `calm` | Kenarın rengi (modun ışığı); az hareket |
+| `frame(ses)`, `draw(g, en)` | Saniyede `ORB.frames` kez sırayla çağrılır. `frame` `true` dönünce saat durdurulur, yeni bir haber gelince yeniden kurulur |
+
+- **Beklerken, kapalıyken ve sorarken hiç çizilmez.** Dinlerken, düşünürken ve konuşurken saniyede 12 resim, resim başına ~1 ms (gerçek boyda, ekran kartı kapalı ölçüldü).
+- Uygulamada kalacaklar: kameranın açık olduğunu gösteren nokta (`.seeing`), Ultron ve reaktör görünümleri, tıklama, sürükleme ve yer kaydı.
+
+**İmleç** sayfasında betik yoktur; gövdeye sınıf ve iki açı verilir, gerisi CSS'tir. Ucu 160x160 pencerenin tam ortasındadır.
+
+| Sınıf | Ne zaman |
+|---|---|
+| `fly` | Yola çıkarken bir kez, `--from` ve `--to` ile (`pilot.ts`, `flight`). Küreden çıkıyorsa `spark`, küreye dönüyorsa `home` eklenir |
+| `press` (`double`, `right`) | Basınca: kanatlar bir an kapanır, uçtan logonun iki yayı yayılır; sağ tıkta yalnızca sağdaki |
+| `type` | Yazarken: kapanıp dolma kalem olur, ucu yazının sonunda durur |
+| `down`, `up` | Kaydırırken yüzünü yöne döner, her adımda dalar |
+| `gone` | Kullanıcı fareyi oynatınca ya da iş bitince: 0,2 sn'de halkasına katlanır, pencere sonra gizlenir |
+
+- Pencereyi yolda ana süreç taşır: her adımda `at(geçen / FLIGHT_MS)`. Yol, `fly` animasyonuyla aynı anda biter; süre değişecekse ikisi birlikte değişir.
+- İmleç hiçbir işi bekletmez: bugünkü gibi 380 ms'de varır, basma ve yazma sınıfları işle aynı anda verilir.
+- Duran imleç hiç çizilmez. Ultron görünümünde rengi `--c` ile değişir.
 
 ## Bozulmaması gerekenler
 
