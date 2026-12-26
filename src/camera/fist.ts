@@ -17,8 +17,8 @@ export interface Clench {
   hand: "open" | "shut" | "other";
 }
 
-/** Yumruktan önce açık elin durması gereken süre */
-const STOOD_MS = 320;
+/** Yumruktan önce açık elin durması gereken süre. Daha kısası, konuşurken açılıp kapanan eli yumruk sanıyor. */
+const STOOD_MS = 200;
 /** Açık elden yumruğa geçiş bundan uzun sürmez. */
 const CLOSE_MS = 500;
 /** Yumruğun yerinde durması gereken süre. İnen el bu sürede yerinden ayrılır (gerçek elde 0,1 saniyede yarım el boyu). */

@@ -377,6 +377,32 @@ describe("el kontrolü", () => {
       p.play(10, (i) => [hand(0.5, 0.45 + i * 0.05, i > 3 ? PALM : FIST)]);
       expect(kinds(p)).toEqual(["fist"]);
     });
+    it("duran elin tek kare başka yerde görülmesi yumruğu kaçırmaz, açık elin süresini de uzatmaz", () => {
+      const jump = (at: number) => (i: number) => [hand(0.5, i === at ? 0.55 : 0.45, PALM)];
+      const p = player();
+      p.play(24, jump(15));
+      p.play(12, () => [hand(0.5, 0.45, FIST)]);
+      expect(kinds(p)).toEqual(["fist"]);
+      const wait = (of: (i: number) => Point[][]) => {
+        const q = player();
+        for (let i = 0; i < 90; i++) {
+          q.play(1, () => of(i));
+          if (q.events.length) return i;
+        }
+        return Infinity;
+      };
+      const calm = wait(jump(-1));
+      expect([wait(jump(15)), wait(jump(calm))]).toEqual([calm, calm + 1]);
+      // Gerçekten yer değiştiren elin durması baştan sayılır.
+      expect(wait((i) => [hand(0.5, i < 20 ? 0.45 : 0.55, PALM)])).toBeGreaterThan(calm + 10);
+    });
+    it("açık elin işi yoksa uzun duran el de yumruk olabilir", () => {
+      const p = player();
+      (p.hands as Hands).palms = false;
+      p.play(60, () => [hand(0.5, 0.45, PALM)]);
+      p.play(12, () => [hand(0.5, 0.45, FIST)]);
+      expect(kinds(p)).toEqual(["fist"]);
+    });
     it("yumruğun işi yoksa açık el eskisi gibi çalışır", () => {
       const p = player();
       (p.hands as Hands).fists = false;
@@ -780,8 +806,32 @@ describe("hareketlerin işi", () => {
     expect(describeGestures(own({ fist: "" }), [])).not.toContain("yumruk");
     expect(text).not.toContain("Açık eli tutmak");
   });
-  it("her hareketin alışılmış işi vardır ve hiçbiri aynı değildir", () => {
-    expect(new Set(HAND_GESTURES.map((g) => g.usual)).size).toBe(HAND_GESTURES.length);
+  it("alışılmış işlerin hiçbiri iki harekete bağlı değildir", () => {
+    const usual = HAND_GESTURES.map((g) => g.usual).filter(Boolean);
+    expect(usual.length).toBeGreaterThan(7);
+    expect(new Set(usual).size).toBe(usual.length);
+  });
+  it("açık elin işi yoksa da konuşurken susturur, sonra yumruk olabilir; kullanıcının seçtiği iş korunur", async () => {
+    vi.stubGlobal("navigator", {});
+    vi.stubGlobal("addEventListener", () => {});
+    vi.stubGlobal("window", {});
+    const run = async (palm: string, speaking: boolean, then: Fingers) => {
+      const done: string[] = [];
+      const settings = { ...own({ palm }), handControl: true };
+      const camera = new Camera({
+        settings: () => settings, modes: () => [], screen: () => undefined, speaking: () => speaking, question: () => null, away: () => {},
+        hand: async (m: { key?: string }) => (m.key && done.push(m.key), 60_000), media: async (what: string) => (what !== "ready" && done.push(what), "done"), silence: () => done.push("sus"),
+      } as unknown as CameraDeps);
+      const inner = camera as unknown as { state: string; quiet: number; use(s: object): Promise<void> };
+      inner.state = "on";
+      inner.quiet = 60_000;
+      for (let i = 0; i < 60; i++) await inner.use({ type: "sight", at: 1000 + i * 50, aspect: ASPECT, took: 1, hands: [hand(0.5, 0.45, i < 45 ? PALM : then)] });
+      return done;
+    };
+    expect(await run("", false, {})).toEqual(["pause"]);
+    expect(await run("play_pause", false, {})).toEqual(["play_pause"]);
+    expect(await run("", true, PALM)).toEqual(["sus"]);
+    vi.unstubAllGlobals();
   });
 });
 
@@ -1679,7 +1729,7 @@ describe("deneme kipi", () => {
     const sent: object[] = [];
     const done: string[] = [];
     const deps = {
-      settings: () => DEFAULT_SETTINGS, modes: () => [], screen: () => undefined,
+      settings: () => ({ ...DEFAULT_SETTINGS, gestures: { palm: "play_pause" } }), modes: () => [], screen: () => undefined,
       hand: async (move: object) => (sent.push(move), 60_000), media: async (what: string) => (done.push(what), "done"),
       listen: () => done.push("listen"), silence: () => done.push("silence"), startMode: () => done.push("mode"), answer: () => done.push("answer"), speaking: () => false, question: () => null,
     } as unknown as CameraDeps;
