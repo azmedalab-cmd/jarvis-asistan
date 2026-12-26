@@ -202,6 +202,7 @@ export class OrbFace {
   /** Işığı Pilot'un imleci olarak yola çıkar. V'nin dibinin yerini verir: kürenin ortasına göre (CSS pikseli). */
   send(): { x: number; y: number } {
     this.sent = true;
+    this.quit();
     const { yaw, pitch, roll } = this.now;
     const { x, y } = dipOf(this.now);
     // Altın V, boşalan oyuğun tam üstünden kalksın: taş ilk resimde olduğu gibi durur.
@@ -212,7 +213,12 @@ export class OrbFace {
   take(caught: boolean): void {
     this.sent = false;
     this.aim = undefined;
+    this.quit();
     if (this.shown && !this.asking) this.play(caught ? CATCH : BACK);
+  }
+  /** Süren kısa iş yarıda kalır; soru cevabını bekler. */
+  private quit(): void {
+    if (!this.asking) this.task = undefined;
   }
   /** Küre görünür ya da çekilir. */
   show(on: boolean): void {

@@ -230,12 +230,14 @@ export interface Nest {
  * altın V'dir: oradan kalkar, yolda kanatlanır, işi bitince yerine oturur. Küre ekranda değilse farenin yanındaki bir
  * kıvılcımdan çıkar, olduğu yerde söner. Duruşları `public/imlec.html` içindeki sınıflardır; hiçbiri işi bekletmez.
  */
-class Pointer {
+export class Pointer {
   private win?: BrowserWindow | undefined;
   /** Durduğu ya da uçarken geçtiği yer; ekranda değilse boştur. */
   private at?: Spot | undefined;
   /** Küreye dönüşün neresinde (0-1); dönmüyorsa 0 */
   private homing = 0;
+  /** V küreden çıktı, döndüğü daha söylenmedi: oyuğu boş duruyor. */
+  private out = false;
   private closing = false;
   /** Her uçuşun numarası; yenisi başlayınca eskisi bırakılır. */
   private trip = 0;
@@ -269,6 +271,7 @@ class Pointer {
       this.nest.follow(end);
       return this.fly(this.at, end, upright ? "fly rise" : "fly", watched);
     }
+    this.out = true;
     const nest = await this.nest.leave(end);
     return this.fly(nest ?? screen.getCursorScreenPoint(), end, nest ? "fly rise" : "fly spark", watched);
   }
@@ -304,7 +307,11 @@ class Pointer {
       if (watched && Math.abs(mouse.x - start.x) + Math.abs(mouse.y - start.y) > MOVED) return this.vanish(), "moved";
       part = Math.min(1, (performance.now() - since) / FLIGHT_MS);
       if (this.homing) this.homing = Math.max(this.homing, part);
-      this.place(path.at(part));
+      // Dönerken küre sürüklenirse V ona yetişir, gizlenirse olduğu yerde söner.
+      const end = this.homing ? this.nest.at() : to;
+      if (!end) return this.vanish(), "left";
+      const { x, y } = path.at(part);
+      this.place({ x: x + (end.x - to.x) * part, y: y + (end.y - to.y) * part });
     }
     return "there";
   }
@@ -338,7 +345,7 @@ class Pointer {
     if ((await this.fly(this.at, nest, "fly home", false)) !== "there") return;
     this.homing = 0;
     this.at = undefined;
-    this.nest.back(true);
+    this.back(true);
     const { trip } = this;
     await new Promise((r) => setTimeout(r, SEAT_MS));
     if (trip === this.trip && !this.at) this.win?.hide();
@@ -348,10 +355,15 @@ class Pointer {
     this.trip++;
     this.homing = 0;
     this.at = undefined;
-    this.nest.back(false);
+    this.back(false);
     void this.pose("gone");
     clearTimeout(this.later);
     this.later = setTimeout(() => this.win?.hide(), GONE_MS);
+  }
+
+  private back(caught: boolean): void {
+    this.out = false;
+    this.nest.back(caught);
   }
 
   /** Pilot kapandı. `calm` değilse kullanıcı durdurmuştur: dönmez, hemen söner. Penceresi ancak ondan sonra kapanır. */
@@ -366,6 +378,8 @@ class Pointer {
       }
     }
     if (!this.closing) return;
+    // İmleç görünmeden durduruldu: V'si küreye geri verilir, yoksa oyuğu karanlık kalır.
+    if (this.out) this.back(false);
     this.at = undefined;
     this.win?.destroy();
     this.win = undefined;

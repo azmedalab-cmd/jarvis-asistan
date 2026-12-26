@@ -58,6 +58,13 @@ describe("yüzen küre", () => {
     expect(PHASES.map((phase) => (face.tell(phase), until(face, 40, 0.8)))).toEqual([1, 1, 1, 1, 1, 1]);
     face.look({ x: 1, y: 0 });
     expect(until(face)).toBe(1);
+    // Kısa iş sürerken imleç çıkarsa da, dönerse de oynamaz.
+    for (const go of [() => face.send(), () => face.take(true)]) {
+      face.work("remind");
+      face.frame();
+      go();
+      expect(until(face)).toBe(1);
+    }
   });
 
   it("gizliyken haberlerle görünür olmaz, sonradan gelen cevap yarıdan başlamaz", () => {
@@ -247,7 +254,7 @@ describe("Pilot'un imlecinin yolu", () => {
 describe("kürenin penceresi", () => {
   type Handler = (e: Record<string, unknown>) => void;
   /** Sahte sayfa: çizim sayılır, olaylar elle verilir. */
-  function world(look: "velmor" | "reactor" = "velmor") {
+  function world(look: "velmor" | "reactor" = "velmor", calm = false) {
     const drawn = { frames: 0 };
     // Görünen tuvale her resimde ya bir kez hazır resim konur ya da silinip esnetilerek çizilir.
     const pen = (count: boolean) => new Proxy({}, { get: (_, key) => (count && (key === "clearRect" || key === "putImageData") ? () => void drawn.frames++ : (w: number, h: number) => (key === "createImageData" ? { data: new Uint8ClampedArray(w * h * 4) } : undefined)), set: () => true });
@@ -255,12 +262,12 @@ describe("kürenin penceresi", () => {
     const draft = pen(false);
     const on: Record<string, Handler> = {};
     const listen = (name: string, fn: Handler) => (on[name] = fn);
-    const canvas = { clientWidth: 76, width: 0, height: 0, getContext: () => paper };
+    const canvas = { getBoundingClientRect: () => ({ width: 76 }), width: 0, height: 0, getContext: () => paper };
     const button = { offsetWidth: 64, offsetHeight: 64, title: "", addEventListener: listen, setPointerCapture: () => {} };
     const page = { closed: false, devicePixelRatio: 1, close: () => (page.closed = true), addEventListener: (_: string, fn: () => void) => (page.ready = fn), ready: () => {}, document: { addEventListener: listen, querySelector: (q: string) => (q === "canvas" ? canvas : button) } };
     vi.stubGlobal("window", { open: () => page });
     vi.stubGlobal("document", { createElement: () => ({ getContext: () => draft }) });
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("matchMedia", () => ({ matches: calm }));
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
     const calls: string[] = [];
     let light: (news: OrbLight) => void = () => {};
@@ -277,8 +284,8 @@ describe("kürenin penceresi", () => {
     return { orb, page, calls, drawn, on, left, talk, tell: (news: OrbLight) => light(news) };
   }
   const run = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-  const open = async (look?: "velmor" | "reactor") => {
-    const w = world(look);
+  const open = async (look?: "velmor" | "reactor", calm?: boolean) => {
+    const w = world(look, calm);
     w.orb.tell("waiting");
     w.orb.update(true, false);
     w.page.ready();
@@ -298,6 +305,12 @@ describe("kürenin penceresi", () => {
     await run(5000);
     expect(w.drawn.frames).toBeGreaterThan(55);
     expect(w.drawn.frames).toBeLessThanOrEqual(61);
+  });
+
+  it("az hareket isteniyorsa belirirken de oynamaz", async () => {
+    const w = await open("velmor", true);
+    expect(w.calls).toEqual(["göster"]);
+    expect(w.drawn.frames).toBe(1);
   });
 
   it("üstünde hızla gezen fare çizimi sıklaştırmaz", async () => {
@@ -356,7 +369,7 @@ describe("kürenin penceresi", () => {
     w.on.pointerup!({ type: "pointerup" });
     expect(w.talk).toHaveBeenCalledTimes(1);
     w.on.pointerdown!({ button: 0, screenX: 10, screenY: 10, pointerId: 1 });
-    w.on.pointermove!({ screenX: 60, screenY: 10 });
+    w.on.pointermove!({ screenX: 60, screenY: 10, buttons: 1 });
     w.on.pointerup!({ type: "pointerup" });
     expect(w.talk).toHaveBeenCalledTimes(1);
     expect(w.calls.slice(1)).toEqual(["start", "start", "move", "end"]);
@@ -364,6 +377,21 @@ describe("kürenin penceresi", () => {
     w.drawn.frames = 0;
     await run(1000);
     expect(w.drawn.frames).toBe(0);
+  });
+
+  it("basılıyken gizlenip bırakıldığını duymayan küre fareye yapışmaz, dinlemeye de başlamaz", async () => {
+    const w = await open();
+    w.on.pointerdown!({ button: 0, screenX: 10, screenY: 10, pointerId: 1 });
+    w.on.pointermove!({ screenX: 60, screenY: 10, buttons: 1 });
+    w.orb.update(true, true);
+    await run(1000);
+    w.orb.update(true, false);
+    await run(2000);
+    // Düğme çoktan bırakılmış; fare yalnızca üstünden geçiyor.
+    for (const screenX of [40, 90, 140]) w.on.pointermove!({ type: "pointermove", screenX, screenY: 10, offsetX: 32, offsetY: 32, buttons: 0 });
+    expect(w.calls.filter((call) => call === "move")).toHaveLength(1);
+    expect(w.calls.at(-1)).toBe("end");
+    expect(w.talk).not.toHaveBeenCalled();
   });
 
   it("ışık el değiştirirken sıradaki vuruş beklenmez: oyuk V kalkarken boşalır, konunca hemen dolar", async () => {

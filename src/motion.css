@@ -114,6 +114,8 @@
 
   body[data-scene] > :is(header, main) { transition: opacity 420ms ease-out, scale 600ms var(--arrive); }
   body:is([data-opening], [data-pass]) > main, body:is([data-opening="all"], [data-pass]) > header { transition: opacity 240ms ease-out, scale 600ms ease-in; }
+  /* Açılışta yazılar baştan yoktur: pencere gelince bir an görünüp sönmesinler. */
+  body[data-opening=""] > main { transition: none; }
   /* Modun yazısı, gözün geçişine göre gelir (`Velmor.textIn`). */
   body[data-scene] #moment :is(h2, .state) { animation-delay: var(--mode-in, 0s); }
   body[data-scene] #moment::before, body[data-scene] #moment::after { content: none; }

@@ -10,8 +10,11 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
       button { position: absolute; inset: 6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; outline: none; }
-      /* Işıması ve gölgesi de sığsın diye tuval bütün pencereyi kaplar. */
-      canvas { position: absolute; inset: -6px; width: 76px; height: 76px; }
+      /*
+        Işıması ve gölgesi de sığsın diye tuval bütün pencereyi kaplar; tıklanan yalnızca yuvarlak taştır. Boyu yüzdeyle
+        verilir: ana pencere yakınlaştırılınca (Ctrl +) bu sayfa da yakınlaşır, küre kesilmesin.
+      */
+      canvas { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); pointer-events: none; }
     </style>
   </head>
   <body>

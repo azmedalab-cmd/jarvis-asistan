@@ -117,6 +117,8 @@ export class Orb {
       this.wake();
     });
     button.addEventListener("pointermove", (e) => {
+      // Basılıyken küre gizlendiyse bırakıldığı duyulmamıştır: fareye yapışık kalmasın.
+      if (from && !(e.buttons & 1)) return void drop(e);
       const now = { x: e.screenX, y: e.screenY };
       if (!from) this.face.look({ x: (2 * e.offsetX) / button.offsetWidth - 1, y: (2 * e.offsetY) / button.offsetHeight - 1 });
       else {
@@ -200,13 +202,14 @@ export class Orb {
     if (this.shown) this.wake();
   }
 
-  /** Açıklaması, rengi ve kameranın işareti */
+  /** Açıklaması, rengi, kameranın işareti ve az hareket isteği */
   private dress(): void {
     const button = this.page?.document.querySelector("button");
     if (!button) return;
     const { skin, camera, light } = this.state();
     button.title = HINT[this.phase];
     this.face.camera = camera;
+    this.face.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (skin.look === "velmor") this.face.wear(undefined, light);
     else if (skin.look === "reactor") this.face.wear(ICE, light, EMBER);
     else this.face.wear((colorOf(skin).match(/\d+/g) ?? ICE).map(Number) as unknown as Rgb, light);
@@ -229,7 +232,6 @@ export class Orb {
       return;
     }
     const { face, grip } = this;
-    face.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (grip) {
       face.drag(grip.now.x - grip.last.x, grip.now.y - grip.last.y);
       grip.last = grip.now;
@@ -239,7 +241,7 @@ export class Orb {
     // İşlemcide durur: bu kadar küçük tuval ekran kartında yer tutmasın, kartın sıkıştırması kıyısında leke bırakmasın.
     const g = canvas?.getContext("2d", { willReadFrequently: true });
     if (!canvas || !g) return;
-    const size = Math.round(canvas.clientWidth * (this.page!.devicePixelRatio || 1));
+    const size = Math.round(canvas.getBoundingClientRect().width * (this.page!.devicePixelRatio || 1));
     if (canvas.width !== size) canvas.width = canvas.height = size;
     face.draw(g, size);
   }
