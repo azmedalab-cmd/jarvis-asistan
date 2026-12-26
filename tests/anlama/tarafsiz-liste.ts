@@ -11,7 +11,7 @@ const NEW_YORK = new Date(2026, 11, 24, 18, 0).toLocaleTimeString("tr-TR", { hou
 
 export const TARAFSIZ: Record<string, Soz[]> = {
   "tarafsız: sohbet": [
-    s("selam jarvis naber", /yolunda/i),
+    s("selam jarvis naber", /yolunda|iyiyim/i),
     s("off canım çok sıkılıyor ya", /fikr/i),
     s("bugün noel arifesi biliyosun dimi", /akşam|noel/i),
     s("bana bi fıkra anlat bakalım", /.{20,}/),

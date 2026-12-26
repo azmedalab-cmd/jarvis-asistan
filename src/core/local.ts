@@ -2,6 +2,7 @@ import type { Lang, Place, Routine, ScreenInfo, Step } from "./types";
 import { recall, span } from "./about";
 import { AGREED, asksFact, carried, type Known as Told, isName, isOwn, REFUSED, research, shorter, sideBySide, subjectOf, unknowable, unknown, wantsLess, wantsMore } from "./know";
 import { aboutPerson, fromPack } from "./pack";
+import { applyManner, aside, mannerWish, rehearseManner, social } from "./persona";
 import { keywords, pastOf, rehearsePast, search } from "./past";
 import { asksOwnPast, fromPast, pastWish, resumeWith, tellPast, withReplies } from "./past-talk";
 import { wantedOf } from "./relations";
@@ -26,6 +27,7 @@ import { Store } from "./store";
 import { exchange, exchangeOf, lifeAsked, lifeOf, asksWhyKnown, lookUp, moneySaid, topicOf, type Article } from "./knowledge";
 import { findRoutine, matchRoutine, toAction } from "./routines";
 import { screenTitle, takeScreen } from "./screens";
+import { despair, feeling } from "./feelings";
 import { guess } from "./guess";
 import { newTalk, smallTalk, YES, type Talk } from "./talk";
 import { alike } from "./sound";
@@ -54,6 +56,8 @@ export interface LocalContext {
   sources?: Source[];
   /** Claude bağlı değilken selamlaşma, hafıza ve mod oluşturma da burada karşılanır. */
   alone: boolean;
+  /** Söz seçimi; testlerde sabitlenir. */
+  random?: () => number;
   /** Son önerinin devamı ("evet", "başka") için oturum boyunca aynı nesne verilir. */
   talk?: Talk;
   now?: Date;
@@ -307,7 +311,28 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  * Anlaşıldıysa söylenecek cevabı döndürür, anlaşılmadıysa `null`.
  * Claude yokken anlaşılmayan cümle bir de kibar ekleri atılıp yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
  */
-export async function runLocal(raw: string, ctx: LocalContext): Promise<string | null> {
+export async function runLocal(raw: string, given: LocalContext): Promise<string | null> {
+  // Şakacı kişilikte söz eklenebilsin diye yapılan işler ve sorulan onaylar izlenir.
+  const done: { type: string; ok: boolean }[] = [];
+  let asked = false;
+  given.talk ??= newTalk();
+  const { tools } = given;
+  const reply = await heard(raw, {
+    ...given,
+    tools: {
+      ...tools,
+      act: async (a) => {
+        const result = await tools.act(a);
+        done.push({ type: a.type, ok: result.ok });
+        return result;
+      },
+      confirm: (...x) => ((asked = true), tools.confirm(...x)),
+    },
+  });
+  return reply && aside(reply, done, asked, { store: tools.store, talk: given.talk, now: given.now ?? new Date(), random: given.random ?? Math.random });
+}
+
+async function heard(raw: string, ctx: LocalContext): Promise<string | null> {
   // Uzun hafıza ilk sözde açılır, sonra sohbet kaydını kendisi izler.
   pastOf(ctx.tools.store);
   const text = (ctx.tools.store.state.settings.lang === "tr" && loosely(raw, ctx.now)) || raw;
@@ -324,15 +349,15 @@ export async function runLocal(raw: string, ctx: LocalContext): Promise<string |
     return list && !list.missed.length ? several(list, ctx) : null;
   }
   const { store } = ctx.tools;
-  const heard = lastMiss.get(store);
+  const missed = lastMiss.get(store);
   lastMiss.delete(store);
   const reply = await followed(text, ctx);
   const at = (ctx.now ?? new Date()).getTime();
   if (reply === null || ctx.talk?.offer?.kind === "command") {
     lastMiss.set(store, { text, at });
-  } else if (heard && at - heard.at < REPEAT_MS && !correction(text) && alike(heard.text, text) >= 0.6) {
+  } else if (missed && at - missed.at < REPEAT_MS && !correction(text) && alike(missed.text, text) >= 0.6) {
     // Anlaşılmayan söz hemen ardından anlaşılır biçimde tekrarlandı: demek ki o kastedilmişti.
-    store.learn(heard.text, text, false);
+    store.learn(missed.text, text, false);
   }
   return reply;
 }
@@ -355,6 +380,13 @@ async function followed(text: string, ctx: LocalContext): Promise<string | null>
   const before = talk.known;
   talk.looked = false;
   turns.set(talk, { kept: new Map(), left: ASKS_MAX });
+  if (lang !== "tr" && talk.offer?.kind === "do") {
+    // "Soll ich die Zeit stoppen?" → "Ja"
+    const { text: next } = talk.offer;
+    talk.offer = undefined;
+    if (AGREED.test(fold(text))) return run(next, ctx);
+    if (REFUSED.test(fold(text))) return sir({ de: "Wie Sie wünschen", en: "As you wish" }[lang]);
+  }
   if (lang !== "tr" && talk.offer?.kind === "search") {
     const { query } = talk.offer;
     const t = fold(text);
@@ -779,6 +811,7 @@ async function effectOf(text: string, ctx: LocalContext, found = false, trace: s
   const copy = new Store(store.kind, { getItem: () => null, setItem: touched });
   copy.state = structuredClone({ ...store.state, log: store.state.log.slice(-8) });
   rehearsePast(copy, store, touched);
+  rehearseManner(copy, store, touched);
   const tools: ToolContext = {
     store: copy,
     act: async (a) => (touched(), trace.push(JSON.stringify(a)), { ok: true, message: "" }),
@@ -912,6 +945,8 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     if (!pastOf(store).share && ctx.tools.desk) ctx.tools.desk.secret = true;
     return reply;
   };
+  const manner = mannerWish(text, lang);
+  if (manner) return applyManner(manner, store);
   const back = pastWish(text, lang, now);
   if (back) return hide(await tellPast(back, { store, lang, now, talk: ctx.talk, confirm: ctx.tools.confirm, sir }));
   const before = asksOwnPast(text, lang) ? fromPast(text, { store, lang, now, sir }) : null;
@@ -1367,20 +1402,11 @@ async function alone(
     return sir("Böyle nasıl");
   }
 
-  if (/^(merhaba|selam|hey|gunaydin|iyi gunler|iyi aksamlar|hallo|guten (tag|morgen|abend)|hello|hi|good (morning|evening))$/.test(t)) {
-    const h = (ctx.now ?? new Date()).getHours();
-    const part = h < 5 ? 2 : h < 11 ? 0 : h < 18 ? 1 : 2;
-    const greet = { tr: ["Günaydın", "İyi günler", "İyi akşamlar"], de: ["Guten Morgen", "Guten Tag", "Guten Abend"], en: ["Good morning", "Good afternoon", "Good evening"] };
-    return sir(greet[settings.lang][part]!);
-  }
-  if (/^(iyi geceler|gute nacht|good night)$/.test(t)) return sir({ tr: "İyi geceler", de: "Gute Nacht", en: "Good night" }[settings.lang]);
-  if (/^nasilsin$|^wie geht's$|^wie geht es dir$|^how are you$/.test(t)) {
-    return sir({ tr: "Tüm sistemler kusursuz çalışıyor, teşekkür ederim", de: "Alle Systeme laufen einwandfrei, danke der Nachfrage", en: "All systems are running flawlessly, thank you" }[settings.lang]);
-  }
-  if (/^(cok )?(tesekkurler|tesekkur ederim|sag ol|sagol|danke|thanks|thank you)$/.test(t)) return sir({ tr: "Rica ederim", de: "Stets zu Diensten", en: "My pleasure" }[settings.lang]);
-  if (/^(sen )?(kimsin|adin ne|adin nedir)$|^wer bist du$|^who are you$/.test(t)) {
-    return sir({ tr: `Ben ${settings.assistantName}, kişisel asistanınız`, de: `Ich bin ${settings.assistantName}, Ihr persönlicher Assistent`, en: `I am ${settings.assistantName}, your personal assistant` }[settings.lang]);
-  }
+  const urgent = despair(text, settings.lang);
+  if (urgent) return urgent;
+  const mood = { store, talk: (ctx.talk ??= newTalk()), now, random: ctx.random ?? Math.random };
+  const chat = social(text, mood) ?? feeling(text, mood);
+  if (chat) return chat;
   if (settings.lang === "tr") {
     const said = await smallTalk(text, {
       talk: (ctx.talk ??= newTalk()),

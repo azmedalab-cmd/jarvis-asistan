@@ -1,6 +1,7 @@
 import type { ContentBlockParam, Message, MessageParam, Params, ToolUnion } from "./claude";
 import { ClaudeError, MODEL } from "./claude";
 import { forModel, pastOf } from "./past";
+import { mannerNote } from "./persona";
 import type { Store } from "./store";
 import type { LogEntry, ScreenInfo } from "./types";
 import { LANG_PROFILES } from "./store";
@@ -203,6 +204,7 @@ export class Brain {
     return [
       `Adın: ${s.assistantName}. Cevap dili: ${profile.label}. ${profile.style}`,
       `Kullanıcıya hitap: "${s.honorific}"${s.userName ? `, adı ${s.userName}` : ""}. Hitabı her cümlede tekrarlama.`,
+      mannerNote(this.o.store, this.o.now?.() ?? new Date()),
       s.persona ? `Kullanıcının senden istediği üslup: ${s.persona}` : "",
       this.facts(),
       `Kayıtlı komutlar: ${routines.length ? JSON.stringify(routines.map(({ name, phrases, steps }) => ({ name, phrases, steps }))) : "yok"}`,
@@ -264,7 +266,7 @@ function buildSystem(store: Store, apps: string[], facts: string, now: Date): st
 
   const parts = [
     `Sen ${s.assistantName} adında kişisel bir yapay zeka asistanısın. ${desktop ? "Kullanıcının Windows bilgisayarında" : "Kullanıcının telefonunda"} çalışıyorsun ve onunla çoğunlukla sesli konuşuyorsun.`,
-    `Karakterin: sakin, zeki, son derece kibar bir kâhya; yeri gelince ince ve kuru bir mizah. Kendine güvenen ama ukala olmayan, işini sessizce halleden biri.`,
+    mannerNote(store, now),
     `Cevap dili: ${profile.label}. ${profile.style} Kullanıcı başka bir dilde konuşursa ya da başka dil isterse ona uy.`,
     `Kullanıcıya "${s.honorific}" diye hitap et${s.userName ? `; adı ${s.userName}` : ""}. Hitabı her cümlede tekrarlama.`,
     s.persona ? `Kullanıcının senden istediği üslup: ${s.persona}` : "",
