@@ -156,6 +156,8 @@ export class HomeScene {
   private touched = performance.now();
   private left = 0;
   private gaze?: { x: number; y: number } | undefined;
+  /** Göz bir bölümün gösterdiği yere bakıyor; kullanıcının yüzünü izlemez. */
+  private pointed = false;
   /** Onay penceresinin sorusu; gözün altındaysa kıvılcımın ineceği yer. Sahne hazır olunca bir kez oynar. */
   private asking: { at?: Point | undefined; lit: () => void; shown: boolean } | undefined;
   private question: object | undefined;
@@ -164,7 +166,7 @@ export class HomeScene {
   private thrown = 0;
   private timers: Partial<Record<"feed" | "sleep" | "sorry" | "away" | "dark" | "arrive" | "seek" | "sought" | "wonder", ReturnType<typeof setTimeout> | undefined>> = {};
   private done!: () => void;
-  private watch: (host: Element | null | undefined) => void;
+  private observe: (host: Element | null | undefined) => void;
 
   /** `changed`: sahne açıldı ya da kapandı */
   constructor(private read: () => HomeState, private changed: (on: boolean) => void) {
@@ -181,7 +183,7 @@ export class HomeScene {
     const size = new ResizeObserver(again);
     size.observe($("orb"));
     // Bölümde göz, yanındaki yazı uzayınca yer değiştirir ama boyu aynı kalır.
-    this.watch = (host) => (size.disconnect(), size.observe($("orb")), host && size.observe(host));
+    this.observe = (host) => (size.disconnect(), size.observe($("orb")), host && size.observe(host));
     addEventListener("resize", again);
     addEventListener("scroll", ({ target }) => this.on && this.door && target instanceof Element && target.contains($("orb")) && this.update(), { capture: true, passive: true });
     addEventListener("blur", () => {
@@ -261,6 +263,19 @@ export class HomeScene {
     this.felt.set(name, now);
     this.velmor!.tone = TONE[this.voice()];
     this.velmor!.feel(name);
+  }
+
+  /** Göz sayfadaki bir yere bakar (spor modeli, koşan puan); yer verilmezse yine kullanıcıya döner. */
+  watch(at?: Point): void {
+    this.pointed = !!at;
+    if (!this.on) return;
+    if (at) this.velmor!.lookAt(at.x, at.y);
+    else this.velmor!.lookAway();
+  }
+  /** Bir ışık göze döndü: kırpar, izin varsa duygusunu da gösterir. */
+  lit(name: Feeling): void {
+    if (this.on) this.velmor!.blink();
+    this.feel(name);
   }
 
   // ---- İş anları (`sahne/work.ts`) ----
@@ -457,7 +472,7 @@ export class HomeScene {
     // Ayarlar bir bölümün üstünde açılırsa kapı yoktur: göz köşesinde kapanır, Ayarlar'daki yerinde uyanır.
     const over = to === "ayarlar" && isSection(this.door);
     const moved = to !== this.door && !over;
-    if (host !== this.host) this.watch(to && host?.parentElement);
+    if (host !== this.host) this.observe(to && host?.parentElement);
     if (moved && (this.fresh || isSection(to))) {
       velmor.be((this.door = to), box);
       if (!to) velmor.place(box ? spotOf(box) : null, true);
@@ -579,7 +594,8 @@ export class HomeScene {
     const { phase, level, gaze } = this.read();
     const loud = phase === "hearing" || phase === "speaking";
     velmor.level = loud ? level : 0;
-    if (gaze) {
+    if (this.pointed) this.gaze = undefined;
+    else if (gaze) {
       if (!this.gaze) velmor.blink();
       if (!this.gaze || Math.hypot(gaze.x - this.gaze.x, gaze.y - this.gaze.y) > GAZE_MOVES) velmor.look((this.gaze = { x: gaze.x, y: gaze.y }).x, gaze.y);
     } else if (this.gaze) {

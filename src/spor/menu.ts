@@ -1,48 +1,62 @@
 /** Spor ekranının kamerasız sayfaları: bugün ne var, bu hafta ne yapıldı, tek hareket seçimi, program ve seans sonu. */
 import { h, icon } from "../dom";
-import { drawFigure } from "./draw";
 import { EXERCISES, EXERCISE_IDS } from "./exercises";
 import type { ExerciseId } from "./figure";
+import { tempo } from "./moves";
 import { amountLimits, LIMITS, tasksOf, week, type SporState, type Task, type Workout } from "./program";
+import { drawMove } from "./still";
 import { t, translated } from "../i18n";
 
 const setsOf = ({ id, sets, amount }: Task) => t`${sets} set, ${amountText(id, amount)}`;
 export const amountText = (id: ExerciseId, n: number) => EXERCISES[id].unit === "second" ? t`${n} saniye` : t`${n} tekrar`;
 const DAYS = translated([["Pzt", "Pazartesi", 1], ["Sal", "Salı", 2], ["Çar", "Çarşamba", 3], ["Per", "Perşembe", 4], ["Cum", "Cuma", 5], ["Cmt", "Cumartesi", 6], ["Paz", "Pazar", 0]] as const);
 
-/** Modelin tekrarı: yavaş kalkar, üstte bekler, daha yavaş iner. 0-1 arası döner. */
-export function demo(ms: number): number {
-  const t = (ms % 5000) / 1000;
-  const ease = (x: number) => x * x * (3 - 2 * x);
-  return t < 0.6 ? 0 : t < 2.1 ? ease((t - 0.6) / 1.5) : t < 2.5 ? 1 : t < 4.6 ? 1 - ease((t - 2.5) / 2.1) : 0;
+/** Çizilmeyi bekleyen küçük resimler */
+const waiting: (() => unknown)[] = [];
+/** Kapı açılırken menü daha görünmez: resimler birer birer çizilir ki kapı takılmasın. */
+function paint(): void {
+  waiting.shift()?.();
+  if (waiting.length) "pass" in document.body.dataset ? requestAnimationFrame(paint) : paint();
 }
 
-/** Hareketin küçük resmi; üstüne gelince ya da seçilince canlanır. */
+/** Hareketin küçük resmi. Üstüne gelince ya da seçilince durduğu yerden yürür, bırakılınca yine orada durur. */
 function thumb(id: ExerciseId, px: number, host?: HTMLElement): HTMLCanvasElement {
   const size = Math.round(px * Math.min(2, devicePixelRatio));
   const canvas = h("canvas", { width: size, height: size, "aria-hidden": "true", className: "sp-thumb", style: `width:${px}px;height:${px}px` });
   const g = canvas.getContext("2d")!;
   const draw = (t: number) => {
     g.clearRect(0, 0, size, size);
-    drawFigure(g, id, t, size, { yaw: EXERCISES[id].view === "side" ? 78 : 0 });
+    drawMove(g, id, t, size, EXERCISES[id].view === "side" ? 78 : 0);
   };
-  draw(id === "curl" ? 0.7 : 0.9);
-  let from = 0;
+  const still = id === "curl" ? 0.7 : 0.9;
+  waiting.push(() => canvas.isConnected && draw(still));
+  if (!host) return canvas;
+  /** Hareketin kaçıncı saniyesinde; dururken boş */
+  let at: number | undefined;
   let last = 0;
+  let on = false;
   const run = (now: number) => {
-    if (!from || !canvas.isConnected) return;
-    if (now - last > 40) draw(demo(now - from + 600)), (last = now);
+    if (!canvas.isConnected || at === undefined) return void (at = undefined);
+    requestAnimationFrame(run);
+    if (now - last < 32) return;
+    const before = tempo(id, at);
+    at += Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const t = tempo(id, at);
+    if (!on && before < still && t >= still) draw(still), (at = undefined);
+    else draw(t);
+  };
+  const go = (to: boolean) => () => {
+    on = to;
+    if (!on || at !== undefined) return;
+    // En uçtan dönerken durduğu yere geldiği an
+    for (at = 0; tempo(id, at) < 1; ) at += 0.02;
+    while (tempo(id, at) > still) at += 0.02;
+    last = performance.now();
     requestAnimationFrame(run);
   };
-  const start = () => from || ((from = performance.now()), requestAnimationFrame(run));
-  const stop = () => {
-    from = 0;
-    draw(id === "curl" ? 0.7 : 0.9);
-  };
-  host?.addEventListener("pointerenter", start);
-  host?.addEventListener("focus", start);
-  host?.addEventListener("pointerleave", stop);
-  host?.addEventListener("blur", stop);
+  for (const kind of ["pointerenter", "focus"]) host.addEventListener(kind, go(true));
+  for (const kind of ["pointerleave", "blur"]) host.addEventListener(kind, go(false));
   return canvas;
 }
 
@@ -51,7 +65,8 @@ export const blocks = (done: number, left: number) =>
   h("span", { className: "sp-blocks", role: "img", "aria-label": left ? t`${done} set yapıldı, ${left} set kaldı` : t`${done} set yapıldı` },
     ...Array.from({ length: done + left }, (_, i) => h("i", { className: i < done ? "on" : "" })));
 
-function weekChart(spor: SporState, today: Date): HTMLElement {
+/** `fresh`: bugünün az önce biten setleri; çizelgeye birer birer iner. */
+function weekChart(spor: SporState, today: Date, fresh = 0): HTMLElement {
   const days = week(spor, today);
   const total = (all: { sets: number }[]) => all.reduce((sum, d) => sum + d.sets, 0);
   const [now, before] = [total(days), total(week(spor, today, 1))];
@@ -61,9 +76,11 @@ function weekChart(spor: SporState, today: Date): HTMLElement {
     h("div", { className: "sp-days", style: `--most: ${most}` }, ...days.map((d, i) => {
       const [short, name] = DAYS[i]!;
       const text = t`${name}: ${d.sets} set yapıldı${d.left ? t`, ${d.left} set planlandı` : ""}`;
-      return h("div", { className: d.date.getDate() === today.getDate() ? "today" : "", title: text, role: "img", "aria-label": text },
+      const now = d.date.getDate() === today.getDate();
+      const old = now ? d.sets - fresh : d.sets;
+      return h("div", { className: now ? "today" : "", title: text, role: "img", "aria-label": text },
         h("b", {}, d.sets ? String(d.sets) : ""),
-        h("span", { className: "sp-stack" }, ...Array.from({ length: d.sets + d.left }, (_, k) => h("i", { className: k < d.sets ? "on" : "" }))),
+        h("span", { className: "sp-stack" }, ...Array.from({ length: d.sets + d.left }, (_, k) => h("i", k >= old && k < d.sets ? { className: "on new", style: `--n: ${k - old}` } : { className: k < d.sets ? "on" : "" }))),
         h("small", {}, short));
     })),
     h("p", { className: "sp-key" }, h("i", { className: "on" }), t("yapılan set"), h("i", {}), t("planlanan"), h("span", {}, before ? t`Bu hafta ${now} set, geçen hafta ${before} set.` : now ? t`Bu hafta ${now} set yaptınız.` : t("İlk setinizle burası dolmaya başlar."))));
@@ -73,13 +90,19 @@ export interface MenuDeps {
   spor(): SporState;
   save(next: SporState): void;
   start(tasks: Task[]): void;
-  show(nodes: Node[]): void;
+  /** `end`: seansın sonu; yanında model vedalaşır. */
+  show(nodes: Node[], end?: boolean): void;
   /** Sol alttaki Velmor'un bu sayfadaki sözü */
   say(text: string): void;
 }
 
 export class Menu {
   constructor(private deps: MenuDeps) {}
+
+  private show(nodes: Node[], end = false): void {
+    this.deps.show(nodes, end);
+    paint();
+  }
 
   home(): void {
     const spor = this.deps.spor();
@@ -88,7 +111,7 @@ export class Menu {
     const done = tasks.reduce((sum, t) => sum + t.done, 0);
     const left = tasks.reduce((sum, t) => sum + t.sets, 0) - done;
     this.deps.say(!tasks.length ? t("Bugün dinlenme günü. İsterseniz yine de çalışırız.") : !left ? t("Bugünlük bu kadar, elinize sağlık.") : done ? t`${left} set kaldı, sonrası dinlenme.` : t`Bugün ${left} set var. Hazır olunca başlayalım.`);
-    this.deps.show([
+    this.show([
       h("section", { className: "sp-today" },
         h("h2", {}, tasks.length && !left ? t("Bugünkü spor bitti") : t("Bugün")),
         ...(tasks.length
@@ -132,7 +155,7 @@ export class Menu {
         h("button", { type: "button", className: "ghost", "aria-label": t`${label}: artır`, onclick: () => by(1) }, "+"));
     };
     this.deps.say(t("Değişiklikler kendiliğinden kaydedilir."));
-    this.deps.show([
+    this.show([
       h("section", { className: "sp-plan" },
         h("h2", {}, t("Programınız")),
         h("p", {}, t("Her hareketin günlerine dokunun; dolu günlerde yapılır.")),
@@ -162,7 +185,7 @@ export class Menu {
   end({ total, tip }: Workout, said: string): void {
     this.deps.say(said);
     const { sets, reps, clean, judged } = total;
-    this.deps.show([
+    this.show([
       h("section", { className: "sp-end" },
         h("h2", {}, sets ? t("Elinize sağlık") : t("Seans bitti")),
         blocks(sets, 0),
@@ -170,7 +193,7 @@ export class Menu {
         judged && h("p", {}, clean >= reps ? t("Hepsi hatasızdı.") : clean ? t`Sayılanların ${clean} tanesi hatasızdı.` : t("Bir dahaki sefere daha yavaş ve temiz yapmayı deneyin.")),
         tip && h("p", { className: "sp-tip" }, t("En çok şuna dikkat edin: "), h("strong", {}, tip)),
         h("button", { type: "button", onclick: () => this.home() }, t("Menüye dön"))),
-      weekChart(this.deps.spor(), new Date()),
-    ]);
+      weekChart(this.deps.spor(), new Date(), sets),
+    ], true);
   }
 }

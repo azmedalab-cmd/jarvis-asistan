@@ -3,13 +3,18 @@ import type { StageFrame } from "../camera/stage";
 import { h, icon } from "../dom";
 import type { SporSound } from "../ui-sounds";
 import type { Verdict } from "./coach";
-import { drawBody, drawFigure, WRONG, type Area } from "./draw";
+import { drawBody, WRONG, type Area } from "./draw";
+import { redress } from "./dress";
 import { EXERCISES, type Segment, type View } from "./exercises";
 import type { ExerciseId } from "./figure";
 import { allDone, midSet, setDone, type SetDone, type SporNow } from "./hoca";
-import { amountText, blocks, demo, Menu } from "./menu";
+import type { P } from "./human-light";
+import { amountText, blocks, Menu } from "./menu";
 import { tasksOf, withSet, Workout, type SporState, type Task } from "./program";
+import { Flight } from "./spark";
+import { Trainer } from "./trainer";
 import { lowerFirst, t } from "../i18n";
+import { boxOf } from "../home-scene";
 import { showPicture } from "../camera/picture";
 import { barButton, Says, vanish, workBar } from "../work";
 
@@ -24,11 +29,17 @@ export interface SporDeps {
   speaking(): boolean;
   /** Kısık haber sesi (`ui-sounds.ts`) */
   sound: SporSound;
+  /** Süren kapı bitince çözülür; kapı yoksa boştur. */
+  landed(): Promise<void> | undefined;
+  /** Göz buraya bakar (CSS pikseli); yer verilmezse bırakır. */
+  watch(at?: { x: number; y: number }): void;
+  /** Modelin ışığı göze döndü: doğduktan sonra ya da seansın sonunda. */
+  lit(kind: "home" | "farewell"): void;
   /** Ekran kapandı; bellek boşaldı. */
   closed(): void;
 }
 
-/** Çizim saniyede ~30 kezdir: vücut modeli daha hızlı bilgi vermez, ekran kartı ona kalsın. */
+/** Kullanıcının iskeleti saniyede ~30 kez çizilir: vücut modeli daha hızlı bilgi vermez, ekran kartı ona kalsın. */
 const FRAME_MS = 31;
 /** Duran kişiye model hareketi yeniden göstermeye başlar. */
 const IDLE_MS = 2500;
@@ -44,6 +55,8 @@ const READ_MS = 2200;
 const NOTE_MS = 400;
 /** Yerinde bu kadar durunca "hazır" sesi gelir (sayma da o sıra başlar). */
 const STEADY_MS = 700;
+/** Modelin kutusu yer değiştirince (kamera yoksa büyür) bu sürede oraya kayar. */
+const SLIDE_MS = 480;
 /** Uzun arada kamera ve vücut modeli boşuna çalışmasın; sürdürünce yeniden açılır. */
 const PAUSE_OFF_MS = 60_000;
 
@@ -94,10 +107,19 @@ export class Spor {
   private blind = false;
   /** Kullanıcının seçtiği görünüm; seçmediyse kendisi nasıl duruyorsa model de öyle durur. */
   private chosen?: View | undefined;
-  private yaw = 0;
-  private phase = 0;
-  private demoFrom = 0;
-  private stillAt = 0;
+  /** Hareketi gösteren kişi; seans boyunca birdir (`trainer.ts`). */
+  private trainer?: Trainer | undefined;
+  /** Gözle model arasında uçan ışıklar; `birth`, modelin doğacağı yere uçandır. */
+  private flights = new Set<Flight>();
+  private birth?: Flight | undefined;
+  private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** Kullanıcının hareket ettiği son an */
+  private movedAt = -Infinity;
+  /** Vedalaşan modelin son hareketi */
+  private leaving: ExerciseId = "squat";
+  /** Modelin son çiziminden beri geçen süre (sn) */
+  private owed = 0;
+  private loopAt = 0;
   private drawnAt = 0;
   /** Sıradaki çizim; 0 ise çizilmiyor */
   private raf = 0;
@@ -136,13 +158,17 @@ export class Spor {
     }
     document.body.append(this.root);
     document.body.dataset.spor = "open";
+    redress();
     this.menuPages = new Menu({
       spor: deps.spor, save: deps.save, start: (tasks) => this.start(tasks),
       say: (text) => {
         this.says.idle(text);
         this.says.tip(t("Kamera yalnızca hareket sırasında açılır; görüntünüz bilgisayardan çıkmaz ve kaydedilmez. Ağrı hissederseniz hemen durun."));
       },
-      show: (nodes) => {
+      show: (nodes, end) => {
+        if (!end) this.dismiss();
+        if (end) this.root.dataset.end = this.trainer && !this.trainer.gone && !this.calm ? "model" : "";
+        else delete this.root.dataset.end;
         this.panel.replaceChildren(...nodes);
         this.panel.scrollTop = 0;
       },
@@ -177,6 +203,7 @@ export class Spor {
     this.sleep();
     this.off.forEach((fn) => fn());
     this.stopCamera();
+    this.deps.watch();
     delete document.body.dataset.spor;
     vanish(this.root);
     void this.deps.glass(false);
@@ -186,6 +213,7 @@ export class Spor {
   /** Pencere gizlenince spor kendiliğinden ara verir; kamera ve çizim durur, sürdürünce yeniden açılır. */
   visible(on: boolean): void {
     this.shown = on;
+    if (!on && !this.workout) this.dismiss();
     if (!this.workout) return;
     if (on) return this.wake();
     this.pause(true);
@@ -270,16 +298,63 @@ export class Spor {
       },
     });
     this.root.dataset.view = "train";
+    this.root.dataset.camera = "";
+    delete this.root.dataset.end;
     this.panel.replaceChildren();
     this.says.tell("", 0);
     this.says.tip("");
     this.spoken.clear();
-    this.yaw = this.aim();
     if (!this.warned) this.speak(t("Ağrı olursa hemen durun."), 0);
     this.warned = true;
     this.moved();
     void this.openCamera();
+    void this.summon();
+  }
+
+  /** Model gözün ışığından doğar. Kapı açılıyorsa onu bekler; seans ise hiçbirini beklemez. */
+  private async summon(): Promise<void> {
+    this.dismiss();
+    const trainer = (this.trainer = new Trainer({ calm: this.calm }));
+    trainer.onlight = (kind, at) => this.fly(this.inModel(at), this.eye, () => (this.deps.watch(), this.deps.lit(kind)));
+    await this.deps.landed();
+    if (this.closed || this.trainer !== trainer || !this.workout) return;
+    this.look();
+    // Işık yoldayken seans bitmiş olabilir.
+    this.birth = this.fly(this.eye, this.inModel(trainer.head), () => {
+      this.birth = undefined;
+      this.workout ? trainer.appear(this.aim() * 0.3) : this.dismiss();
+    });
     this.wake();
+  }
+  private dismiss(): void {
+    this.trainer = undefined;
+    this.deps.watch();
+    if (this.root.dataset.end) this.root.dataset.end = "";
+    this.birth = undefined;
+    for (const flight of this.flights) flight.stop();
+    this.flights.clear();
+    this.mg.clearRect(0, 0, this.modelCanvas.width, this.modelCanvas.height);
+  }
+  /** Gözbebeğinin ve modeldeki bir yerin sayfadaki pikseli; `at`, model kutusunun eni 1 sayılarak */
+  private get eye(): P {
+    const { x, y, w, h: tall } = boxOf(document.getElementById("orb")!) ?? { x: 0, y: innerHeight, w: 0, h: 0 };
+    return [x + w * 0.45, y + tall * 0.5];
+  }
+  private inModel([x, y]: P): P {
+    const box = boxOf(this.modelCanvas) ?? { x: 0, y: 0, w: 0 };
+    return [box.x + x * box.w, box.y + y * box.w];
+  }
+  /** Göz modele bakar; ışığı dönünce yine kullanıcıya. */
+  private look(): void {
+    if (this.calm) return;
+    const [x, y] = this.inModel([0.5, 0.35]);
+    this.deps.watch({ x, y });
+  }
+  private fly(from: P, to: P, landed: () => void): Flight | undefined {
+    if (this.calm) return void landed();
+    const flight = new Flight(this.root, from, to, landed);
+    this.flights.add(flight);
+    return flight;
   }
 
   /** Yeni set, dinlenme ya da son */
@@ -289,19 +364,27 @@ export class Spor {
     this.verdict = this.chosen = this.pending = undefined;
     this.fixed.text = this.corrected = "";
     this.cued = 0;
-    this.phase = 0;
     this.told = -1;
     this.steady = undefined;
-    this.demoFrom = performance.now();
+    this.movedAt = -Infinity;
     if (workout.stage === "done") {
       this.deps.sound("done");
-      this.stopCamera();
-      this.sleep();
+      // Önce seans biter: kamera kapanırken düzen "kamerasız" yerleşime geçip modeli ortaya sıçratmasın.
       this.workout = undefined;
-      this.root.dataset.view = "menu";
+      this.stopCamera();
       const text = allDone(workout.total, workout.tasks.map((t) => t.id), this.deps.spor(), new Date());
       this.speak(text, 0);
-      return this.menuPages.end(workout, text);
+      // Yazı hemen gelir; model yanında büyüyüp sevinir, ışığa döner.
+      this.reframe(() => {
+        this.root.dataset.view = "menu";
+        this.menuPages.end(workout, text);
+      });
+      // Model hiç doğmadıysa, hareket azaltılmışsa ya da ona yer yoksa vedalaşacak kimse yoktur.
+      if (!this.root.dataset.end || !boxOf(this.modelCanvas)) return this.dismiss();
+      this.leaving = workout.task.id;
+      this.trainer!.vanish();
+      this.look();
+      return this.wake();
     }
     const { name } = EXERCISES[workout.task.id];
     if (workout.stage === "rest") {
@@ -322,7 +405,7 @@ export class Spor {
     const { workout } = this;
     if (!workout) return;
     const { task, stage, paused } = workout;
-    this.root.dataset.stage = paused ? "paused" : stage;
+    this.reframe(() => (this.root.dataset.stage = paused ? "paused" : stage));
     this.name.textContent = stage === "rest" ? t`Sırada: ${EXERCISES[task.id].name}` : EXERCISES[task.id].name;
     this.sets.replaceChildren(blocks(task.done, task.sets - task.done));
     this.pauseButton.replaceChildren(icon(paused ? "sp-surdur" : "sp-dur"), paused ? t("Sürdür") : t("Ara ver"));
@@ -337,7 +420,10 @@ export class Spor {
     const { task, stage } = workout;
     const rest = stage === "rest";
     const second = EXERCISES[task.id].unit === "second";
-    put(this.number, String(rest ? Math.max(0, Math.ceil(workout.left / 1000)) : workout.count));
+    const shown = String(rest ? Math.max(0, Math.ceil(workout.left / 1000)) : workout.count);
+    // Sayılan her tekrarda rakam bir kez vurur; bakmadan da görülür.
+    if (!rest && !second && !this.calm && Number(shown) > Number(this.number.textContent) && this.number.textContent) this.number.animate([{ scale: 1.13 }, { scale: 1 }], { duration: 320, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+    put(this.number, shown);
     put(this.goal, rest ? t("saniye dinlenme") : `/ ${amountText(task.id, task.amount)}`);
     this.score.dataset.unit = second ? "second" : "rep";
   }
@@ -365,7 +451,7 @@ export class Spor {
     if (!this.workout) return;
     const { stream, state } = this.deps.camera;
     showPicture(this.video, stream);
-    this.root.dataset.camera = stream ? "on" : "off";
+    this.reframe(() => (this.root.dataset.camera = stream ? "on" : state === "opening" ? "" : "off"));
     // Kamera sonradan takıldıysa kendiliğinden sayılmaya başlanır.
     if (state === "on") this.blind = false;
     else if (state === "missing" || state === "off") this.blind = true;
@@ -443,12 +529,35 @@ export class Spor {
     this.canvas.width = Math.max(1, clientWidth);
     this.canvas.height = Math.max(1, clientHeight);
     const px = Math.round(this.modelCanvas.clientWidth * Math.min(1.5, devicePixelRatio)) || 1;
-    this.modelCanvas.width = this.modelCanvas.height = px;
+    if (px !== this.modelCanvas.width) {
+      this.modelCanvas.width = this.modelCanvas.height = px;
+      this.trainer?.draw(this.mg, px);
+    }
     this.wake();
   }
+  /** `change` modelin kutusunu değiştirir; model yeni yerine sıçramaz, kayar. */
+  private reframe(change: () => void): void {
+    const from = boxOf(this.modelCanvas);
+    change();
+    const to = boxOf(this.modelCanvas);
+    if (this.calm || !from || !to || !this.trainer || (from.x === to.x && from.y === to.y && from.w === to.w)) return;
+    if (this.trainer.gone) {
+      // Model daha doğmadı; ona uçan ışık da yeni yere döner.
+      const turned = this.birth?.turn(this.inModel(this.trainer.head));
+      if (!turned) return;
+      this.flights.delete(this.birth!);
+      this.flights.add((this.birth = turned));
+      return this.look();
+    }
+    this.modelCanvas.animate([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.w / to.w})` }, { transform: "none" }], { duration: SLIDE_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+  }
 
+  /** Seans, vedalaşan model ya da uçan ışık varken çizilir. */
+  private get busy(): boolean {
+    return !!this.workout || this.flights.size > 0 || (!!this.trainer && !this.trainer.gone);
+  }
   private wake(): void {
-    if (!this.raf && !this.closed && this.workout && this.shown) this.raf = requestAnimationFrame(this.loop);
+    if (!this.raf && !this.closed && this.busy && this.shown) this.raf = requestAnimationFrame(this.loop);
   }
 
   private sleep(): void {
@@ -458,10 +567,14 @@ export class Spor {
   }
 
   private loop = (now: number): void => {
-    if (!this.workout) return void (this.raf = 0);
+    if (!this.busy) return void (this.raf = 0);
     this.raf = requestAnimationFrame(this.loop);
-    if (now - this.drawnAt < FRAME_MS) return;
-    const dt = Math.min(200, now - this.drawnAt);
+    // Arada pencere gizlendiyse geçen süre bir anda oynamaz.
+    const dt = Math.min(0.1, (now - this.loopAt) / 1000);
+    this.loopAt = now;
+    for (const flight of this.flights) if (flight.step(dt)) this.flights.delete(flight);
+    this.drawModel(now, dt);
+    if (!this.workout || now - this.drawnAt < FRAME_MS) return;
     this.drawnAt = now;
     const { stage } = this.workout;
     this.workout.tick(now);
@@ -469,7 +582,6 @@ export class Spor {
     if (!this.workout) return;
     if (this.workout.stage === "rest" && !this.workout.paused) this.tick(Math.ceil(this.workout.left / 1000));
     this.showNumbers();
-    this.drawModel(now, dt);
     this.drawUser(now);
   };
 
@@ -482,20 +594,23 @@ export class Spor {
     return view === "front" ? 0 : 80 * (v?.facing ?? 1);
   }
 
+  /** Modelin bir çizimi. Kullanıcı hareketteyken onunla ilerler, durunca doğrusunu yeniden gösterir. */
   private drawModel(now: number, dt: number): void {
-    const { workout, verdict: v, modelCanvas } = this;
-    const { task } = workout!;
-    this.yaw += (this.aim() - this.yaw) * (1 - Math.exp(-dt / 180));
-    // Kullanıcı hareketteyken model onunla ilerler, durunca doğrusunu yeniden gösterir.
-    const moving = v && v.state !== "away" && EXERCISES[task.id].unit === "rep" && (v.state === "work" || v.progress > 0.12);
-    if (moving) this.stillAt = now;
-    if (now - this.stillAt < IDLE_MS && v) {
-      this.phase += ((v.progress ?? 0) - this.phase) * (1 - Math.exp(-dt / 90));
-      this.demoFrom = now;
-    } else this.phase = demo(now - this.demoFrom);
-    const size = modelCanvas.width;
-    this.mg.clearRect(0, 0, size, size);
-    drawFigure(this.mg, task.id, this.phase, size, { yaw: this.yaw, glow: v?.faults.flatMap((f) => f.limbs), path: !moving });
+    const { trainer, workout, verdict: v } = this;
+    if (!trainer) return;
+    this.owed += dt;
+    // Tam ekran bir uygulama açıkken yarı sıklıkta çizilir.
+    const fps = (document.body.dataset.pace || "full") === "full" ? trainer.fps : trainer.fps / 2;
+    if (this.owed < 1 / fps - 0.002) return;
+    if (v && workout && v.state !== "away" && EXERCISES[workout.task.id].unit === "rep" && (v.state === "work" || v.progress > 0.12)) this.movedAt = now;
+    trainer.step(Math.min(0.1, this.owed), {
+      id: workout?.task.id ?? this.leaving, stage: !workout ? "rest" : workout.paused ? "paused" : workout.stage === "rest" ? "rest" : "work",
+      lead: v && now - this.movedAt < IDLE_MS ? v.progress : null, yaw: workout ? this.aim() : 0, fix: v?.faults.flatMap((f) => f.limbs),
+    });
+    this.owed = 0;
+    trainer.draw(this.mg, this.modelCanvas.width);
+    // Işığa döndü: yerine hafta çizelgesi gelir.
+    if (trainer.gone && this.root.dataset.end) this.root.dataset.end = "";
   }
 
   /** Görüntünün ekranda kapladığı yer. Kırpılmaz: baş ve ayaklar hep görünsün. */

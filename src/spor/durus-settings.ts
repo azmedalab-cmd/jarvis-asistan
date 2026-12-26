@@ -14,7 +14,7 @@ export function postureSettings(store: Store, camera: Camera): { node: HTMLEleme
   const picture = (bent: number, glyph: string, text: string) => {
     const canvas = h("canvas", { width: 280, height: 280, "aria-hidden": "true" });
     // Çizim kodu yalnızca bu bölüm açılınca yüklenir.
-    void import("./draw").then(({ drawSeated }) => drawSeated(canvas.getContext("2d")!, bent, 280));
+    void import("./still").then(({ drawSeated }) => drawSeated(canvas.getContext("2d")!, bent, 280));
     return h("figure", { className: bent ? "bad" : "good" }, canvas, h("figcaption", {}, icon(glyph), text));
   };
   let busy = false;

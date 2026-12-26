@@ -407,6 +407,9 @@ const openSpor = (): Promise<Spor> => home.through("spor", async () => {
     say: (text) => s().speakReplies && assistant.speaker.speak(text),
     speaking: () => assistant.speaker.active,
     sound: sounds.spor,
+    landed: () => home.calm(),
+    watch: (at) => home.watch(at),
+    lit: (kind) => home.lit(kind === "home" ? "greet" : "joy"),
     closed: () => {
       spor = undefined;
       reactor.wake();

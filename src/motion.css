@@ -313,6 +313,20 @@
     .stage-actions, #doors { --late: 360ms; }
   }
 
+  /* ---- Spor: hareketi gösteren kişi tuvalde canlanır (src/spor/trainer.ts); burada yalnızca çevresi ---- */
+
+  @keyframes land { from { opacity: 0; translate: 0 -26px; } }
+  .sp-seen, .sp-views { transition: opacity var(--grand) ease-out; }
+  .sp-fix:not([hidden]) { animation: appear var(--smooth) ease-out; }
+  .sp-you:not([hidden]) { animation: grow var(--grand) var(--arrive); }
+  .sp-rest > *, .sp-end > * { animation: rise 420ms var(--arrive) calc((sibling-index() - 1) * 60ms) backwards; }
+  /* Biten setin kutusu dolar. */
+  #spor[data-stage="rest"] .sp-score .on:not(:has(+ .on)) { animation: pop var(--grand) var(--spring) 120ms backwards; }
+  .sp-end .sp-blocks i { animation: pop var(--grand) var(--spring) calc(120ms + min(sibling-index(), 12) * 55ms) backwards; }
+  /* Modelin ışığı göze varırken çizelge gelir, bugünün setleri üst üste iner. */
+  #spor[data-end=""] .sp-week { animation: rise 420ms var(--arrive) 280ms backwards; }
+  #spor[data-end=""] .sp-stack .new { animation: land 360ms var(--arrive) calc(560ms + min(var(--n), 8) * 90ms) backwards; }
+
   /* ---- Atölye ----
    * Canlı görüntünün üstünde her kare yeniden birleştirilir: burada yalnızca küçük parçalar hareket eder.
    * Modelin belirmesi, silinmesi ve dağılması 3D sahnenin içindedir (src/atolye/hologram.ts).

@@ -162,16 +162,6 @@ export const POSES: Record<ExerciseId, (t: number) => Pose> = {
   },
 };
 
-/** Masada oturan; `bent` 0 dik, 1 kambur: gövde öne eğik, baş önde ve aşağıda */
-export function seated(bent: number): Joints {
-  const j = jointsOf({
-    pelvis: [0, 0.52, -0.02], lean: lerp(2, 27, bent),
-    legs: both((s): Limb => ({ to: [s * 0.1, 0.08, 0.42], bend: [0, 1, 0.4] })),
-    arms: both((s): Limb => ({ to: [s * 0.14, lerp(0.76, 0.72, bent), 0.42], bend: [s * 0.2, -1, -0.4] })),
-  });
-  return { ...j, head: add(add(j.head, [0, 0, 1], 0.07 * bent), [0, -1, 0], 0.045 * bent) };
-}
-
 /** Gövdenin çevresinde döndürür: 0 karşıdan, 90 sağa bakarken yandan (ekrana doğru z artar). */
 export function turned([x, y, z]: V, yaw: number): V {
   const a = rad(yaw);
