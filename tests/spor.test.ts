@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BODY, BodyTrack } from "../src/camera/stage";
 import { Coach, type Verdict } from "../src/spor/coach";
+import { beside } from "../src/spor/draw";
 import { EXERCISES, EXERCISE_IDS } from "../src/spor/exercises";
 import { add, jointsOf, POSES, type ExerciseId, type Joints, type V } from "../src/spor/figure";
 import { ASPECT, landmarks, seen, type View } from "./person";
@@ -285,5 +286,23 @@ describe("gerçek kamerada", () => {
   it("başı kadrajdan taşana geri çekilmesini söyler ama saymayı bırakmaz", () => {
     const all = film("curl", 1500 + 3200 + 600, (ms) => ({ t: ms < 4700 ? wave(ms) : 0, away: 1.45 }));
     expect([all.at(-1)!.hint, all.at(-1)!.reps]).toEqual(["Biraz geri çekilin, başınız da görünsün.", 1]);
+  });
+});
+
+describe("yeri belli olmayan düzeltme (“Daha yavaş yapın”)", () => {
+  it("bedenin üstüne yazılmaz: arkasında, sığmazsa önünde, o da olmazsa başının üstünde durur", () => {
+    const area = { x: 60, y: 0, width: 850 * ASPECT, height: 850 };
+    const [w, h] = [220, 44];
+    const spots = new Set<string>();
+    for (const id of EXERCISE_IDS)
+      for (const yaw of [0, 90, -90])
+        for (const wide of [area.width + 120, 640]) {
+          const body = new BodyTrack().update(seen(jointsOf(POSES[id](0)), { yaw }), 0, ASPECT)!;
+          const [x, y] = beside(body, area, wide, w, h);
+          const points = body.points.filter((p) => p.seen > 0.2).map((p) => [area.x + p.x * area.width, area.y + p.y * area.height] as const);
+          const where = points.every(([px]) => px < x) ? "sağda" : points.every(([px]) => px > x + w) ? "solda" : points.every(([, py]) => py > y + h) ? "üstte" : "üstünde";
+          spots.add(where);
+        }
+    expect(spots).toEqual(new Set(["sağda", "solda", "üstte"]));
   });
 });

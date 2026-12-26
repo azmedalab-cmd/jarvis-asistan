@@ -66,6 +66,22 @@ function drawHead(g: G, body: Body, point: (p: BodyPart) => P, thick: number): v
   g.stroke();
 }
 
+/**
+ * Yeri belli olmayan sözün (“Daha yavaş yapın”) sol üst köşesi: kişinin arkasında, omuz hizasında; sığmazsa önünde, o da
+ * olmazsa başının üstünde. `wide`: çizim alanının eni · `w`, `h`: yazının boyu
+ */
+export function beside(body: Body, area: Area, wide: number, w: number, h: number): P {
+  const seen = body.points.filter((p) => p.seen > 0.2);
+  const xs = seen.map((p) => area.x + p.x * area.width);
+  const top = area.y + Math.min(...seen.map((p) => p.y)) * area.height;
+  const gap = 56;
+  const [right, left] = [Math.max(...xs) + gap, Math.min(...xs) - gap - w];
+  const x = (p: BodyPart) => body.points[BODY[p]]!.x;
+  const sides = x("nose") > (x("leftEar") + x("rightEar")) / 2 ? [left, right] : [right, left];
+  const side = sides.find((at) => at >= 20 && at + w <= wide - 14);
+  return side === undefined ? [(wide - w) / 2, top - h - gap] : [side, top + 40];
+}
+
 /** İskeleti çizer; en önemli yanlışın yanına yazılacak yeri döndürür. */
 export function drawBody(g: G, body: Body, v: Verdict, area: Area, late: number, now: number): P | null {
   const point = (p: BodyPart): P => {

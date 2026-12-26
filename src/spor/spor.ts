@@ -3,7 +3,7 @@ import type { StageFrame } from "../camera/stage";
 import { h, icon } from "../dom";
 import type { SporSound } from "../ui-sounds";
 import type { Verdict } from "./coach";
-import { drawBody, WRONG, type Area } from "./draw";
+import { beside, drawBody, WRONG, type Area } from "./draw";
 import { redress } from "./dress";
 import { EXERCISES, type Segment, type View } from "./exercises";
 import type { ExerciseId } from "./figure";
@@ -141,7 +141,7 @@ export class Spor {
   private cued = 0;
   private spoken = new Map<string, number>();
   private spokeAt = -Infinity;
-  private fixed = { text: "", at: -Infinity };
+  private fixed: { text: string; at: number; place?: P } = { text: "", at: -Infinity };
   private noted = { text: "", at: 0 };
   private pending?: { text: string; at: number } | undefined;
 
@@ -671,8 +671,11 @@ export class Spor {
     const { clientWidth: w, clientHeight: height } = this.canvas;
     const { offsetLeft: left, offsetTop: top } = this.canvas.parentElement!;
     const { offsetWidth: fw, offsetHeight: fh } = this.fix;
+    const { body, aspect } = this.frame!;
+    // Beden bir an görünmezse söz olduğu yerde kalır.
+    if (!spot && !this.fixed.place && (!body || body.lost)) return;
     const before = !!spot && spot[0] < w / 2;
-    let [x, y] = spot ? [before ? spot[0] - fw - 80 : spot[0] + 80, spot[1] - fh - 10] : [(w - fw) / 2, height * 0.7];
+    let [x, y] = spot ? [before ? spot[0] - fw - 80 : spot[0] + 80, spot[1] - fh - 10] : (this.fixed.place ??= beside(body!, this.area(aspect), w, fw, fh));
     // Yanda yer yoksa başın üstüne çıkar.
     if (x < 20 || x > w - fw - 14) y -= 80;
     x = Math.max(20, Math.min(w - fw - 14, x));
