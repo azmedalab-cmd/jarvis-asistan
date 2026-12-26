@@ -2,7 +2,7 @@
 import { EdgeLight } from "./edge";
 import type { Mood } from "./look";
 import { seeded } from "./paint";
-import { createVelmor, PLAIN, type Theme } from "./velmor";
+import { createVelmor, PLAIN, type Feeling, type Theme, type Tone } from "./velmor";
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 const query = new URLSearchParams(location.search);
@@ -17,7 +17,18 @@ const SAY: Partial<Record<Mood, [string, string, string]>> = {
   thinking: ["Düşünme", "Takviminize bakıyorum.", "Bir an"],
   speaking: ["Konuşma", "Yarın iki işiniz var efendim. İlki dokuzda, o yüzden bu gece erken yatın.", "“Velmor” deyip araya girebilirsiniz"],
   error: ["Hata", "Takvime ulaşamadım. İnternetinizi kontrol eder misiniz?", "Bağlantı gelince yeniden denerim"],
+  asleep: ["Uyku", "Siz gelene kadar gözlerimi dinlendiriyorum.", "Seslenince uyanırım"],
 };
+/** Duygunun adı ve ona yakışan bir söz. Uygulamada söz cevaptan, duygu olaydan gelir. */
+const FEEL: Record<Feeling, [string, string]> = {
+  joy: ["Sevinme", "Kazandınız efendim! Ben zaten biliyordum."],
+  curious: ["Merak", "Elinizdeki ne, efendim?"],
+  surprised: ["Şaşırma", "Saat üç mü olmuş?"],
+  shy: ["Mahcupluk", "Yanlış dosyayı açmışım. Görmemiş olun."],
+  proud: ["Gurur", "Masaüstünüz toplandı. Bir simge bile kaçamadı."],
+  greet: ["Tanıma", "Hoş geldiniz efendim. Yeriniz hâlâ sıcak."],
+};
+const TONES: Record<Tone, string> = { manager: "Menajer", friend: "Dost", serious: "Ciddi", coach: "Koç" };
 
 /** Görsel'in onaylanan modları (tasarim.md, "Mod açıkken"). Uygulamada bunlar mod kaydından gelir. */
 const MODES: Record<string, Theme & { title: string; line: string; since: string }> = {
@@ -34,7 +45,7 @@ if (!made) throw new Error("Bu bilgisayarda WebGL2 yok.");
 const velmor = made;
 const edge = new EdgeLight($("#kenar"));
 
-const pressed = (kind: "mode" | "mood", value: string) => {
+const pressed = (kind: "mode" | "mood" | "tone", value: string) => {
   for (const b of document.querySelectorAll<HTMLElement>(`#deneme button[data-${kind}]`)) b.setAttribute("aria-pressed", String(b.dataset[kind] === value));
 };
 
@@ -80,8 +91,8 @@ for (const window_ of document.querySelectorAll("#masa section")) for (let i = 0
   window_.append(line);
 }
 
-function say(mood: Mood): void {
-  const [name, text, small] = SAY[mood]!;
+const say = (mood: Mood) => tell(...SAY[mood]!, mood === "speaking" ? "230ms" : "28ms");
+function tell(name: string, text: string, small = SAY.waiting![2], gap = "28ms"): void {
   $("#hal").textContent = name;
   $("#soz p").replaceChildren(...text.split(" ").flatMap((word, i) => {
     const el = document.createElement("span");
@@ -89,7 +100,7 @@ function say(mood: Mood): void {
     el.style.setProperty("--i", String(i));
     return [el, " "];
   }));
-  $("#soz").style.setProperty("--ara", mood === "speaking" ? "230ms" : "28ms");
+  $("#soz").style.setProperty("--ara", gap);
   $("#soz small").textContent = small;
 }
 function set(mood: Mood): void {
@@ -98,6 +109,16 @@ function set(mood: Mood): void {
   say(mood);
   hear();
   pressed("mood", mood);
+}
+
+function feel(name: Feeling, side: 1 | -1 = 1): void {
+  if (velmor.mood !== "waiting") set("waiting");
+  velmor.feel(name, side);
+  tell(...FEEL[name]);
+}
+function tone(name: Tone): void {
+  velmor.tone = name;
+  pressed("tone", name);
 }
 
 /** Açılış imzası. Yazılar kanat çırpışıyla gelir; tıklayınca açılış hızlanır. */
@@ -168,6 +189,10 @@ button("Kapanış", () => void close());
 button("Mod yok", () => mode(null), { mode: "" });
 for (const name of Object.keys(MODES)) button(name, () => mode(name), { mode: name });
 button("Kenar ışığı", () => desk(!edge.lit));
+for (const name of Object.keys(FEEL) as Feeling[]) button(FEEL[name][0], () => feel(name));
+button("Küçük an", () => velmor.whim());
+for (const name of Object.keys(TONES) as Tone[]) button(TONES[name], () => tone(name), { tone: name });
+tone("manager");
 
 if (film) {
   let clock = 0;
@@ -214,6 +239,27 @@ if (film) {
         [16.4, () => (mode(null), title("Mod bitti: renk göze toplanır"))],
       ],
     },
+    duygu: {
+      length: 25.5,
+      plan: [
+        [0, () => (set("waiting"), tone((query.get("kisilik") as Tone | null) ?? "manager"))],
+        [0.5, () => feel("joy")],
+        [2.9, () => feel("curious")],
+        [5.2, () => feel("surprised")],
+        [7.1, () => feel("shy")],
+        [9.9, () => feel("proud")],
+        [13.2, () => (set("asleep"), title("Kimse yokken uyuyakalır, düş görür"))],
+        [16.9, () => velmor.whim()],
+        [22.9, () => (feel("greet"), title("Kullanıcı gelince tanır"))],
+      ],
+    },
+    bocek: {
+      length: 7,
+      plan: [
+        [0, () => (set("waiting"), title("Boş beklerken arada bir: gözüne takılan ateşböceği"))],
+        [0.4, () => velmor.whim()],
+      ],
+    },
     imza: {
       length: 14,
       plan: [
@@ -258,5 +304,5 @@ if (film) {
     if (e.key === "h" || e.key === "H") body.toggle("sade");
     if (e.key === "Escape" && document.body.dataset.yer === "oda") void leave();
   });
-  Object.assign(window, { velmor, edge, deneme: { mode, desk, ready: performance.now() - began, set, open, close, enter, leave } });
+  Object.assign(window, { velmor, edge, deneme: { mode, desk, feel, tone, ready: performance.now() - began, set, open, close, enter, leave } });
 }

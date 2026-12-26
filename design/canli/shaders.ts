@@ -85,9 +85,9 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
-/** Gözün yerel ölçüsünden ekrana: dönüklük (baş eğme), ölçek ve yer */
-const PLACE = `uniform vec2 uRes, uCenter, uRoll; uniform float uScale;
-vec4 place(vec2 p) { vec2 q = (uCenter + vec2(p.x * uRoll.x - p.y * uRoll.y, p.x * uRoll.y + p.y * uRoll.x) * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
+/** Gözün yerel ölçüsünden ekrana: esneme, dönüklük (baş eğme), ölçek ve yer */
+const PLACE = `uniform vec2 uRes, uCenter, uRoll, uSquash; uniform float uScale;
+vec4 place(vec2 p) { p *= uSquash; vec2 q = (uCenter + vec2(p.x * uRoll.x - p.y * uRoll.y, p.x * uRoll.y + p.y * uRoll.x) * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
 /** Göz: `eye.ts` içindeki ölçüler. Gözbebeğinin kenarı yumuşaktır; ortası `HOLE`, payı `SOFT`. */
 const { iris: IRIS, pupil: PUPIL, shade: SHADE } = EYE;
 const HOLE = PUPIL.r - PUPIL.soft / 2;

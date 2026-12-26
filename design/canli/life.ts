@@ -79,9 +79,14 @@ export class Life {
     this.jump.at = this.jump.time;
     this.hold = 1.6;
   }
-  /** Bir hareket sürerken araya kendiliğinden kırpma girmez; başlamış kırpma tamamlanır. */
+  /** Bir hareket sürerken araya kendiliğinden kırpma girmez; başlamış kırpma kapanmadan geri açılır. */
   steady(seconds: number): void {
     this.steadyUntil = this.clock + seconds;
+    if (this.blinkAt < 0 || this.blinkAt >= BLINK.hold) return;
+    // Açılışın, göz o anki kadar kapalıyken geçtiği yer (`closed` tersinden)
+    const open = 1 - this.closed();
+    this.blinkAt = BLINK.hold + (BLINK.open - BLINK.hold) * (0.5 - Math.sin(Math.asin(1 - 2 * open) / 3)) ** 1.25;
+    this.slow = 0.8;
   }
   /** Bir sonraki kırpma en erken `seconds` sonra */
   hush(seconds: number): void {
@@ -176,6 +181,6 @@ export class Life {
     const far = Math.hypot(x - this.x, y - this.y);
     this.jump = { fromX: this.x, fromY: this.y, toX: clamp(x, -GAZE.x, GAZE.x), toY: clamp(y, -GAZE.y, GAZE.y), at: 0, time: 0.05 + far * 0.0011 };
     // Büyük bakış değişimine çoğu zaman bir kırpma eşlik eder.
-    if (far > 40 && this.random() < 0.4) this.blink(0.9);
+    if (far > 40 && this.clock > this.steadyUntil && this.random() < 0.4) this.blink(0.9);
   }
 }

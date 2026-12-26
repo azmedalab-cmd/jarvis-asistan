@@ -131,6 +131,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     voice: 0,
     flow: 1,
     sky: 1,
+    breath: 0,
     bond: 1
   };
   var off = { ...waiting, lid: 0.12, pupil: 0.92, blink: 0.8, roam: 0.6, line: 0.85, flow: 0.7, sky: 0.85 };
@@ -142,7 +143,8 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     thinking: { ...waiting, lid: 0.12, pupil: 0.86, blink: 0.9, roam: 0.6, gazeX: 24, gazeY: -13, spin: 1, comet: 1, glow: 0.2, orbit: 1, flow: 2.6, sky: 1.05, bond: 0.7 },
     speaking: { ...waiting, lid: 0.02, pupil: 1.02, blink: 1.1, roam: 0.45, glow: 0.3, push: 1, voice: 1, flow: 1.5, bond: 0.7 },
     // Kızgın değil mahcup: gözünü kaçırır, dış ucu düşük kapağın altından arada bir bakar.
-    error: { ...waiting, lid: 0.2, tilt: 0.95, smile: 0.16, brow: 0.35, roll: 0.05, near: -0.025, rise: -6, pupil: 1.08, blink: 1.5, roam: 0.1, gazeX: -30, gazeY: 17, shy: 1, line: 0.92, flow: 0.45, sky: 0.7, bond: 0.4 }
+    error: { ...waiting, lid: 0.2, tilt: 0.95, smile: 0.16, brow: 0.35, roll: 0.05, near: -0.025, rise: -6, pupil: 1.08, blink: 1.5, roam: 0.1, gazeX: -30, gazeY: 17, shy: 1, line: 0.92, flow: 0.45, sky: 0.7, bond: 0.4 },
+    asleep: { ...waiting, lid: 1, smile: 0.4, brow: -0.25, near: -0.02, rise: 12, blink: 0, roam: 0, line: 0.62, flow: 0.22, sky: 0.42, breath: 1, bond: 0 }
   };
   var clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   var mix = (a, b, t) => a + (b - a) * t;
@@ -407,7 +409,11 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
   }
 
   // design/canli/act.ts
+  var SIDED = ["seeX", "roll", "sway", "wind", "flyX"];
+  var FIXED = ["see", "glint", "order", "scan", "fly", "flyX", "flyY"];
   var OUT = (u) => 1 - (1 - u) ** 3;
+  var IN = (u) => u * u;
+  var EVEN = (u) => u;
   var OVER = (u) => 1 + 2.6 * (u - 1) ** 3 + 1.6 * (u - 1) ** 2;
   function valueAt(keys, t) {
     let from2 = [0, 0];
@@ -424,16 +430,24 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     at = 0;
     size = 1;
     speed = 1;
+    side = 1;
     left = {};
     since = 9;
     get busy() {
       return !!this.act || this.since < LET_GO * 5;
     }
-    /** `size`: hareketin büyüklüğü, `speed`: hızı; kişiliğe göre değişir. */
-    play(act, size = 1, speed = 1) {
+    /** Yalnızca ağır bir hareket sürüyor. */
+    get slow() {
+      return !!this.act?.slow && this.since > LET_GO * 5;
+    }
+    get form() {
+      return this.act?.form;
+    }
+    /** `size`: hareketin büyüklüğü, `speed`: hızı; kişiliğe göre değişir. `side`: -1 sola aynalar. */
+    play(act, size = 1, speed = 1, side = 1) {
       this.left = { ...this.now };
       this.since = 0;
-      Object.assign(this, { act, size, speed, at: 0 });
+      Object.assign(this, { act, size, speed, side, at: 0 });
     }
     stop() {
       this.act = void 0;
@@ -453,7 +467,10 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
       if (!act) return;
       const before = this.at;
       this.at += dt * this.speed;
-      for (const k in act.keys) now[k] = (now[k] ?? 0) + valueAt(act.keys[k], this.at) * this.size;
+      for (const key in act.keys) {
+        const k = key;
+        now[k] = (now[k] ?? 0) + valueAt(act.keys[k], this.at) * (FIXED.includes(k) ? 1 : this.size) * (SIDED.includes(k) ? this.side : 1);
+      }
       const due = (at) => at >= before && at < this.at;
       for (const [at, w] of act.waves ?? []) if (due(at)) wave({ ...w, power: w.power * this.size, push: w.push * this.size, line: (w.line ?? 0) * this.size });
       for (const [at, slow] of act.blinks ?? []) if (due(at)) blink(slow / this.speed);
@@ -466,8 +483,8 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
   var ROWS = STEPS * 2 + 1;
   var thread = () => ({ x: new Float32Array(ROWS), y: new Float32Array(ROWS), w: new Float32Array(ROWS) });
   var along = (i) => i / STEPS - 1;
-  function edges([open2, shut = open2], t, out) {
-    const p = open2.map((v, i) => mix(v, shut[i], t));
+  function edges([open2, shut2 = open2], t, out) {
+    const p = open2.map((v, i) => mix(v, shut2[i], t));
     const half2 = (p.length - 2) / 12;
     const at = (start, k, o) => {
       const q = 1 - k;
@@ -630,10 +647,92 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     out.fill(1);
     out[3] = smooth(k * 9) * (1 - k) ** 1.2;
   };
+  var thin = (all, count) => all.length <= count ? all : all.filter((_, i) => Math.floor(i * count / all.length) !== Math.floor((i - 1) * count / all.length));
+  var CODE = {
+    tau: 0.085,
+    alone: true,
+    places({ left, right, top, bottom }, count, random) {
+      const [LINE, GAP2, ROOM] = [44, 15, 455];
+      const roomy = right - ROOM > 170;
+      const panels = roomy ? [[Math.max(left + 44, -1050), -ROOM], [ROOM, Math.min(right - 44, 1050)]] : [[left + 40, right - 40]];
+      const words = [];
+      for (let y = top + 78, n = 0; y < (roomy ? bottom - 70 : -240); y += LINE, n++) {
+        for (const [i, [from2, to2]] of panels.entries()) {
+          if ((n + i * 3) % 7 === 6) continue;
+          let x = from2 + 30 * [0, 1, 2, 2, 1, 1][(n + i * 2) % 6];
+          for (const end = mix(from2, to2, 0.5 + 0.5 * random()); x < end; ) {
+            const long = Math.min(9 + random() * random() * 46, (to2 - x) / 2);
+            if (long < 7) break;
+            words.push({ x, y, long, turn: 0, bright: 0.34 + 0.42 * random() ** 2, size: 1.7, late: Math.hypot(x, y) / 1e3, when: x });
+            x += long * 2 + GAP2;
+          }
+        }
+      }
+      return thin(words, count);
+    }
+  };
+  var FAN = {
+    tau: 0.1,
+    places({ right, top }, count) {
+      const feathers = Math.min(27, Math.floor(count * 0.6 / 3)) | 1;
+      const root = 150;
+      const [wide, high] = [Math.min(right - 26, 760), Math.min(root - top - 30, 620)];
+      return Array.from({ length: feathers }, (_, i) => {
+        const at = i / (feathers - 1);
+        const a = mix(0.13, Math.PI - 0.13, at);
+        const far = 1 / Math.hypot(Math.cos(a) / wide, Math.sin(a) / high);
+        const [dx, dy] = [-Math.cos(a), -Math.sin(a)];
+        const place = (k, long, bright, size) => ({
+          x: dx * far * k,
+          y: root + dy * far * k,
+          long,
+          turn: Math.atan2(dy, dx),
+          bright,
+          size,
+          late: Math.abs(at - 0.5) * 1.5,
+          when: dx * far
+        });
+        const line = (from2, to2, bright, size) => {
+          while (from2 < to2 && Math.hypot((dx * far * from2 - 40) / 446, (root + dy * far * from2) / 206) < 1) from2 += 0.01;
+          return (to2 - from2) * far > 14 ? [place(from2, (to2 - from2) * far / 2, bright, size)] : [];
+        };
+        return [...line(0.72, 0.78, 0.42, 1.5), ...line(0.84, 0.94, 0.6, 1.8), place(1, 0, 1, 3.4)];
+      }).flat();
+    }
+  };
+  var DREAMS = [
+    "M60 8A43 43 0 1 0 92 66A35 35 0 1 1 60 8Z",
+    "M4 48L96 8L64 92L46 58ZM96 8L46 58L42 84L56 74",
+    "M16 42H70V68A16 16 0 0 1 54 84H32A16 16 0 0 1 16 68ZM70 50H78A9 9 0 0 1 78 70H70M32 32Q24 22 32 12M52 32Q44 22 52 12",
+    "M66 60A13 13 0 0 1 42 65A13 13 0 0 1 18 58A13 13 0 0 1 14 34A14 14 0 0 1 36 21A15 15 0 0 1 62 24M62 24Q74 18 84 26Q96 38 90 52Q82 62 72 54Q62 42 62 24M68 28Q58 30 54 40M80 38L81 40M26 66V84M36 68V84M50 68V84M60 66V84",
+    "M50 4Q72 26 70 58H30Q28 26 50 4ZM50 28A7 7 0 1 0 50 42A7 7 0 1 0 50 28ZM30 46L16 64V76L30 66M70 46L84 64V76L70 66M42 68L50 92L58 68"
+  ];
+  var drawing = (d) => ({
+    tau: 0.42,
+    places({ right, top }, count, random) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      const all = path.getTotalLength();
+      const roomy = right > 700;
+      const side = random() < 0.5 ? -1 : 1;
+      const [cx, cy, scale] = roomy ? [side * Math.min(right - 170, 640), -70, 2.5] : [0, Math.max(top + 150, -380), 2];
+      const step = Math.max(6.4, all / Math.min(58, count * 0.6));
+      const out = [];
+      for (let at = 0; at < all - step * 0.4; at += step) {
+        const [a, b] = [path.getPointAtLength(at), path.getPointAtLength(at + step * 0.66)];
+        const far = Math.hypot(b.x - a.x, b.y - a.y);
+        if (far > step) continue;
+        out.push({ x: cx + (a.x - 50) * scale, y: cy + (a.y - 50) * scale, long: far * scale / 2, turn: Math.atan2(b.y - a.y, b.x - a.x), bright: 0.8, size: 1.5, late: at / all * 0.8, when: at / all * 1e3 });
+      }
+      return out;
+    }
+  });
+  var DREAMING = DREAMS.map(drawing);
 
   // design/canli/dust.ts
   var DUST_FLOATS = 7;
   var EDGE2 = 60;
+  var NODE = 10;
   var Dust = class {
     constructor(most, random, air) {
       this.most = most;
@@ -641,6 +740,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
       const make = () => new Float32Array(most);
       [this.x, this.y, this.vx, this.vy, this.z, this.life, this.phase] = [make(), make(), make(), make(), make(), make(), make()];
       this.data = new Float32Array(most * DUST_FLOATS);
+      this.nowhere = new Float32Array(most * NODE);
       for (let i = 0; i < most; i++) {
         this.x[i] = air.left + random() * (air.right - air.left);
         this.y[i] = air.top + random() * (air.bottom - air.top);
@@ -659,21 +759,29 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     z;
     life;
     phase;
-    /** Her tozun satırdaki yeri, sözcüğünün yarı eni ve parlaklığı; dizilme başlarken verilir. */
-    nodes;
-    laid = 0;
+    nowhere;
+    /** Tozların dizildiği yerler; dizilme başlarken verilir. */
+    laid;
     beamed = false;
+    /** Ateşböceğinin önceki yeri; hızı buradan bulunur. */
+    fx = 0;
+    fy = 0;
     /** İrise varan tozların verdiği ışık */
     spark = 0;
     step(air, count) {
-      const { dt, time, look, level, left, right, top, bottom, rush, eye, waves, order, scan, steam: steam2, beam: beam2 } = air;
+      const { dt, time, look, level, left, right, top, bottom, rush, eye, waves, form, order, scan, steam: steam2, beam: beam2, wind, fall, sigh, fly } = air;
       const { x, y, vx, vy, z, life, phase, data } = this;
       const k = reach(dt, 0.4);
       const gather = look.gather * eye;
       this.spark *= Math.exp(-dt / 0.25);
-      if (order < 1e-3) this.nodes = void 0;
-      else if (!this.nodes || this.laid !== count) this.nodes = this.arrange(air, count);
-      const { nodes } = this;
+      if (order < 1e-3) {
+        if (this.laid) this.scatter(this.laid.nodes);
+        this.laid = void 0;
+      } else if (form && (this.laid?.form !== form || this.laid.count !== count)) this.arrange(form, air, count);
+      const { laid } = this;
+      const nodes = laid?.nodes ?? this.nowhere;
+      const pullTo = laid ? reach(dt, laid.form.tau) : 0;
+      const bob = -7 * look.breath * Math.sin(time * 1.45);
       const lit = (i) => i % 5 < 2 && i % 10 > 0;
       if (beam2 > 0 !== this.beamed) {
         for (let i = 0; i < count; i++) if (lit(i)) {
@@ -715,6 +823,8 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
           wantX += 46 * Math.sin(py * 0.011 + time * 1.2 + p) * steam2;
           wantY -= (90 + 150 * near) * steam2;
         }
+        wantX += wind * (0.5 + near) + ux * sigh * 26 * (0.4 + near);
+        wantY += fall * (0.5 + near) + 9 * look.breath * (0.5 + near) + uy * sigh * 26 * (0.4 + near);
         vx[i] += (wantX - vx[i]) * k;
         vy[i] += (wantY - vy[i]) * k;
         for (const wave of waves) {
@@ -726,80 +836,78 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
         }
         const flowX = vx[i] + px * rush * (0.5 + near);
         const flowY = vy[i] + py * rush * (0.5 + near);
-        const [nodeX, nodeY, wide, bright] = nodes ? [nodes[i * 4], nodes[i * 4 + 1], nodes[i * 4 + 2], nodes[i * 4 + 3]] : [0, 0, 0, 0];
-        const set2 = nodes ? smooth(order * 1.6 - Math.hypot(nodeX, nodeY) / 1e3 * 0.6) : 0;
-        const bar = set2 ? set2 * smooth((scan - nodeX) / (40 + wide * 2)) : 0;
+        const n = i * NODE;
+        const [nodeX, nodeY, wide, dx, dy] = [nodes[n], nodes[n + 1], nodes[n + 2], nodes[n + 3], nodes[n + 4]];
+        const placed = nodes[n + 9];
+        const set2 = laid && (placed || laid.form.alone) ? smooth(order * 1.6 - (placed ? nodes[n + 7] : 0.3) * 0.6) : 0;
+        const when = nodes[n + 8];
+        const bar = placed ? set2 * smooth((scan - when) / (40 + wide * 2)) : 0;
         x[i] = px + flowX * dt * (1 - set2);
         y[i] = py + flowY * dt * (1 - set2);
-        if (set2) {
-          const pull = reach(dt, 0.085) * set2;
-          x[i] += (nodeX - x[i]) * pull;
-          y[i] += (nodeY - y[i]) * pull;
+        if (set2 && placed) {
+          x[i] += (nodeX - x[i]) * pullTo * set2;
+          y[i] += (nodeY - y[i]) * pullTo * set2;
         }
         life[i] = Math.min(1, life[i] + dt / 1.1);
         const now = Math.hypot(x[i], y[i]);
         if (gather > 0.3 && now < 74) {
           this.spark = Math.min(1, this.spark + 0.16);
           this.born(i, air, true);
-        } else if (x[i] < left - EDGE2 || x[i] > right + EDGE2 || y[i] < top - EDGE2 || y[i] > bottom + EDGE2) this.born(i, air, false);
+        } else if (x[i] < left - EDGE2 || x[i] > right + EDGE2 || y[i] < top - EDGE2 || y[i] > bottom + EDGE2)
+          this.born(i, air, Math.hypot(vx[i], vy[i]) > 40);
         else if (rush < -0.2 && now < 60) this.born(i, air, true);
         const twinkle = 0.62 + 0.38 * Math.sin(time * (0.6 + p % 1.3) + p * 7);
         const close2 = near > 0.8;
         let light = (close2 ? 0.075 : 0.16 + near * 0.62) * twinkle * life[i];
         light *= 1 - eye * (1 - clamp(gather * 1.4)) * (1 - clamp((Math.hypot(x[i] * 0.62, y[i]) - 170) / 90));
+        light *= 0.45 + 0.55 * clamp(look.sky);
         if (beam2) {
           const cone = beamAt(y[i]);
           const inside = cone ? Math.max(0, 1 - (x[i] / cone) ** 2) : 0;
           light *= lit(i) ? beam2 * 5.4 * inside * clamp((330 - y[i]) / 190) : 1 - beam2;
         }
         const long = wide * bar;
-        if (set2) light = mix(light, bright * life[i] * (1 + long * 0.045) * (1 + 1.3 * Math.exp(-(((nodeX + long * 2 - scan) / 70) ** 2))), set2);
+        if (set2) light = mix(light, nodes[n + 5] * life[i] * (1 + long * 0.045) * (1 + 1.3 * Math.exp(-(((when + long * 2 - scan) / 70) ** 2))), set2);
         if (close2 && set2) light *= (2 * set2 - 1) ** 2 * (set2 > 0.5 ? 1 : 1 - set2);
         const gold = clamp(gather) * clamp((330 - now) / 220);
         light *= 1 + clamp(gather) * (close2 ? 0.6 : 0.9) + gold * 0.9 + Math.min(0.8, Math.abs(rush) * 0.25);
         const boy = close2 ? 13 + near * 9 : 1 + near * 2.1;
-        data.set([x[i] + long, y[i], flowX * (1 - set2) + long * 50, flowY * (1 - set2), mix(boy, 1.7, set2), light, bar > 0.02 ? -bar : gold], i * DUST_FLOATS);
+        data.set([x[i] + dx * long, y[i] + dy * long + (placed ? bob * set2 : 0), flowX * (1 - set2) + dx * long * 50, flowY * (1 - set2) + dy * long * 50, placed ? mix(boy, nodes[n + 6], set2) : boy, light, long > 1 ? -bar : gold], i * DUST_FLOATS);
       }
+      if (fly[0] > 0) {
+        const [show, fx, fy] = fly;
+        data.set([fx, fy, (fx - this.fx) / dt, (fy - this.fy) / dt, 6.4, show * (1.7 + 0.35 * Math.sin(time * 9)), 0], 0);
+      }
+      [this.fx, this.fy] = [fly[1], fly[2]];
     }
     /**
-     * Tozları kod satırlarına dağıtır: girintili, sözcükleri farklı boyda satırlar. Geniş ekranda gözün iki yanına, dar
-     * ekranda gözün üstündeki boşluğa; göz ve yazı hep açıkta kalır. Her toz kendi yüksekliğindeki satıra gider ki yolu
-     * kısa olsun; artan tozlar söner.
+     * Biçimin yerlerini tozlara dağıtır: biçime en yakın tozlar seçilir, sonra kendi yüksekliklerindeki yere giderler ki
+     * yolları kısa olsun.
      */
-    arrange({ left, right, top, bottom }, count) {
-      const { x, y, random } = this;
-      this.laid = count;
-      const [LINE, GAP2, ROOM] = [44, 15, 455];
-      const roomy = right - ROOM > 170;
-      const panels = roomy ? [[Math.max(left + 44, -1050), -ROOM], [ROOM, Math.min(right - 44, 1050)]] : [[left + 40, right - 40]];
-      const rows = [];
-      for (let at = top + 78, n = 0; at < (roomy ? bottom - 70 : -240); at += LINE, n++) {
-        const row2 = [];
-        for (const [i, [from2, to2]] of panels.entries()) {
-          if ((n + i * 3) % 7 === 6) continue;
-          let here = from2 + 30 * [0, 1, 2, 2, 1, 1][(n + i * 2) % 6];
-          for (const end = mix(from2, to2, 0.5 + 0.5 * random()); here < end; ) {
-            const wide = Math.min(9 + random() * random() * 46, (to2 - here) / 2);
-            if (wide < 7) break;
-            row2.push({ x: here, y: at, wide });
-            here += wide * 2 + GAP2;
-          }
-        }
-        rows.push(row2);
+    arrange(form, air, count) {
+      const { x, y } = this;
+      const places = form.places(air, count, this.random).sort((a, b) => a.y - b.y);
+      const n = places.length;
+      const [mx, my] = [places.reduce((s, p) => s + p.x, 0) / n, places.reduce((s, p) => s + p.y, 0) / n];
+      const far = (i) => Math.hypot(x[i] - mx, y[i] - my);
+      const used = Array.from({ length: count - 1 }, (_, i) => i + 1).sort((a, b) => far(a) - far(b)).slice(0, n).sort((a, b) => y[a] - y[b]);
+      const nodes = new Float32Array(this.most * NODE);
+      const BAND = 9;
+      for (let from2 = 0; from2 < used.length; from2 += BAND) {
+        const mine = places.slice(from2, from2 + BAND).sort((a, b) => a.x - b.x);
+        used.slice(from2, from2 + BAND).sort((a, b) => x[a] - x[b]).forEach((i, k) => {
+          const { x: x2, y: y2, long, turn, bright, size, late, when } = mine[k];
+          nodes.set([x2, y2, long, Math.cos(turn), Math.sin(turn), bright, size, late, when, 1], i * NODE);
+        });
       }
-      const words = rows.flat();
-      const kept = new Set(words.length > count ? words.filter((_, i) => Math.floor(i * count / words.length) !== Math.floor((i - 1) * count / words.length)) : words);
-      const nodes = new Float32Array(this.most * 4);
-      const byHeight = Array.from({ length: count }, (_, i) => i).sort((a, b) => y[a] - y[b]);
-      const spare = byHeight.filter((_, i) => i * kept.size % count >= kept.size);
-      const used = byHeight.filter((i) => !spare.includes(i));
-      let next = 0;
-      for (const row2 of rows) {
-        const mine = row2.filter((w) => kept.has(w));
-        used.slice(next, next += mine.length).sort((a, b) => x[a] - x[b]).forEach((i, n) => nodes.set([mine[n].x, mine[n].y, mine[n].wide, 0.34 + 0.42 * random() ** 2], i * 4));
+      this.laid = { form, count, nodes };
+    }
+    /** Bırakılan tozlar biçimin izini taşımasın diye her yana savrulur. */
+    scatter(nodes) {
+      for (let i = 0; i < this.most; i++) if (nodes[i * NODE + 9]) {
+        this.vx[i] += (this.random() - 0.5) * 260;
+        this.vy[i] += (this.random() - 0.5) * 260;
       }
-      for (const i of spare) nodes.set([x[i], y[i], 0, 0], i * 4);
-      return nodes;
     }
     born(i, air, anywhere) {
       const { random, x, y } = this;
@@ -821,7 +929,10 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
         } while (Math.hypot(x[i], y[i]) < 300);
         return;
       }
-      if (random() < 0.5) {
+      if (look.breath > 0.5) {
+        x[i] = left + random() * (right - left);
+        y[i] = top - EDGE2 * 0.8;
+      } else if (random() < 0.5) {
         x[i] = left - EDGE2 * 0.8;
         y[i] = top + random() * (bottom - top);
       } else {
@@ -829,6 +940,215 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
         y[i] = bottom + EDGE2 * 0.8;
       }
     }
+  };
+
+  // design/canli/feelings.ts
+  var TONES = {
+    manager: { size: 0.85, speed: 1 },
+    friend: { size: 1.12, speed: 1.05 },
+    serious: { size: 0.45, speed: 0.9 },
+    coach: { size: 1.1, speed: 1.28 }
+  };
+  var ACTS = {
+    /** Gözü güler: çömelip bir kez sıçrar, tozlar çevresinde bir tur atar. */
+    smile: {
+      time: 1.7,
+      keys: {
+        squash: [[0.1, -0.05], [0.26, 0.06, OUT], [0.44, -0.032], [0.62, 0]],
+        rise: [[0.1, 8], [0.28, -22, OUT], [0.46, 3], [0.64, 0]],
+        smile: [[0.12, 0.25], [0.3, 1.25, OUT], [1.1, 1.15], [1.7, 0]],
+        lid: [[0.12, 0.12], [0.3, 0.14], [1.1, 0.12], [1.6, 0]],
+        brow: [[0.3, 0.8, OUT], [1, 0.5], [1.6, 0]],
+        pupil: [[0.1, -0.06], [0.34, 0.17, OUT], [1.1, 0.13], [1.7, 0]],
+        glow: [[0.12, 0], [0.3, 1.3, OUT], [1.7, 0]],
+        orbit: [[0.12, 0], [0.32, 2.6], [1, 1.6], [1.7, 0]]
+      },
+      waves: [[0.2, { speed: 1050, wide: 180, power: 1.2, push: 260, line: 0.55 }]]
+    },
+    /** Bir kez sıçrar, gözünü sevinçle yumar, gülümseyerek açar. */
+    delight: {
+      time: 2,
+      keys: {
+        squash: [[0.1, -0.055], [0.26, 0.06, OUT], [0.46, -0.035], [0.66, 0]],
+        rise: [[0.1, 8], [0.28, -26, OUT], [0.48, 4], [0.68, 0]],
+        lid: [[0.1, 0.12], [0.24, 1, OUT], [0.86, 1], [1.1, -0.07, OUT], [2, 0]],
+        smile: [[0.1, 0.5], [0.26, 3, OUT], [0.84, 3], [1.08, 1], [1.5, 0.85], [2, 0]],
+        brow: [[0.28, 0.9, OUT], [0.9, 0.6], [2, 0]],
+        pupil: [[0.8, 0], [1.1, 0.16], [2, 0]],
+        glow: [[0.8, 0], [1.1, 1.3], [2, 0]],
+        line: [[0.12, 0], [0.28, 0.18, OUT], [1.4, 0]],
+        orbit: [[0.12, 0], [0.32, 2.4], [0.9, 1.6], [1.8, 0]],
+        sky: [[0.12, 0], [0.4, 0.3], [1.8, 0]]
+      },
+      waves: [[0.2, { speed: 1100, wide: 180, power: 1.2, push: 320, line: 0.65 }]]
+    },
+    /** Sevinçten kapanan göz: kapaklar yukarı kavislenir, iki kez zıplar, sonra ışıl ışıl açılır. */
+    beam: {
+      time: 2.1,
+      keys: {
+        squash: [[0.1, -0.065], [0.25, 0.075, OUT], [0.45, -0.05], [0.6, 0.05, OUT], [0.79, -0.035], [0.98, 0]],
+        rise: [[0.1, 10], [0.28, -34, OUT], [0.46, 5], [0.62, -20, OUT], [0.8, 3], [0.98, 0]],
+        roll: [[0.1, 0], [0.28, -0.055], [0.62, 0.055], [1, 0]],
+        lid: [[0.1, 0.12], [0.22, 1, OUT], [1.12, 1], [1.4, -0.09, OUT], [2.1, 0]],
+        smile: [[0.1, 0.5], [0.24, 3, OUT], [1.1, 3], [1.38, 0.8], [2.1, 0]],
+        brow: [[0.26, 1, OUT], [1.1, 0.7], [2.1, 0]],
+        pupil: [[1, 0], [1.4, 0.18], [2.1, 0]],
+        glow: [[1.05, 0], [1.4, 1.5], [2.1, 0]],
+        line: [[0.12, 0], [0.28, 0.22, OUT], [1.6, 0]],
+        orbit: [[0.12, 0], [0.32, 3], [1.1, 2], [2, 0]],
+        sky: [[0.12, 0], [0.4, 0.35], [1.9, 0]]
+      },
+      waves: [[0.2, { speed: 1150, wide: 180, power: 1.4, push: 420, line: 0.7 }], [0.55, { speed: 1e3, wide: 170, power: 0.8, push: 200, line: 0.4 }]]
+    },
+    /** Başını eğip yaklaşır, bir bakar; sonra gözünü kısıp bir daha, daha dikkatli bakar. */
+    curious: {
+      time: 2,
+      keys: {
+        see: [[0.06, 1], [1.4, 1], [1.75, 0]],
+        seeX: [[0.07, 66, OUT], [0.66, 66], [0.72, 34, OUT], [1.4, 34], [1.75, 0]],
+        seeY: [[0.07, -8, OUT], [0.66, -8], [0.71, 6, OUT], [1.4, 6], [1.75, 0]],
+        roll: [[0.32, 0.1], [0.64, 0.1], [0.95, -0.045], [1.4, -0.045], [1.9, 0]],
+        near: [[0.36, 0.055], [0.66, 0.055], [1, 0.1], [1.4, 0.1], [1.95, 0]],
+        brow: [[0.16, 1.25, OUT], [0.66, 1.1], [0.9, 0.35], [1.4, 0.35], [1.9, 0]],
+        lid: [[0.16, -0.08], [0.66, -0.08], [0.86, 0.17], [1.4, 0.17], [1.8, 0]],
+        pupil: [[0.3, 0.16], [0.66, 0.16], [0.9, -0.14], [1.4, -0.14], [1.9, 0]],
+        glow: [[0.3, 0.5], [1.4, 0.6], [1.9, 0]],
+        wind: [[0.3, 110], [0.7, 90], [1.4, 30], [1.9, 0]]
+      }
+    },
+    /** Yerinden sıçrar, gözbebeği küçülür; gördüğüne inanamayıp iki kez kırpar. */
+    surprised: {
+      time: 1.5,
+      keys: {
+        lid: [[0.06, -0.21, OUT], [0.42, -0.2], [1.2, 0]],
+        brow: [[0.07, 1.9, OUT], [0.5, 1.5], [1.4, 0]],
+        squash: [[0.07, 0.095, OUT], [0.2, -0.03], [0.34, 0]],
+        near: [[0.07, 0.075, OUT], [0.5, 0.035], [1.4, 0]],
+        rise: [[0.07, -16, OUT], [0.5, -7], [1.3, 0]],
+        pupil: [[0.07, -0.44, OUT], [0.34, -0.38], [0.85, 0.16], [1.5, 0]],
+        line: [[0.06, 0.4, OUT], [0.7, 0]],
+        glow: [[0.06, 1.2, OUT], [1.2, 0]],
+        sky: [[0.06, 0.5, OUT], [1.2, 0]],
+        flow: [[0.1, 1], [0.24, -0.95], [0.85, -0.95], [1.4, 0]]
+      },
+      waves: [[0.01, { speed: 1800, wide: 200, power: 1.3, push: 1300, fade: 0.42, line: 0.7 }]],
+      blinks: [[0.5, 0.8], [0.82, 0.8]]
+    },
+    /** Gözünü kaçırır, yanağı kızarır, bir ara kaçamak bakar, tatlı tatlı gülümser. */
+    shy: {
+      time: 2.4,
+      keys: {
+        shy: [[0.35, 1], [1.7, 1], [2.4, 0]],
+        see: [[0.08, 1], [1.85, 1], [2.2, 0]],
+        seeX: [[0.1, -36, OUT], [0.98, -36], [1.04, 3, OUT], [1.36, 3], [1.42, -31, OUT], [1.85, -31], [2.2, 0]],
+        seeY: [[0.1, 19, OUT], [0.98, 19], [1.04, -1, OUT], [1.36, -1], [1.42, 17, OUT], [1.85, 17], [2.2, 0]],
+        lid: [[0.25, 0.3], [0.98, 0.34], [1.08, 0.16], [1.36, 0.18], [1.5, 0.34], [2.3, 0]],
+        tilt: [[0.35, 0.95], [1.7, 0.95], [2.3, 0]],
+        smile: [[0.5, 0.35], [1, 0.4], [1.3, 0.75], [1.8, 0.6], [2.4, 0]],
+        brow: [[0.35, 0.3], [1.05, 0.7], [1.5, 0.3], [2.3, 0]],
+        roll: [[0.4, 0.055], [1.7, 0.055], [2.3, 0]],
+        near: [[0.35, -0.035], [1.7, -0.035], [2.4, 0]],
+        rise: [[0.35, 10], [1.7, 9], [2.4, 0]],
+        sky: [[0.4, -0.25], [1.6, -0.25], [2.4, 0]],
+        flow: [[0.4, -0.45], [1.6, -0.45], [2.4, 0]],
+        fall: [[0.4, 60], [1.5, 44], [2.3, 0]]
+      }
+    },
+    /** Doğrulup göğsünü gerer; tozlar arkasında tavus kuşu gibi açılır, üstünden bir parıltı geçer. Ağır, hoşnut bir kırpma. */
+    proud: {
+      time: 3.1,
+      form: FAN,
+      keys: {
+        rise: [[0.14, 5], [0.62, -15], [1.9, -14], [2.6, 0]],
+        near: [[0.14, -0.012], [0.62, 0.04], [1.9, 0.04], [2.6, 0]],
+        squash: [[0.14, -0.02], [0.6, 0.02], [1.9, 0.02], [2.5, 0]],
+        lid: [[0.5, 0.29], [1.9, 0.29], [2.6, 0]],
+        smile: [[0.55, 0.62], [1.95, 0.62], [2.6, 0]],
+        tilt: [[0.5, -0.3], [1.9, -0.3], [2.5, 0]],
+        brow: [[0.55, 0.65], [1.9, 0.6], [2.6, 0]],
+        order: [[0.1, 0], [0.75, 1], [1.8, 1], [3, 0]],
+        scan: [[0.62, -1e3], [1.4, 1e3, EVEN], [3.1, 1e3]],
+        glint: [[0.78, 0], [1.24, 1, EVEN], [1.25, 0]],
+        glow: [[0.6, 1], [1.9, 0.9], [2.6, 0]],
+        sky: [[0.7, 0.3], [1.8, 0.3], [2.6, 0]]
+      },
+      blinks: [[1.42, 1.9]]
+    },
+    /** Kullanıcıyı görür: kapağı titreyip açılır, göz onu bulur, gözbebeği büyür, ışıklar gözden dışarı yanar. */
+    greet: {
+      time: 2.4,
+      keys: {
+        lid: [[0.08, 0.1], [0.2, 0.36], [0.3, 0], [0.42, 0.32], [0.57, -0.14, OUT], [1.1, -0.04], [2.2, 0]],
+        brow: [[0.42, 0], [0.57, 1.15, OUT], [1.1, 0.45], [2.2, 0]],
+        pupil: [[0.44, -0.24], [0.66, -0.22], [1.1, 0.22], [1.8, 0.2], [2.4, 0]],
+        smile: [[0.75, 0], [1.15, 0.85], [1.8, 0.8], [2.4, 0]],
+        near: [[0.5, 0], [0.7, 0.06, OUT], [1.6, 0.045], [2.4, 0]],
+        rise: [[0.5, 3], [0.66, -17, OUT], [1, -4], [2, 0]],
+        squash: [[0.5, -0.035], [0.65, 0.055, OUT], [0.86, 0]],
+        glow: [[0.5, 0], [0.7, 1.5, OUT], [2.3, 0]],
+        sky: [[0.5, 0], [0.78, 0.55], [2.3, 0]],
+        gather: [[0.1, 1.5], [0.44, 1.5], [0.54, 0]]
+      },
+      waves: [[0.55, { speed: 1250, wide: 200, power: 1.8, push: 460, line: 0.9 }]],
+      // Kedinin sevgisi gibi: ağır bir kırpma
+      blinks: [[1.4, 1.7]]
+    }
+  };
+  var wink = (act, at) => ({
+    ...act,
+    blinks: [],
+    keys: {
+      ...act.keys,
+      lid: [...act.keys.lid.filter(([t]) => t < at), [at, 0], [at + 0.09, 1, OUT], [at + 0.26, 1], [at + 0.5, 0]],
+      smile: [...act.keys.smile.filter(([t]) => t < at), [at, 0.8], [at + 0.1, 2.7, OUT], [at + 0.26, 2.7], [at + 0.6, 0.5], [act.time, 0]],
+      roll: [...(act.keys.roll ?? []).filter(([t]) => t < at), [at, 0], [at + 0.12, 0.075, OUT], [at + 0.3, 0.075], [at + 0.7, 0]]
+    }
+  });
+  var WINKING = wink(ACTS.greet, 1.45);
+  function feeling(name, tone2) {
+    const { size, speed } = TONES[tone2];
+    if (name === "proud" && tone2 === "serious") return { act: { ...ACTS.proud, form: void 0 }, size, speed };
+    if (name === "joy") return tone2 === "serious" ? { act: ACTS.smile, size, speed } : { act: tone2 === "manager" ? ACTS.delight : ACTS.beam, size: 1, speed };
+    if (name === "greet") return tone2 === "friend" ? { act: WINKING, size: 1, speed: 1 } : { act: ACTS.greet, size: Math.max(0.6, Math.min(1, size)), speed };
+    return { act: ACTS[name], size, speed };
+  }
+  var DOZE = {
+    time: 3.6,
+    keys: {
+      lid: [[0.35, -0.62], [0.9, -0.5], [1.35, -0.2], [1.52, -0.62, OUT], [1.9, -0.5], [2.6, -0.16], [2.8, -0.24], [3.6, 0]],
+      rise: [[0.35, -10], [1.35, 3], [1.52, -15, OUT], [1.9, -10], [2.7, 3], [3.6, 0]],
+      roll: [[0.5, 0], [1.35, 0.035], [1.52, 0, OUT], [2.7, 0.03], [3.6, 0]],
+      line: [[0.4, 0.3], [1.6, 0.25], [3.4, 0]],
+      sky: [[0.4, 0.45], [1.6, 0.3], [3.6, 0]]
+    }
+  };
+  var DREAMS2 = DREAMING.map((form) => ({
+    time: 8,
+    slow: true,
+    form,
+    keys: {
+      order: [[0.1, 0], [2, 1], [6, 1], [7.6, 0]],
+      scan: [[1.7, -60, EVEN], [3.9, 1080], [8, 1080]],
+      smile: [[3.7, 0], [4.5, 1], [5.9, 0.9], [7, 0]],
+      rise: [[3.8, 0], [4.6, -7], [6, -5], [7.4, 0]],
+      brow: [[1.6, 0], [2.3, 0.35], [6, 0.3], [7.4, 0]]
+    }
+  }));
+  var FIREFLY = {
+    time: 6,
+    keys: {
+      fly: [[0.5, 1], [3.45, 1], [3.6, 1.3], [5.2, 1], [5.8, 0]],
+      flyX: [[0.01, -640], [1.1, -250], [1.9, 210], [2.6, 60], [3.3, 6], [3.62, 6], [4.2, 240, OUT], [5.8, 720]],
+      flyY: [[0.01, 90], [0.6, -30], [1.3, 130], [2, -80], [2.6, 20], [3.3, -160, OUT], [3.62, -157], [4.1, -215, OUT], [4.9, -60], [5.8, -260]],
+      see: [[0.3, 0], [0.7, 1], [5.1, 1], [5.7, 0]],
+      lid: [[1, 0], [2.5, -0.07], [3.1, -0.05], [3.5, 0.03], [3.6, 0.03], [3.7, 0], [3.95, -0.14], [4.6, 0.02], [5.8, 0]],
+      brow: [[1, 0.2], [2.6, 0.7], [3.4, 0.9], [3.62, 0.3], [3.95, 1.2], [5.8, 0]],
+      pupil: [[1.2, 0], [2.5, -0.12], [3.3, -0.3], [3.6, -0.3], [4, 0.14], [5.8, 0]],
+      roll: [[0.8, -0.018], [1.9, 0.03], [2.7, 0], [4.3, 0.035], [5.8, 0]],
+      squash: [[3.6, 0], [3.68, -0.05, IN], [3.86, 0.045, OUT], [4.05, 0]],
+      smile: [[4, 0], [4.5, 0.75], [5.2, 0.6], [5.9, 0]]
+    },
+    blinks: [[3.6, 1]]
   };
 
   // design/canli/life.ts
@@ -904,9 +1224,13 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
       this.jump.at = this.jump.time;
       this.hold = 1.6;
     }
-    /** Bir hareket sürerken araya kendiliğinden kırpma girmez; başlamış kırpma tamamlanır. */
+    /** Bir hareket sürerken araya kendiliğinden kırpma girmez; başlamış kırpma kapanmadan geri açılır. */
     steady(seconds) {
       this.steadyUntil = this.clock + seconds;
+      if (this.blinkAt < 0 || this.blinkAt >= BLINK.hold) return;
+      const open2 = 1 - this.closed();
+      this.blinkAt = BLINK.hold + (BLINK.open - BLINK.hold) * (0.5 - Math.sin(Math.asin(1 - 2 * open2) / 3)) ** 1.25;
+      this.slow = 0.8;
     }
     /** Bir sonraki kırpma en erken `seconds` sonra */
     hush(seconds) {
@@ -955,9 +1279,9 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
       return this.closed();
     }
     closed() {
-      const { shut, hold, open: open2 } = BLINK;
+      const { shut: shut2, hold, open: open2 } = BLINK;
       const t = this.blinkAt;
-      return this.depth * (t < shut ? smooth(t / shut) : t < hold ? 1 : 1 - smooth(Math.pow((t - hold) / (open2 - hold), 0.8)));
+      return this.depth * (t < shut2 ? smooth(t / shut2) : t < hold ? 1 : 1 - smooth(Math.pow((t - hold) / (open2 - hold), 0.8)));
     }
     gaze(dt, look) {
       const { target, jump, small, random } = this;
@@ -993,7 +1317,7 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     leap(x, y) {
       const far = Math.hypot(x - this.x, y - this.y);
       this.jump = { fromX: this.x, fromY: this.y, toX: clamp(x, -GAZE.x, GAZE.x), toY: clamp(y, -GAZE.y, GAZE.y), at: 0, time: 0.05 + far * 11e-4 };
-      if (far > 40 && this.random() < 0.4) this.blink(0.9);
+      if (far > 40 && this.clock > this.steadyUntil && this.random() < 0.4) this.blink(0.9);
     }
   };
 
@@ -1004,15 +1328,22 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
   var BALL_STRIP = ROWS * 2;
   var [LEFT, RIGHT] = [EYE.shapes.upper[0][0], EYE.shapes.upper[0][12]];
   var across = (x) => clamp((x - LEFT) / (RIGHT - LEFT));
-  var lift = (x) => 56 * Math.sin(Math.PI * across(x)) ** 1.15;
   var lean = (x) => Math.sin(Math.PI * across(x)) * (across(x) - 0.38) * 66;
   var row = new Float32Array(ROWS * 4);
+  var shut = thread();
+  edges(EYE.shapes.upper, 1, row);
+  between(row, 0, shut);
+  var arch = (x) => mix(EYE.shapes.upper[0][1], EYE.shapes.upper[0][13], across(x)) - 74 * (1 - (2 * across(x) - 1) ** 2);
+  function lift(x, smile) {
+    const cheek = 56 * Math.sin(Math.PI * across(x)) ** 1.15;
+    return smile <= 1 ? cheek * smile : mix(cheek, (heightAt(shut, x) ?? arch(x)) - arch(x), (smile - 1) / 2);
+  }
   function pose({ lid, tilt, smile, brow }, out) {
     for (const name of LINES) {
       edges(EYE.shapes[name], lid, row);
       for (let i = 0; i < ROWS * 2; i++) {
         const x = row[i * 2];
-        const down = name === "lower" ? -smile * lift(x) : name === "upper" ? tilt * lean(x) * (1 - clamp(lid)) - smile * lift(x) * clamp(lid) : tilt * (across(x) - 0.4) * 46 - brow * 20 * (1 - 0.4 * Math.abs(across(x) - 0.45));
+        const down = name === "lower" ? -lift(x, smile) : name === "upper" ? tilt * lean(x) * (1 - clamp(lid)) - lift(x, smile) * clamp(lid) : tilt * (across(x) - 0.4) * 46 - brow * 20 * (1 - 0.4 * Math.abs(across(x) - 0.45));
         row[i * 2 + 1] += down;
       }
       between(row, EYE.outline, out[name]);
@@ -1022,9 +1353,9 @@ body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;op
     edges(EYE.shapes.ball, lid, row);
     for (let i = 0; i < ROWS; i++) {
       const [ax, bx] = [row[i * 4], row[i * 4 + 2]];
-      let by = row[i * 4 + 3] - smile * lift(bx);
+      let by = row[i * 4 + 3] - lift(bx, smile);
       if (born) by = Math.max(by, by + (heightAt(born.lower, bx) ?? 0) - (heightAt(born.rest, bx) ?? heightAt(born.lower, bx) ?? 0));
-      let ay = Math.min(by, row[i * 4 + 1] + tilt * lean(ax) * (1 - clamp(lid)) - smile * lift(ax) * clamp(lid));
+      let ay = Math.min(by, row[i * 4 + 1] + tilt * lean(ax) * (1 - clamp(lid)) - lift(ax, smile) * clamp(lid));
       if (born) ay = Math.min(by, Math.max(ay, heightAt(born.upper, ax) ?? by));
       const gap = Math.hypot(bx - ax, by - ay);
       out.set([ax, ay, 0, gap, bx, by, 1, gap], i * 2 * BALL_FLOATS);
@@ -1192,8 +1523,8 @@ void main() {
   c += vec3(0.0118, 0.0083, 0.0176) * texelFetch(uNoise, ivec2(gl_FragCoord.xy) & 255, 0).a;
   o = vec4(c, 1.0);
 }`;
-  var PLACE = `uniform vec2 uRes, uCenter, uRoll; uniform float uScale;
-vec4 place(vec2 p) { vec2 q = (uCenter + vec2(p.x * uRoll.x - p.y * uRoll.y, p.x * uRoll.y + p.y * uRoll.x) * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
+  var PLACE = `uniform vec2 uRes, uCenter, uRoll, uSquash; uniform float uScale;
+vec4 place(vec2 p) { p *= uSquash; vec2 q = (uCenter + vec2(p.x * uRoll.x - p.y * uRoll.y, p.x * uRoll.y + p.y * uRoll.x) * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
   var { iris: IRIS2, pupil: PUPIL, shade: SHADE } = EYE;
   var HOLE = PUPIL.r - PUPIL.soft / 2;
   var EYE_GLSL = `
@@ -1564,6 +1895,7 @@ void main() {
       way: WAY.across,
       edge: 1.7,
       text: 0.4,
+      form: CODE,
       keys: {
         // Göz satırı süzmez, okur gibi üç kez sıçrar; iris her sıçrayışta dişli gibi bir adım döner.
         see: [[0.08, 1], [1.06, 1], [1.28, 0]],
@@ -1753,7 +2085,7 @@ void main() {
   var unit = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
 
   // design/canli/velmor.ts
-  var GAP = { full: 1e3 / 60, calm: 1e3 / 30, quiet: 1e3 / 20, light: 1e3 / 12 };
+  var GAP = { full: 1e3 / 60, calm: 1e3 / 30, quiet: 1e3 / 20, light: 1e3 / 12, asleep: 1e3 / 8 };
   var QUIET_AFTER = 12;
   var DIVE = { in: 1.05, out: 0.95 };
   var WIDE = 1.12;
@@ -1795,6 +2127,8 @@ void main() {
     options;
     /** 0-1; her karede okunur. */
     level = 0;
+    /** Kişilik: duyguların büyüklüğü ve hızı ona göredir. */
+    tone = "manager";
     /** Açılışın anları; yazılar ve sesler buna bağlanabilir. */
     onmoment;
     to = "waiting";
@@ -1841,6 +2175,8 @@ void main() {
     deep = 1;
     /** Bekleme hâlinde geçen süre (sn) */
     idle = 0;
+    /** Kendiliğinden gelen küçük anlara kalan süre: uyanıkken ateşböceği, uyurken düş */
+    nextWhim = 45;
     lids = lids();
     drawn = { upper: thread(), lower: thread(), crease: thread() };
     trail = thread();
@@ -1869,7 +2205,29 @@ void main() {
     set mood(mood) {
       if (mood === this.to) return;
       this.to = mood;
-      if (mood === "error" && !this.calm) this.life.flinch();
+      if (!this.calm) {
+        if (mood === "error") this.life.flinch();
+        if (mood === "asleep") this.act(DOZE);
+        this.nextWhim = mood === "asleep" ? 10 : 45;
+      }
+      this.wake();
+    }
+    /** Bir anlık duygu; hangi hâlde olursa olsun üstüne biner, sonra kendiliğinden geçer. `side`: -1 sola bakarak */
+    feel(name, side = 1) {
+      if (this.calm || this.sign || this.dive.at || this.dive.way) return;
+      const { act, size, speed } = feeling(name, this.tone);
+      this.act(act, size, speed, side);
+      this.idle = 0;
+      this.wake();
+    }
+    /** Kendiliğinden gelen küçük an: uyurken bir düş, uyanıkken gözün izlediği ateşböceği. Deneme sayfası elle çağırır. */
+    whim() {
+      if (this.calm || this.acts.busy) return;
+      const { random } = this;
+      const asleep = this.to === "asleep";
+      if (asleep) this.act(DREAMS2[Math.floor(random() * DREAMS2.length)]);
+      else this.act(FIREFLY, 1, 1, random() < 0.5 ? -1 : 1);
+      this.nextWhim = asleep ? 22 + random() * 25 : 110 + random() * 130;
       this.wake();
     }
     /** Açık modun ışığı, göz hâli ve geçişinin biçimi (`shifts.ts`); `null` modsuz. */
@@ -1882,8 +2240,8 @@ void main() {
       this.idle = 0;
       this.wake();
     }
-    act(act, size = 1, speed = 1) {
-      this.acts.play(act, size, speed);
+    act(act, size = 1, speed = 1, side = 1) {
+      this.acts.play(act, size, speed, side);
       this.life.steady(act.time / speed + 0.5);
     }
     /** Son istenen modun yazısı bu kadar saniye sonra gelmeli; az harekette hemen. */
@@ -2057,8 +2415,10 @@ void main() {
     get tempo() {
       if (this.rhythm === "light") return "light";
       const { to: to2, life, tint, acts, dive, sign, waves } = this;
-      const still = to2 === "waiting" || to2 === "off" || to2 === "lost";
+      const still = to2 === "waiting" || to2 === "off" || to2 === "lost" || to2 === "asleep";
+      if (acts.slow && still) return "calm";
       if (!still || this.hot || life.moving || tint.busy || acts.busy || dive.way || sign && !this.asleep || waves.some((w) => w.at < 1.6)) return "full";
+      if (to2 === "asleep") return this.now.lid === 1 ? "asleep" : "full";
       return this.idle > QUIET_AFTER ? "quiet" : this.idle > 0 ? "calm" : "full";
     }
     /** Yarım saniyenin ortalamasına bakar: yetişemiyorsa çizimi küçültür, rahatsa geri büyütür. */
@@ -2105,6 +2465,7 @@ void main() {
         life.step(dt, look, this.voice);
         this.turn(dt);
         this.sing(dt);
+        if ((this.idle || this.to === "asleep") && this.rhythm === "full" && (this.nextWhim -= dt) < 0 && this.options.auto !== false) this.whim();
         this.flash(dt);
         for (const wave of this.waves) wave.at += dt;
         this.steaming = acts.value("steam") > 1e-3 ? this.steaming + dt : 0;
@@ -2206,12 +2567,15 @@ void main() {
       this.deep = deep;
       const visible = at < 1;
       const near = 1 - smooth(at * 1.8);
-      const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2;
+      const breath = calm ? 0 : now.breath * Math.sin(clock * 1.45);
+      const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2 * (1 - now.breath) - 6 * breath;
+      const squash = acts.value("squash") + 0.012 * breath;
       const home = mix(eye.y + (float + now.rise) * unit2, h / 2 - MARK.middle * MARK.scale * unit2, s.mark);
-      const swell = (1 + now.near) * (1 + (calm ? 0 : 6e-3 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice2 * now.voice);
+      const swell = (1 + now.near) * (1 + (calm ? 0 : 6e-3 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice2 * now.voice + 0.01 * breath);
       const place = {
         uRes: [w * dense, h * dense],
-        uCenter: [eye.x * dense, mix(home, h / 2, smooth(go)) * dense],
+        uCenter: [(eye.x + acts.value("sway") * unit2) * dense, mix(home, h / 2, smooth(go)) * dense],
+        uSquash: [1 - 0.6 * squash, 1 + squash],
         uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
         uScale: unit2 * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark)
       };
@@ -2227,11 +2591,30 @@ void main() {
       const reveal = s.reveal * (1 - acts.value("dark"));
       const count = QUALITY[this.quality].dust;
       const edges2 = this.bounds();
-      const scan = shift.way === WAY.across && turn < 1 ? mix(edges2.left, edges2.right, turn * 1.28 - 0.14) : Infinity;
-      if (dt) this.dust.step({ dt, time: clock, look: now, level: voice2, ...edges2, rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0, order: acts.value("order"), steam: acts.value("steam"), beam: acts.value("beam"), scan }, count);
+      const scan = shift.way !== WAY.across || acts.form !== shift.form ? acts.value("scan") : turn < 1 ? mix(edges2.left, edges2.right, turn * 1.28 - 0.14) : Infinity;
+      if (dt)
+        this.dust.step({
+          dt,
+          time: clock,
+          look: now,
+          level: voice2,
+          ...edges2,
+          rush,
+          waves,
+          eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0,
+          form: acts.form,
+          order: acts.value("order"),
+          scan,
+          steam: acts.value("steam"),
+          beam: acts.value("beam"),
+          wind: acts.value("wind"),
+          fall: acts.value("fall"),
+          sigh: now.breath * Math.cos(clock * 1.45),
+          fly: [acts.value("fly") * near, acts.value("flyX"), acts.value("flyY")]
+        }, count);
       scene.sky({
         uTime: this.skyClock,
-        uGain: now.sky * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
+        uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
         uReveal: reveal * 1.6,
         uPulse: now.gather * (0.25 + 0.5 * voice2),
         uPulseAt: this.pulse * 0.5,
@@ -2268,8 +2651,9 @@ void main() {
     drawEye(s, place, echo, at) {
       const { scene, pose: now, life, acts, voice: voice2, sign } = this;
       const look = 1 - smooth(at * 2.5);
-      const see = acts.value("see");
-      const [x, y] = [mix(life.x, acts.value("seeX"), see), mix(life.y, acts.value("seeY"), see)];
+      const [see, fx, fy] = [acts.value("see"), acts.value("flyX"), acts.value("flyY")];
+      const [seeX, seeY] = acts.value("fly") ? [GAZE.x * fx / Math.hypot(fx, 330), GAZE.y * fy / Math.hypot(fy, 150)] : [acts.value("seeX"), acts.value("seeY")];
+      const [x, y] = [mix(life.x, seeX, see), mix(life.y, seeY, see)];
       const lid = life.lid * look;
       this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
       const { ring, spark } = s;
@@ -2296,13 +2680,14 @@ void main() {
           uWindow: smooth((at - 0.12) / 0.5),
           uOpen: open2
         });
+      const shine = acts.value("glint");
       const line = {
-        uLine: now.line,
+        uLine: now.line + 0.07 * now.breath * Math.sin(this.clock * 1.45),
         uBlush: now.shy,
         uFlash: s.flash,
         uPulse: now.gather * (0.5 + voice2),
         uPulseAt: this.pulse,
-        uGlintAt: s.glint,
+        uGlintAt: shine > 0 ? mix(-400, 440, shine) : s.glint,
         uFront: sign ? 1 : 0,
         uGhost: [0, 0, 0, 0],
         ...echo
@@ -2325,15 +2710,15 @@ void main() {
     drawBehind(place, near) {
       const { scene, waves, steaming, trail, acts } = this;
       const scale = place.uScale;
-      const ghost = (show, thin) => ({ uDraw: 9, uShape: [0, 1, 0, show], uGhost: [...this.pale(0.4), thin], uPulseAt: 0 });
+      const ghost = (show, thin2) => ({ uDraw: 9, uShape: [0, 1, 0, show], uGhost: [...this.pale(0.4), thin2], uPulseAt: 0 });
       for (const { at, from: from2, speed, fade, line } of waves) {
         const far = from2 + at * speed;
         if (!line || far < 4 || at > 1.2) continue;
         const k = 1 + far / HALF;
         const show = line * near * smooth(far / 90) * (speed > 0 ? Math.exp(-at / (fade * 0.45)) : smooth(at / 0.16));
         if (show < 0.01) continue;
-        const thin = 2.1 * scene.unit * scene.dense / (scale * k);
-        for (const side of [0, 1]) scene.thread(ECHO_AT + side, { ...place, uScale: scale * k }, ghost(show, thin));
+        const thin2 = 2.1 * scene.unit * scene.dense / (scale * k);
+        for (const side of [0, 1]) scene.thread(ECHO_AT + side, { ...place, uScale: scale * k }, ghost(show, thin2));
       }
       if (!steaming) return;
       STEAM.forEach((_, i) => {
@@ -2397,8 +2782,18 @@ void main() {
     hearing: ["Dinleme", "Yarın ne işim var?", "Dinliyorum"],
     thinking: ["Düşünme", "Takviminize bakıyorum.", "Bir an"],
     speaking: ["Konuşma", "Yarın iki işiniz var efendim. İlki dokuzda, o yüzden bu gece erken yatın.", "“Velmor” deyip araya girebilirsiniz"],
-    error: ["Hata", "Takvime ulaşamadım. İnternetinizi kontrol eder misiniz?", "Bağlantı gelince yeniden denerim"]
+    error: ["Hata", "Takvime ulaşamadım. İnternetinizi kontrol eder misiniz?", "Bağlantı gelince yeniden denerim"],
+    asleep: ["Uyku", "Siz gelene kadar gözlerimi dinlendiriyorum.", "Seslenince uyanırım"]
   };
+  var FEEL = {
+    joy: ["Sevinme", "Kazandınız efendim! Ben zaten biliyordum."],
+    curious: ["Merak", "Elinizdeki ne, efendim?"],
+    surprised: ["Şaşırma", "Saat üç mü olmuş?"],
+    shy: ["Mahcupluk", "Yanlış dosyayı açmışım. Görmemiş olun."],
+    proud: ["Gurur", "Masaüstünüz toplandı. Bir simge bile kaçamadı."],
+    greet: ["Tanıma", "Hoş geldiniz efendim. Yeriniz hâlâ sıcak."]
+  };
+  var TONES2 = { manager: "Menajer", friend: "Dost", serious: "Ciddi", coach: "Koç" };
   var MODES = {
     Oyun: { title: "Oyun modu", line: "Discord ve Steam hazır. Kazanmak size kalmış, efendim.", since: "25 dakikadır açık", light: [226, 44, 236], power: 0.95, lid: 0, pupil: 1.14, style: "burst" },
     Film: { title: "Film modu", line: "Ekranı kıstım. Sonunu biliyorum ama söylemem.", since: "1 saat 10 dakikadır açık", light: [255, 138, 38], power: 0.6, lid: 0.42, pupil: 1, style: "dim" },
@@ -2454,8 +2849,8 @@ void main() {
     line.style.setProperty("--en", `${30 + (i * 37 + window_.childElementCount * 11) % 55}%`);
     window_.append(line);
   }
-  function say(mood) {
-    const [name, text, small] = SAY[mood];
+  var say = (mood) => tell(...SAY[mood], mood === "speaking" ? "230ms" : "28ms");
+  function tell(name, text, small = SAY.waiting[2], gap = "28ms") {
     $("#hal").textContent = name;
     $("#soz p").replaceChildren(...text.split(" ").flatMap((word, i) => {
       const el = document.createElement("span");
@@ -2463,7 +2858,7 @@ void main() {
       el.style.setProperty("--i", String(i));
       return [el, " "];
     }));
-    $("#soz").style.setProperty("--ara", mood === "speaking" ? "230ms" : "28ms");
+    $("#soz").style.setProperty("--ara", gap);
     $("#soz small").textContent = small;
   }
   function set(mood) {
@@ -2472,6 +2867,15 @@ void main() {
     say(mood);
     hear();
     pressed("mood", mood);
+  }
+  function feel(name, side = 1) {
+    if (velmor.mood !== "waiting") set("waiting");
+    velmor.feel(name, side);
+    tell(...FEEL[name]);
+  }
+  function tone(name) {
+    velmor.tone = name;
+    pressed("tone", name);
   }
   async function open(score = "full") {
     velmor.mood = "waiting";
@@ -2536,6 +2940,10 @@ void main() {
   button("Mod yok", () => mode(null), { mode: "" });
   for (const name of Object.keys(MODES)) button(name, () => mode(name), { mode: name });
   button("Kenar ışığı", () => desk(!edge.lit));
+  for (const name of Object.keys(FEEL)) button(FEEL[name][0], () => feel(name));
+  button("Küçük an", () => velmor.whim());
+  for (const name of Object.keys(TONES2)) button(TONES2[name], () => tone(name), { tone: name });
+  tone("manager");
   if (film) {
     let clock = 0;
     const title = (text) => $("#hal").textContent = text;
@@ -2577,6 +2985,27 @@ void main() {
           [10.6, () => (mode("Yemek"), title("Yemek: keyifle kapanan göz ve buhar"))],
           [13.8, () => (mode("Kitap"), title("Sizin modlarınız: göz biçiminde bir yankı"))],
           [16.4, () => (mode(null), title("Mod bitti: renk göze toplanır"))]
+        ]
+      },
+      duygu: {
+        length: 25.5,
+        plan: [
+          [0, () => (set("waiting"), tone(query.get("kisilik") ?? "manager"))],
+          [0.5, () => feel("joy")],
+          [2.9, () => feel("curious")],
+          [5.2, () => feel("surprised")],
+          [7.1, () => feel("shy")],
+          [9.9, () => feel("proud")],
+          [13.2, () => (set("asleep"), title("Kimse yokken uyuyakalır, düş görür"))],
+          [16.9, () => velmor.whim()],
+          [22.9, () => (feel("greet"), title("Kullanıcı gelince tanır"))]
+        ]
+      },
+      bocek: {
+        length: 7,
+        plan: [
+          [0, () => (set("waiting"), title("Boş beklerken arada bir: gözüne takılan ateşböceği"))],
+          [0.4, () => velmor.whim()]
         ]
       },
       imza: {
@@ -2623,7 +3052,7 @@ void main() {
       if (e.key === "h" || e.key === "H") body.toggle("sade");
       if (e.key === "Escape" && document.body.dataset.yer === "oda") void leave();
     });
-    Object.assign(window, { velmor, edge, deneme: { mode, desk, ready: performance.now() - began, set, open, close, enter, leave } });
+    Object.assign(window, { velmor, edge, deneme: { mode, desk, feel, tone, ready: performance.now() - began, set, open, close, enter, leave } });
   }
 })();
 </script>

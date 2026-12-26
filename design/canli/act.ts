@@ -1,3 +1,4 @@
+import type { Form } from "./forms";
 import { clamp, mix, smooth, type Look } from "./look";
 
 /** Yüzün kolları dışında bir hareketin oynatabildikleri */
@@ -8,13 +9,30 @@ export interface Extra {
   seeY: number;
   /** Işıkların dıştan göze doğru kararması */
   dark: number;
-  /** Tozların satır satır dizilmesi (`dust.ts`, `arrange`) */
+  /** Tozların bir biçime dizilmesi (`Act.form`, 0-1) ve biçimin çizildiği yer (`Place.when`) */
   order: number;
+  scan: number;
   /** Buharın yükselmesi: iplikler ve tozlar */
   steam: number;
   /** Gözbebeğinden başlığa düşen projektör ışığı */
   beam: number;
+  /** Bütün gözün yana kayması (birim) ve esnemesi: artı uzar, eksi çömelir */
+  sway: number;
+  squash: number;
+  /** Çizgilerin üstünden geçen parıltı: 0-1 arası soldan sağa */
+  glint: number;
+  /** Tozları sürükleyen esinti (birim/sn): sağa ve aşağı */
+  wind: number;
+  fall: number;
+  /** Gözün izlediği ateşböceği: parlaklığı (0-1) ve yeri */
+  fly: number;
+  flyX: number;
+  flyY: number;
 }
+/** Yana bakan hareketlerde aynalanan kollar */
+const SIDED: readonly Lever[] = ["seeX", "roll", "sway", "wind", "flyX"];
+/** Yer ya da pay bildirenler; hareketin büyüklüğü bunları değiştirmez. */
+const FIXED: readonly Lever[] = ["see", "glint", "order", "scan", "fly", "flyX", "flyY"];
 export type Lever = keyof Look | keyof Extra;
 
 type Curve = (u: number) => number;
@@ -48,6 +66,10 @@ export interface Act {
   waves?: readonly (readonly [at: number, wave: Wave])[];
   /** Kırpma: saniyesi ve ağırlığı (1 olağan) */
   blinks?: readonly (readonly [at: number, slow: number])[];
+  /** Tozların dizildiği biçim; ne kadar dizildiğini `order` söyler. */
+  form?: Form;
+  /** Saniyede 30 kare yeter: ağır ve yumuşak hareketler */
+  slow?: boolean;
 }
 
 function valueAt(keys: readonly Key[], t: number): number {
@@ -69,17 +91,25 @@ export class Player {
   private at = 0;
   private size = 1;
   private speed = 1;
+  private side = 1;
   private left: Partial<Record<Lever, number>> = {};
   private since = 9;
 
   get busy(): boolean {
     return !!this.act || this.since < LET_GO * 5;
   }
-  /** `size`: hareketin büyüklüğü, `speed`: hızı; kişiliğe göre değişir. */
-  play(act: Act, size = 1, speed = 1): void {
+  /** Yalnızca ağır bir hareket sürüyor. */
+  get slow(): boolean {
+    return !!this.act?.slow && this.since > LET_GO * 5;
+  }
+  get form(): Form | undefined {
+    return this.act?.form;
+  }
+  /** `size`: hareketin büyüklüğü, `speed`: hızı; kişiliğe göre değişir. `side`: -1 sola aynalar. */
+  play(act: Act, size = 1, speed = 1, side = 1): void {
     this.left = { ...this.now };
     this.since = 0;
-    Object.assign(this, { act, size, speed, at: 0 });
+    Object.assign(this, { act, size, speed, side, at: 0 });
   }
   stop(): void {
     this.act = undefined;
@@ -100,7 +130,10 @@ export class Player {
     if (!act) return;
     const before = this.at;
     this.at += dt * this.speed;
-    for (const k in act.keys) now[k as Lever] = (now[k as Lever] ?? 0) + valueAt(act.keys[k as Lever]!, this.at) * this.size;
+    for (const key in act.keys) {
+      const k = key as Lever;
+      now[k] = (now[k] ?? 0) + valueAt(act.keys[k]!, this.at) * (FIXED.includes(k) ? 1 : this.size) * (SIDED.includes(k) ? this.side : 1);
+    }
     const due = (at: number) => at >= before && at < this.at;
     for (const [at, w] of act.waves ?? []) if (due(at)) wave({ ...w, power: w.power * this.size, push: w.push * this.size, line: (w.line ?? 0) * this.size });
     for (const [at, slow] of act.blinks ?? []) if (due(at)) blink(slow / this.speed);

@@ -1,4 +1,5 @@
 import { OUT, OVER, type Act } from "./act";
+import { CODE } from "./forms";
 
 /** Rengin yayılışı: gözden dışarı, dıştan göze, soldan sağa, alttan yukarı (`shaders.ts`, `BACK`) */
 export const WAY = { out: 0, back: 1, across: 2, up: 3 } as const;
@@ -70,7 +71,7 @@ export const SHIFTS = {
     },
   },
   grid: {
-    time: 2, light: [0.2, 1.02], eye: [0.08, 0.34], way: WAY.across, edge: 1.7, text: 0.4,
+    time: 2, light: [0.2, 1.02], eye: [0.08, 0.34], way: WAY.across, edge: 1.7, text: 0.4, form: CODE,
     keys: {
       // Göz satırı süzmez, okur gibi üç kez sıçrar; iris her sıçrayışta dişli gibi bir adım döner.
       see: [[0.08, 1], [1.06, 1], [1.28, 0]],

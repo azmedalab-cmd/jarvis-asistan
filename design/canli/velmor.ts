@@ -1,8 +1,9 @@
 import { Player, type Act, type Lever, type Wave } from "./act";
 import { Dust } from "./dust";
+import { DOZE, DREAMS, feeling, FIREFLY, type Feeling, type Tone } from "./feelings";
 import { beam, beamPaint, STEAM, steam } from "./forms";
 import type { Values } from "./gl";
-import { Life } from "./life";
+import { GAZE, Life } from "./life";
 import { ball, LINES, lids, PAINT, pose, type Face, type Line } from "./lids";
 import { clamp, ease, LOOKS, mix, reach, smooth, type Look, type Mood } from "./look";
 import { HOOP_GAP, HOOP_THREAD, MARK, MARK_PAINT, VEE_THREAD } from "./mark";
@@ -13,6 +14,7 @@ import { AWAKE, moments, SCORES, sparkAt, stage, type Moment, type ScoreName, ty
 import { bend, ROWS, strip, thread, type Paint } from "./thread";
 import { PLAIN, Tint, unit as rgb, type Theme } from "./tint";
 
+export type { Feeling, Tone } from "./feelings";
 export type { Mood } from "./look";
 export type { Moment } from "./sign";
 export { PLAIN, type Theme } from "./tint";
@@ -30,7 +32,7 @@ export interface VelmorOptions {
  * Kareler arası süre (ms). Ses, düşünme, kırpma ve geçişler saniyede 60 kare ister; beklerken ağır akan ışıkta 30, bir
  * süre sonra 20 kare yeter ve göze aynı görünür. Yük, çizilen kareyle aynı oranda iner.
  */
-const GAP = { full: 1000 / 60, calm: 1000 / 30, quiet: 1000 / 20, light: 1000 / 12 };
+const GAP = { full: 1000 / 60, calm: 1000 / 30, quiet: 1000 / 20, light: 1000 / 12, asleep: 1000 / 8 };
 const QUIET_AFTER = 12;
 const DIVE = { in: 1.05, out: 0.95 };
 /** Gözbebeğinin dalarkenki büyüklüğü */
@@ -55,6 +57,7 @@ const HURRY = 7;
  *     velmor.mood = "hearing";                  // hâl; geçiş kendiliğinden yumuşaktır
  *     velmor.theme = { light: [r, g, b], power: 0.6, lid: 0.4, pupil: 1.1 };   // açık mod; null: modsuz
  *     velmor.level = 0.6;                       // ses gücü 0-1 (Velmor'un ya da kullanıcının sesi)
+ *     velmor.tone = "friend"; velmor.feel("joy");  // kişilik ve bir anlık duygu
  *     velmor.look(0.3, -0.1);                   // bakılacak yer, -1..1; `lookAt` tuvaldeki piksel; `lookAway` bırakır
  *     await velmor.enter();                     // gözün içinden geçer, bitince öbür ekran gösterilir
  *     await velmor.leave();                     // geri döner
@@ -73,6 +76,8 @@ export function createVelmor(canvas: HTMLCanvasElement, options: VelmorOptions =
 export class Velmor {
   /** 0-1; her karede okunur. */
   level = 0;
+  /** Kişilik: duyguların büyüklüğü ve hızı ona göredir. */
+  tone: Tone = "manager";
   /** Açılışın anları; yazılar ve sesler buna bağlanabilir. */
   onmoment?: ((moment: Moment) => void) | undefined;
 
@@ -122,6 +127,8 @@ export class Velmor {
   private deep = 1;
   /** Bekleme hâlinde geçen süre (sn) */
   private idle = 0;
+  /** Kendiliğinden gelen küçük anlara kalan süre: uyanıkken ateşböceği, uyurken düş */
+  private nextWhim = 45;
 
   private lids = lids();
   private drawn = { upper: thread(), lower: thread(), crease: thread() } satisfies Record<Line, unknown>;
@@ -175,7 +182,29 @@ export class Velmor {
   set mood(mood: Mood) {
     if (mood === this.to) return;
     this.to = mood;
-    if (mood === "error" && !this.calm) this.life.flinch();
+    if (!this.calm) {
+      if (mood === "error") this.life.flinch();
+      if (mood === "asleep") this.act(DOZE);
+      this.nextWhim = mood === "asleep" ? 10 : 45;
+    }
+    this.wake();
+  }
+  /** Bir anlık duygu; hangi hâlde olursa olsun üstüne biner, sonra kendiliğinden geçer. `side`: -1 sola bakarak */
+  feel(name: Feeling, side: 1 | -1 = 1): void {
+    if (this.calm || this.sign || this.dive.at || this.dive.way) return;
+    const { act, size, speed } = feeling(name, this.tone);
+    this.act(act, size, speed, side);
+    this.idle = 0;
+    this.wake();
+  }
+  /** Kendiliğinden gelen küçük an: uyurken bir düş, uyanıkken gözün izlediği ateşböceği. Deneme sayfası elle çağırır. */
+  whim(): void {
+    if (this.calm || this.acts.busy) return;
+    const { random } = this;
+    const asleep = this.to === "asleep";
+    if (asleep) this.act(DREAMS[Math.floor(random() * DREAMS.length)]!);
+    else this.act(FIREFLY, 1, 1, random() < 0.5 ? -1 : 1);
+    this.nextWhim = asleep ? 22 + random() * 25 : 110 + random() * 130;
     this.wake();
   }
   /** Açık modun ışığı, göz hâli ve geçişinin biçimi (`shifts.ts`); `null` modsuz. */
@@ -189,8 +218,8 @@ export class Velmor {
     this.idle = 0;
     this.wake();
   }
-  private act(act: Act, size = 1, speed = 1): void {
-    this.acts.play(act, size, speed);
+  private act(act: Act, size = 1, speed = 1, side = 1): void {
+    this.acts.play(act, size, speed, side);
     this.life.steady(act.time / speed + 0.5);
   }
   /** Son istenen modun yazısı bu kadar saniye sonra gelmeli; az harekette hemen. */
@@ -373,8 +402,10 @@ export class Velmor {
   private get tempo(): keyof typeof GAP {
     if (this.rhythm === "light") return "light";
     const { to, life, tint, acts, dive, sign, waves } = this;
-    const still = to === "waiting" || to === "off" || to === "lost";
+    const still = to === "waiting" || to === "off" || to === "lost" || to === "asleep";
+    if (acts.slow && still) return "calm";
     if (!still || this.hot || life.moving || tint.busy || acts.busy || dive.way || (sign && !this.asleep) || waves.some((w) => w.at < 1.6)) return "full";
+    if (to === "asleep") return this.now.lid === 1 ? "asleep" : "full";
     return this.idle > QUIET_AFTER ? "quiet" : this.idle > 0 ? "calm" : "full";
   }
 
@@ -425,6 +456,8 @@ export class Velmor {
       life.step(dt, look, this.voice);
       this.turn(dt);
       this.sing(dt);
+      // Boşta geçen her saniye sayılır; başka programa bakılırken gelmez.
+      if ((this.idle || this.to === "asleep") && this.rhythm === "full" && (this.nextWhim -= dt) < 0 && this.options.auto !== false) this.whim();
       this.flash(dt);
       for (const wave of this.waves) wave.at += dt;
       this.steaming = acts.value("steam") > 0.001 ? this.steaming + dt : 0;
@@ -540,12 +573,16 @@ export class Velmor {
     const visible = at < 1;
     const near = 1 - smooth(at * 1.8);
 
-    const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2;
+    // Uyanıkken hafifçe süzülür; uykuda soluk alıp verir, ışıklar da onunla kabarır.
+    const breath = calm ? 0 : now.breath * Math.sin(clock * 1.45);
+    const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2 * (1 - now.breath) - 6 * breath;
+    const squash = acts.value("squash") + 0.012 * breath;
     const home = mix(eye.y + (float + now.rise) * unit, h / 2 - MARK.middle * MARK.scale * unit, s.mark);
-    const swell = (1 + now.near) * (1 + (calm ? 0 : 0.006 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice * now.voice);
+    const swell = (1 + now.near) * (1 + (calm ? 0 : 0.006 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice * now.voice + 0.01 * breath);
     const place: Values = {
       uRes: [w * dense, h * dense],
-      uCenter: [eye.x * dense, mix(home, h / 2, smooth(go)) * dense],
+      uCenter: [(eye.x + acts.value("sway") * unit) * dense, mix(home, h / 2, smooth(go)) * dense],
+      uSquash: [1 - 0.6 * squash, 1 + squash],
       uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
       uScale: unit * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark),
     };
@@ -562,12 +599,18 @@ export class Velmor {
     const reveal = s.reveal * (1 - acts.value("dark"));
     const count = QUALITY[this.quality]!.dust;
     const edges = this.bounds();
-    const scan = shift.way === WAY.across && turn < 1 ? mix(edges.left, edges.right, turn * 1.28 - 0.14) : Infinity;
-    if (dt) this.dust.step({ dt, time: clock, look: now, level: voice, ...edges, rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0, order: acts.value("order"), steam: acts.value("steam"), beam: acts.value("beam"), scan }, count);
+    // Kod satırları rengin sınırıyla birlikte yazılır; öteki biçimlerin çizildiği yeri hareket söyler.
+    const scan = shift.way !== WAY.across || acts.form !== shift.form ? acts.value("scan") : turn < 1 ? mix(edges.left, edges.right, turn * 1.28 - 0.14) : Infinity;
+    if (dt)
+      this.dust.step({
+        dt, time: clock, look: now, level: voice, ...edges, rush, waves, eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0,
+        form: acts.form, order: acts.value("order"), scan, steam: acts.value("steam"), beam: acts.value("beam"),
+        wind: acts.value("wind"), fall: acts.value("fall"), sigh: now.breath * Math.cos(clock * 1.45), fly: [acts.value("fly") * near, acts.value("flyX"), acts.value("flyY")],
+      }, count);
 
     scene.sky({
       uTime: this.skyClock,
-      uGain: now.sky * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
+      uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
       uReveal: reveal * 1.6,
       uPulse: now.gather * (0.25 + 0.5 * voice),
       uPulseAt: this.pulse * 0.5,
@@ -610,8 +653,10 @@ export class Velmor {
   private drawEye(s: Stage, place: Values, echo: Values, at: number): void {
     const { scene, pose: now, life, acts, voice, sign } = this;
     const look = 1 - smooth(at * 2.5);
-    const see = acts.value("see");
-    const [x, y] = [mix(life.x, acts.value("seeX"), see), mix(life.y, acts.value("seeY"), see)];
+    const [see, fx, fy] = [acts.value("see"), acts.value("flyX"), acts.value("flyY")];
+    // Ateşböceği varken bakış ondadır: yakınken hızla, uzaklaştıkça az döner.
+    const [seeX, seeY] = acts.value("fly") ? [(GAZE.x * fx) / Math.hypot(fx, 330), (GAZE.y * fy) / Math.hypot(fy, 150)] : [acts.value("seeX"), acts.value("seeY")];
+    const [x, y] = [mix(life.x, seeX, see), mix(life.y, seeY, see)];
     const lid = life.lid * look;
     this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
 
@@ -641,13 +686,14 @@ export class Velmor {
         uOpen: open,
       });
 
+    const shine = acts.value("glint");
     const line: Values = {
-      uLine: now.line,
+      uLine: now.line + 0.07 * now.breath * Math.sin(this.clock * 1.45),
       uBlush: now.shy,
       uFlash: s.flash,
       uPulse: now.gather * (0.5 + voice),
       uPulseAt: this.pulse,
-      uGlintAt: s.glint,
+      uGlintAt: shine > 0 ? mix(-400, 440, shine) : s.glint,
       uFront: sign ? 1 : 0,
       uGhost: [0, 0, 0, 0],
       ...echo,

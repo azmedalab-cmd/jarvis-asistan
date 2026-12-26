@@ -26,11 +26,20 @@ export const BALL_STRIP = ROWS * 2;
 
 const [LEFT, RIGHT] = [EYE.shapes.upper[0][0], EYE.shapes.upper[0][12]];
 const across = (x: number) => clamp((x - LEFT) / (RIGHT - LEFT));
-/** Gülünce alt kapağın o yerde ne kadar kalktığı; köşeler yerinde kalır. */
-const lift = (x: number) => 56 * Math.sin(Math.PI * across(x)) ** 1.15;
 const lean = (x: number) => Math.sin(Math.PI * across(x)) * (across(x) - 0.38) * 66;
 
 const row = new Float32Array(ROWS * 4);
+
+/** Kapalı kapağın çizgisi; çok gülünce bundan yukarı bakan bir yaya döner. */
+const shut = thread();
+edges(EYE.shapes.upper, 1, row);
+between(row, 0, shut);
+const arch = (x: number) => mix(EYE.shapes.upper[0][1], EYE.shapes.upper[0][13], across(x)) - 74 * (1 - (2 * across(x) - 1) ** 2);
+/** Gülünce kapağın o yerde ne kadar kalktığı; köşeler yerinde kalır. 1'e kadar yanak kalkar, 3'te göz sevinçten yumulur. */
+function lift(x: number, smile: number): number {
+  const cheek = 56 * Math.sin(Math.PI * across(x)) ** 1.15;
+  return smile <= 1 ? cheek * smile : mix(cheek, (heightAt(shut, x) ?? arch(x)) - arch(x), (smile - 1) / 2);
+}
 
 /** Yüzün üç çizgisi */
 export function pose({ lid, tilt, smile, brow }: Face, out: Lids): void {
@@ -39,8 +48,8 @@ export function pose({ lid, tilt, smile, brow }: Face, out: Lids): void {
     for (let i = 0; i < ROWS * 2; i++) {
       const x = row[i * 2]!;
       const down =
-        name === "lower" ? -smile * lift(x)
-        : name === "upper" ? tilt * lean(x) * (1 - clamp(lid)) - smile * lift(x) * clamp(lid)
+        name === "lower" ? -lift(x, smile)
+        : name === "upper" ? tilt * lean(x) * (1 - clamp(lid)) - lift(x, smile) * clamp(lid)
         : tilt * (across(x) - 0.4) * 46 - brow * 20 * (1 - 0.4 * Math.abs(across(x) - 0.45));
       row[i * 2 + 1]! += down;
     }
@@ -56,9 +65,9 @@ export function ball({ lid, tilt, smile }: Face, out: Float32Array, born?: { upp
   edges(EYE.shapes.ball, lid, row);
   for (let i = 0; i < ROWS; i++) {
     const [ax, bx] = [row[i * 4]!, row[i * 4 + 2]!];
-    let by = row[i * 4 + 3]! - smile * lift(bx);
+    let by = row[i * 4 + 3]! - lift(bx, smile);
     if (born) by = Math.max(by, by + (heightAt(born.lower, bx) ?? 0) - (heightAt(born.rest, bx) ?? heightAt(born.lower, bx) ?? 0));
-    let ay = Math.min(by, row[i * 4 + 1]! + tilt * lean(ax) * (1 - clamp(lid)) - smile * lift(ax) * clamp(lid));
+    let ay = Math.min(by, row[i * 4 + 1]! + tilt * lean(ax) * (1 - clamp(lid)) - lift(ax, smile) * clamp(lid));
     if (born) ay = Math.min(by, Math.max(ay, heightAt(born.upper, ax) ?? by));
     const gap = Math.hypot(bx - ax, by - ay);
     out.set([ax, ay, 0, gap, bx, by, 1, gap], i * 2 * BALL_FLOATS);

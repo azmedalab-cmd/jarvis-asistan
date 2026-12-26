@@ -10,7 +10,9 @@ Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ek
 
 | Kol | Ne |
 |---|---|
-| `mood` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` (`assistant.ts` içindeki `Phase` ile aynı adlar) ve `error`. Geçiş kendiliğinden yumuşaktır |
+| `mood` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` (`assistant.ts` içindeki `Phase` ile aynı adlar), `error` ve `asleep`. Geçiş kendiliğinden yumuşaktır |
+| `feel(ad, yan)` | Bir anlık duygu: `joy`, `curious`, `surprised`, `shy`, `proud`, `greet`. O anki hâlin üstüne biner, 1,5-3 saniyede kendiliğinden geçer, cevabı bekletmez. `yan` -1 ise sola bakar |
+| `tone` | Kişilik: `manager` (sadık menajer ve uyumlu), `friend`, `serious`, `coach` |
 | `theme` | Açık modun ışığı, göz hâli ve geçişinin biçimi: `{ light: [r, g, b], power, lid, pupil, style }`, `tasarim.md` "Mod açıkken" tablosundan; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
 | `textIn` | Son istenen modun yazısı kaç saniye sonra gelmeli (0,34-0,5; az harekette 0) |
 | `level` | 0-1 ses gücü; dinlerken kullanıcının, konuşurken Velmor'un sesi |
@@ -40,6 +42,25 @@ Göz ve renk en çok 1,6 saniyede yerine oturur, yazı beklemez. Geçiş sürerk
 
 Yeni bir hareket yazmak, bir çizelge yazmaktır (`act.ts`, `Act`): her kolun hangi saniyede ne kadar oynayacağı. Kollar olağan hâlin üstüne eklenir ve 0'a döner; o yüzden hareket her hâlde ve her modda çalışır, iz bırakmaz.
 
+## Duygular
+
+Çizelgeleri `feelings.ts` içindedir. Duyguyu cevabın metni değil, olan biten seçer:
+
+| Duygu | Ne zaman | Ne olur |
+|---|---|---|
+| `joy` | Oyun ya da hedef kazanıldı, iyi haber, teşekkür | Sıçrar, gözünü sevinçle yumar, tozlar çevresinde döner |
+| `curious` | Yeni bir şey gösterildi, soru soracak | Yana bakar, başını eğip yaklaşır, gözünü kısıp bir daha bakar |
+| `surprised` | Beklenmedik sonuç, geç saat | Gözü büyür, gözbebeği küçülür, tozlar savrulup donar, iki kez kırpar |
+| `shy` | Yanlış yaptı, özür diliyor | Kızarır, gözünü kaçırır, kaçamak bakar. Bağlantı gibi süren sorunlar için `mood = "error"` |
+| `proud` | Uzun iş bitti, seri rekoru | Tozlar gözün arkasında tavus kuşu gibi açılır; ağır, hoşnut bir kırpma |
+| `greet` | Kamera kullanıcıyı yeniden gördü | Önce `mood = "waiting"`, hemen ardından `feel("greet")`: kapağı titreyip açılır, ışığı dışarı yayılır |
+
+Kişilik duygunun boyunu değiştirir: menajer ölçülüdür, dost gözünü yumup iki kez zıplar ve tanıyınca göz kırpar, koç hızlıdır, ciddi asistan yalnızca bakışıyla belli eder. Aynı duygu üst üste gelmesin: arada en az birkaç dakika olsun, günlük işlerde hiç gelmesin.
+
+**Uyku** (`mood = "asleep"`): masada kimse yokken ya da uzun süre kimse seslenmeyince. Uyuklar, irkilip toparlanır, uyur; soluk alıp verir. Arada bir düş görür: tozlar yıldız gibi dizilip koyun, kahve, kâğıt uçak, ay ya da roket çizer, o da gülümser. Seslenince doğrudan `hearing` verilir. Boş beklerken de birkaç dakikada bir gözüne bir ateşböceği takılır. İkisi de kendiliğinden gelir (`whim`), arka plandayken gelmez.
+
+Toza yeni bir biçim vermek için `forms.ts` içine bir çizim (SVG yolu) eklemek yeter.
+
 ## Göz ya da logo değişirse
 
 Gözün bütün biçim, ölçü ve renkleri `eye.ts` içindedir, logonunkiler `mark.ts` içinde; hareketler bu sayılara göre kurulur. Yeni taslaktan sayıları oraya geçirmek yeter.
@@ -66,6 +87,6 @@ Ses alt ortadan çıkıp iki yandan dolaşır; payı küçüktür (`echo.share`)
 - **Logo durduğu anda `isaret-1.svg` ile aynıdır** ve ışıması yoktur; hareket başlayınca canlanır.
 - **Resimler işlemcide çizilir** (`paint.ts`, `willReadFrequently`): ekran kartında çizilince tarayıcı ~270 MB fazladan bellek ayırıp bırakmıyordu.
 - **Gölgelendiriciler beklenmeden derlenir** (`prepare`): durumları hemen sorulursa ilk açılışta arayüz bir saniyeden uzun donuyordu.
-- **Yük, çizilen kare kadardır** (`GAP`): ses, düşünme, kırpma ve geçişler 60 kare; beklerken 30, 12 saniye sonra 20. Kareler arasında hiçbir şey uyanmaz. Sahneyi kendi `requestAnimationFrame` döngünüzle çevirmeyin, kazanç gider.
+- **Yük, çizilen kare kadardır** (`GAP`): ses, düşünme, kırpma ve geçişler 60 kare; beklerken 30, 12 saniye sonra 20, uykuda 8. Kareler arasında hiçbir şey uyanmaz. Sahneyi kendi `requestAnimationFrame` döngünüzle çevirmeyin, kazanç gider.
 - Yetişemeyince tuval ve toz sayısı küçülür (`QUALITY`), yoğunluk geçince geri büyür.
 - Pencere gizliyken hiçbir şey çalışmaz.

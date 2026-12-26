@@ -1,7 +1,7 @@
 import type { Face } from "./lids";
 
-/** Uygulamadaki `Phase` adlarıyla aynıdır; hata eklenmiştir. */
-export type Mood = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaking" | "error";
+/** Uygulamadaki `Phase` adlarıyla aynıdır; hata ve uyku eklenmiştir. */
+export type Mood = "off" | "lost" | "waiting" | "hearing" | "thinking" | "speaking" | "error" | "asleep";
 
 /**
  * Bir hâlin görünüşü. Bütün değerler sayıdır: hâl değişince her biri yenisine süzülür, o yüzden hiçbir geçiş ayrıca
@@ -37,13 +37,15 @@ export interface Look extends Face {
   /** Kutup ışığının hızı ve gücü */
   flow: number;
   sky: number;
+  /** Uykudaki soluk: göz ve ışıklar ağır ağır kabarıp iner. */
+  breath: number;
   /** Modun göz hâline ne kadar uyar: film modunda uykulu göz, seslenince açılır. */
   bond: number;
 }
 
 const waiting: Look = {
   lid: 0, tilt: 0, smile: 0, brow: 0, roll: 0, near: 0, rise: 0, pupil: 1, blink: 1, roam: 1, gazeX: 0, gazeY: 0, shy: 0,
-  spin: 0, comet: 0, glow: 0, line: 1, gather: 0, orbit: 0, push: 0, voice: 0, flow: 1, sky: 1, bond: 1,
+  spin: 0, comet: 0, glow: 0, line: 1, gather: 0, orbit: 0, push: 0, voice: 0, flow: 1, sky: 1, breath: 0, bond: 1,
 };
 const off: Look = { ...waiting, lid: 0.12, pupil: 0.92, blink: 0.8, roam: 0.6, line: 0.85, flow: 0.7, sky: 0.85 };
 
@@ -56,6 +58,7 @@ export const LOOKS: Record<Mood, Look> = {
   speaking: { ...waiting, lid: 0.02, pupil: 1.02, blink: 1.1, roam: 0.45, glow: 0.3, push: 1, voice: 1, flow: 1.5, bond: 0.7 },
   // Kızgın değil mahcup: gözünü kaçırır, dış ucu düşük kapağın altından arada bir bakar.
   error: { ...waiting, lid: 0.2, tilt: 0.95, smile: 0.16, brow: 0.35, roll: 0.05, near: -0.025, rise: -6, pupil: 1.08, blink: 1.5, roam: 0.1, gazeX: -30, gazeY: 17, shy: 1, line: 0.92, flow: 0.45, sky: 0.7, bond: 0.4 },
+  asleep: { ...waiting, lid: 1, smile: 0.4, brow: -0.25, near: -0.02, rise: 12, blink: 0, roam: 0, line: 0.62, flow: 0.22, sky: 0.42, breath: 1, bond: 0 },
 };
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
