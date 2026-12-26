@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velmor, spor modeli</title>
+<!-- Üretilen dosya: canli/yap.mjs. Kaynağı canli/ içindedir, burada değiştirme. -->
+<style>
+:root{--zemin:#05020B;--acik:#B9A4F5;--altin:#F2C566;--yazi:#F1ECFF;--ikincil:#CFC4F0;--cam:rgb(24 10 54/.6);--cerceve:rgb(185 164 245/.36);--dolu:#DCD1FF;--gel:cubic-bezier(.16,1,.3,1);font-size:min(100vw/90,100vh/56.25)}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:var(--zemin);color:var(--yazi);font:400 1.06rem/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;user-select:none}
+#sahne{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--altin);outline-offset:3px}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:1.3rem;height:1.3rem}
+#ekran{position:fixed;left:50%;top:50%;width:90rem;height:56.25rem;translate:-50% -50%}
+#ekran>*{position:absolute}
+header{inset:0 0 auto;height:4.5rem;padding:0 2rem;display:flex;align-items:center;gap:1.75rem}
+header b{font:400 1.69rem/1 "Sitka Display",Georgia,serif;margin-right:auto}
+header span{display:flex;align-items:center;gap:.56rem;font-size:1.06rem}
+header .kam{padding:.6rem 1.1rem;border-radius:1.4rem;background:var(--cam)}
+header svg{color:var(--acik)}
+/* Solda sayılar ve model */
+#sayi{left:2.75rem;top:5.25rem;display:grid;gap:.38rem;justify-items:start}
+#sayi h2{margin:0;font:400 1.88rem/1.2 "Sitka Display",Georgia,serif}
+#sayi p{margin:0;display:flex;align-items:baseline;gap:.75rem;color:var(--ikincil);font-size:1.38rem;line-height:1}
+#sayi strong{color:var(--yazi);font:400 7.3rem/1 "Sitka Display",Georgia,serif;font-variant-numeric:lining-nums}
+#kutular{display:flex;gap:.44rem}
+#kutular i{width:1.38rem;height:1.38rem;border:1.5px solid var(--cerceve);border-radius:.44rem}
+#kutular i.dolu{border-color:var(--acik);background:var(--acik)}
+#model{left:2.25rem;top:18.06rem;width:26.56rem;height:26.56rem}
+#yon{left:9.9rem;top:44.9rem;display:flex;padding:.19rem;border:1px solid var(--cerceve);border-radius:1.56rem;background:var(--cam)}
+#yon button{height:2.5rem;padding:0 1.13rem;border-radius:1.25rem;color:var(--ikincil);font-weight:500}
+#yon button[aria-pressed="true"]{background:var(--dolu);color:#1b0d3a;font-weight:600}
+/* Sağda kullanıcının bedeni */
+#beden{left:34.2rem;top:4.75rem;width:55.8rem;height:44.1rem}
+#duzelt{left:0;top:0;display:grid;gap:.25rem;justify-items:end;width:max-content;max-width:18.75rem;text-align:right;font:400 2.25rem/1.22 "Sitka Display",Georgia,serif;text-wrap:balance;visibility:hidden}
+#duzelt b{display:flex;align-items:center;gap:.56rem;color:#ff8b95;font:600 1.06rem/1.3 "Segoe UI Variable Text","Segoe UI",sans-serif}
+#duzelt.tamam b{color:#6fe3a4}
+#duzelt svg{width:1.3rem;height:1.3rem}
+#duzelt .iyi,#duzelt.tamam .kotu{display:none}
+#duzelt.tamam .iyi{display:block}
+#dinlen{left:43.2rem;right:2rem;top:19.1rem}
+#dinlen h2{margin:0;font:400 2.93rem/1.2 "Sitka Display",Georgia,serif}
+#dinlen p{margin:.88rem 0 0;max-width:34em;color:var(--ikincil);font-size:1.31rem}
+/* Altta Velmor */
+#soz{left:11.25rem;right:29rem;bottom:2.9rem;margin:0;font:400 1.86rem/1.25 "Sitka Display",Georgia,serif;text-wrap:balance}
+#araclar{right:2rem;bottom:2.45rem;display:flex;gap:.63rem}
+#araclar button{display:flex;align-items:center;gap:.6rem;height:2.75rem;padding:0 1.15rem;border:1px solid var(--cerceve);border-radius:1.4rem;background:var(--cam);font-weight:600}
+#araclar button:last-child{border:0;background:var(--dolu);color:#1b0d3a}
+#araclar svg{width:1.2rem;height:1.2rem}
+body:not([data-asama="rest"]) #dinlen,body[data-asama="rest"] :is(#beden,#duzelt){visibility:hidden;opacity:0}
+body[data-asama="paused"] #beden{opacity:.35}
+body.bitti :is(#sayi,#yon,#araclar){visibility:hidden;opacity:0}
+/* Deneme düğmeleri; H tuşu gizler */
+#deneme{position:fixed;left:50%;top:.9rem;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:46rem;gap:.25rem;padding:.25rem;border-radius:1.2rem;background:rgb(24 10 54/.7);font-size:.88rem;color:var(--ikincil)}
+#deneme button{padding:.3rem .8rem;border-radius:1rem}
+#deneme button[aria-pressed="true"]{background:rgb(185 164 245/.22);color:var(--yazi)}
+body.film #deneme,body.sade #deneme{display:none}
+@media (prefers-reduced-motion:no-preference){
+  #beden,#dinlen,#sayi,#yon,#araclar{transition:opacity .35s ease-out,visibility .35s}
+  #dinlen>*,#sayi h2,#soz span{animation:gel .5s var(--gel) backwards}
+  #dinlen p{animation-delay:.09s}
+  #soz span{display:inline-block;animation-delay:calc(var(--i)*28ms)}
+  @keyframes gel{from{opacity:0;translate:0 .7rem}}
+}
+</style>
+<body data-asama="work">
+<canvas id="sahne" aria-label="Velmor"></canvas>
+<div id="ekran">
+<header><b>Velmor</b><span class="kam"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg>Kamera açık</span><span><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Kapat</span></header>
+<div id="sayi"><h2></h2><p><strong></strong><span></span></p><div id="kutular"></div></div>
+<canvas id="model" aria-hidden="true"></canvas>
+<div id="yon"><button type="button" data-yon="front">Önden</button><button type="button" data-yon="side">Yandan</button></div>
+<canvas id="beden" aria-hidden="true"></canvas>
+<div id="duzelt"><b><svg class="kotu" viewBox="0 0 24 24"><path d="M12 4l9 15.500H3zM12 10v4M12 16.800v.1"/></svg><svg class="iyi" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><span></span></b><span></span></div>
+<div id="dinlen"><h2></h2><p></p></div>
+<p id="soz"></p>
+<div id="araclar"><button type="button" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><path d="M16.800 13.500v6.500M13.500 16.800H20"/></svg>Menü</button><button type="button" id="ara"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg><span>Ara ver</span></button><button type="button" id="bitir"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><span>Seti bitir</span></button></div>
+</div>
+<div id="deneme"></div>
+<script>/*KOD*/</script>
+</body>
+</html>

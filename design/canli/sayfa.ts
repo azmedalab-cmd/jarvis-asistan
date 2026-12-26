@@ -388,9 +388,9 @@ if (film) {
   set("waiting");
   if (!query.has("dur")) void open(query.has("kisa") ? "short" : "full");
   addEventListener("pointerdown", () => velmor.skip(), true);
-  addEventListener("pointermove", (e) => velmor.lookAt(e.clientX, e.clientY));
+  addEventListener("pointermove", (e: PointerEvent) => velmor.lookAt(e.clientX, e.clientY));
   document.documentElement.addEventListener("pointerleave", () => velmor.lookAway());
-  addEventListener("keydown", (e) => {
+  addEventListener("keydown", (e: KeyboardEvent) => {
     velmor.skip();
     if (e.key === "h" || e.key === "H") body.toggle("sade");
     if (e.key === "Escape" && document.body.dataset.yer !== "ana") void leave();

@@ -1,12 +1,12 @@
 # Velmor'un canlı sahnesi
 
-`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci ayrı sayfadadır: `../canli-kure.html`. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
+`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci `../canli-kure.html`, spor modeli `../canli-spor.html` sayfasındadır. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
 
 Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ekranların kapıları aynı ipliklerin başka biçimleridir (`thread.ts`); hiçbiri kaybolup yenisi gelmez, biri öbürüne bükülür.
 
 ## Uygulamaya taşırken
 
-Deneme sayfaları (`sayfa.*`, `masa.*`, `odalar/`, `tur.d.ts`) ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
+Deneme sayfaları (`sayfa.*`, `masa.*`, `salon.*`, `odalar/`, `tur.d.ts`) ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
 
 | Kol | Ne |
 |---|---|
@@ -152,6 +152,37 @@ Küre (`orb.ts`), Velmor'un masaüstüne baktığı yuvarlak penceredir: göz ay
 - Pencereyi yolda ana süreç taşır: her adımda `at(geçen / FLIGHT_MS)`. Yol, `fly` animasyonuyla aynı anda biter; süre değişecekse ikisi birlikte değişir.
 - İmleç hiçbir işi bekletmez: bugünkü gibi 380 ms'de varır, basma ve yazma sınıfları işle aynı anda verilir.
 - Duran imleç hiç çizilmez. Ultron görünümünde rengi `--c` ile değişir.
+
+## Spor modeli
+
+Model gözün ışığından doğar, işi bitince göze döner. Kıvılcım gözden çıkar, iplikler bedeni çizer; altın halka yere düşer, yükselirken ışığı ete çevirir. Vedada aynı yoldan ters döner.
+
+**Doğru hareket değişmedi.** `src/spor/figure.ts` içindeki `POSES` aynıdır; doğallık çizerken eklenen bir katmandır (`moves.ts`: soluk, ağırlık aktarma, bakış, geciken kollar). Antrenör (`coach.ts`) altı hareketi, bütün bakışlarda, temiz ve titrek okumayla, dinç ve yorgunken 52 kez izledi: yanlış bulmadı, her tekrarı saydı. Bir duruşu değiştiren bunu yeniden denemeli.
+
+| Dosya | Ne |
+|---|---|
+| `human.ts`, `human-draw.ts` | Beden: kalça, omurga ve ellerden eklemleri bulur; et, giysi, yüz |
+| `human-light.ts` | Işıktan olanlar: iplik beden, halka, yerdeki halka, tempo ipliği, yeşil düzeltme ipliği |
+| `moves.ts` | Duruşlar, jestler, hareketten harekete geçişler, tempo |
+| `trainer.ts` | Yaşamı. Sayfa yalnızca bunu kullanır |
+| `still.ts` | Duran resimler: menüdeki küçük hareketler (`drawMove`), Ayarlar'daki oturuş (`drawSeated`) |
+| `spark.ts` | Gözle model arasında uçan ışık (`Flight`) |
+
+| Kol | Ne |
+|---|---|
+| `appear(yön)`, `vanish()`, `gone` | Doğuş ve veda. `gone` olunca çizim durdurulur |
+| `step(dt, { id, stage, lead, yaw, fix })` | `stage`: `work`, `rest`, `paused`. `lead` kullanıcının hareketteki yeri (0-1), `null` iken model kendi temposunda gösterir. `fix` yanlış yapılan yer: modelin aynı yerinde yeşil iplik çizilir |
+| `draw(g, en)` | Kare tuval; kendisi siler |
+| `fps` | O an kaç çizim yettiği: geçişte 60, harekette 30, dururken 15 |
+| `onlight(ne, yer)`, `head` | Işığın göze döndüğü an ve başın yeri (tuvalin eni 1); uçuşu sayfa `Flight` ile çizer |
+| `calm` | Doğuş, veda ve jestler olmaz; model yerinde durur, hareketi gösterir |
+
+Bağlarken:
+- `spor.ts`, `drawModel`: seans başına bir `Trainer`. `lead` kuralı bugünkünün aynısıdır (`salon.ts`, `tick`). Çizim sıklığını `fps` verir.
+- Seans bitince yazı hemen gelir, model kendi kutusunda vedalaşır; kimse onu beklemez.
+- `menu.ts`, `thumb` → `drawMove`; `durus-settings.ts` → `drawSeated`.
+- Giysi şimdilik hep mordur. Ultron ve reaktör görünümünün tonları `human-draw.ts` başındaki `SHIRT`, `SLEEVE`, `SHORTS` ile verilmeli (bugün `draw.ts` `data-look`'a bakıyor).
+- Çizim başına ~1,2 ms (425 ve 620 piksel kutuda, ekran kartında ölçüldü).
 
 ## Bozulmaması gerekenler
 
