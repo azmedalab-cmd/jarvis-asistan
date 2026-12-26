@@ -1,0 +1,3060 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velmor, canlı ana ekran</title>
+<!-- Üretilen dosya: canli/yap.mjs. Kaynağı canli/ içindedir, burada değiştirme. -->
+<style>
+:root{--zemin:#05020B;--acik:#B9A4F5;--altin:#F2C566;--yazi:#F1ECFF;--ikincil:#CFC4F0;--soluk:#BDB0E2;--gel:cubic-bezier(.16,1,.3,1);font-size:min(100vw/90,100vh/56.25)}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:var(--zemin);color:var(--yazi);font:400 1rem/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif}
+#sahne{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--altin);outline-offset:4px;border-radius:6px}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:1.3rem;height:1.3rem}
+#yazilar,#oda{position:fixed;inset:0}
+header{position:absolute;inset:0 0 auto;height:4.5rem;padding:0 2rem;display:flex;align-items:center;gap:1.75rem}
+header b{font:400 1.69rem/1 "Sitka Display",Georgia,serif;margin-right:auto}
+header span{display:flex;align-items:center;gap:.56rem;color:#DED5F8;font-size:.94rem}
+.kam{padding:.44rem .88rem .44rem .69rem;border-radius:1.2rem;background:rgb(24 10 54/.6);color:var(--yazi)!important}
+.kam svg,nav svg{color:var(--acik)}
+#soz{position:absolute;left:0;right:0;top:63.3vh;text-align:center}
+#soz p{margin:0 auto;max-width:21em;font:400 2.31rem/1.25 "Sitka Display",Georgia,serif;text-wrap:balance}
+#soz small{display:block;margin-top:.75rem;color:var(--ikincil);font-size:1rem}
+form{position:absolute;left:50%;top:80.2vh;width:38.75rem;margin-left:-19.4rem;height:3.6rem;display:flex;align-items:center;padding:0 .44rem 0 1.5rem;border-radius:1.8rem;background:rgb(24 10 54/.78);border:1px solid rgb(185 164 245/.36);color:var(--soluk);font-size:1.06rem}
+form i{margin-left:auto;width:2.75rem;height:2.75rem;border-radius:50%;background:var(--altin);color:#2a1c05;display:grid;place-items:center}
+nav{position:absolute;left:0;right:0;bottom:1.9rem;display:flex;justify-content:center;gap:3.4rem}
+nav button{display:flex;align-items:center;gap:.69rem;font-size:1.06rem;color:#E8E0FC}
+nav svg{width:1.5rem;height:1.5rem}
+/* Mod açıkken karşılama yazısının yeri (ana-ekran.html ile aynı) */
+#mod{position:absolute;left:0;right:0;top:61.8vh;text-align:center;visibility:hidden;opacity:0}
+#mod p{margin:0;font:400 2.63rem/1.15 "Sitka Display",Georgia,serif}
+#mod span{display:block;margin-top:.38rem;color:#DDD3F7;font-size:1.19rem}
+#mod div{display:flex;align-items:center;justify-content:center;gap:1.1rem;margin-top:.88rem;color:#CFC4F0}
+#mod button{height:2.75rem;padding:0 1.4rem;border-radius:1.4rem;background:#DCD1FF;color:#1B0D3A;font-weight:600}
+body.modda #mod{visibility:visible;opacity:1}
+body.modda #soz{visibility:hidden}
+/* Kenar ışığı: başka program öndeymiş gibi. Uygulamada yalnızca #kenar vardır, kendi saydam penceresinde. */
+#masa{position:fixed;inset:0;visibility:hidden;opacity:0;background:linear-gradient(160deg,#27313d,#151a21)}
+#masa section{position:absolute;border-radius:.6rem;overflow:hidden;box-shadow:0 1.2rem 3rem rgb(0 0 0/.4)}
+#masa section::before{content:"";display:block;height:2.2rem;background:rgb(128 128 128/.22)}
+#masa section i{display:block;height:.62rem;margin:1.05rem 1.6rem 0;border-radius:.3rem;background:currentColor;opacity:.2;width:var(--en,70%)}
+#masa section:first-child{left:6%;top:9%;width:54%;height:76%;background:#f4f5f7;color:#20252c}
+#masa section:last-of-type{right:6%;top:19%;width:37%;height:64%;background:#1d2229;color:#e6eaf0}
+#kenar{position:fixed;inset:0;pointer-events:none}
+body.masada #masa{visibility:visible;opacity:1}
+body:not(.masada) #kenar{display:none}
+/* Deneme düğmeleri; H tuşu gizler */
+#deneme{position:fixed;left:50%;top:1.1rem;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:44rem;gap:.25rem;padding:.25rem;border-radius:1.2rem;background:rgb(24 10 54/.7);font-size:.88rem;color:var(--ikincil)}
+#deneme button{padding:.3rem .8rem;border-radius:1rem}
+#deneme button[aria-pressed="true"]{background:rgb(185 164 245/.22);color:var(--yazi)}
+body.sade #deneme{display:none}
+#hal{position:fixed;left:2rem;bottom:2rem;font-size:1.06rem;color:var(--ikincil);display:none}
+body.film #hal{display:block}
+/* Oda: gözün içinden geçilince gelen ekranın yer tutucusu */
+#oda{display:grid;place-content:center;justify-items:center;gap:1rem;text-align:center;visibility:hidden;opacity:0}
+#oda h1{margin:0;font:400 4rem/1.1 "Sitka Display",Georgia,serif}
+#oda p{margin:0;color:var(--ikincil);font-size:1.2rem}
+#oda button{margin-top:1.2rem;padding:.6rem 1.4rem;border-radius:1.6rem;border:1px solid rgb(185 164 245/.36);background:rgb(24 10 54/.78)}
+/* İşaret görünürken yazı yoktur. */
+body.karanlik #yazilar>*{visibility:hidden;animation:none!important}
+body.karanlik #soz span{animation:none!important}
+body.kapanis #yazilar{opacity:0}
+body[data-yer="oda"] #oda{visibility:visible;opacity:1}
+body[data-yer="oda"] #yazilar,body[data-yer="yol"] #yazilar{visibility:hidden;opacity:0}
+@media (prefers-reduced-motion:no-preference){
+  #yazilar{transition:opacity .22s ease-out,scale .6s var(--gel),visibility .22s}
+  body:is([data-yer="oda"],[data-yer="yol"]) #yazilar{scale:1.12;transition-timing-function:ease-out,ease-in,linear}
+  body[data-yer="oda"] #oda>*{animation:yaklas .7s var(--gel) backwards}
+  body[data-yer="oda"] #oda>:nth-child(2){animation-delay:.07s}
+  body[data-yer="oda"] #oda>:nth-child(3){animation-delay:.14s}
+  @keyframes yaklas{from{opacity:0;scale:.86}}
+  @keyframes gel{from{opacity:0;translate:0 .7rem}}
+  #soz span{display:inline-block;animation:gel .5s var(--gel) backwards;animation-delay:calc(var(--i)*var(--ara,28ms) + var(--bekle,0ms))}
+  #masa{transition:opacity .25s ease-out,visibility .25s}
+  /* Modun yazısı, geçişin istediği anda gelir (velmor.textIn). */
+  body.modda #mod>*{animation:gel .6s var(--gel) backwards var(--gelis,0s)}
+  body.modda #mod>:nth-child(2){animation-delay:calc(var(--gelis,0s) + .07s)}
+  body.modda #mod>:nth-child(3){animation-delay:calc(var(--gelis,0s) + .14s)}
+  /* Yazılar kanat çırpışının dalgasıyla gelir: önce söz, sonra ona yakınlık sırasıyla ötekiler. */
+  body.acilis #soz{--bekle:260ms}
+  body.acilis :is(header,form,nav button,#soz small){animation:gel .8s var(--gel) backwards .5s}
+  body.acilis header{animation-delay:.42s}
+  body.acilis nav button:nth-child(2){animation-delay:.57s}
+  body.acilis nav button:nth-child(3){animation-delay:.64s}
+  body.acilis nav button:nth-child(4){animation-delay:.71s}
+}
+</style>
+<body data-yer="ana">
+<canvas id="sahne" aria-label="Velmor"></canvas>
+<div id="yazilar">
+<header><b>Velmor</b>
+<span class="kam"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg>Kamera açık</span>
+<span><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ayarlar</span></header>
+<div id="soz"><p></p><small></small></div>
+<div id="mod"></div>
+<form>Ne yapalım?<i><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></i></form>
+<nav><button type="button"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Atölye</button>
+<button type="button"><svg viewBox="0 0 24 24"><path d="M6.500 7v10M3.500 9.500v5M17.500 7v10M20.500 9.500v5M6.500 12h11"/></svg>Spor</button>
+<button type="button"><svg viewBox="0 0 24 24"><path d="M12 15c-4 0-6.500-3-6.500-6.500S8.500 2.500 12 2.500s6.500 2.500 6.500 6S16 15 12 15zM12 15c1.500 2.500-1.500 4 0 6.500"/></svg>Oyunlar</button>
+<button type="button"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>Sohbet</button></nav>
+</div>
+<div id="oda"><h1></h1><p>Bu ekran tasarımda yer tutucudur.</p><button type="button">Ana ekrana dön</button></div>
+<div id="masa"><section></section><section></section></div>
+<div id="kenar" aria-hidden="true"></div>
+<div id="deneme"></div>
+<div id="hal"></div>
+<script>"use strict";
+(() => {
+  // design/canli/look.ts
+  var waiting = {
+    lid: 0,
+    tilt: 0,
+    smile: 0,
+    brow: 0,
+    roll: 0,
+    near: 0,
+    rise: 0,
+    pupil: 1,
+    blink: 1,
+    roam: 1,
+    gazeX: 0,
+    gazeY: 0,
+    shy: 0,
+    spin: 0,
+    comet: 0,
+    glow: 0,
+    line: 1,
+    gather: 0,
+    orbit: 0,
+    push: 0,
+    voice: 0,
+    flow: 1,
+    sky: 1,
+    breath: 0,
+    bond: 1
+  };
+  var off = { ...waiting, lid: 0.12, pupil: 0.92, blink: 0.8, roam: 0.6, line: 0.85, flow: 0.7, sky: 0.85 };
+  var LOOKS = {
+    off,
+    lost: off,
+    waiting,
+    hearing: { ...waiting, lid: -0.05, pupil: 1.13, blink: 0.4, roam: 0.22, glow: 0.45, line: 1.12, gather: 1, flow: 0.8, sky: 0.9, bond: 0.35 },
+    thinking: { ...waiting, lid: 0.12, pupil: 0.86, blink: 0.9, roam: 0.6, gazeX: 24, gazeY: -13, spin: 1, comet: 1, glow: 0.2, orbit: 1, flow: 2.6, sky: 1.05, bond: 0.7 },
+    speaking: { ...waiting, lid: 0.02, pupil: 1.02, blink: 1.1, roam: 0.45, glow: 0.3, push: 1, voice: 1, flow: 1.5, bond: 0.7 },
+    // Kızgın değil mahcup: gözünü kaçırır, dış ucu düşük kapağın altından arada bir bakar.
+    error: { ...waiting, lid: 0.2, tilt: 0.95, smile: 0.16, brow: 0.35, roll: 0.05, near: -0.025, rise: -6, pupil: 1.08, blink: 1.5, roam: 0.1, gazeX: -30, gazeY: 17, shy: 1, line: 0.92, flow: 0.45, sky: 0.7, bond: 0.4 },
+    asleep: { ...waiting, lid: 1, smile: 0.4, brow: -0.25, near: -0.02, rise: 12, blink: 0, roam: 0, line: 0.62, flow: 0.22, sky: 0.42, breath: 1, bond: 0 }
+  };
+  var clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  var mix = (a, b, t) => a + (b - a) * t;
+  var smooth = (x) => (x = clamp(x), x * x * (3 - 2 * x));
+  var reach = (dt, tau) => 1 - Math.exp(-dt / tau);
+  function ease(now, to2, k) {
+    let rested = true;
+    for (const key of Object.keys(now)) {
+      const d = to2[key] - now[key];
+      if (Math.abs(d) < 2e-3) now[key] = to2[key];
+      else {
+        now[key] += d * k;
+        rested = false;
+      }
+    }
+    return rested;
+  }
+
+  // design/canli/edge.ts
+  var EDGE = {
+    /** Işığın derinliği, ekranın kısa kenarının payı. İçeri doğru hızla söner: kısıkken %3 kadarı seçilir. */
+    deep: 0.045,
+    curve: 2.3,
+    /** En dıştaki saydamlık: sessizde ve en yüksek seste */
+    glow: { quiet: 0.1, loud: 0.38 },
+    /** Az harekette ışık sesle oynamaz, bu saydamlıkta durur. */
+    still: 0.2,
+    /** Sese uyma (sn): çabuk parlar, ağır söner; ardından yanma, sönme ve mod rengine dönme */
+    rise: 0.07,
+    fall: 0.24,
+    show: 0.55,
+    hide: 0.6,
+    tint: 0.3,
+    /**
+     * Ses alt kenarın ortasından çıkar, iki yandan dolanıp üstte buluşur: yolun süresi (sn) ve parlaklıktaki payı. Pay
+     * küçüktür: ışık her an dört kenarda eşit görünür, yalnızca içinden hafif bir kabarma geçer.
+     */
+    echo: { time: 1.1, share: 0.35 },
+    /** Saniyedeki kare; oyunda ve tam ekranda `slow` */
+    frames: 15,
+    slow: 6
+  };
+  var STEP = 6;
+  var nearest = (a, b) => (a ** -5 + b ** -5) ** -0.2;
+  var EdgeLight = class {
+    /** `host`: ekranı kaplayan, tıklamayı geçiren kutu; başka pencerenin sayfasında da olabilir */
+    constructor(host) {
+      this.host = host;
+    }
+    host;
+    lit = false;
+    level = 0;
+    color = [139, 92, 246];
+    /** Az hareket */
+    calm = false;
+    shown = 0;
+    voice = 0;
+    clock = 0;
+    past = [];
+    now;
+    glows = [];
+    nodes = [0, 0.32, 0.68, 1];
+    size = "";
+    painted = "";
+    /** `dt` saniye ilerler ve çizer; ışık bütünüyle söndüyse `true`, pencere o zaman gizlenir. */
+    step(dt) {
+      const { calm, past } = this;
+      const want = clamp(this.level);
+      this.voice += (want - this.voice) * reach(dt, want > this.voice ? EDGE.rise : EDGE.fall);
+      this.clock += dt;
+      past.push({ at: this.clock, voice: this.voice });
+      while (past.length > 2 && past[1].at < this.clock - EDGE.echo.time) past.shift();
+      const from2 = this.shown ? this.now : void 0;
+      this.now = this.color.map((c, i) => from2 ? mix(from2[i], c, Math.abs(c - from2[i]) < 2 ? 1 : reach(dt, EDGE.tint)) : c);
+      this.shown = clamp(this.shown + (this.lit ? dt / EDGE.show : -dt / EDGE.hide));
+      this.build();
+      this.paint(this.now.map(Math.round));
+      for (const { ink, node } of this.glows) {
+        const power = this.power(this.nodes[node], calm).toFixed(3);
+        if (ink.style.opacity !== power) ink.style.opacity = power;
+      }
+      return !this.lit && !this.shown;
+    }
+    /** `far` uzaklığındaki noktanın saydamlığı: ortak ses ile oraya yeni varan sesin karışımı */
+    power(far, calm) {
+      const seen = this.lit ? smooth((this.shown * 1.5 - far) / 0.5) : smooth(this.shown);
+      if (calm) return seen * EDGE.still;
+      const { past } = this;
+      const at = this.clock - far * EDGE.echo.time;
+      let i = past.length - 1;
+      while (i > 0 && past[i].at > at) i--;
+      const [a, b] = [past[i], past[Math.min(i + 1, past.length - 1)]];
+      const heard = mix(a.voice, b.voice, b.at > a.at ? clamp((at - a.at) / (b.at - a.at)) : 0);
+      return seen * mix(EDGE.glow.quiet, EDGE.glow.loud, mix(this.voice, heard, EDGE.echo.share));
+    }
+    paint(color3) {
+      const key = `${this.size} ${color3}`;
+      if (key === this.painted) return;
+      this.painted = key;
+      const [r, g, b] = color3;
+      for (const { ink, alpha } of this.glows) {
+        const draw = ink.getContext("2d");
+        const image = draw.createImageData(ink.width, ink.height);
+        new Uint32Array(image.data.buffer).forEach((_, i, all) => all[i] = r | g << 8 | b << 16 | alpha[i] << 24);
+        draw.putImageData(image, 0, 0);
+      }
+    }
+    /** Boy değişince resimler yeniden kurulur. Köşeler üst ve alt şerittedir, yan şeritler aralarında kalır: üst üste binmez. */
+    build() {
+      const { host } = this;
+      const [w, h] = [host.clientWidth, host.clientHeight];
+      const size = `${w}x${h}`;
+      if (size === this.size) return;
+      this.size = size;
+      const deep = Math.max(1, Math.round(Math.min(w, h) * EDGE.deep));
+      this.nodes = [0, w / 2 / (w + h), (w / 2 + h) / (w + h), 1];
+      host.replaceChildren();
+      this.glows = ["bottom", "left", "right", "top"].flatMap((name) => {
+        const flat = name === "top" || name === "bottom";
+        const start = flat ? 0 : deep;
+        const long = Math.max(1, flat ? w : h - 2 * deep);
+        const many = Math.ceil(long / STEP);
+        const first = name === "bottom" ? 0 : name === "top" ? 2 : 1;
+        return [first, first + 1].map((node) => {
+          const ink = host.ownerDocument.createElement("canvas");
+          [ink.width, ink.height] = flat ? [many, deep] : [deep, many];
+          ink.style.cssText = `position:absolute;${name}:0;${flat ? `left:0;width:${long}px;height:${deep}px` : `top:${deep}px;width:${deep}px;height:${long}px`};opacity:0;will-change:opacity`;
+          host.append(ink);
+          const alpha = Uint8Array.from({ length: ink.width * ink.height }, (_, o) => {
+            const [x, y] = [o % ink.width, Math.floor(o / ink.width)];
+            const across2 = { top: y, bottom: deep - 1 - y, left: x, right: deep - 1 - x }[name] + 0.5;
+            const at = start + ((flat ? x : y) + 0.5) / many * long;
+            const d = nearest(across2, Math.min(at, (flat ? w : h) - at)) / deep;
+            const full = d < 1 ? (1 - d) ** EDGE.curve : 0;
+            const way = { bottom: Math.abs(at - w / 2) / (w / 2), top: 1 - Math.abs(at - w / 2) / (w / 2), left: 1 - at / h, right: 1 - at / h }[name];
+            const mine = smooth(node === first ? 1 - way : way);
+            const share = mine * (1 + 0.25 * full * smooth(way) * (1 - smooth(way)));
+            return full * share < 4e-3 ? 0 : clamp(255 * full * share + (Math.random() - 0.5) * 4, 0, 255);
+          });
+          return { ink, alpha, node };
+        });
+      });
+    }
+  };
+
+  // design/canli/eye.ts
+  var EYE = {
+    shapes: {
+      ball: [
+        [-318, 26, -206, -112, -80, -146, 30, -142, 146, -136, 262, -74, 344, -44, 280, 60, 138, 122, 4, 122, -122, 122, -228, 94, -318, 26],
+        [-318, 26, -226, 96, -122, 121, 4, 121, 138, 121, 281, 61, 344, -44, 280, 60, 138, 122, 4, 122, -122, 122, -228, 94, -318, 26]
+      ],
+      upper: [
+        [-328, 32, -214, -120, -80, -156, 30, -152, 150, -146, 270, -82, 360, -44, 262, -54, 146, -122, 30, -134, -80, -138, -202, -106, -328, 32],
+        [-328, 32, -240, 82, -126, 118, 4, 118, 140, 118, 286, 46, 360, -44, 292, 74, 146, 140, 4, 139, -128, 139, -240, 110, -328, 32]
+      ],
+      crease: [
+        [-244, -76, -150, -186, -4, -212, 116, -190, 220, -170, 308, -116, 400, -92, 306, -102, 214, -158, 114, -180, -4, -202, -146, -176, -244, -76],
+        [-244, -52, -150, -130, -4, -148, 116, -132, 220, -118, 308, -88, 400, -84, 306, -78, 214, -106, 114, -122, -4, -138, -146, -120, -244, -52]
+      ],
+      lower: [[-254, 78, -176, 126, -90, 136, 8, 135, 148, 132, 276, 66, 342, -26, 292, 76, 150, 146, 8, 147, -92, 147, -182, 136, -254, 78]]
+    },
+    /** Çizgilerin çevresindeki kendi rengindeki ince dış çizginin yarısı; uçları yuvarlar. */
+    outline: 4.5,
+    /** Çizgilerin rengi, soldan sağa (`x` aralığında) */
+    lines: {
+      x: [-330, 370],
+      crease: [[0, "#A680FF"]],
+      upper: [[0, "#8A62F0"], [0.45, "#E4DBFF"], [1, "#A684FF"]],
+      lower: [[0, "#CDBEFC"]]
+    },
+    /** Göz akı: irisin kenarından dışarı renkler ve ince ışınların gücü */
+    white: { stops: [[0, "#9A78F2"], [0.45, "#7048D6"], [1, "#3D2292"]], rays: 0.6 },
+    iris: {
+      r: 128,
+      /** İrisin çevresindeki koyu halka */
+      rim: { wide: 9, color: "#3B1C7E" },
+      stops: [[0.42, "#FFF3CF"], [0.62, "#FFD27A"], [0.84, "#EBA648"], [1, "#A55F36"]],
+      fibre: { dark: "154,83,32", light: "255,236,180", power: 0.32 }
+    },
+    pupil: { r: 82, soft: 11, color: "#140A2C" },
+    /** Işık yansımaları: yer, yarıçaplar, dönüklük, saydamlık */
+    glints: [
+      { x: -38, y: -44, rx: 30, ry: 24, turn: -0.7, alpha: 1 },
+      { x: 36, y: 38, rx: 11, ry: 11, turn: 0, alpha: 0.85 }
+    ],
+    /** Üst kapağın göze düşen gölgesi */
+    shade: { color: "#1A0B40", alpha: 0.38, high: 120 },
+    /** Yanağın kızarması; yalnızca mahcupken */
+    blush: "#FF6F9C"
+  };
+  var rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  var glslOf = (hex) => `vec3(${rgbOf(hex).map((x) => x.toFixed(4)).join(", ")})`;
+
+  // design/canli/paint.ts
+  var TAU = Math.PI * 2;
+  var seeded = (seed) => () => (seed = seed * 1664525 + 1013904223 >>> 0) / 2 ** 32;
+  function board(w, h, scale) {
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * scale);
+    c.height = Math.round(h * scale);
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.scale(scale, scale);
+    return [c, g];
+  }
+  var { iris: IRIS, white: WHITE } = EYE;
+  function sclera() {
+    const [c, g] = board(800, 460, 1.5);
+    const random = seeded(77);
+    const w = g.createRadialGradient(360, 230, IRIS.r * 0.8, 360, 230, 330);
+    for (const [at, color3] of WHITE.stops) w.addColorStop(at, color3);
+    g.fillStyle = w;
+    g.fillRect(0, 0, 800, 460);
+    for (let i = 0; i < 150; i++) {
+      const a = random() * TAU;
+      const r1 = IRIS.r * (1.04 + random() * 0.1);
+      const r2 = r1 + 30 + random() * 130;
+      g.strokeStyle = `rgba(185,164,245,${(0.05 + random() * 0.13) * WHITE.rays})`;
+      g.lineWidth = 0.8 + random();
+      g.beginPath();
+      g.moveTo(360 + Math.cos(a) * r1, 230 + Math.sin(a) * r1);
+      g.lineTo(360 + Math.cos(a) * r2, 230 + Math.sin(a) * r2);
+      g.stroke();
+    }
+    return c;
+  }
+  function iris() {
+    const [c, g] = board(300, 300, 2.4);
+    const random = seeded(4051);
+    const shade2 = g.createRadialGradient(150, 150, 0, 150, 150, IRIS.r);
+    for (const [at, color3] of IRIS.stops) shade2.addColorStop(at, color3);
+    g.fillStyle = shade2;
+    g.fillRect(0, 0, 300, 300);
+    const { dark, light, power } = IRIS.fibre;
+    for (let i = 0; i < 620; i++) {
+      const a = random() * TAU;
+      const bend2 = a + (random() - 0.5) * 0.09;
+      const r1 = 34 + random() * 42;
+      const r2 = IRIS.r * (0.7 + random() * 0.29);
+      g.strokeStyle = random() < 0.52 ? `rgba(${dark},${(0.12 + random() * 0.32) * power})` : `rgba(${light},${(0.1 + random() * 0.4) * power})`;
+      g.lineWidth = 0.6 + random() * 1.3;
+      g.beginPath();
+      g.moveTo(150 + Math.cos(a) * r1, 150 + Math.sin(a) * r1);
+      g.quadraticCurveTo(150 + Math.cos(bend2) * (r1 + r2) / 2, 150 + Math.sin(bend2) * (r1 + r2) / 2, 150 + Math.cos(a) * r2, 150 + Math.sin(a) * r2);
+      g.stroke();
+    }
+    return c;
+  }
+  function glint() {
+    const [c, g] = board(300, 300, 1.7);
+    for (const { x, y, rx, ry, turn, alpha } of EYE.glints) {
+      g.fillStyle = `rgba(255,255,255,${alpha})`;
+      g.beginPath();
+      g.ellipse(150 + x, 150 + y, rx, ry, turn, 0, TAU);
+      g.fill();
+    }
+    return c;
+  }
+  function noise() {
+    const random = seeded(11);
+    return Uint8Array.from({ length: 256 * 256 * 4 }, () => mix(0, 255.999, random()));
+  }
+
+  // design/canli/act.ts
+  var SIDED = ["seeX", "roll", "sway", "wind", "flyX"];
+  var FIXED = ["see", "glint", "order", "scan", "fly", "flyX", "flyY"];
+  var OUT = (u) => 1 - (1 - u) ** 3;
+  var IN = (u) => u * u;
+  var EVEN = (u) => u;
+  var OVER = (u) => 1 + 2.6 * (u - 1) ** 3 + 1.6 * (u - 1) ** 2;
+  function valueAt(keys, t) {
+    let from2 = [0, 0];
+    for (const to2 of keys) {
+      if (t < to2[0]) return mix(from2[1], to2[1], (to2[2] ?? smooth)(clamp((t - from2[0]) / (to2[0] - from2[0]))));
+      from2 = to2;
+    }
+    return from2[1];
+  }
+  var LET_GO = 0.14;
+  var Player = class {
+    now = {};
+    act;
+    at = 0;
+    size = 1;
+    speed = 1;
+    side = 1;
+    left = {};
+    since = 9;
+    get busy() {
+      return !!this.act || this.since < LET_GO * 5;
+    }
+    /** Yalnızca ağır bir hareket sürüyor. */
+    get slow() {
+      return !!this.act?.slow && this.since > LET_GO * 5;
+    }
+    get form() {
+      return this.act?.form;
+    }
+    /** `size`: hareketin büyüklüğü, `speed`: hızı; kişiliğe göre değişir. `side`: -1 sola aynalar. */
+    play(act, size = 1, speed = 1, side = 1) {
+      this.left = { ...this.now };
+      this.since = 0;
+      Object.assign(this, { act, size, speed, side, at: 0 });
+    }
+    stop() {
+      this.act = void 0;
+      this.left = {};
+      this.since = 9;
+      for (const k in this.now) delete this.now[k];
+    }
+    value(lever) {
+      return this.now[lever] ?? 0;
+    }
+    step(dt, wave, blink) {
+      const { act, now, left } = this;
+      this.since += dt;
+      for (const k in now) delete now[k];
+      const rest = Math.exp(-this.since / LET_GO);
+      if (rest > 5e-3) for (const k in left) now[k] = left[k] * rest;
+      if (!act) return;
+      const before = this.at;
+      this.at += dt * this.speed;
+      for (const key in act.keys) {
+        const k = key;
+        now[k] = (now[k] ?? 0) + valueAt(act.keys[k], this.at) * (FIXED.includes(k) ? 1 : this.size) * (SIDED.includes(k) ? this.side : 1);
+      }
+      const due = (at) => at >= before && at < this.at;
+      for (const [at, w] of act.waves ?? []) if (due(at)) wave({ ...w, power: w.power * this.size, push: w.push * this.size, line: (w.line ?? 0) * this.size });
+      for (const [at, slow] of act.blinks ?? []) if (due(at)) blink(slow / this.speed);
+      if (this.at >= act.time) this.act = void 0;
+    }
+  };
+
+  // design/canli/thread.ts
+  var STEPS = 26;
+  var ROWS = STEPS * 2 + 1;
+  var thread = () => ({ x: new Float32Array(ROWS), y: new Float32Array(ROWS), w: new Float32Array(ROWS) });
+  var along = (i) => i / STEPS - 1;
+  function edges([open2, shut2 = open2], t, out) {
+    const p = open2.map((v, i) => mix(v, shut2[i], t));
+    const half2 = (p.length - 2) / 12;
+    const at = (start, k, o) => {
+      const q = 1 - k;
+      return q * q * q * p[start + o] + 3 * q * q * k * p[start + 2 + o] + 3 * q * k * k * p[start + 4 + o] + k * k * k * p[start + 6 + o];
+    };
+    for (let i = 0; i < ROWS; i++) {
+      const [segment, k] = i <= STEPS ? [0, i / STEPS] : [1, i / STEPS - 1];
+      const back2 = (half2 * 2 - 1 - segment) * 6;
+      out[i * 4] = at(segment * 6, k, 0);
+      out[i * 4 + 1] = at(segment * 6, k, 1);
+      out[i * 4 + 2] = at(back2, 1 - k, 0);
+      out[i * 4 + 3] = at(back2, 1 - k, 1);
+    }
+  }
+  function between(e, more, out) {
+    const { x, y, w } = out;
+    for (let i = 0; i < ROWS; i++) {
+      x[i] = (e[i * 4] + e[i * 4 + 2]) / 2;
+      y[i] = (e[i * 4 + 1] + e[i * 4 + 3]) / 2;
+    }
+    for (let i = 0; i < ROWS; i++) {
+      const [a, b] = [Math.max(0, i - 1), Math.min(ROWS - 1, i + 1)];
+      const [dx, dy] = [x[b] - x[a], y[b] - y[a]];
+      w[i] = Math.abs((e[i * 4] - e[i * 4 + 2]) * dy - (e[i * 4 + 1] - e[i * 4 + 3]) * dx) / (Math.hypot(dx, dy) || 1) / 2 + more;
+    }
+  }
+  function through(points, middle, width) {
+    const out = thread();
+    const walk = (list, put) => {
+      const far = [0];
+      for (let i = 1; i < list.length; i++) far.push(far[i - 1] + Math.hypot(list[i][0] - list[i - 1][0], list[i][1] - list[i - 1][1]));
+      for (let i = 0, k = 0; i <= STEPS; i++) {
+        const d = far.at(-1) * i / STEPS;
+        while (k < list.length - 2 && far[k + 1] < d) k++;
+        const f = clamp((d - far[k]) / (far[k + 1] - far[k] || 1));
+        put(i, mix(list[k][0], list[k + 1][0], f), mix(list[k][1], list[k + 1][1], f));
+      }
+    };
+    walk(points.slice(0, middle + 1), (i, x, y) => (out.x[i] = x, out.y[i] = y));
+    walk(points.slice(middle), (i, x, y) => (out.x[STEPS + i] = x, out.y[STEPS + i] = y));
+    for (let i = 0; i < ROWS; i++) out.w[i] = width(along(i));
+    return out;
+  }
+  var turnA = new Float32Array(ROWS);
+  var turnB = new Float32Array(ROWS);
+  function headings({ x, y }, out) {
+    const at = (i) => Math.atan2(y[i + 1] - y[i], x[i + 1] - x[i]);
+    const near = (a, to2) => a - Math.round((a - to2) / (Math.PI * 2)) * Math.PI * 2;
+    out[STEPS] = near(at(STEPS), 0);
+    for (let i = STEPS + 1; i < ROWS - 1; i++) out[i] = near(at(i), out[i - 1]);
+    for (let i = STEPS - 1; i >= 0; i--) out[i] = near(at(i), out[i + 1]);
+  }
+  function bend(a, b, share, out, fold, size = 1) {
+    headings(a, turnA);
+    headings(b, turnB);
+    const k = share(0);
+    out.x[STEPS] = mix(a.x[STEPS], b.x[STEPS], k);
+    out.y[STEPS] = mix(a.y[STEPS], b.y[STEPS], k);
+    out.w[STEPS] = Math.max(0, mix(a.w[STEPS], b.w[STEPS], k)) * size;
+    const long = (t, i) => Math.hypot(t.x[i + 1] - t.x[i], t.y[i + 1] - t.y[i]);
+    for (const way of [1, -1]) {
+      for (let n = 0; n < STEPS; n++) {
+        const from2 = STEPS + way * n;
+        const part2 = way > 0 ? from2 : from2 - 1;
+        const rest = (n + 1) / STEPS;
+        const s = share(rest);
+        const soft = s + 1.05 * s * (1 - s) * Math.max(0, 1 - rest * 2.5);
+        const angle = mix(turnA[part2], turnB[part2], soft) + (fold ? way * fold(rest) : 0);
+        const far = mix(long(a, part2), long(b, part2), s) * way * size;
+        out.x[from2 + way] = out.x[from2] + Math.cos(angle) * far;
+        out.y[from2 + way] = out.y[from2] + Math.sin(angle) * far;
+        out.w[from2 + way] = Math.max(0, mix(a.w[from2 + way], b.w[from2 + way], s)) * size;
+      }
+    }
+  }
+  var HALO = 30;
+  var STRIP = (ROWS + 2) * 2;
+  var THREAD_FLOATS = 10;
+  var color = new Float32Array(4);
+  function strip({ x, y, w }, paint, out, at) {
+    const dir = (i) => {
+      const [dx, dy] = [x[i + 1] - x[i], y[i + 1] - y[i]];
+      const d = Math.hypot(dx, dy) || 1;
+      return [dx / d, dy / d];
+    };
+    let o = at * STRIP * THREAD_FLOATS;
+    const put = (px, py, nx, ny, wide2, end, a) => {
+      for (const side of [-1, 1]) {
+        const s = side * (wide2 + HALO);
+        out[o++] = px + nx * s;
+        out[o++] = py + ny * s;
+        out[o++] = s;
+        out[o++] = wide2;
+        out[o++] = end;
+        out[o++] = a;
+        out.set(color, o);
+        o += 4;
+      }
+    };
+    let far = 0;
+    const total = new Float32Array(ROWS);
+    for (let i = 1; i < ROWS; i++) total[i] = far += Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
+    const [into, from2] = [dir(STEPS - 1), dir(STEPS)];
+    const turn = (from2[1] * into[0] - from2[0] * into[1]) / Math.max(0.12, 1 + from2[0] * into[0] + from2[1] * into[1]);
+    const wide = w[STEPS] + HALO;
+    const lean2 = (i) => i === STEPS ? 0 : turn * Math.sign(i - STEPS) * Math.max(0, 1 - Math.abs(total[i] - total[STEPS]) / (Math.abs(turn) * wide * 1.08 + 0.01));
+    for (let i = 0; i < ROWS; i++) {
+      const [a, b] = [dir(Math.max(0, i - 1)), dir(Math.min(ROWS - 2, i))];
+      let [nx, ny] = [-(a[1] + b[1]), a[0] + b[0]];
+      const n = Math.hypot(nx, ny) || 1;
+      [nx, ny] = [nx / n, ny / n];
+      const stretch = 1 / Math.max(0.3, -a[1] * nx + a[0] * ny);
+      paint(x[i], y[i], color);
+      if (i === 0) put(x[0] - b[0] * HALO, y[0] - b[1] * HALO, nx, ny, w[0], -HALO, -1);
+      const slant = lean2(i);
+      put(x[i], y[i], nx * stretch + ny * slant, ny * stretch - nx * slant, w[i], Math.min(total[i], far - total[i]), along(i));
+      if (i === ROWS - 1) put(x[i] + a[0] * HALO, y[i] + a[1] * HALO, nx, ny, w[i], -HALO, 1);
+    }
+    return far / 2;
+  }
+  function heightAt({ x, y }, at) {
+    let low;
+    for (let i = 1; i < ROWS; i++) {
+      const [a, b] = [x[i - 1], x[i]];
+      if (a <= at && at <= b || b <= at && at <= a) low = Math.max(low ?? -Infinity, mix(y[i - 1], y[i], b === a ? 0 : (at - a) / (b - a)));
+    }
+    return low;
+  }
+
+  // design/canli/forms.ts
+  var STEAM = [[-196, 0.4, -1, 0.1], [38, 2.7, 1, 0], [262, 4.5, 1, 0.24]];
+  var FROM = 226;
+  var HIGH = 690;
+  function steam(which, t, out) {
+    const [x, phase, hand, late] = STEAM[which];
+    const age = t - late;
+    const head = 1 - (1 - clamp(age / 2)) ** 1.8;
+    const tail = smooth((age - 0.5) / 1.9);
+    const full = smooth((head - tail) / 0.42);
+    for (let i = 0; i < ROWS; i++) {
+      const k = i / (ROWS - 1);
+      const up = mix(tail, head, k);
+      const y = FROM - HIGH * up;
+      out.x[i] = x + hand * ((12 + 92 * up) * Math.sin(y * 0.0115 + phase + t * 1.5) + 60 * up * up);
+      out.y[i] = y;
+      out.w[i] = (12 + 46 * up) * full * Math.sin(Math.PI * k) ** 0.8;
+    }
+  }
+  var LENS = { top: 4, high: 380, from: 20, to: 300 };
+  var beamAt = (y) => y < LENS.top || y > LENS.top + LENS.high ? 0 : mix(LENS.from, LENS.to, (y - LENS.top) / LENS.high);
+  function beam(out) {
+    for (let i = 0; i < ROWS; i++) {
+      out.x[i] = 0;
+      out.y[i] = LENS.top + LENS.high * i / (ROWS - 1);
+      out.w[i] = beamAt(out.y[i]);
+    }
+  }
+  var beamPaint = (_x, y, out) => {
+    const k = (y - LENS.top) / LENS.high;
+    out.fill(1);
+    out[3] = smooth(k * 9) * (1 - k) ** 1.2;
+  };
+  var thin = (all, count) => all.length <= count ? all : all.filter((_, i) => Math.floor(i * count / all.length) !== Math.floor((i - 1) * count / all.length));
+  var CODE = {
+    tau: 0.085,
+    alone: true,
+    places({ left, right, top, bottom }, count, random) {
+      const [LINE, GAP2, ROOM] = [44, 15, 455];
+      const roomy = right - ROOM > 170;
+      const panels = roomy ? [[Math.max(left + 44, -1050), -ROOM], [ROOM, Math.min(right - 44, 1050)]] : [[left + 40, right - 40]];
+      const words = [];
+      for (let y = top + 78, n = 0; y < (roomy ? bottom - 70 : -240); y += LINE, n++) {
+        for (const [i, [from2, to2]] of panels.entries()) {
+          if ((n + i * 3) % 7 === 6) continue;
+          let x = from2 + 30 * [0, 1, 2, 2, 1, 1][(n + i * 2) % 6];
+          for (const end = mix(from2, to2, 0.5 + 0.5 * random()); x < end; ) {
+            const long = Math.min(9 + random() * random() * 46, (to2 - x) / 2);
+            if (long < 7) break;
+            words.push({ x, y, long, turn: 0, bright: 0.34 + 0.42 * random() ** 2, size: 1.7, late: Math.hypot(x, y) / 1e3, when: x });
+            x += long * 2 + GAP2;
+          }
+        }
+      }
+      return thin(words, count);
+    }
+  };
+  var FAN = {
+    tau: 0.1,
+    places({ right, top }, count) {
+      const feathers = Math.min(27, Math.floor(count * 0.6 / 3)) | 1;
+      const root = 150;
+      const [wide, high] = [Math.min(right - 26, 760), Math.min(root - top - 30, 620)];
+      return Array.from({ length: feathers }, (_, i) => {
+        const at = i / (feathers - 1);
+        const a = mix(0.13, Math.PI - 0.13, at);
+        const far = 1 / Math.hypot(Math.cos(a) / wide, Math.sin(a) / high);
+        const [dx, dy] = [-Math.cos(a), -Math.sin(a)];
+        const place = (k, long, bright, size) => ({
+          x: dx * far * k,
+          y: root + dy * far * k,
+          long,
+          turn: Math.atan2(dy, dx),
+          bright,
+          size,
+          late: Math.abs(at - 0.5) * 1.5,
+          when: dx * far
+        });
+        const line = (from2, to2, bright, size) => {
+          while (from2 < to2 && Math.hypot((dx * far * from2 - 40) / 446, (root + dy * far * from2) / 206) < 1) from2 += 0.01;
+          return (to2 - from2) * far > 14 ? [place(from2, (to2 - from2) * far / 2, bright, size)] : [];
+        };
+        return [...line(0.72, 0.78, 0.42, 1.5), ...line(0.84, 0.94, 0.6, 1.8), place(1, 0, 1, 3.4)];
+      }).flat();
+    }
+  };
+  var DREAMS = [
+    "M60 8A43 43 0 1 0 92 66A35 35 0 1 1 60 8Z",
+    "M4 48L96 8L64 92L46 58ZM96 8L46 58L42 84L56 74",
+    "M16 42H70V68A16 16 0 0 1 54 84H32A16 16 0 0 1 16 68ZM70 50H78A9 9 0 0 1 78 70H70M32 32Q24 22 32 12M52 32Q44 22 52 12",
+    "M66 60A13 13 0 0 1 42 65A13 13 0 0 1 18 58A13 13 0 0 1 14 34A14 14 0 0 1 36 21A15 15 0 0 1 62 24M62 24Q74 18 84 26Q96 38 90 52Q82 62 72 54Q62 42 62 24M68 28Q58 30 54 40M80 38L81 40M26 66V84M36 68V84M50 68V84M60 66V84",
+    "M50 4Q72 26 70 58H30Q28 26 50 4ZM50 28A7 7 0 1 0 50 42A7 7 0 1 0 50 28ZM30 46L16 64V76L30 66M70 46L84 64V76L70 66M42 68L50 92L58 68"
+  ];
+  var drawing = (d) => ({
+    tau: 0.42,
+    places({ right, top }, count, random) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      const all = path.getTotalLength();
+      const roomy = right > 700;
+      const side = random() < 0.5 ? -1 : 1;
+      const [cx, cy, scale] = roomy ? [side * Math.min(right - 170, 640), -70, 2.5] : [0, Math.max(top + 150, -380), 2];
+      const step = Math.max(6.4, all / Math.min(58, count * 0.6));
+      const out = [];
+      for (let at = 0; at < all - step * 0.4; at += step) {
+        const [a, b] = [path.getPointAtLength(at), path.getPointAtLength(at + step * 0.66)];
+        const far = Math.hypot(b.x - a.x, b.y - a.y);
+        if (far > step) continue;
+        out.push({ x: cx + (a.x - 50) * scale, y: cy + (a.y - 50) * scale, long: far * scale / 2, turn: Math.atan2(b.y - a.y, b.x - a.x), bright: 0.8, size: 1.5, late: at / all * 0.8, when: at / all * 1e3 });
+      }
+      return out;
+    }
+  });
+  var DREAMING = DREAMS.map(drawing);
+
+  // design/canli/dust.ts
+  var DUST_FLOATS = 7;
+  var EDGE2 = 60;
+  var NODE = 10;
+  var Dust = class {
+    constructor(most, random, air) {
+      this.most = most;
+      this.random = random;
+      const make = () => new Float32Array(most);
+      [this.x, this.y, this.vx, this.vy, this.z, this.life, this.phase] = [make(), make(), make(), make(), make(), make(), make()];
+      this.data = new Float32Array(most * DUST_FLOATS);
+      this.nowhere = new Float32Array(most * NODE);
+      for (let i = 0; i < most; i++) {
+        this.x[i] = air.left + random() * (air.right - air.left);
+        this.y[i] = air.top + random() * (air.bottom - air.top);
+        this.z[i] = i % 10 === 0 ? 0.86 + random() * 0.14 : 0.12 + random() * 0.6;
+        this.phase[i] = random() * 6.283;
+        this.life[i] = random();
+      }
+    }
+    most;
+    random;
+    data;
+    x;
+    y;
+    vx;
+    vy;
+    z;
+    life;
+    phase;
+    nowhere;
+    /** Tozların dizildiği yerler; dizilme başlarken verilir. */
+    laid;
+    beamed = false;
+    /** Ateşböceğinin önceki yeri; hızı buradan bulunur. */
+    fx = 0;
+    fy = 0;
+    /** İrise varan tozların verdiği ışık */
+    spark = 0;
+    step(air, count) {
+      const { dt, time, look, level, left, right, top, bottom, rush, eye, waves, form, order, scan, steam: steam2, beam: beam2, wind, fall, sigh, fly } = air;
+      const { x, y, vx, vy, z, life, phase, data } = this;
+      const k = reach(dt, 0.4);
+      const gather = look.gather * eye;
+      this.spark *= Math.exp(-dt / 0.25);
+      if (order < 1e-3) {
+        if (this.laid) this.scatter(this.laid.nodes);
+        this.laid = void 0;
+      } else if (form && (this.laid?.form !== form || this.laid.count !== count)) this.arrange(form, air, count);
+      const { laid } = this;
+      const nodes = laid?.nodes ?? this.nowhere;
+      const pullTo = laid ? reach(dt, laid.form.tau) : 0;
+      const bob = -7 * look.breath * Math.sin(time * 1.45);
+      const lit = (i) => i % 5 < 2 && i % 10 > 0;
+      if (beam2 > 0 !== this.beamed) {
+        for (let i = 0; i < count; i++) if (lit(i)) {
+          if (this.beamed) this.born(i, air, true);
+          else {
+            y[i] = 60 + 290 * Math.sqrt(this.random());
+            x[i] = beamAt(y[i]) * (this.random() * 1.7 - 0.85);
+            life[i] = 1;
+            vx[i] = vy[i] = 0;
+          }
+        }
+      }
+      this.beamed = beam2 > 0;
+      for (let i = 0; i < count; i++) {
+        const near = z[i];
+        const p = phase[i];
+        const [px, py] = [x[i], y[i]];
+        const r = Math.hypot(px, py) || 1;
+        const [ux, uy] = [px / r, py / r];
+        const drift = (0.35 + near) * Math.max(0, look.flow) ** 0.5;
+        let wantX = (7 * Math.sin(py * 6e-3 + time * 0.13 + p) + 5) * drift;
+        let wantY = (6 * Math.sin(px * 5e-3 - time * 0.11 + p * 2) - 7) * drift;
+        if (gather > 0.01) {
+          const pull = -(70 + 26e3 / (r + 60)) * (0.6 + near * 0.8) * (1 + level * 0.7) * gather;
+          wantX += ux * pull - uy * pull * 0.42;
+          wantY += uy * pull + ux * pull * 0.42;
+        }
+        if (look.orbit > 0.01) {
+          const turn = (Math.min(r, 700) * 0.2 + 34) * look.orbit * (0.5 + near * 0.8);
+          wantX += -uy * turn * 1.25 + ux * (330 - r) * 0.12 * look.orbit;
+          wantY += ux * turn * 0.8 + uy * (330 - r) * 0.12 * look.orbit;
+        }
+        if (look.push > 0.01) {
+          const push = level * 150 * look.push * (0.4 + near) / (1 + r / 520);
+          wantX += ux * push;
+          wantY += uy * push;
+        }
+        if (steam2 > 0.01) {
+          wantX += 46 * Math.sin(py * 0.011 + time * 1.2 + p) * steam2;
+          wantY -= (90 + 150 * near) * steam2;
+        }
+        wantX += wind * (0.5 + near) + ux * sigh * 26 * (0.4 + near);
+        wantY += fall * (0.5 + near) + 9 * look.breath * (0.5 + near) + uy * sigh * 26 * (0.4 + near);
+        vx[i] += (wantX - vx[i]) * k;
+        vy[i] += (wantY - vy[i]) * k;
+        for (const wave of waves) {
+          const d = (r - wave.r) / wave.wide;
+          if (!wave.push || d * d > 6) continue;
+          const kick = wave.push * (0.4 + near) * Math.exp(-d * d) * Math.min(1, dt * 9);
+          vx[i] += ux * kick;
+          vy[i] += uy * kick;
+        }
+        const flowX = vx[i] + px * rush * (0.5 + near);
+        const flowY = vy[i] + py * rush * (0.5 + near);
+        const n = i * NODE;
+        const [nodeX, nodeY, wide, dx, dy] = [nodes[n], nodes[n + 1], nodes[n + 2], nodes[n + 3], nodes[n + 4]];
+        const placed = nodes[n + 9];
+        const set2 = laid && (placed || laid.form.alone) ? smooth(order * 1.6 - (placed ? nodes[n + 7] : 0.3) * 0.6) : 0;
+        const when = nodes[n + 8];
+        const bar = placed ? set2 * smooth((scan - when) / (40 + wide * 2)) : 0;
+        x[i] = px + flowX * dt * (1 - set2);
+        y[i] = py + flowY * dt * (1 - set2);
+        if (set2 && placed) {
+          x[i] += (nodeX - x[i]) * pullTo * set2;
+          y[i] += (nodeY - y[i]) * pullTo * set2;
+        }
+        life[i] = Math.min(1, life[i] + dt / 1.1);
+        const now = Math.hypot(x[i], y[i]);
+        if (gather > 0.3 && now < 74) {
+          this.spark = Math.min(1, this.spark + 0.16);
+          this.born(i, air, true);
+        } else if (x[i] < left - EDGE2 || x[i] > right + EDGE2 || y[i] < top - EDGE2 || y[i] > bottom + EDGE2)
+          this.born(i, air, Math.hypot(vx[i], vy[i]) > 40);
+        else if (rush < -0.2 && now < 60) this.born(i, air, true);
+        const twinkle = 0.62 + 0.38 * Math.sin(time * (0.6 + p % 1.3) + p * 7);
+        const close2 = near > 0.8;
+        let light = (close2 ? 0.075 : 0.16 + near * 0.62) * twinkle * life[i];
+        light *= 1 - eye * (1 - clamp(gather * 1.4)) * (1 - clamp((Math.hypot(x[i] * 0.62, y[i]) - 170) / 90));
+        light *= 0.45 + 0.55 * clamp(look.sky);
+        if (beam2) {
+          const cone = beamAt(y[i]);
+          const inside = cone ? Math.max(0, 1 - (x[i] / cone) ** 2) : 0;
+          light *= lit(i) ? beam2 * 5.4 * inside * clamp((330 - y[i]) / 190) : 1 - beam2;
+        }
+        const long = wide * bar;
+        if (set2) light = mix(light, nodes[n + 5] * life[i] * (1 + long * 0.045) * (1 + 1.3 * Math.exp(-(((when + long * 2 - scan) / 70) ** 2))), set2);
+        if (close2 && set2) light *= (2 * set2 - 1) ** 2 * (set2 > 0.5 ? 1 : 1 - set2);
+        const gold = clamp(gather) * clamp((330 - now) / 220);
+        light *= 1 + clamp(gather) * (close2 ? 0.6 : 0.9) + gold * 0.9 + Math.min(0.8, Math.abs(rush) * 0.25);
+        const boy = close2 ? 13 + near * 9 : 1 + near * 2.1;
+        data.set([x[i] + dx * long, y[i] + dy * long + (placed ? bob * set2 : 0), flowX * (1 - set2) + dx * long * 50, flowY * (1 - set2) + dy * long * 50, placed ? mix(boy, nodes[n + 6], set2) : boy, light, long > 1 ? -bar : gold], i * DUST_FLOATS);
+      }
+      if (fly[0] > 0) {
+        const [show, fx, fy] = fly;
+        data.set([fx, fy, (fx - this.fx) / dt, (fy - this.fy) / dt, 6.4, show * (1.7 + 0.35 * Math.sin(time * 9)), 0], 0);
+      }
+      [this.fx, this.fy] = [fly[1], fly[2]];
+    }
+    /**
+     * Biçimin yerlerini tozlara dağıtır: biçime en yakın tozlar seçilir, sonra kendi yüksekliklerindeki yere giderler ki
+     * yolları kısa olsun.
+     */
+    arrange(form, air, count) {
+      const { x, y } = this;
+      const places = form.places(air, count, this.random).sort((a, b) => a.y - b.y);
+      const n = places.length;
+      const [mx, my] = [places.reduce((s, p) => s + p.x, 0) / n, places.reduce((s, p) => s + p.y, 0) / n];
+      const far = (i) => Math.hypot(x[i] - mx, y[i] - my);
+      const used = Array.from({ length: count - 1 }, (_, i) => i + 1).sort((a, b) => far(a) - far(b)).slice(0, n).sort((a, b) => y[a] - y[b]);
+      const nodes = new Float32Array(this.most * NODE);
+      const BAND = 9;
+      for (let from2 = 0; from2 < used.length; from2 += BAND) {
+        const mine = places.slice(from2, from2 + BAND).sort((a, b) => a.x - b.x);
+        used.slice(from2, from2 + BAND).sort((a, b) => x[a] - x[b]).forEach((i, k) => {
+          const { x: x2, y: y2, long, turn, bright, size, late, when } = mine[k];
+          nodes.set([x2, y2, long, Math.cos(turn), Math.sin(turn), bright, size, late, when, 1], i * NODE);
+        });
+      }
+      this.laid = { form, count, nodes };
+    }
+    /** Bırakılan tozlar biçimin izini taşımasın diye her yana savrulur. */
+    scatter(nodes) {
+      for (let i = 0; i < this.most; i++) if (nodes[i * NODE + 9]) {
+        this.vx[i] += (this.random() - 0.5) * 260;
+        this.vy[i] += (this.random() - 0.5) * 260;
+      }
+    }
+    born(i, air, anywhere) {
+      const { random, x, y } = this;
+      const { left, right, top, bottom, rush, look } = air;
+      this.life[i] = 0;
+      this.vx[i] = this.vy[i] = 0;
+      if (rush > 0.2) {
+        const a = random() * 6.283;
+        const r = 40 + random() * 200;
+        x[i] = Math.cos(a) * r;
+        y[i] = Math.sin(a) * r;
+        this.life[i] = 0.4;
+        return;
+      }
+      if (anywhere || look.gather > 0.3 || rush < -0.2) {
+        do {
+          x[i] = left + random() * (right - left);
+          y[i] = top + random() * (bottom - top);
+        } while (Math.hypot(x[i], y[i]) < 300);
+        return;
+      }
+      if (look.breath > 0.5) {
+        x[i] = left + random() * (right - left);
+        y[i] = top - EDGE2 * 0.8;
+      } else if (random() < 0.5) {
+        x[i] = left - EDGE2 * 0.8;
+        y[i] = top + random() * (bottom - top);
+      } else {
+        x[i] = left + random() * (right - left);
+        y[i] = bottom + EDGE2 * 0.8;
+      }
+    }
+  };
+
+  // design/canli/feelings.ts
+  var TONES = {
+    manager: { size: 0.85, speed: 1 },
+    friend: { size: 1.12, speed: 1.05 },
+    serious: { size: 0.45, speed: 0.9 },
+    coach: { size: 1.1, speed: 1.28 }
+  };
+  var ACTS = {
+    /** Gözü güler: çömelip bir kez sıçrar, tozlar çevresinde bir tur atar. */
+    smile: {
+      time: 1.7,
+      keys: {
+        squash: [[0.1, -0.05], [0.26, 0.06, OUT], [0.44, -0.032], [0.62, 0]],
+        rise: [[0.1, 8], [0.28, -22, OUT], [0.46, 3], [0.64, 0]],
+        smile: [[0.12, 0.25], [0.3, 1.25, OUT], [1.1, 1.15], [1.7, 0]],
+        lid: [[0.12, 0.12], [0.3, 0.14], [1.1, 0.12], [1.6, 0]],
+        brow: [[0.3, 0.8, OUT], [1, 0.5], [1.6, 0]],
+        pupil: [[0.1, -0.06], [0.34, 0.17, OUT], [1.1, 0.13], [1.7, 0]],
+        glow: [[0.12, 0], [0.3, 1.3, OUT], [1.7, 0]],
+        orbit: [[0.12, 0], [0.32, 2.6], [1, 1.6], [1.7, 0]]
+      },
+      waves: [[0.2, { speed: 1050, wide: 180, power: 1.2, push: 260, line: 0.55 }]]
+    },
+    /** Bir kez sıçrar, gözünü sevinçle yumar, gülümseyerek açar. */
+    delight: {
+      time: 2,
+      keys: {
+        squash: [[0.1, -0.055], [0.26, 0.06, OUT], [0.46, -0.035], [0.66, 0]],
+        rise: [[0.1, 8], [0.28, -26, OUT], [0.48, 4], [0.68, 0]],
+        lid: [[0.1, 0.12], [0.24, 1, OUT], [0.86, 1], [1.1, -0.07, OUT], [2, 0]],
+        smile: [[0.1, 0.5], [0.26, 3, OUT], [0.84, 3], [1.08, 1], [1.5, 0.85], [2, 0]],
+        brow: [[0.28, 0.9, OUT], [0.9, 0.6], [2, 0]],
+        pupil: [[0.8, 0], [1.1, 0.16], [2, 0]],
+        glow: [[0.8, 0], [1.1, 1.3], [2, 0]],
+        line: [[0.12, 0], [0.28, 0.18, OUT], [1.4, 0]],
+        orbit: [[0.12, 0], [0.32, 2.4], [0.9, 1.6], [1.8, 0]],
+        sky: [[0.12, 0], [0.4, 0.3], [1.8, 0]]
+      },
+      waves: [[0.2, { speed: 1100, wide: 180, power: 1.2, push: 320, line: 0.65 }]]
+    },
+    /** Sevinçten kapanan göz: kapaklar yukarı kavislenir, iki kez zıplar, sonra ışıl ışıl açılır. */
+    beam: {
+      time: 2.1,
+      keys: {
+        squash: [[0.1, -0.065], [0.25, 0.075, OUT], [0.45, -0.05], [0.6, 0.05, OUT], [0.79, -0.035], [0.98, 0]],
+        rise: [[0.1, 10], [0.28, -34, OUT], [0.46, 5], [0.62, -20, OUT], [0.8, 3], [0.98, 0]],
+        roll: [[0.1, 0], [0.28, -0.055], [0.62, 0.055], [1, 0]],
+        lid: [[0.1, 0.12], [0.22, 1, OUT], [1.12, 1], [1.4, -0.09, OUT], [2.1, 0]],
+        smile: [[0.1, 0.5], [0.24, 3, OUT], [1.1, 3], [1.38, 0.8], [2.1, 0]],
+        brow: [[0.26, 1, OUT], [1.1, 0.7], [2.1, 0]],
+        pupil: [[1, 0], [1.4, 0.18], [2.1, 0]],
+        glow: [[1.05, 0], [1.4, 1.5], [2.1, 0]],
+        line: [[0.12, 0], [0.28, 0.22, OUT], [1.6, 0]],
+        orbit: [[0.12, 0], [0.32, 3], [1.1, 2], [2, 0]],
+        sky: [[0.12, 0], [0.4, 0.35], [1.9, 0]]
+      },
+      waves: [[0.2, { speed: 1150, wide: 180, power: 1.4, push: 420, line: 0.7 }], [0.55, { speed: 1e3, wide: 170, power: 0.8, push: 200, line: 0.4 }]]
+    },
+    /** Başını eğip yaklaşır, bir bakar; sonra gözünü kısıp bir daha, daha dikkatli bakar. */
+    curious: {
+      time: 2,
+      keys: {
+        see: [[0.06, 1], [1.4, 1], [1.75, 0]],
+        seeX: [[0.07, 66, OUT], [0.66, 66], [0.72, 34, OUT], [1.4, 34], [1.75, 0]],
+        seeY: [[0.07, -8, OUT], [0.66, -8], [0.71, 6, OUT], [1.4, 6], [1.75, 0]],
+        roll: [[0.32, 0.1], [0.64, 0.1], [0.95, -0.045], [1.4, -0.045], [1.9, 0]],
+        near: [[0.36, 0.055], [0.66, 0.055], [1, 0.1], [1.4, 0.1], [1.95, 0]],
+        brow: [[0.16, 1.25, OUT], [0.66, 1.1], [0.9, 0.35], [1.4, 0.35], [1.9, 0]],
+        lid: [[0.16, -0.08], [0.66, -0.08], [0.86, 0.17], [1.4, 0.17], [1.8, 0]],
+        pupil: [[0.3, 0.16], [0.66, 0.16], [0.9, -0.14], [1.4, -0.14], [1.9, 0]],
+        glow: [[0.3, 0.5], [1.4, 0.6], [1.9, 0]],
+        wind: [[0.3, 110], [0.7, 90], [1.4, 30], [1.9, 0]]
+      }
+    },
+    /** Yerinden sıçrar, gözbebeği küçülür; gördüğüne inanamayıp iki kez kırpar. */
+    surprised: {
+      time: 1.5,
+      keys: {
+        lid: [[0.06, -0.21, OUT], [0.42, -0.2], [1.2, 0]],
+        brow: [[0.07, 1.9, OUT], [0.5, 1.5], [1.4, 0]],
+        squash: [[0.07, 0.095, OUT], [0.2, -0.03], [0.34, 0]],
+        near: [[0.07, 0.075, OUT], [0.5, 0.035], [1.4, 0]],
+        rise: [[0.07, -16, OUT], [0.5, -7], [1.3, 0]],
+        pupil: [[0.07, -0.44, OUT], [0.34, -0.38], [0.85, 0.16], [1.5, 0]],
+        line: [[0.06, 0.4, OUT], [0.7, 0]],
+        glow: [[0.06, 1.2, OUT], [1.2, 0]],
+        sky: [[0.06, 0.5, OUT], [1.2, 0]],
+        flow: [[0.1, 1], [0.24, -0.95], [0.85, -0.95], [1.4, 0]]
+      },
+      waves: [[0.01, { speed: 1800, wide: 200, power: 1.3, push: 1300, fade: 0.42, line: 0.7 }]],
+      blinks: [[0.5, 0.8], [0.82, 0.8]]
+    },
+    /** Gözünü kaçırır, yanağı kızarır, bir ara kaçamak bakar, tatlı tatlı gülümser. */
+    shy: {
+      time: 2.4,
+      keys: {
+        shy: [[0.35, 1], [1.7, 1], [2.4, 0]],
+        see: [[0.08, 1], [1.85, 1], [2.2, 0]],
+        seeX: [[0.1, -36, OUT], [0.98, -36], [1.04, 3, OUT], [1.36, 3], [1.42, -31, OUT], [1.85, -31], [2.2, 0]],
+        seeY: [[0.1, 19, OUT], [0.98, 19], [1.04, -1, OUT], [1.36, -1], [1.42, 17, OUT], [1.85, 17], [2.2, 0]],
+        lid: [[0.25, 0.3], [0.98, 0.34], [1.08, 0.16], [1.36, 0.18], [1.5, 0.34], [2.3, 0]],
+        tilt: [[0.35, 0.95], [1.7, 0.95], [2.3, 0]],
+        smile: [[0.5, 0.35], [1, 0.4], [1.3, 0.75], [1.8, 0.6], [2.4, 0]],
+        brow: [[0.35, 0.3], [1.05, 0.7], [1.5, 0.3], [2.3, 0]],
+        roll: [[0.4, 0.055], [1.7, 0.055], [2.3, 0]],
+        near: [[0.35, -0.035], [1.7, -0.035], [2.4, 0]],
+        rise: [[0.35, 10], [1.7, 9], [2.4, 0]],
+        sky: [[0.4, -0.25], [1.6, -0.25], [2.4, 0]],
+        flow: [[0.4, -0.45], [1.6, -0.45], [2.4, 0]],
+        fall: [[0.4, 60], [1.5, 44], [2.3, 0]]
+      }
+    },
+    /** Doğrulup göğsünü gerer; tozlar arkasında tavus kuşu gibi açılır, üstünden bir parıltı geçer. Ağır, hoşnut bir kırpma. */
+    proud: {
+      time: 3.1,
+      form: FAN,
+      keys: {
+        rise: [[0.14, 5], [0.62, -15], [1.9, -14], [2.6, 0]],
+        near: [[0.14, -0.012], [0.62, 0.04], [1.9, 0.04], [2.6, 0]],
+        squash: [[0.14, -0.02], [0.6, 0.02], [1.9, 0.02], [2.5, 0]],
+        lid: [[0.5, 0.29], [1.9, 0.29], [2.6, 0]],
+        smile: [[0.55, 0.62], [1.95, 0.62], [2.6, 0]],
+        tilt: [[0.5, -0.3], [1.9, -0.3], [2.5, 0]],
+        brow: [[0.55, 0.65], [1.9, 0.6], [2.6, 0]],
+        order: [[0.1, 0], [0.75, 1], [1.8, 1], [3, 0]],
+        scan: [[0.62, -1e3], [1.4, 1e3, EVEN], [3.1, 1e3]],
+        glint: [[0.78, 0], [1.24, 1, EVEN], [1.25, 0]],
+        glow: [[0.6, 1], [1.9, 0.9], [2.6, 0]],
+        sky: [[0.7, 0.3], [1.8, 0.3], [2.6, 0]]
+      },
+      blinks: [[1.42, 1.9]]
+    },
+    /** Kullanıcıyı görür: kapağı titreyip açılır, göz onu bulur, gözbebeği büyür, ışıklar gözden dışarı yanar. */
+    greet: {
+      time: 2.4,
+      keys: {
+        lid: [[0.08, 0.1], [0.2, 0.36], [0.3, 0], [0.42, 0.32], [0.57, -0.14, OUT], [1.1, -0.04], [2.2, 0]],
+        brow: [[0.42, 0], [0.57, 1.15, OUT], [1.1, 0.45], [2.2, 0]],
+        pupil: [[0.44, -0.24], [0.66, -0.22], [1.1, 0.22], [1.8, 0.2], [2.4, 0]],
+        smile: [[0.75, 0], [1.15, 0.85], [1.8, 0.8], [2.4, 0]],
+        near: [[0.5, 0], [0.7, 0.06, OUT], [1.6, 0.045], [2.4, 0]],
+        rise: [[0.5, 3], [0.66, -17, OUT], [1, -4], [2, 0]],
+        squash: [[0.5, -0.035], [0.65, 0.055, OUT], [0.86, 0]],
+        glow: [[0.5, 0], [0.7, 1.5, OUT], [2.3, 0]],
+        sky: [[0.5, 0], [0.78, 0.55], [2.3, 0]],
+        gather: [[0.1, 1.5], [0.44, 1.5], [0.54, 0]]
+      },
+      waves: [[0.55, { speed: 1250, wide: 200, power: 1.8, push: 460, line: 0.9 }]],
+      // Kedinin sevgisi gibi: ağır bir kırpma
+      blinks: [[1.4, 1.7]]
+    }
+  };
+  var wink = (act, at) => ({
+    ...act,
+    blinks: [],
+    keys: {
+      ...act.keys,
+      lid: [...act.keys.lid.filter(([t]) => t < at), [at, 0], [at + 0.09, 1, OUT], [at + 0.26, 1], [at + 0.5, 0]],
+      smile: [...act.keys.smile.filter(([t]) => t < at), [at, 0.8], [at + 0.1, 2.7, OUT], [at + 0.26, 2.7], [at + 0.6, 0.5], [act.time, 0]],
+      roll: [...(act.keys.roll ?? []).filter(([t]) => t < at), [at, 0], [at + 0.12, 0.075, OUT], [at + 0.3, 0.075], [at + 0.7, 0]]
+    }
+  });
+  var WINKING = wink(ACTS.greet, 1.45);
+  function feeling(name, tone2) {
+    const { size, speed } = TONES[tone2];
+    if (name === "proud" && tone2 === "serious") return { act: { ...ACTS.proud, form: void 0 }, size, speed };
+    if (name === "joy") return tone2 === "serious" ? { act: ACTS.smile, size, speed } : { act: tone2 === "manager" ? ACTS.delight : ACTS.beam, size: 1, speed };
+    if (name === "greet") return tone2 === "friend" ? { act: WINKING, size: 1, speed: 1 } : { act: ACTS.greet, size: Math.max(0.6, Math.min(1, size)), speed };
+    return { act: ACTS[name], size, speed };
+  }
+  var DOZE = {
+    time: 3.6,
+    keys: {
+      lid: [[0.35, -0.62], [0.9, -0.5], [1.35, -0.2], [1.52, -0.62, OUT], [1.9, -0.5], [2.6, -0.16], [2.8, -0.24], [3.6, 0]],
+      rise: [[0.35, -10], [1.35, 3], [1.52, -15, OUT], [1.9, -10], [2.7, 3], [3.6, 0]],
+      roll: [[0.5, 0], [1.35, 0.035], [1.52, 0, OUT], [2.7, 0.03], [3.6, 0]],
+      line: [[0.4, 0.3], [1.6, 0.25], [3.4, 0]],
+      sky: [[0.4, 0.45], [1.6, 0.3], [3.6, 0]]
+    }
+  };
+  var DREAMS2 = DREAMING.map((form) => ({
+    time: 8,
+    slow: true,
+    form,
+    keys: {
+      order: [[0.1, 0], [2, 1], [6, 1], [7.6, 0]],
+      scan: [[1.7, -60, EVEN], [3.9, 1080], [8, 1080]],
+      smile: [[3.7, 0], [4.5, 1], [5.9, 0.9], [7, 0]],
+      rise: [[3.8, 0], [4.6, -7], [6, -5], [7.4, 0]],
+      brow: [[1.6, 0], [2.3, 0.35], [6, 0.3], [7.4, 0]]
+    }
+  }));
+  var FIREFLY = {
+    time: 6,
+    keys: {
+      fly: [[0.5, 1], [3.45, 1], [3.6, 1.3], [5.2, 1], [5.8, 0]],
+      flyX: [[0.01, -640], [1.1, -250], [1.9, 210], [2.6, 60], [3.3, 6], [3.62, 6], [4.2, 240, OUT], [5.8, 720]],
+      flyY: [[0.01, 90], [0.6, -30], [1.3, 130], [2, -80], [2.6, 20], [3.3, -160, OUT], [3.62, -157], [4.1, -215, OUT], [4.9, -60], [5.8, -260]],
+      see: [[0.3, 0], [0.7, 1], [5.1, 1], [5.7, 0]],
+      lid: [[1, 0], [2.5, -0.07], [3.1, -0.05], [3.5, 0.03], [3.6, 0.03], [3.7, 0], [3.95, -0.14], [4.6, 0.02], [5.8, 0]],
+      brow: [[1, 0.2], [2.6, 0.7], [3.4, 0.9], [3.62, 0.3], [3.95, 1.2], [5.8, 0]],
+      pupil: [[1.2, 0], [2.5, -0.12], [3.3, -0.3], [3.6, -0.3], [4, 0.14], [5.8, 0]],
+      roll: [[0.8, -0.018], [1.9, 0.03], [2.7, 0], [4.3, 0.035], [5.8, 0]],
+      squash: [[3.6, 0], [3.68, -0.05, IN], [3.86, 0.045, OUT], [4.05, 0]],
+      smile: [[4, 0], [4.5, 0.75], [5.2, 0.6], [5.9, 0]]
+    },
+    blinks: [[3.6, 1]]
+  };
+
+  // design/canli/life.ts
+  var GAZE = { x: 70, y: 26 };
+  var BLINK = { shut: 0.085, hold: 0.125, open: 0.36 };
+  var DOUBLE = 0.16;
+  var Life = class {
+    constructor(random) {
+      this.random = random;
+    }
+    random;
+    lid = 0;
+    x = 0;
+    y = 0;
+    pupil = 1;
+    /** Kameradan ya da fareden gelen hedef; yoksa kendi gezinir. */
+    target;
+    jump = { fromX: 0, fromY: 0, toX: 0, toY: 0, at: 1, time: 1 };
+    hold = 1.2;
+    small = { x: 0, y: 0, hold: 0 };
+    blinkAt = -1;
+    nextBlink = 2.2;
+    depth = 1;
+    /** 1 olağan kırpma; büyüdükçe ağırlaşır. */
+    slow = 1;
+    /** Sıradaki kırpma ağırdır. */
+    gentle = false;
+    /** Ürkmenin saniyesi; yoksa eksi */
+    startled = -1;
+    /** Mahcupken kaçamak bakıyor */
+    peeking = false;
+    clock = 0;
+    steadyUntil = 0;
+    /** Uzun süre kimse seslenmeyince büyür: bakışı daha seyrek gezinir. */
+    rest = 0;
+    /** Kırpıyor, uzağa sıçrıyor ya da hareket eden birini izliyor; bu anlar 60 kare ister. */
+    get moving() {
+      const { jump, target } = this;
+      const chase = target ? Math.hypot(target.x - this.x, target.y - this.y) > 9 : false;
+      return this.blinkAt >= 0 || this.startled >= 0 || chase || jump.at < jump.time && Math.hypot(jump.toX - jump.fromX, jump.toY - jump.fromY) > 30;
+    }
+    /** Bakılacak yer, -1 ile 1 arası; `null` olunca kendi hâline döner. */
+    look(x, y) {
+      this.target = { x: clamp(x, -1, 1) * GAZE.x, y: clamp(y, -1, 1) * GAZE.y };
+    }
+    release() {
+      this.target = void 0;
+      this.hold = 0.3;
+    }
+    blink(depth = 1) {
+      if (this.blinkAt >= 0) return;
+      this.blinkAt = 0;
+      this.depth = depth;
+      this.slow = 1;
+    }
+    /** Moda girerken: ağır, tam bir kırpma. Süren kırpma varsa kaldığı yerden kapanır. */
+    shift(slow) {
+      const closed = this.blinkAt < 0 ? 0 : this.closed();
+      this.blinkAt = BLINK.shut * closed;
+      this.depth = 1;
+      this.slow = slow;
+    }
+    /** Bir şey ters gidince ürker: gözü bir an açılır, sıkıca kırpar, sonra bakışını kaçırır. */
+    flinch() {
+      this.startled = 0;
+      this.peeking = true;
+      this.hold = 0.42;
+    }
+    /** Uyanınca: kullanıcıya bakar, az sonra ağırca bir kez kırpar. */
+    greet() {
+      this.hush(0.42);
+      this.gentle = true;
+      this.jump.at = this.jump.time;
+      this.hold = 1.6;
+    }
+    /** Bir hareket sürerken araya kendiliğinden kırpma girmez; başlamış kırpma kapanmadan geri açılır. */
+    steady(seconds) {
+      this.steadyUntil = this.clock + seconds;
+      if (this.blinkAt < 0 || this.blinkAt >= BLINK.hold) return;
+      const open2 = 1 - this.closed();
+      this.blinkAt = BLINK.hold + (BLINK.open - BLINK.hold) * (0.5 - Math.sin(Math.asin(1 - 2 * open2) / 3)) ** 1.25;
+      this.slow = 0.8;
+    }
+    /** Bir sonraki kırpma en erken `seconds` sonra */
+    hush(seconds) {
+      this.blinkAt = -1;
+      this.nextBlink = seconds;
+    }
+    /** Hareketsiz hâli: kapak ve gözbebeği hâle uyar, gerisi durur. */
+    still(look) {
+      this.lid = look.lid;
+      this.pupil = look.pupil;
+      this.x = this.target?.x ?? 0;
+      this.y = this.target?.y ?? 0;
+    }
+    step(dt, look, level) {
+      this.clock += dt;
+      this.gaze(dt, look);
+      const t = this.clock;
+      const breath = 0.022 * Math.sin(t * 1.35) + 0.014 * Math.sin(t * 2.9 + 1);
+      const want = look.pupil * (1 + breath) + level * (0.09 * look.gather + 0.06 * look.voice);
+      this.pupil += (want - this.pupil) * reach(dt, want < this.pupil ? 0.13 : 0.3);
+      const rest = look.lid + this.y / GAZE.y * 0.07 - level * 0.035 * look.voice;
+      this.lid = Math.min(1, 1 - (1 - rest) * (1 - this.shut(dt, look))) - this.startle(dt);
+    }
+    startle(dt) {
+      if (this.startled < 0) return 0;
+      const before = this.startled;
+      this.startled += dt;
+      if (before < 0.16 && this.startled >= 0.16) this.blink(1);
+      if (this.startled > 0.3) this.startled = -1;
+      return this.startled < 0 ? 0 : 0.13 * Math.sin(Math.PI * clamp(this.startled / 0.3));
+    }
+    shut(dt, look) {
+      if (this.blinkAt < 0) {
+        this.nextBlink -= dt * look.blink;
+        if (this.nextBlink > 0 || this.clock < this.steadyUntil) return 0;
+        this.blink();
+        if (this.gentle) this.slow = 1.6;
+        this.gentle = false;
+      }
+      this.blinkAt += dt / this.slow;
+      if (this.blinkAt >= BLINK.open) {
+        this.blinkAt = -1;
+        this.nextBlink = this.slow < 1.3 && this.random() < DOUBLE ? 0.12 : Math.min(9, 1.6 - Math.log(1 - this.random()) * 2.8);
+        return 0;
+      }
+      return this.closed();
+    }
+    closed() {
+      const { shut: shut2, hold, open: open2 } = BLINK;
+      const t = this.blinkAt;
+      return this.depth * (t < shut2 ? smooth(t / shut2) : t < hold ? 1 : 1 - smooth(Math.pow((t - hold) / (open2 - hold), 0.8)));
+    }
+    gaze(dt, look) {
+      const { target, jump, small, random } = this;
+      small.hold -= dt;
+      if (small.hold <= 0) Object.assign(small, { x: (random() - 0.5) * 7, y: (random() - 0.5) * 4, hold: 0.5 + random() * 1.4 });
+      if (jump.at < jump.time) {
+        jump.at += dt;
+        const k = smooth(jump.at / jump.time);
+        this.x = mix(jump.fromX, jump.toX, k);
+        this.y = mix(jump.fromY, jump.toY, k);
+      } else if (target) {
+        const [x, y] = [target.x + small.x, target.y + small.y];
+        if (Math.hypot(x - this.x, y - this.y) > 16) this.leap(x, y);
+        else {
+          const k = reach(dt, 0.14);
+          this.x += (x - this.x) * k;
+          this.y += (y - this.y) * k;
+        }
+      } else {
+        this.hold -= dt;
+        if (this.hold <= 0 && look.shy > 0.5) {
+          this.peeking = !this.peeking;
+          this.hold = this.peeking ? 0.45 + random() * 0.4 : 1.1 + random() * 1.3;
+          this.leap(this.peeking ? 4 : look.gazeX + (random() - 0.5) * 10, this.peeking ? 0 : look.gazeY + (random() - 0.5) * 5);
+        } else if (this.hold <= 0) {
+          const far = random() < 0.38 ? 1 : 0.28;
+          const angle = random() * Math.PI * 2;
+          this.hold = (0.7 + random() * random() * 3.6) * (1 + this.rest);
+          this.leap(look.gazeX + Math.cos(angle) * 50 * far * look.roam, look.gazeY + Math.sin(angle) * 15 * far * look.roam);
+        }
+      }
+    }
+    leap(x, y) {
+      const far = Math.hypot(x - this.x, y - this.y);
+      this.jump = { fromX: this.x, fromY: this.y, toX: clamp(x, -GAZE.x, GAZE.x), toY: clamp(y, -GAZE.y, GAZE.y), at: 0, time: 0.05 + far * 11e-4 };
+      if (far > 40 && this.clock > this.steadyUntil && this.random() < 0.4) this.blink(0.9);
+    }
+  };
+
+  // design/canli/lids.ts
+  var LINES = ["crease", "lower", "upper"];
+  var lids = () => ({ crease: thread(), lower: thread(), upper: thread() });
+  var BALL_FLOATS = 4;
+  var BALL_STRIP = ROWS * 2;
+  var [LEFT, RIGHT] = [EYE.shapes.upper[0][0], EYE.shapes.upper[0][12]];
+  var across = (x) => clamp((x - LEFT) / (RIGHT - LEFT));
+  var lean = (x) => Math.sin(Math.PI * across(x)) * (across(x) - 0.38) * 66;
+  var row = new Float32Array(ROWS * 4);
+  var shut = thread();
+  edges(EYE.shapes.upper, 1, row);
+  between(row, 0, shut);
+  var arch = (x) => mix(EYE.shapes.upper[0][1], EYE.shapes.upper[0][13], across(x)) - 74 * (1 - (2 * across(x) - 1) ** 2);
+  function lift(x, smile) {
+    const cheek = 56 * Math.sin(Math.PI * across(x)) ** 1.15;
+    return smile <= 1 ? cheek * smile : mix(cheek, (heightAt(shut, x) ?? arch(x)) - arch(x), (smile - 1) / 2);
+  }
+  function pose({ lid, tilt, smile, brow }, out) {
+    for (const name of LINES) {
+      edges(EYE.shapes[name], lid, row);
+      for (let i = 0; i < ROWS * 2; i++) {
+        const x = row[i * 2];
+        const down = name === "lower" ? -lift(x, smile) : name === "upper" ? tilt * lean(x) * (1 - clamp(lid)) - lift(x, smile) * clamp(lid) : tilt * (across(x) - 0.4) * 46 - brow * 20 * (1 - 0.4 * Math.abs(across(x) - 0.45));
+        row[i * 2 + 1] += down;
+      }
+      between(row, EYE.outline, out[name]);
+    }
+  }
+  function ball({ lid, tilt, smile }, out, born) {
+    edges(EYE.shapes.ball, lid, row);
+    for (let i = 0; i < ROWS; i++) {
+      const [ax, bx] = [row[i * 4], row[i * 4 + 2]];
+      let by = row[i * 4 + 3] - lift(bx, smile);
+      if (born) by = Math.max(by, by + (heightAt(born.lower, bx) ?? 0) - (heightAt(born.rest, bx) ?? heightAt(born.lower, bx) ?? 0));
+      let ay = Math.min(by, row[i * 4 + 1] + tilt * lean(ax) * (1 - clamp(lid)) - lift(ax, smile) * clamp(lid));
+      if (born) ay = Math.min(by, Math.max(ay, heightAt(born.upper, ax) ?? by));
+      const gap = Math.hypot(bx - ax, by - ay);
+      out.set([ax, ay, 0, gap, bx, by, 1, gap], i * 2 * BALL_FLOATS);
+    }
+  }
+  function shade(stops) {
+    const list = stops.map(([at, hex]) => [at, rgbOf(hex)]);
+    return (t, out) => {
+      let i = 0;
+      while (i < list.length - 2 && list[i + 1][0] < t) i++;
+      const [a, b] = [list[i], list[Math.min(i + 1, list.length - 1)]];
+      const k = clamp((t - a[0]) / (b[0] - a[0] || 1));
+      for (let c = 0; c < 3; c++) out[c] = mix(a[1][c], b[1][c], k);
+    };
+  }
+  var [from, to] = EYE.lines.x;
+  var PAINT = Object.fromEntries(LINES.map((name) => {
+    const at = shade(EYE.lines[name]);
+    return [name, (x, _y, out) => (at((x - from) / (to - from), out), out[3] = 1)];
+  }));
+
+  // design/canli/mark.ts
+  var [CX, CY] = [256, 226];
+  var VEE = { tip: [34, 20], low: 496, high: 392 };
+  var HOOP = { x: 256, y: 262, r: 210, wide: 24, from: 77, to: -29 };
+  var half = (() => {
+    const [dx, dy] = [CX - VEE.tip[0], (VEE.low + VEE.high) / 2 - VEE.tip[1]];
+    return (VEE.low - VEE.high) * (dx / Math.hypot(dx, dy)) / 2;
+  })();
+  var VEE_THREAD = through(
+    [[VEE.tip[0] - CX, VEE.tip[1] - CY], [0, (VEE.low + VEE.high) / 2 - CY], [CX - VEE.tip[0], VEE.tip[1] - CY]],
+    1,
+    (a) => half * (1 - Math.abs(a))
+  );
+  var HOOP_THREAD = through(
+    Array.from({ length: 121 }, (_, i) => {
+      const a = (180 - HOOP.to + (2 * HOOP.to - 180) * i / 120) * Math.PI / 180;
+      return [HOOP.x - CX + HOOP.r * Math.cos(a), HOOP.y - CY + HOOP.r * Math.sin(a)];
+    }),
+    60,
+    () => HOOP.wide / 2
+  );
+  var HOOP_GAP = (90 - HOOP.from) / (90 - HOOP.to);
+  var CORE = { out: 41.2 + 16.8, in: 41.2 - 16.8 };
+  var MARK = { middle: (VEE.tip[1] + VEE.low) / 2 - CY, scale: 0.86 };
+  var color2 = shade([[0, "#BBA6FF"], [1, "#6A3FE8"]]);
+  var MARK_PAINT = (_x, y, out) => (color2((y + CY - 40) / 440, out), out[3] = 1);
+
+  // design/canli/gl.ts
+  function program(gl, vertex, fragment, samplers) {
+    const made2 = gl.createProgram();
+    const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, source]) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(made2, shader);
+      return shader;
+    });
+    gl.linkProgram(made2);
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
+    const set2 = /* @__PURE__ */ new Map();
+    return {
+      done: () => !parallel || gl.isContextLost() || !!gl.getProgramParameter(made2, parallel.COMPLETION_STATUS_KHR),
+      finish: () => {
+        if (!gl.getProgramParameter(made2, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`Gölgelendirici: ${gl.getProgramInfoLog(made2)} ${shaders.map((s) => gl.getShaderInfoLog(s)).join(" ")}`);
+        for (const s of shaders) gl.deleteShader(s);
+        gl.useProgram(made2);
+        for (const [name, at] of Object.entries(samplers)) gl.uniform1i(gl.getUniformLocation(made2, name), at);
+        for (let i = 0; i < (gl.getProgramParameter(made2, gl.ACTIVE_UNIFORMS) ?? 0); i++) {
+          const { name, type } = gl.getActiveUniform(made2, i);
+          const at = gl.getUniformLocation(made2, name);
+          const list = name.endsWith("[0]");
+          const put = { [gl.FLOAT]: gl.uniform1fv, [gl.FLOAT_VEC2]: gl.uniform2fv, [gl.FLOAT_VEC3]: gl.uniform3fv, [gl.FLOAT_VEC4]: gl.uniform4fv }[type];
+          if (type === gl.FLOAT && !list) {
+            let last;
+            set2.set(name, (v) => v !== last && gl.uniform1f(at, last = v));
+          } else if (put) {
+            let last = [];
+            set2.set(list ? name.slice(0, -3) : name, (v) => {
+              const now = v;
+              if (last.length === now.length && last.every((x, k) => x === now[k])) return;
+              put.call(gl, at, now);
+              last = Array.from(now);
+            });
+          }
+        }
+      },
+      use: (...values) => {
+        gl.useProgram(made2);
+        for (const group of values) for (const name in group) set2.get(name)?.(group[name]);
+      }
+    };
+  }
+
+  // design/canli/shaders.ts
+  var ECHO = 40;
+  var ECHO_GLSL = `
+uniform float uEcho[${ECHO}]; uniform float uEchoAt;
+float echo(float d) {
+  float i = clamp(d / 30.0 + uEchoAt, 0.0, ${ECHO - 2}.0); int k = int(i);
+  return mix(uEcho[k], uEcho[k + 1], fract(i)) * exp(-d / 620.0);
+}`;
+  var NOISE_GLSL = `
+uniform sampler2D uNoise;
+vec4 n(float x, float y) { vec2 p = vec2(x, y), i = floor(p), f = p - i; return texture(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0); }`;
+  var HEAD = `#version 300 es
+precision highp float;
+`;
+  var FULL = `${HEAD}out vec2 v;
+void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); v = vec2(p.x, -p.y) * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
+  var SKY = `${HEAD}in vec2 v; out vec4 o;
+uniform float uTime, uGain, uReveal, uPulse, uPulseAt; uniform vec4 uFlare[2], uRipple[3]; uniform vec2 uEye, uSize;
+${ECHO_GLSL}
+${NOISE_GLSL}
+const float POWER = 0.30;
+float curtain(vec2 p, vec4 a, vec3 b, float t) {
+  vec4 bend = n(p.x * 3.0 + b.z, t * 0.1 + b.z);
+  float u = p.x + 0.07 * (bend.r - 0.5) + (p.y - a.x) * 0.00032 * (bend.g - 0.5) * 2.0;
+  float y = a.x + a.y * sin(u * a.z + a.w + t * 0.13) + a.y * 0.45 * sin(u * a.z * 2.3 + a.w * 2.0 - t * 0.19) + 12.0 * (bend.b - 0.5);
+  vec4 wide = n(u * 21.0 - t * 0.22, t * 0.12 + b.z * 2.0);
+  float ray = 0.45 + 0.825 * n(u * 60.0 + t * 0.5, t * 0.3 + b.z * 3.0).r * wide.g;
+  float h = b.x * (0.55 + 0.7 * n(u * 9.0 + t * 0.09, t * 0.1 + b.z * 5.0).b);
+  float s = (p.y - y + h) / (h + 9.0);
+  float body = s < 0.45 ? s * 1.2222 : s < 0.84 ? mix(0.55, 1.0, (s - 0.45) / 0.39) : s < 0.95 ? mix(1.0, 0.7, (s - 0.84) / 0.11) : mix(0.7, 0.0, (s - 0.95) / 0.05);
+  return s <= 0.0 || s >= 1.0 ? 0.0 : pow(body * ray * b.y * min(1.0, 0.25 + abs(p.x - 0.5) * 2.1), 3.2);
+}
+void main() {
+  vec2 p = vec2(v.x, v.y * 300.0);
+  float a = 1.0 - (1.0 - min(1.0, POWER * curtain(p, vec4(118.0, 17.0, 4.1, 4.4), vec3(126.0, 0.8, 11.0), uTime * 0.7)))
+                * (1.0 - min(1.0, POWER * curtain(p, vec4(178.0, 20.0, 5.2, 0.4), vec3(180.0, 1.05, 37.0), uTime)))
+                * (1.0 - min(1.0, POWER * curtain(p, vec4(216.0, 15.0, 6.4, 2.6), vec3(140.0, 0.86, 71.0), uTime * 1.3)));
+  a *= 1.0 - clamp((p.y - 175.0) / 80.0, 0.0, 1.0);
+  float d = length((v - uEye) * uSize);
+  float gain = uGain * smoothstep(0.0, 0.35, uReveal * 1.35 - d / 1100.0);
+  for (int i = 0; i < 2; i++) { float x = (v.x - uFlare[i].x) / uFlare[i].y; gain *= 1.0 + uFlare[i].z * exp(-x * x); }
+  gain *= 1.0 + 1.7 * echo(d);
+  // Gezen dalga: yarıçap, genişlik, güç
+  for (int i = 0; i < 3; i++) { float x = (d - uRipple[i].x) / uRipple[i].y; gain *= 1.0 + uRipple[i].z * exp(-x * x); }
+  // Dinlerken ışık dalgaları dıştan göze doğru akar.
+  gain *= 1.0 + uPulse * (0.5 + 0.5 * sin(d * 0.011 + uPulseAt));
+  o = vec4(sqrt(min(1.0, a * gain)), 0.0, 0.0, 1.0);
+}`;
+  var BACK = `${HEAD}out vec4 o;
+uniform sampler2D uSky, uNoise; uniform vec2 uRes, uEye, uCenter; uniform float uDeep, uScale, uShade, uBlush, uHalo, uTurn, uWay, uEdge; uniform vec3 uLight, uNext; uniform vec2 uPower;
+void main() {
+  vec2 f = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  vec2 uv = uEye + (f / uRes - uEye) * uDeep;
+  float a = texture(uSky, vec2(uv.x, 1.0 - uv.y)).r; a *= a;
+  // Yeni modun rengi gözden dışarı, dıştan göze, soldan sağa ya da alttan dalga dalga yayılır (shifts.ts, WAY); sınırı parlar.
+  float from = length((f - uCenter) / uRes.y) / 1.25;
+  if (uWay > 2.5) from = uv.y > 1.0 ? 0.0 : (1.0 - uv.y) * 0.84 + 0.08 + 0.05 * sin(uv.x * 9.0 + uTurn * 4.0) + 0.03 * sin(uv.x * 23.0 - uTurn * 7.0);
+  else if (uWay > 1.5) from = f.x / uRes.x;
+  else if (uWay > 0.5) from = 1.0 - from;
+  float turn = smoothstep(0.0, 0.28, uTurn * 1.28 - from);
+  vec3 light = mix(uLight, uNext, turn); a *= mix(uPower.x, uPower.y, turn) * (1.0 + uEdge * 4.0 * turn * (1.0 - turn));
+  vec3 c = mix(vec3(0.0196, 0.0078, 0.0431), light, a);
+  vec2 q = (f - uCenter) / uScale;
+  float far = length((q - vec2(19.0, 0.0)) / vec2(478.0, 294.0));
+  c = mix(c, vec3(0.0235, 0.0078, 0.051), uShade * (far < 0.6 ? mix(0.8, 0.45, far / 0.6) : mix(0.45, 0.0, min(1.0, (far - 0.6) / 0.4))));
+  float g = length(q / vec2(1.25, 0.8)) / 330.0;
+  c += light * 0.85 * uHalo * exp(-g * g * 1.6);
+  // Mahcupken yanağı kızarır: gözün altında yumuşak pembe
+  vec2 cheek = (q - vec2(30.0, 158.0 - q.x * q.x * 0.0007)) / vec2(215.0, 44.0);
+  c += ${glslOf(EYE.blush)} * uBlush * 0.22 * exp(-dot(cheek, cheek));
+  c += vec3(0.0118, 0.0083, 0.0176) * texelFetch(uNoise, ivec2(gl_FragCoord.xy) & 255, 0).a;
+  o = vec4(c, 1.0);
+}`;
+  var PLACE = `uniform vec2 uRes, uCenter, uRoll, uSquash; uniform float uScale;
+vec4 place(vec2 p) { p *= uSquash; vec2 q = (uCenter + vec2(p.x * uRoll.x - p.y * uRoll.y, p.x * uRoll.y + p.y * uRoll.x) * uScale) / uRes * 2.0 - 1.0; return vec4(q.x, -q.y, 0.0, 1.0); }`;
+  var { iris: IRIS2, pupil: PUPIL, shade: SHADE } = EYE;
+  var HOLE = PUPIL.r - PUPIL.soft / 2;
+  var EYE_GLSL = `
+const float R = ${IRIS2.r.toFixed(1)}, HOLE = ${HOLE.toFixed(1)}, SOFT = ${(PUPIL.soft / 2).toFixed(2)}, TAU = 6.2831853;
+const vec3 GOLD = vec3(0.949, 0.773, 0.400), HOT = vec3(1.0, 0.95, 0.84), BLUSH = ${glslOf(EYE.blush)};
+uniform sampler2D uIris;
+vec3 fibre(float r, float a) { return texture(uIris, vec2(cos(a), sin(a)) * r / 300.0 + 0.5).rgb; }`;
+  var BALL_VERTEX = `${HEAD}layout(location=0) in vec4 a; out vec2 p; out float s, h; ${PLACE}
+void main() { p = a.xy; s = a.z; h = a.w; gl_Position = place(a.xy); }`;
+  var BALL = `${HEAD}in vec2 p; in float s, h; out vec4 o;
+uniform sampler2D uWhite, uGlint;
+uniform vec2 uGaze; uniform float uPupil, uGrow, uInner, uOuter, uComet, uCometAt, uGlow, uLevel, uVoice, uTime, uBlush, uWindow, uOpen, uScale, uSpark, uShine, uFill;
+${EYE_GLSL}
+void main() {
+  vec2 q = (p - uGaze) / (1.0 - 0.5 * uGaze * uGaze / vec2(90000.0, 40000.0)) / uGrow;
+  float r = length(q), a = atan(q.y, q.x), px = uScale * uGrow;
+  vec3 c = texture(uWhite, (p - uGaze * 0.55 + vec2(360.0, 230.0)) / vec2(800.0, 460.0)).rgb;
+  c = mix(c, c * vec3(1.22, 0.72, 0.92), uBlush * 0.5 * smoothstep(0.35, 1.0, s));
+  c += vec3(0.95, 0.62, 0.2) * exp(-max(r - R, 0.0) / 46.0) * (0.10 * uGlow + 0.30 * uLevel * uVoice);
+  c = mix(c, ${glslOf(IRIS2.rim.color)}, 1.0 - smoothstep(-0.7, 0.7, (r - R - ${IRIS2.rim.wide.toFixed(1)}) * px));
+
+  float hole = HOLE * uPupil;
+  float wave = sin(r * 0.17 - uTime * 11.0) * uLevel * uVoice * 4.0;
+  float rr = mix(HOLE, R, clamp((r + wave - hole) / (R - hole), 0.0, 1.0));
+  vec3 ring = mix(fibre(rr, a + uInner), fibre(rr, a - uOuter), smoothstep(96.0, 108.0, rr));
+  ring *= 1.0 + 0.16 * uGlow + 0.45 * uLevel * uVoice * (1.0 - (rr - HOLE) / 74.0) + 0.3 * uSpark * smoothstep(92.0, 128.0, rr);
+  c = mix(ring, c, smoothstep(-0.7, 0.7, (r - R) * px));
+
+  // Düşünme: irisin kenarında dolanan, kuyruklu ışık
+  float turn = fract((a - uCometAt) / TAU);
+  float edge = (r - R - 3.0) / 3.2;
+  float head = pow(turn, 2.6) * (1.0 - smoothstep(0.985, 1.0, turn));
+  float tip = pow(turn, 26.0) * (1.0 - smoothstep(0.985, 1.0, turn));
+  c += uComet * (vec3(1.0, 0.72, 0.26) * exp(-edge * edge) * (head * 1.2 + tip) + vec3(1.0, 0.60, 0.18) * exp(-abs(r - R - 3.0) / 15.0) * (head * 0.35 + tip * 0.9));
+
+  float inside = 1.0 - smoothstep(hole - SOFT, hole + SOFT, r);
+  vec3 dark = ${glslOf(PUPIL.color)};
+  // Konuşma: gözbebeğinin içinde sesle dalgalanan ince halka
+  float loop = r - hole * (0.60 + 0.10 * uLevel) - uLevel * 7.5 * (sin(a * 5.0 + uTime * 6.0) * 0.6 + sin(a * 8.0 - uTime * 8.5) * 0.4);
+  dark += vec3(0.95, 0.77, 0.40) * uVoice * (0.22 + 0.78 * uLevel) * (exp(-loop * loop * 0.40) + 0.20 * exp(-abs(loop) / 8.0));
+  c = mix(c, dark, inside);
+
+  float cover = 1.0 - inside * uWindow;
+  // Önce kapağın gölgesi, üstüne yansıma: ışık gölgede de parlar.
+  c = mix(c, ${glslOf(SHADE.color)}, ${SHADE.alpha.toFixed(2)} * (1.0 - clamp(s * h / min(${SHADE.high.toFixed(1)}, h * 0.45 + 1.0), 0.0, 1.0)) * (1.0 - uWindow));
+  vec4 shine = texture(uGlint, (p - uGaze * 0.35) / mix(0.6, 1.0, uGrow) / 300.0 + 0.5) * (1.0 - uWindow) * uShine;
+  c = c * (1.0 - shine.a) + shine.rgb;
+  float fine = length(vec2(dFdx(s), dFdy(s)));
+  float alpha = clamp(min(s, 1.0 - s) / max(fine, 1e-5) + 0.5, 0.0, 1.0) * uOpen * cover * smoothstep(0.0, 1.0, (uFill - length(p)) / 90.0 + 1.0);
+  o = vec4(c * alpha, alpha);
+}`;
+  var RING_VERTEX = `${HEAD}out vec2 p; uniform vec2 uAt; uniform float uSpread; ${PLACE}
+void main() { p = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0) * uSpread; gl_Position = place(p + uAt); }`;
+  var RING = `${HEAD}in vec2 p; out vec4 o; uniform float uOut, uIn, uHot, uBloom, uFibre, uShow, uScale;
+${EYE_GLSL}
+void main() {
+  float r = length(p);
+  float body = clamp((uOut - r) * uScale + 0.5, 0.0, 1.0) * clamp((r - uIn) * uScale + 0.5, 0.0, 1.0) * min(1.0, uOut * uScale);
+  vec3 c = mix(GOLD, fibre(mix(HOLE, R, clamp((r - uIn) / max(uOut - uIn, 1.0), 0.0, 1.0)), atan(p.y, p.x)), uFibre);
+  c = mix(c, HOT, uHot);
+  float d = max(max(r - uOut, uIn - r), 0.0);
+  float halo = (exp(-d / 7.0) * 0.42 + exp(-d / 34.0) * 0.16) * uBloom * smoothstep(150.0, 60.0, d);
+  o = vec4(c * body + mix(vec3(1.0, 0.62, 0.22), HOT, uHot * 0.4) * halo * (1.0 - body), body) * uShow;
+}`;
+  var THREAD_VERTEX = `${HEAD}layout(location=0) in vec2 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c;
+out float s, w, end, along, x; out vec4 color; ${PLACE}
+void main() { s = b.x; w = b.y; end = b.z; along = b.w; x = a.x; color = c; gl_Position = place(a); }`;
+  var THREAD = `${HEAD}in float s, w, end, along, x; in vec4 color; out vec4 o;
+uniform float uScale, uLine, uDraw, uFront, uLong, uBlush, uFlash, uPulse, uPulseAt, uGlintAt; uniform vec4 uShape, uGhost;
+${ECHO_GLSL}
+void main() {
+  if (uGhost.w != 0.0) {
+    float t = s / (uGhost.w > 0.0 ? uGhost.w : max(w, 0.5)), q = max(0.0, 1.0 - t * t);
+    // İnce çizgi ya da kenarı yumuşak ışık; geniş olanın içinde boyuna huzmeler süzülür.
+    float soft = uGhost.w > 0.0 ? (exp(-t * t) + 0.16 * exp(-abs(t) * 0.42)) * smoothstep(0.0, 24.0, end) * smoothstep(29.0, 16.0, abs(s) - w)
+      : q * q * min(1.0, w / 16.0) * (1.0 + 0.3 * smoothstep(60.0, 160.0, w) * sin(t * 13.0 + uPulseAt) * sin(t * 5.3 - uPulseAt * 0.6));
+    o = vec4(uGhost.rgb * soft * color.a * uShape.w, 0.0);
+    return;
+  }
+  float a = abs(along), past = uDraw - a;
+  float hot = clamp(uShape.z + uFront * exp(-max(past, 0.0) * 3.6), 0.0, 1.0);
+  float e = echo(abs(x) * 0.8);
+  float run = uPulse * pow(0.5 + 0.5 * sin(a * 7.0 + uPulseAt), 6.0);
+  float glint = exp(-pow((x - uGlintAt) / 46.0, 2.0));
+  float light = uLine * (1.0 + 0.55 * e + 0.35 * run) + uFlash + glint * 0.8;
+  vec3 c = mix(color.rgb, vec3(1.0, 0.62, 0.80) * (0.6 + 0.4 * color.g), uBlush * 0.42);
+  // Parlarken beyaza yaklaşır; yalnızca çarpılırsa mavi taşar, çizgi pembeleşir.
+  c = mix(c * min(light, 1.0), vec3(0.93, 0.90, 1.0), clamp(light - 1.0, 0.0, 0.92));
+  c = mix(c, mix(vec3(1.0, 0.66, 0.26), vec3(1.0, 0.95, 0.84), hot * hot), hot);
+  float over = max(-end, 0.0);
+  float d = mix(max(abs(s) - w, -end), length(vec2(over, s)) - w, uShape.y);
+  // Yürüyen uç yuvarlaktır, varınca işaretteki gibi düz kesilir.
+  float front = past * uLong;
+  d = mix(length(vec2(max(w - front, 0.0), s)) - w, d, smoothstep(1.0, 1.06, uDraw));
+  float body = clamp(0.5 - d * uScale, 0.0, 1.0) * min(1.0, w * uScale * 2.0) * color.a;
+  float far = max(d, 0.0);
+  float halo = exp(-far / mix(6.5, 9.0, hot)) * smoothstep(29.0, 12.0, far) * (0.05 * uShape.y + 0.34 * e + 0.22 * run + 0.6 * uFlash + 0.12 * uBlush + 0.55 * hot + 0.3 * glint) * smoothstep(0.0, 3.0, w);
+  vec3 glow = mix(mix(vec3(0.545, 0.361, 0.965), vec3(1.0, 0.45, 0.62), uBlush), vec3(1.0, 0.60, 0.20), hot);
+  float drawn = (uDraw > 1.0 ? 1.0 : smoothstep(-22.0, 0.0, front)) * (uShape.x > 0.0 ? clamp((a - uShape.x) * uLong * uScale + 0.5, 0.0, 1.0) : 1.0);
+  o = vec4(min(c, vec3(1.0)) * body + glow * halo * (1.0 - body), body) * drawn * uShape.w;
+}`;
+  var DUST_VERTEX = `${HEAD}layout(location=0) in vec4 a; layout(location=1) in vec3 b; out vec2 q; out float light, gold, big, bar;
+uniform vec2 uRes, uCenter; uniform float uScale, uStreak, uReveal;
+void main() {
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  float speed = length(a.zw); vec2 along = speed > 0.01 ? a.zw / speed : vec2(1.0, 0.0);
+  float size = max(b.x * 3.2 * uScale, 2.2), stretch = min(speed * uStreak * uScale, 90.0 * uScale);
+  vec2 at = uCenter + a.xy * uScale + along * corner.x * (size + stretch) + vec2(-along.y, along.x) * corner.y * size;
+  q = corner; light = b.y / (1.0 + stretch / size * 0.35) * smoothstep(0.0, 0.35, uReveal * 1.35 - length(a.xy) / 1100.0); gold = max(b.z, 0.0); bar = max(-b.z, 0.0); big = step(12.0, b.x);
+  vec2 c = at / uRes * 2.0 - 1.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}`;
+  var DUST = `${HEAD}in vec2 q; in float light, gold, big, bar; out vec4 o; uniform vec3 uLight;
+float grain(vec2 p) { return fract(52.98 * fract(dot(p, vec2(0.0671, 0.00584)))) - 0.5; }
+void main() {
+  // Dizilmiş toz bir sözcük gibi düz bir çubuktur, gezen toz yuvarlak.
+  float x = q.x * q.x, d = mix(x, x * x * x * x, bar) + q.y * q.y; if (d > 1.0) discard;
+  float halo = (1.0 - d) * (1.0 - d), core = smoothstep(0.16, 0.05, d) * (1.0 - big);
+  vec3 c = mix(uLight, vec3(0.95, 0.70, 0.30), gold) * halo * mix(0.42, 1.0, big) + mix(mix(uLight, vec3(1.0), 0.55), vec3(1.0, 0.9, 0.66), gold) * core;
+  o = vec4(max(c * light + big * halo * grain(gl_FragCoord.xy) / 200.0, 0.0), 0.0);
+}`;
+
+  // design/canli/scene.ts
+  var QUALITY = [
+    { scale: 1, sky: 480, dust: 170 },
+    { scale: 0.8, sky: 400, dust: 120 },
+    { scale: 0.65, sky: 320, dust: 80 },
+    { scale: 0.5, sky: 240, dust: 50 }
+  ];
+  var SLOTS = 10;
+  var Scene = class {
+    constructor(canvas, gl) {
+      this.canvas = canvas;
+      this.gl = gl;
+    }
+    canvas;
+    gl;
+    /** Tuvalin boyu (CSS pikseli), bir tasarım birimi kaç CSS pikseli, gözün ortası, ekran pikseli yoğunluğu */
+    w = 1;
+    h = 1;
+    unit = 1;
+    eye = { x: 0, y: 0 };
+    dense = 1;
+    /** Gölgelendiriciler derlendi. Sürücü bunu arka planda yapar; ilk seferde bir saniyeyi bulur, arayüz bu arada donmaz. */
+    ready = false;
+    ball = new Float32Array(BALL_STRIP * BALL_FLOATS);
+    threads = new Float32Array(SLOTS * STRIP * THREAD_FLOATS);
+    /** Kurulumun parçaları: resimler her karede bir tane çizilir. */
+    chores = [];
+    kicked;
+    programs;
+    textures = [];
+    buffer;
+    size = { w: 0, h: 0 };
+    meshes;
+    build() {
+      const { gl } = this;
+      this.ready = false;
+      this.kicked = null;
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const paint = [() => null, noise, sclera, iris, glint];
+      this.textures = paint.map(() => gl.createTexture());
+      this.chores = paint.map((make2, i) => () => {
+        const image = make2();
+        gl.activeTexture(gl.TEXTURE0 + i);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures[i]);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, image instanceof HTMLCanvasElement);
+        if (image instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        else if (image) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        const wrap = image instanceof Uint8Array ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, i > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        if (i > 1) gl.generateMipmap(gl.TEXTURE_2D);
+      });
+      this.chores.shift()();
+      this.size = { w: 0, h: 0 };
+      this.buffer = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.buffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textures[0], 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const make = (vertex, fragment, samplers) => program(gl, vertex, fragment, samplers);
+      this.programs = {
+        sky: make(FULL, SKY, { uNoise: 1 }),
+        back: make(FULL, BACK, { uSky: 0, uNoise: 1 }),
+        ball: make(BALL_VERTEX, BALL, { uWhite: 2, uIris: 3, uGlint: 4 }),
+        ring: make(RING_VERTEX, RING, { uIris: 3 }),
+        thread: make(THREAD_VERTEX, THREAD, {}),
+        dust: make(DUST_VERTEX, DUST, {})
+      };
+      this.meshes = {
+        none: { vao: gl.createVertexArray() },
+        ball: this.mesh(this.ball.byteLength, [4]),
+        thread: this.mesh(this.threads.byteLength, [2, 4, 4]),
+        dust: this.mesh(QUALITY[0].dust * DUST_FLOATS * 4, [4, 3], 1)
+      };
+    }
+    mesh(bytes, sizes, every = 0) {
+      const { gl } = this;
+      const vao = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW);
+      const stride = sizes.reduce((a, b) => a + b) * 4;
+      sizes.reduce((offset, size, i) => {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, offset);
+        gl.vertexAttribDivisor(i, every);
+        return offset + size * 4;
+      }, 0);
+      gl.bindVertexArray(null);
+      return { vao, buffer };
+    }
+    /** Kurulumu bir adım ilerletir; bittiyse `true`. Ekran kartına soru, o işini bitirene kadar sorulmaz: sormak bekletir. */
+    prepare() {
+      const { gl, chores } = this;
+      if (chores.length) {
+        chores.shift()();
+        return false;
+      }
+      this.kicked ??= gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      if (this.kicked && gl.getSyncParameter(this.kicked, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
+      return Object.values(this.programs).every((p) => p.done());
+    }
+    finish() {
+      for (const chore of this.chores.splice(0)) chore();
+      for (const p of Object.values(this.programs)) p.finish();
+      this.ready = true;
+    }
+    measure(quality) {
+      const { canvas, gl } = this;
+      this.w = Math.max(1, canvas.clientWidth);
+      this.h = Math.max(1, canvas.clientHeight);
+      this.unit = Math.min(this.w / 900, this.h / 900);
+      this.eye = { x: this.w / 2, y: this.h * (312 / 900) };
+      const { scale, sky } = QUALITY[quality];
+      this.dense = Math.min(devicePixelRatio || 1, 1.5) * scale;
+      canvas.width = Math.round(this.w * this.dense);
+      canvas.height = Math.round(this.h * this.dense);
+      this.dense = canvas.width / this.w;
+      const size = { w: Math.round(sky * Math.min(1, this.w / this.h)), h: Math.round(sky * Math.min(1, this.h / this.w)) };
+      if (size.w === this.size.w && size.h === this.size.h) return;
+      this.size = size;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size.w, size.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    // ---- Katmanlar, arkadan öne ----
+    sky(values) {
+      const { gl } = this;
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(this.meshes.none.vao);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.buffer);
+      gl.viewport(0, 0, this.size.w, this.size.h);
+      this.programs.sky.use(values);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    back(place, values) {
+      const { gl, canvas } = this;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      this.programs.back.use(place, values);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.BLEND);
+    }
+    ring(place, values) {
+      const { gl } = this;
+      this.programs.ring.use(place, values);
+      gl.bindVertexArray(this.meshes.none.vao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    /** Değişen köşeleri ekran kartına gönderir. */
+    shape(...names) {
+      const { gl } = this;
+      for (const name of names) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes[name].buffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, name === "ball" ? this.ball : this.threads);
+      }
+    }
+    eyeball(place, values) {
+      const { gl } = this;
+      this.programs.ball.use(place, values);
+      gl.bindVertexArray(this.meshes.ball.vao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, BALL_STRIP);
+    }
+    thread(slot, ...values) {
+      const { gl } = this;
+      this.programs.thread.use(...values);
+      gl.bindVertexArray(this.meshes.thread.vao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, slot * STRIP, STRIP);
+    }
+    dust(data, count, place, values) {
+      const { gl } = this;
+      const { vao, buffer } = this.meshes.dust;
+      this.programs.dust.use(place, values);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * DUST_FLOATS);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      gl.bindVertexArray(null);
+    }
+  };
+
+  // design/canli/shifts.ts
+  var WAY = { out: 0, back: 1, across: 2, up: 3 };
+  var SHIFTS = {
+    bloom: {
+      time: 1.15,
+      light: [0.12, 0.66],
+      eye: [0.12, 0.26],
+      way: WAY.out,
+      edge: 0.7,
+      text: 0.42,
+      keys: { near: [[0.14, -0.012], [0.4, 0.018, OUT], [1, 0]], glow: [[0.12, 0], [0.32, 0.6], [1.05, 0]] },
+      waves: [[0.26, { speed: 1350, wide: 170, power: 1.3, push: 420, line: 0.8 }]],
+      blinks: [[0, 2.1]]
+    },
+    burst: {
+      time: 1.3,
+      light: [0.25, 0.62],
+      eye: [0.18, 0.28],
+      way: WAY.out,
+      edge: 1.6,
+      text: 0.34,
+      keys: {
+        lid: [[0.2, 0.5], [0.25, 0.52], [0.32, -0.17, OUT], [0.75, 0]],
+        tilt: [[0.2, -0.5], [0.31, 0]],
+        brow: [[0.2, -0.6], [0.33, 1.1, OUT], [1.05, 0]],
+        pupil: [[0.23, -0.36], [0.34, 0.32, OUT], [0.58, -0.07], [0.85, 0]],
+        near: [[0.23, -0.07], [0.33, 0.1, OUT], [0.6, -0.014], [0.9, 0]],
+        glow: [[0.23, 0.7], [0.31, 2.4, OUT], [1, 0]],
+        line: [[0.23, -0.1], [0.31, 0.6, OUT], [0.95, 0]],
+        spin: [[0.2, -4], [0.3, 15], [1.2, 0]],
+        sky: [[0.22, -0.65], [0.34, 0.45], [1.1, 0]],
+        gather: [[0.05, 3.4], [0.22, 3.4], [0.26, 0]]
+      },
+      waves: [
+        [0.26, { speed: 2300, wide: 230, power: 3, push: 2300, fade: 0.5, line: 1 }],
+        [0.33, { speed: 1900, wide: 170, power: 1, push: 500, fade: 0.45, line: 0.7 }],
+        [0.41, { speed: 1500, wide: 170, power: 0.6, push: 200, fade: 0.4, line: 0.45 }]
+      ]
+    },
+    dim: {
+      time: 2.4,
+      light: [0.5, 0.6],
+      eye: [0.12, 0.9],
+      way: WAY.out,
+      edge: 0,
+      text: 0.5,
+      keys: {
+        dark: [[0.5, 1], [1.2, 1], [2.3, 0]],
+        beam: [[0.46, 0], [0.74, 1, OUT], [1.35, 1], [2.25, 0]],
+        see: [[0.4, 1], [1.5, 1], [1.9, 0]],
+        seeY: [[0.4, 8], [1.5, 8], [1.9, 0]],
+        rise: [[0.5, 9], [1.3, 7], [2.2, 0]],
+        pupil: [[0.55, 0.22], [1.35, 0.22], [2.1, 0]],
+        smile: [[0.6, 0.36], [1.4, 0.36], [2.2, 0]],
+        line: [[0.5, -0.45], [1.3, -0.45], [2.1, 0]],
+        glow: [[0.46, 0], [0.72, 2, OUT], [1.35, 1.8], [2.2, 0]],
+        flow: [[0.5, -0.75], [2.3, 0]]
+      }
+    },
+    grid: {
+      time: 2,
+      light: [0.2, 1.02],
+      eye: [0.08, 0.34],
+      way: WAY.across,
+      edge: 1.7,
+      text: 0.4,
+      form: CODE,
+      keys: {
+        // Göz satırı süzmez, okur gibi üç kez sıçrar; iris her sıçrayışta dişli gibi bir adım döner.
+        see: [[0.08, 1], [1.06, 1], [1.28, 0]],
+        seeX: [[0.13, -60, OUT], [0.36, -60], [0.4, -20, OUT], [0.6, -20], [0.64, 21, OUT], [0.84, 21], [0.88, 60, OUT], [1.06, 60], [1.28, 0]],
+        seeY: [[0.13, 5, OUT], [1.06, 5], [1.28, 0]],
+        spin: [[0.35, 0], [0.38, 9], [0.45, 0], [0.59, 0], [0.62, 9], [0.69, 0], [0.83, 0], [0.86, 9], [0.93, 0]],
+        lid: [[0.16, 0.1], [1.04, 0.1], [1.3, 0]],
+        order: [[0.06, 0], [0.42, 1, OUT], [1.5, 1], [2, 0]],
+        flow: [[0.3, -0.7], [1.4, -0.7], [2, 0]]
+      }
+    },
+    flow: {
+      time: 2.4,
+      light: [0.35, 1.6],
+      eye: [0.55, 0.85],
+      way: WAY.up,
+      edge: 0.9,
+      text: 0.5,
+      keys: {
+        lid: [[0.45, 1], [0.95, 1], [1.55, 0]],
+        smile: [[0.45, 1], [1.05, 1], [1.9, 0]],
+        rise: [[0.6, -12], [1, -12], [2, 0]],
+        near: [[0.6, 0.022], [1, 0.022], [2, 0]],
+        steam: [[0.02, 0], [0.4, 1], [1.5, 1], [2.4, 0]],
+        flow: [[0.5, 1.1], [1.3, 1.1], [2.3, 0]]
+      }
+    },
+    back: {
+      time: 1.05,
+      light: [0.04, 0.5],
+      eye: [0.42, 0.56],
+      way: WAY.back,
+      edge: 0.8,
+      text: 0.36,
+      keys: {
+        gather: [[0.12, 0.9], [0.5, 0.9], [0.62, 0]],
+        glow: [[0.42, 0], [0.62, 1], [1.05, 0]],
+        pupil: [[0.45, 0], [0.64, 0.12, OVER], [1.05, 0]]
+      },
+      waves: [[0.02, { from: 900, speed: -1900, wide: 190, power: 1, push: -300, fade: 9, line: 0.6 }]],
+      blinks: [[0.38, 1.8]]
+    }
+  };
+
+  // design/canli/sign.ts
+  var AWAKE = {
+    ring: { out: 0, in: 0, hot: 0, bloom: 0, fibre: 0, show: 0 },
+    spark: { at: 0, bloom: 0, show: 0 },
+    hoop: 9,
+    gap: 1,
+    wings: 1,
+    cool: 9,
+    fold: () => 0,
+    share: () => 1,
+    turn: 1,
+    glint: -9999,
+    mark: 0,
+    zoom: 1,
+    grow: 1,
+    pupil: 1,
+    shine: 1,
+    fill: 999,
+    flash: 0,
+    reveal: 1
+  };
+  var SCORES = {
+    full: { fall: [0.1, 0.72], core: [0.53, 0.95], hoop: [0.72, 1.3], wings: [0.8, 1.38], fold: [0.86, 1.62], glint: [1.6, 2.04], beat: [2.02, 2.76], light: [2.24, 3.5], end: 3.5 },
+    short: { fall: [-2, -1], core: [0, 0.22], hoop: [0.03, 0.27], wings: [0.04, 0.27], fold: [0.05, 0.36], glint: [0.22, 0.44], beat: [0.4, 0.94], light: [0.56, 1.3], end: 1.3 },
+    close: { fall: [0, 0.4], core: [0.27, 0.5], hoop: [0.36, 0.62], wings: [0.38, 0.64], fold: [0.38, 0.76], glint: [9, 10], beat: [0.72, 1.24], light: [0.84, 1.44], end: 1.44 }
+  };
+  var PAST = 1.06;
+  var FLOOR = 246;
+  var TOP = 340;
+  var part = (t, [a, b]) => clamp((t - a) / (b - a));
+  var back = (u, over) => 1 + (over + 1) * (u - 1) ** 3 + over * (u - 1) ** 2;
+  var hump = (u) => u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2;
+  var beat = (u) => {
+    const x = clamp(u * 1.3);
+    return x * x * x * (x * (6 * x - 15) + 10) + 0.045 * hump((u - 0.62) / 0.38);
+  };
+  function sparkAt(u) {
+    const y = (TOP + FLOOR) * clamp(u) ** 1.55 - TOP;
+    return [74 * Math.max(0, -y / TOP) ** 1.7, y];
+  }
+  function stage(score, t) {
+    const { fall, core, hoop, wings, fold, glint: glint2, end } = score;
+    const [from2, to2] = score.beat;
+    const fell = Math.max(0, (t - fall[0]) / (fall[1] - fall[0]));
+    const landed = Math.max(0, t - fall[1]);
+    const open2 = part(t, core);
+    const turn = beat(part(t, score.beat));
+    const ready = 0.075 * hump(part(t, [from2 - 0.14, from2 + 0.2 * (to2 - from2)]));
+    const lag = 0.16 * (to2 - from2);
+    const share = (far) => beat(clamp((t - from2 - lag * far) / (to2 - from2 - lag))) - ready * (0.4 + 0.6 * far);
+    const swell = smooth(part(t, [from2 + 0.1 * (to2 - from2), from2 + 0.62 * (to2 - from2)]));
+    const grown = back(open2, 1.6);
+    const flash = hump(part(t, [core[0] - 0.06, core[0] + 0.34]));
+    const drawn = (span, cool) => PAST * (1 - (1 - part(t, span)) ** 1.7) + Math.max(0, t - span[1]) * cool;
+    return {
+      ring: {
+        out: mix(CORE.out * grown, EYE.iris.r, swell),
+        in: mix(CORE.in * smooth(part(t, [core[0] + 0.07, core[1]])), EYE.pupil.r * 1.1, swell),
+        hot: Math.max(1 - open2 * 1.3, flash * 0.8, 0.1 * hump(part(t, glint2))),
+        // Işıma işaret durunca söner: logo düz hâliyle görünür.
+        bloom: (1 + 0.9 * flash) * (1 - open2) ** 0.7 + 0.12 * (1 - smooth(part(t, [core[1], core[1] + 0.3]))) + 0.2 * swell,
+        fibre: swell,
+        show: (open2 > 0 ? 1 : 0) * (1 - smooth(part(t, [from2 + 0.55 * (to2 - from2), from2 + 0.8 * (to2 - from2)])))
+      },
+      spark: {
+        at: fell,
+        bloom: smooth(fell * 5) * (1 + 1.5 * hump(landed / 0.22 + 0.25)) * (1 + 0.06 * Math.sin(t * 21)),
+        show: smooth(fell * 4) * (1 - smooth(landed / 0.16))
+      },
+      hoop: t < hoop[0] ? 0 : drawn(hoop, 1.7),
+      gap: smooth(part(t, [wings[0], wings[0] + 0.55 * (wings[1] - wings[0])])),
+      wings: part(t, wings) ** 0.8,
+      cool: 1 + Math.max(0, t - wings[1]) * 1.7,
+      fold: (far) => 1.12 * (1 - back(part(t - 0.14 * (fold[1] - fold[0]) * far, fold), 1.15)),
+      share,
+      turn,
+      glint: mix(-330, 330, part(t, glint2)) + (part(t, glint2) <= 0 || part(t, glint2) >= 1 ? -9999 : 0),
+      mark: 1 - smooth(part(t, [from2 + 0.05, to2 - 0.04])),
+      zoom: 1.07 - 0.07 * smooth(part(t, [core[0], glint2[0] < end ? glint2[0] : from2])),
+      grow: mix(CORE.out / EYE.iris.r, 1, swell),
+      // Karanlıktan gelen gözbebeği büyüktür; ışıkta küçülür, sonra olağan hâline açılır.
+      pupil: mix(1.24, 1, smooth(part(t, [to2 - 0.16, to2 + 0.1]))) - 0.2 * hump(part(t, [to2 - 0.1, to2 + 0.62])),
+      shine: smooth(part(t, [from2 + 0.55 * (to2 - from2), to2])),
+      fill: mix(CORE.out, 480, smooth(part(t, [from2 + 0.1 * (to2 - from2), to2]))),
+      flash: 0.5 * hump(part(t, [from2 + 0.16 * (to2 - from2), to2 + 0.12])),
+      reveal: smooth(part(t, score.light))
+    };
+  }
+  var moments = ({ fall, core, hoop, wings, beat: [from2, to2] }) => [[fall[0], "spark"], [core[0], "core"], [hoop[0], "hoop"], [wings[0], "wings"], [from2 + 0.3 * (to2 - from2), "beat"], [to2, "awake"]];
+
+  // design/canli/tint.ts
+  var PLAIN = { light: [128, 48, 255], dust: [139, 92, 246], power: 1, lid: 0, pupil: 1 };
+  var same = (a, b) => a === b || a.power === b.power && a.lid === b.lid && a.pupil === b.pupil && a.light.every((x, i) => x === b.light[i]);
+  var Tint = class {
+    from;
+    to;
+    shift = SHIFTS.bloom;
+    /** Geçişin saniyesi */
+    at = Infinity;
+    next;
+    constructor(first) {
+      this.from = this.to = first;
+    }
+    get busy() {
+      return this.at < this.shift.time;
+    }
+    /** Renk ve göz henüz yeni hâline varmadı. */
+    get turning() {
+      return this.at < Math.max(this.shift.light[1], this.shift.eye[1]);
+    }
+    /** Görünmüyorken: geçişsiz */
+    jump(theme) {
+      this.from = this.to = theme;
+      this.at = Infinity;
+      this.next = void 0;
+    }
+    /** Yeni geçiş başladıysa `true` */
+    set(theme) {
+      if (this.turning) {
+        this.next = theme;
+        return false;
+      }
+      if (same(theme, this.to)) return false;
+      this.from = this.to;
+      this.to = theme;
+      this.shift = theme === PLAIN ? SHIFTS.back : SHIFTS[theme.style ?? "bloom"];
+      this.at = 0;
+      return true;
+    }
+    /** Sıradaki renge geçiş başladıysa `true` */
+    step(dt) {
+      if (this.busy) this.at += dt;
+      if (this.turning || !this.next) return false;
+      const next = this.next;
+      this.next = void 0;
+      return this.set(next);
+    }
+    /** Geçişin `start` ile `end` saniyeleri arasındaki payı, 0-1 */
+    part([start, end]) {
+      return clamp((this.at - start) / (end - start));
+    }
+  };
+  var unit = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
+
+  // design/canli/velmor.ts
+  var GAP = { full: 1e3 / 60, calm: 1e3 / 30, quiet: 1e3 / 20, light: 1e3 / 12, asleep: 1e3 / 8 };
+  var QUIET_AFTER = 12;
+  var DIVE = { in: 1.05, out: 0.95 };
+  var WIDE = 1.12;
+  var TRAIL = 3;
+  var ECHO_AT = 4;
+  var BEAM = 6;
+  var STEAM_AT = 7;
+  var HALF = 344;
+  var WHITE2 = (_x, _y, out) => void out.fill(1);
+  var HURRY = 7;
+  function createVelmor(canvas, options = {}) {
+    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
+    return gl && new Velmor(canvas, gl, options);
+  }
+  var Velmor = class {
+    constructor(canvas, gl, options) {
+      this.gl = gl;
+      this.options = options;
+      this.random = options.random ?? Math.random;
+      this.forced = options.calm;
+      this.life = new Life(this.random);
+      this.scene = new Scene(canvas, gl);
+      this.rebuild();
+      this.dust = new Dust(QUALITY[0].dust, this.random, this.bounds());
+      const listen = (target, type, fn) => {
+        target.addEventListener(type, fn);
+        this.off.push(() => target.removeEventListener(type, fn));
+      };
+      listen(canvas, "webglcontextlost", (e) => (e.preventDefault(), this.halt()));
+      listen(canvas, "webglcontextrestored", () => (this.rebuild(), this.wake()));
+      listen(document, "visibilitychange", () => document.hidden ? this.halt() : this.wake());
+      listen(this.reduced, "change", () => this.wake());
+      const size = new ResizeObserver(() => (this.scene.measure(this.quality), this.wake()));
+      size.observe(canvas);
+      this.off.push(() => size.disconnect());
+      if (options.auto !== false) this.start();
+    }
+    gl;
+    options;
+    /** 0-1; her karede okunur. */
+    level = 0;
+    /** Kişilik: duyguların büyüklüğü ve hızı ona göredir. */
+    tone = "manager";
+    /** Açılışın anları; yazılar ve sesler buna bağlanabilir. */
+    onmoment;
+    to = "waiting";
+    now = { ...LOOKS.waiting };
+    /** Hâlin görünüşü, modun göz hâliyle birlikte */
+    pose = { ...LOOKS.waiting };
+    tint = new Tint(PLAIN);
+    acts = new Player();
+    life;
+    dust;
+    scene;
+    random;
+    reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    forced;
+    rhythm = "full";
+    quality = 0;
+    /** Yavaş kaldığı kaliteler: ne zaman ve kaç saniye sonra yeniden denenir */
+    tired = /* @__PURE__ */ new Map();
+    pace_ = { sum: 0, frames: 0 };
+    raf = 0;
+    nap;
+    on = false;
+    last = 0;
+    hot = false;
+    clock = 0;
+    skyClock = 40;
+    voice = 0;
+    echo = new Float32Array(ECHO);
+    echoAt = 0;
+    inner = 0;
+    outer = 0;
+    spin = 0;
+    comet = 0;
+    pulse = 0;
+    flares = [0, 1].map(() => ({ x: 0.2, wide: 0.1, at: 99, rise: 1, fall: 3, power: 0, move: 0 }));
+    nextFlare = 2.5;
+    /** Gözden dışarı yayılan dalgalar: kutup ışığını parlatır, tozları iter. */
+    waves = [0, 1, 2].map(() => ({ at: 99, speed: 1, wide: 1, power: 0, push: 0, fade: 1, from: 0, line: 0 }));
+    /** Buharın yükselmeye başlamasından bu yana geçen süre */
+    steaming = 0;
+    /** Süren açılış (`way` 1) ya da kapanış (-1) */
+    sign;
+    dive = { at: 0, way: 0, done: void 0 };
+    deep = 1;
+    /** Bekleme hâlinde geçen süre (sn) */
+    idle = 0;
+    /** Kendiliğinden gelen küçük anlara kalan süre: uyanıkken ateşböceği, uyurken düş */
+    nextWhim = 45;
+    lids = lids();
+    drawn = { upper: thread(), lower: thread(), crease: thread() };
+    trail = thread();
+    long = { crease: 300, lower: 300, upper: 380 };
+    /** Çizilmiş kapakların yüzü; değişmedikçe yeniden hesaplanmaz. */
+    face = { lid: NaN, tilt: 0, smile: 0, brow: 0 };
+    off = [];
+    /** Ölçüm için: son çizimlerin aralıkları (ms) */
+    gaps = [];
+    rebuild() {
+      const { scene } = this;
+      scene.build();
+      scene.measure(this.quality);
+      const awake = lids();
+      pose({ lid: 0, tilt: 0, smile: 0, brow: 0 }, awake);
+      strip(awake.upper, WHITE2, scene.threads, ECHO_AT);
+      strip(awake.lower, WHITE2, scene.threads, ECHO_AT + 1);
+      beam(this.trail);
+      strip(this.trail, beamPaint, scene.threads, BEAM);
+      this.face.lid = NaN;
+    }
+    // ---- Dışarıdan verilenler ----
+    get mood() {
+      return this.to;
+    }
+    set mood(mood) {
+      if (mood === this.to) return;
+      this.to = mood;
+      if (!this.calm) {
+        if (mood === "error") this.life.flinch();
+        if (mood === "asleep") this.act(DOZE);
+        this.nextWhim = mood === "asleep" ? 10 : 45;
+      }
+      this.wake();
+    }
+    /** Bir anlık duygu; hangi hâlde olursa olsun üstüne biner, sonra kendiliğinden geçer. `side`: -1 sola bakarak */
+    feel(name, side = 1) {
+      if (this.calm || this.sign || this.dive.at || this.dive.way) return;
+      const { act, size, speed } = feeling(name, this.tone);
+      this.act(act, size, speed, side);
+      this.idle = 0;
+      this.wake();
+    }
+    /** Kendiliğinden gelen küçük an: uyurken bir düş, uyanıkken gözün izlediği ateşböceği. Deneme sayfası elle çağırır. */
+    whim() {
+      if (this.calm || this.acts.busy) return;
+      const { random } = this;
+      const asleep = this.to === "asleep";
+      if (asleep) this.act(DREAMS2[Math.floor(random() * DREAMS2.length)]);
+      else this.act(FIREFLY, 1, 1, random() < 0.5 ? -1 : 1);
+      this.nextWhim = asleep ? 22 + random() * 25 : 110 + random() * 130;
+      this.wake();
+    }
+    /** Açık modun ışığı, göz hâli ve geçişinin biçimi (`shifts.ts`); `null` modsuz. */
+    set theme(theme) {
+      if (!this.scene.ready || this.sign && this.sign.at < 1) this.tint.jump(theme ?? PLAIN);
+      else if (this.tint.set(theme ?? PLAIN)) this.shift();
+    }
+    shift() {
+      if (!this.calm && !this.sign) this.act(this.tint.shift);
+      this.idle = 0;
+      this.wake();
+    }
+    act(act, size = 1, speed = 1, side = 1) {
+      this.acts.play(act, size, speed, side);
+      this.life.steady(act.time / speed + 0.5);
+    }
+    /** Son istenen modun yazısı bu kadar saniye sonra gelmeli; az harekette hemen. */
+    get textIn() {
+      return this.calm || this.sign ? 0 : this.tint.shift.text;
+    }
+    get calm() {
+      return this.forced ?? this.reduced.matches;
+    }
+    set calm(on) {
+      this.forced = on;
+      this.wake();
+    }
+    get pace() {
+      return this.rhythm;
+    }
+    /** "light": saniyede ~12 kare; "game": son karede durur. */
+    set pace(pace) {
+      this.rhythm = pace;
+      if (pace === "game") this.halt();
+      else this.wake();
+    }
+    /** Bakılacak yer: -1 sol/üst, 1 sağ/alt. Kamera kullanıcının yerini buraya verir. */
+    look(x, y) {
+      this.life.look(x, y);
+      this.wake();
+    }
+    /** Tuvaldeki bir noktaya bakar (CSS pikseli). */
+    lookAt(px, py) {
+      const { eye, w, h } = this.scene;
+      const soft = (d, far) => d / Math.hypot(d, far);
+      this.look(soft(px - eye.x, w * 0.3), soft(py - eye.y, h * 0.4));
+    }
+    lookAway() {
+      this.life.release();
+      this.wake();
+    }
+    blink() {
+      if (this.calm) return;
+      this.life.blink();
+      this.wake();
+    }
+    /**
+     * Açılış imzası: kıvılcım, altın halka, işaret, uyanan göz. "full" 3,7 sn, "short" 1,3 sn. Göz uyanınca biter; az
+     * harekette hemen. Kullanıcıyı bekletmez: `skip` hızlandırır, komutlar bu sırada da çalışabilir.
+     */
+    open(score = "full") {
+      return this.play(score, 1);
+    }
+    /** Kapanış, açılışın tersi. Bitince ekran karanlıktır; `open` yeniden uyandırır. */
+    close() {
+      return this.play("close", -1);
+    }
+    /** Açılışı kesmeden hızlandırır. */
+    skip() {
+      if (this.sign?.way === 1) this.sign.hurry = true;
+    }
+    play(score, way) {
+      this.sign?.done();
+      this.sign = void 0;
+      this.idle = 0;
+      this.face.lid = NaN;
+      if (this.calm) {
+        this.wake();
+        return Promise.resolve();
+      }
+      return new Promise((done) => {
+        this.sign = { score, at: way > 0 ? 0 : SCORES[score].end, way, speed: 1, hurry: false, done };
+        this.life.hush(way > 0 ? 9 : 99);
+        this.wake();
+      });
+    }
+    /** Gözbebeğinin içinden geçer. Öbür ekranın gösterileceği anda biter. */
+    enter() {
+      return this.go(1);
+    }
+    leave() {
+      return this.go(-1);
+    }
+    go(way) {
+      this.dive.done?.();
+      if (this.calm) {
+        this.dive = { at: way > 0 ? 1 : 0, way: 0, done: void 0 };
+        this.wake();
+        return Promise.resolve();
+      }
+      return new Promise((done) => {
+        this.idle = 0;
+        this.dive = { at: this.dive.at, way, done };
+        this.wake();
+        if (this.options.auto !== false && !this.running) this.arrive();
+      });
+    }
+    arrive() {
+      const { way, done } = this.dive;
+      this.dive = { at: way > 0 ? 1 : 0, way: 0, done: void 0 };
+      done?.();
+    }
+    start() {
+      this.on = true;
+      this.wake();
+    }
+    stop() {
+      this.on = false;
+      this.halt();
+    }
+    dispose() {
+      this.stop();
+      this.dive.done?.();
+      this.sign?.done();
+      this.off.forEach((fn) => fn());
+      this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+    /** Denemede bakılır. */
+    get debug() {
+      const { lid, x, y, pupil } = this.life;
+      return { quality: this.quality, tempo: this.tempo, running: this.running, sign: this.sign?.at, lid, x, y, pupil };
+    }
+    // ---- Döngü ----
+    get running() {
+      return !!this.raf || this.nap !== void 0;
+    }
+    get stopped() {
+      return !this.on || document.hidden || this.rhythm === "game" || this.gl.isContextLost();
+    }
+    /** Çizim durduysa ya da seyrekse hemen bir kare ister. */
+    wake() {
+      if (this.raf || this.stopped) return;
+      if (this.nap === void 0) this.last = 0;
+      clearTimeout(this.nap);
+      this.nap = void 0;
+      this.hot = true;
+      this.raf = requestAnimationFrame(this.tick);
+    }
+    halt() {
+      cancelAnimationFrame(this.raf);
+      clearTimeout(this.nap);
+      this.nap = void 0;
+      this.raf = 0;
+      if (this.dive.way) this.arrive();
+      if (this.sign) this.settle();
+    }
+    tick = (time) => {
+      this.raf = 0;
+      if (!this.scene.ready && !this.scene.prepare()) {
+        this.raf = requestAnimationFrame(this.tick);
+        return;
+      }
+      const gap = this.last ? time - this.last : 0;
+      if (gap && gap < GAP.full - 4) {
+        this.raf = requestAnimationFrame(this.tick);
+        return;
+      }
+      this.last = time;
+      this.hot = false;
+      const rested = this.step(clamp(gap / 1e3 || 1 / 60, 0, 0.1));
+      const { tempo } = this;
+      if (gap && tempo === "full") this.judge(gap);
+      if (this.raf || this.stopped || rested && (this.calm || this.asleep)) return;
+      if (tempo === "full") this.raf = requestAnimationFrame(this.tick);
+      else
+        this.nap = setTimeout(() => {
+          this.nap = void 0;
+          this.raf = requestAnimationFrame(this.tick);
+        }, GAP[tempo] - 12);
+    };
+    /** Kapanış bitti; ekran karanlık */
+    get asleep() {
+      return this.sign?.way === -1 && this.sign.at <= 0;
+    }
+    get tempo() {
+      if (this.rhythm === "light") return "light";
+      const { to: to2, life, tint, acts, dive, sign, waves } = this;
+      const still = to2 === "waiting" || to2 === "off" || to2 === "lost" || to2 === "asleep";
+      if (acts.slow && still) return "calm";
+      if (!still || this.hot || life.moving || tint.busy || acts.busy || dive.way || sign && !this.asleep || waves.some((w) => w.at < 1.6)) return "full";
+      if (to2 === "asleep") return this.now.lid === 1 ? "asleep" : "full";
+      return this.idle > QUIET_AFTER ? "quiet" : this.idle > 0 ? "calm" : "full";
+    }
+    /** Yarım saniyenin ortalamasına bakar: yetişemiyorsa çizimi küçültür, rahatsa geri büyütür. */
+    judge(gap) {
+      if (this.gaps.push(gap) > 1200) this.gaps.shift();
+      this.pace_.sum += Math.min(gap, 60);
+      if (++this.pace_.frames < 40) return;
+      const mean = this.pace_.sum / this.pace_.frames;
+      this.pace_ = { sum: 0, frames: 0 };
+      const next = mean > 21 ? this.quality + 1 : mean < 17.5 ? this.quality - 1 : this.quality;
+      if (next === this.quality || !QUALITY[next]) return;
+      if (next < this.quality && this.clock < (this.tired.get(next)?.until ?? 0)) return;
+      if (next > this.quality) {
+        const wait = Math.min(600, (this.tired.get(this.quality)?.wait ?? 7.5) * 2);
+        this.tired.set(this.quality, { until: this.clock + wait, wait });
+      }
+      this.quality = next;
+      this.scene.measure(next);
+    }
+    /** `dt` saniye ilerler ve çizer; görünüş yerine oturduysa `true`. */
+    step(dt) {
+      if (!this.scene.ready) this.scene.finish();
+      const { calm, now, life, acts } = this;
+      const rested = ease(now, LOOKS[this.to], reach(dt, calm ? 0.12 : 0.24));
+      const level = clamp(this.level);
+      this.idle = rested && !level && (this.to === "waiting" || this.to === "off" || this.to === "lost") ? this.idle + dt : 0;
+      this.voice += (level - this.voice) * reach(dt, level > this.voice ? 0.035 : 0.11);
+      if (this.tint.step(dt)) this.shift();
+      const { from: from2, to: to2, shift } = this.tint;
+      const eye = smooth(this.tint.part(shift.eye));
+      const look = Object.assign(this.pose, now);
+      look.lid += mix(from2.lid, to2.lid, eye) * now.bond;
+      look.pupil *= 1 + (mix(from2.pupil, to2.pupil, eye) - 1) * now.bond;
+      if (calm) {
+        acts.stop();
+        life.still(look);
+      } else {
+        acts.step(dt, (w) => this.wave(w), (slow) => life.shift(slow));
+        for (const k in acts.now) if (k in look && k !== "pupil") look[k] += acts.value(k);
+        look.lid = Math.min(1, look.lid);
+        this.clock += dt;
+        this.skyClock += dt * look.flow;
+        life.rest = clamp((this.idle - QUIET_AFTER) / 20) * 1.5;
+        life.step(dt, look, this.voice);
+        this.turn(dt);
+        this.sing(dt);
+        if ((this.idle || this.to === "asleep") && this.rhythm === "full" && (this.nextWhim -= dt) < 0 && this.options.auto !== false) this.whim();
+        this.flash(dt);
+        for (const wave of this.waves) wave.at += dt;
+        this.steaming = acts.value("steam") > 1e-3 ? this.steaming + dt : 0;
+        this.travel(dt);
+        this.unfold(dt);
+      }
+      this.draw(calm ? 0 : dt);
+      return (rested || this.asleep) && !this.tint.busy && Math.abs(level - this.voice) < 0.01;
+    }
+    /** Düşünürken irisin iki halkası ayrı yöne döner; bitince birbirine yeniden kenetlenir. */
+    turn(dt) {
+      const { pose: now } = this;
+      this.spin += (now.spin - this.spin) * reach(dt, 0.35);
+      this.inner += this.spin * 1.5 * dt;
+      this.outer += this.spin * 0.8 * dt;
+      if (this.to !== "thinking") {
+        const twist = this.inner + this.outer;
+        this.inner += (Math.round(twist / (2 * Math.PI)) * 2 * Math.PI - twist) * reach(dt, 0.5);
+      }
+      this.comet += dt * 4.2;
+      this.pulse += dt * (5 + 4 * this.voice);
+    }
+    /** Sesin son anlarını saklar: ses gözden dışarı doğru yayılır. */
+    sing(dt) {
+      const loud = this.voice * this.pose.voice;
+      this.echoAt -= dt * 30;
+      while (this.echoAt < 0) {
+        this.echo.copyWithin(1, 0);
+        this.echoAt += 1;
+      }
+      this.echo[0] = loud;
+    }
+    /** Kutup ışığının ara sıra, bir yerinde parlaması */
+    flash(dt) {
+      const { random } = this;
+      for (const f2 of this.flares) {
+        f2.at += dt;
+        f2.x += f2.move * dt;
+      }
+      this.nextFlare -= dt * this.pose.flow;
+      if (this.nextFlare > 0) return;
+      this.nextFlare = 4 + random() * 8;
+      const f = this.flares.reduce((a, b) => b.at > a.at ? b : a);
+      const side = random() < 0.5 ? 0.04 + random() * 0.24 : 0.72 + random() * 0.24;
+      Object.assign(f, { x: side, wide: 0.07 + random() * 0.09, at: 0, rise: 0.9 + random() * 0.8, fall: 1.6 + random() * 1.4, power: 1.1 + random() * 1.2, move: (random() - 0.5) * 0.05 });
+    }
+    wave(wave) {
+      Object.assign(this.waves.reduce((a, b) => b.at > a.at ? b : a), { at: 0, fade: 0.7, from: 0, line: 0 }, wave);
+    }
+    travel(dt) {
+      const { dive } = this;
+      if (!dive.way) return;
+      dive.at = clamp(dive.at + dive.way * dt / (dive.way > 0 ? DIVE.in : DIVE.out));
+      if (dive.at === (dive.way > 0 ? 1 : 0)) this.arrive();
+    }
+    unfold(dt) {
+      const { sign } = this;
+      if (!sign || this.asleep) return;
+      const score = SCORES[sign.score];
+      const before = sign.at;
+      sign.speed += ((sign.hurry ? HURRY : 1) - sign.speed) * reach(dt, 0.06);
+      sign.at = clamp(sign.at + sign.way * dt * sign.speed, 0, score.end);
+      if (sign.way < 0) {
+        if (sign.at <= 0) sign.done();
+        return;
+      }
+      for (const [at, moment] of moments(score)) {
+        if (at < before || at >= sign.at) continue;
+        if (moment === "beat") this.wave({ speed: 1050, wide: 190, power: 2.2, push: 700 });
+        if (moment === "awake") this.life.greet();
+        this.onmoment?.(moment);
+      }
+      if (sign.at >= score.end) this.settle();
+    }
+    settle() {
+      const { sign } = this;
+      if (!sign) return;
+      if (sign.way > 0) this.sign = void 0;
+      else sign.at = 0;
+      this.face.lid = NaN;
+      sign.done();
+    }
+    // ---- Çizim ----
+    bounds() {
+      const { unit: unit2, eye, w, h } = this.scene;
+      return { left: -eye.x / unit2, right: (w - eye.x) / unit2, top: -eye.y / unit2, bottom: (h - eye.y) / unit2 };
+    }
+    draw(dt) {
+      const { scene, pose: now, clock, voice: voice2, tint, acts, calm } = this;
+      const { unit: unit2, dense, eye, w, h } = scene;
+      const { sign } = this;
+      const s = sign ? stage(SCORES[sign.score], sign.at) : AWAKE;
+      const { way, at } = this.dive;
+      const go = at ** 2.4;
+      const cover = Math.hypot(Math.max(eye.x, w - eye.x), Math.max(h / 2, 1)) / (76 * WIDE * unit2);
+      const zoom = Math.exp(Math.log(cover * 1.12) * go) * (1 - 0.035 * Math.sin(Math.PI * clamp(at * 4)) * (way > 0 ? 1 : 0));
+      const deep = 1 / (1 + 0.45 * go);
+      const rush = dt ? clamp((this.deep / deep - 1) / dt, -3, 3) * 2.4 : 0;
+      this.deep = deep;
+      const visible = at < 1;
+      const near = 1 - smooth(at * 1.8);
+      const breath = calm ? 0 : now.breath * Math.sin(clock * 1.45);
+      const float = calm ? 0 : Math.sin(clock * 0.8) * 2.2 * (1 - now.breath) - 6 * breath;
+      const squash = acts.value("squash") + 0.012 * breath;
+      const home = mix(eye.y + (float + now.rise) * unit2, h / 2 - MARK.middle * MARK.scale * unit2, s.mark);
+      const swell = (1 + now.near) * (1 + (calm ? 0 : 6e-3 * Math.sin(clock * 0.8 + 0.9)) + 0.012 * voice2 * now.voice + 0.01 * breath);
+      const place = {
+        uRes: [w * dense, h * dense],
+        uCenter: [(eye.x + acts.value("sway") * unit2) * dense, mix(home, h / 2, smooth(go)) * dense],
+        uSquash: [1 - 0.6 * squash, 1 + squash],
+        uRoll: [Math.cos(now.roll), Math.sin(now.roll)],
+        uScale: unit2 * dense * zoom * mix(swell, MARK.scale * s.zoom, s.mark)
+      };
+      const eyeUv = [eye.x / w, eye.y / h];
+      const echo = { uEcho: this.echo, uEchoAt: this.echoAt };
+      const waves = this.waves.map(({ at: at2, from: from3, speed, wide, power: power2, push, fade }) => {
+        const r = from3 + at2 * speed;
+        const left = at2 > 6 || r < 0 ? 0 : Math.exp(-at2 / fade);
+        return { r, wide, power: power2 * left, push: push * left };
+      });
+      const { shift } = tint;
+      const turn = smooth(tint.part(shift.light));
+      const reveal = s.reveal * (1 - acts.value("dark"));
+      const count = QUALITY[this.quality].dust;
+      const edges2 = this.bounds();
+      const scan = shift.way !== WAY.across || acts.form !== shift.form ? acts.value("scan") : turn < 1 ? mix(edges2.left, edges2.right, turn * 1.28 - 0.14) : Infinity;
+      if (dt)
+        this.dust.step({
+          dt,
+          time: clock,
+          look: now,
+          level: voice2,
+          ...edges2,
+          rush,
+          waves,
+          eye: visible ? (1 - smooth(at * 1.6)) * s.shine : 0,
+          form: acts.form,
+          order: acts.value("order"),
+          scan,
+          steam: acts.value("steam"),
+          beam: acts.value("beam"),
+          wind: acts.value("wind"),
+          fall: acts.value("fall"),
+          sigh: now.breath * Math.cos(clock * 1.45),
+          fly: [acts.value("fly") * near, acts.value("flyX"), acts.value("flyY")]
+        }, count);
+      scene.sky({
+        uTime: this.skyClock,
+        uGain: now.sky * (1 + 0.3 * breath) * (1 + 0.9 * smooth(at)) * (1 + 0.12 * Math.sin(this.skyClock * 0.31)),
+        uReveal: reveal * 1.6,
+        uPulse: now.gather * (0.25 + 0.5 * voice2),
+        uPulseAt: this.pulse * 0.5,
+        uFlare: this.flares.flatMap((f) => [f.x, f.wide, f.power * (f.at < f.rise ? smooth(f.at / f.rise) : Math.exp(-(f.at - f.rise) / f.fall)), 0]),
+        uRipple: waves.flatMap((v) => [v.r, v.wide, v.power, 0]),
+        uEye: eyeUv,
+        uSize: [w / unit2, h / unit2],
+        ...echo
+      });
+      const [from2, next] = [unit(tint.from.light), unit(tint.to.light)];
+      const flat = from2.map((x, i) => mix(x, next[i], turn));
+      const power = mix(tint.from.power, tint.to.power, turn);
+      scene.back(place, {
+        uEye: eyeUv,
+        uDeep: deep,
+        uLight: calm ? flat : from2,
+        uNext: calm ? flat : next,
+        uPower: calm ? [power, power] : [tint.from.power, tint.to.power],
+        uTurn: calm ? 1 : turn,
+        uWay: shift.way,
+        uEdge: calm ? 0 : shift.edge,
+        uShade: visible ? s.shine * near : 0,
+        uBlush: visible ? now.shy * near : 0,
+        uHalo: visible ? (0.02 * now.glow + 0.075 * voice2 * now.voice + 0.16 * s.flash) * near : 0
+      });
+      if (visible && !calm) this.drawBehind(place, near);
+      if (visible) this.drawEye(s, place, echo, at);
+      const beaming = acts.value("beam") * near;
+      if (visible && beaming > 0) scene.thread(BEAM, place, { uDraw: 9, uShape: [0, 1, 0, 0.6 * beaming], uGhost: [...this.pale(0.45), -1], uPulseAt: clock * 0.9 });
+      const [old, fresh] = [unit(tint.from.dust ?? tint.from.light), unit(tint.to.dust ?? tint.to.light)];
+      scene.dust(this.dust.data, count, { ...place, uScale: unit2 * dense }, { uLight: old.map((x, i) => mix(x, fresh[i], turn)), uStreak: 0.02 + 0.05 * Math.min(1, Math.abs(rush)), uReveal: Math.max(reveal * 1.6, 0.62 * acts.value("beam")) });
+    }
+    /** Göz ya da göze dönen işaret. `at`: gözün içine dalmanın payı */
+    drawEye(s, place, echo, at) {
+      const { scene, pose: now, life, acts, voice: voice2, sign } = this;
+      const look = 1 - smooth(at * 2.5);
+      const [see, fx, fy] = [acts.value("see"), acts.value("flyX"), acts.value("flyY")];
+      const [seeX, seeY] = acts.value("fly") ? [GAZE.x * fx / Math.hypot(fx, 330), GAZE.y * fy / Math.hypot(fy, 150)] : [acts.value("seeX"), acts.value("seeY")];
+      const [x, y] = [mix(life.x, seeX, see), mix(life.y, seeY, see)];
+      const lid = life.lid * look;
+      this.shape(s, { lid, tilt: now.tilt * look, smile: now.smile * look, brow: now.brow * look });
+      const { ring, spark } = s;
+      if (ring.show > 3e-3 && ring.out > 0)
+        scene.ring(place, { uAt: [0, 0], uSpread: ring.out + 150, uOut: ring.out, uIn: ring.in, uHot: ring.hot, uBloom: ring.bloom, uFibre: ring.fibre, uShow: ring.show });
+      const open2 = s.turn > 0 ? clamp((1 - lid) * 10) : 0;
+      if (open2 > 0)
+        scene.eyeball(place, {
+          uGaze: [x * look * s.shine, y * look * s.shine],
+          uPupil: mix((life.pupil + acts.value("pupil")) * s.pupil, WIDE, smooth(at * 1.7)),
+          uGrow: s.grow,
+          uInner: this.inner,
+          uOuter: this.outer,
+          uComet: now.comet,
+          uCometAt: this.comet,
+          uGlow: now.glow,
+          uLevel: voice2,
+          uVoice: now.voice,
+          uTime: this.clock,
+          uBlush: now.shy,
+          uSpark: this.dust.spark,
+          uShine: s.shine,
+          uFill: s.fill,
+          uWindow: smooth((at - 0.12) / 0.5),
+          uOpen: open2
+        });
+      const shine = acts.value("glint");
+      const line = {
+        uLine: now.line + 0.07 * now.breath * Math.sin(this.clock * 1.45),
+        uBlush: now.shy,
+        uFlash: s.flash,
+        uPulse: now.gather * (0.5 + voice2),
+        uPulseAt: this.pulse,
+        uGlintAt: shine > 0 ? mix(-400, 440, shine) : s.glint,
+        uFront: sign ? 1 : 0,
+        uGhost: [0, 0, 0, 0],
+        ...echo
+      };
+      LINES.forEach((name, slot) => {
+        const hoop = name === "lower";
+        if (hoop ? s.hoop <= 0 : s.wings <= 0 || name === "crease" && s.turn <= 0) return;
+        scene.thread(slot, place, line, { uDraw: hoop ? s.hoop : s.cool, uLong: this.long[name], uShape: [hoop ? HOOP_GAP * s.gap * (1 - clamp(s.turn * 2.6)) : 0, clamp(s.turn), 0, 1] });
+      });
+      if (!spark.show) return;
+      scene.thread(TRAIL, place, line, { uDraw: 9, uLong: 200, uShape: [0, 1, 1, 0.75] });
+      scene.ring(place, { uAt: sparkAt(spark.at), uSpread: 154, uOut: 3.6, uIn: 0, uHot: 1, uBloom: spark.bloom, uFibre: 0, uShow: spark.show });
+    }
+    /** Modun renginde, beyaza yaklaştırılmış ışık */
+    pale(white) {
+      const [r, g, b] = unit(this.tint.to.light);
+      return [mix(r, 1, white), mix(g, 1, white), mix(b, 1, white)];
+    }
+    /** Gözün arkasındaki ince ışık: dışarı yürüyen ya da göze toplanan yankısı ve buhar */
+    drawBehind(place, near) {
+      const { scene, waves, steaming, trail, acts } = this;
+      const scale = place.uScale;
+      const ghost = (show, thin2) => ({ uDraw: 9, uShape: [0, 1, 0, show], uGhost: [...this.pale(0.4), thin2], uPulseAt: 0 });
+      for (const { at, from: from2, speed, fade, line } of waves) {
+        const far = from2 + at * speed;
+        if (!line || far < 4 || at > 1.2) continue;
+        const k = 1 + far / HALF;
+        const show = line * near * smooth(far / 90) * (speed > 0 ? Math.exp(-at / (fade * 0.45)) : smooth(at / 0.16));
+        if (show < 0.01) continue;
+        const thin2 = 2.1 * scene.unit * scene.dense / (scale * k);
+        for (const side of [0, 1]) scene.thread(ECHO_AT + side, { ...place, uScale: scale * k }, ghost(show, thin2));
+      }
+      if (!steaming) return;
+      STEAM.forEach((_, i) => {
+        steam(i, steaming, trail);
+        strip(trail, WHITE2, scene.threads, STEAM_AT + i);
+      });
+      scene.shape("thread");
+      STEAM.forEach((_, i) => scene.thread(STEAM_AT + i, place, ghost(0.36 * acts.value("steam") * near, -1)));
+    }
+    /** Kapakların yeni biçimi; yalnızca bir şey kıpırdayınca hesaplanır. */
+    shape(s, face) {
+      const { scene, lids: rest, drawn, sign } = this;
+      const same2 = Object.keys(face).every((k) => Math.abs(face[k] - this.face[k]) < 5e-4);
+      if (same2 && !sign) return;
+      this.face = face;
+      pose(face, rest);
+      const shown = sign ? drawn : rest;
+      if (sign) {
+        bend(VEE_THREAD, rest.upper, s.share, drawn.upper, s.fold, s.wings);
+        bend(VEE_THREAD, rest.crease, (far) => s.share(far * 1.35), drawn.crease, s.fold, s.wings);
+        bend(HOOP_THREAD, rest.lower, (far) => s.share(far * 0.6), drawn.lower);
+        if (s.spark.show) this.trace(s.spark.at, sign.way);
+      }
+      ball(face, scene.ball, sign && { upper: drawn.upper, lower: drawn.lower, rest: rest.lower });
+      LINES.forEach((name, slot) => {
+        const mine = PAINT[name];
+        const paint = sign ? (x, y, out) => {
+          MARK_PAINT(x, y, out);
+          const [r, g, b] = out;
+          mine(x, y, out);
+          const k = clamp(s.turn);
+          out[0] = mix(r, out[0], k);
+          out[1] = mix(g, out[1], k);
+          out[2] = mix(b, out[2], k);
+        } : mine;
+        this.long[name] = strip(shown[name], paint, scene.threads, slot);
+      });
+      scene.shape("ball", "thread");
+    }
+    /** Kıvılcımın arkasında bıraktığı iz; kapanışta göğe dönerken altında kalır. */
+    trace(at, way) {
+      const { trail } = this;
+      for (let i = 0; i < ROWS; i++) {
+        const k = i / (ROWS - 1);
+        [trail.x[i], trail.y[i]] = sparkAt(at - way * 0.2 * (1 - k));
+        trail.w[i] = 2.8 * k ** 1.5;
+      }
+      strip(trail, (_x, _y, out) => void out.set([1, 0.8, 0.45, 1]), this.scene.threads, TRAIL);
+    }
+  };
+
+  // design/canli/sayfa.ts
+  var $ = (q) => document.querySelector(q);
+  var query = new URLSearchParams(location.search);
+  var film = query.has("film");
+  var body = document.body.classList;
+  body.toggle("film", film);
+  body.toggle("sade", film || query.has("sade"));
+  var SAY = {
+    waiting: ["Bekleme", "İyi akşamlar efendim. Antrenmana yirmi dakika var, kaçış yolu görünmüyor.", "“Velmor” deyin ya da yazın"],
+    hearing: ["Dinleme", "Yarın ne işim var?", "Dinliyorum"],
+    thinking: ["Düşünme", "Takviminize bakıyorum.", "Bir an"],
+    speaking: ["Konuşma", "Yarın iki işiniz var efendim. İlki dokuzda, o yüzden bu gece erken yatın.", "“Velmor” deyip araya girebilirsiniz"],
+    error: ["Hata", "Takvime ulaşamadım. İnternetinizi kontrol eder misiniz?", "Bağlantı gelince yeniden denerim"],
+    asleep: ["Uyku", "Siz gelene kadar gözlerimi dinlendiriyorum.", "Seslenince uyanırım"]
+  };
+  var FEEL = {
+    joy: ["Sevinme", "Kazandınız efendim! Ben zaten biliyordum."],
+    curious: ["Merak", "Elinizdeki ne, efendim?"],
+    surprised: ["Şaşırma", "Saat üç mü olmuş?"],
+    shy: ["Mahcupluk", "Yanlış dosyayı açmışım. Görmemiş olun."],
+    proud: ["Gurur", "Masaüstünüz toplandı. Bir simge bile kaçamadı."],
+    greet: ["Tanıma", "Hoş geldiniz efendim. Yeriniz hâlâ sıcak."]
+  };
+  var TONES2 = { manager: "Menajer", friend: "Dost", serious: "Ciddi", coach: "Koç" };
+  var MODES = {
+    Oyun: { title: "Oyun modu", line: "Discord ve Steam hazır. Kazanmak size kalmış, efendim.", since: "25 dakikadır açık", light: [226, 44, 236], power: 0.95, lid: 0, pupil: 1.14, style: "burst" },
+    Film: { title: "Film modu", line: "Ekranı kıstım. Sonunu biliyorum ama söylemem.", since: "1 saat 10 dakikadır açık", light: [255, 138, 38], power: 0.6, lid: 0.42, pupil: 1, style: "dim" },
+    Developer: { title: "Developer modu", line: "Editör açık, bildirimler kapalı. Noktalı virgüllere ben bakarım.", since: "3 saattir açık, bir mola iyi gelir", light: [38, 112, 255], power: 0.95, lid: 0.1, pupil: 0.74, style: "grid" },
+    Yemek: { title: "Yemek modu", line: "Afiyet olsun efendim. Klavyeyi kırıntıdan uzak tutun.", since: "8 dakikadır açık", light: [24, 196, 222], power: 0.8, lid: 0.24, pupil: 1, style: "flow" },
+    Kitap: { title: "Kitap modu", line: "Telefonu susturdum efendim. Sayfa çevirmek serbest.", since: "az önce açıldı", light: [255, 138, 38], power: 0.6, lid: 0.24, pupil: 1 }
+  };
+  var began = performance.now();
+  var made = createVelmor($("#sahne"), { auto: !film, ...film && { random: seeded(Number(query.get("film")) || 5), calm: false } });
+  if (!made) throw new Error("Bu bilgisayarda WebGL2 yok.");
+  var velmor = made;
+  var edge = new EdgeLight($("#kenar"));
+  var pressed = (kind, value) => {
+    for (const b of document.querySelectorAll(`#deneme button[data-${kind}]`)) b.setAttribute("aria-pressed", String(b.dataset[kind] === value));
+  };
+  function mode(name) {
+    const m = name ? MODES[name] : null;
+    velmor.theme = m;
+    document.body.style.setProperty("--gelis", `${velmor.textIn}s`);
+    edge.color = (m ?? PLAIN).dust ?? m.light;
+    body.remove("acilis", "modda");
+    $("#mod").replaceChildren();
+    pressed("mode", name ?? "");
+    if (!m) return say(velmor.mood);
+    const make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+    const row2 = document.createElement("div");
+    const end = make("button", "Modu bitir");
+    end.onclick = () => mode(null);
+    row2.append(make("time", m.since), end);
+    $("#mod").append(make("p", m.title), make("span", m.line), row2);
+    body.add("modda");
+  }
+  var glowing;
+  function desk(on) {
+    edge.lit = on;
+    if (on) body.add("masada");
+    velmor.mood = on ? "speaking" : "waiting";
+    hear();
+    if (film || glowing || !on) return;
+    let last = performance.now();
+    glowing = setInterval(() => {
+      const now = performance.now();
+      if (edge.step((now - last) / 1e3)) {
+        clearInterval(glowing);
+        glowing = void 0;
+        body.remove("masada");
+      }
+      last = now;
+    }, 1e3 / 15);
+  }
+  for (const window_ of document.querySelectorAll("#masa section")) for (let i = 0; i < 15; i++) {
+    const line = document.createElement("i");
+    line.style.setProperty("--en", `${30 + (i * 37 + window_.childElementCount * 11) % 55}%`);
+    window_.append(line);
+  }
+  var say = (mood) => tell(...SAY[mood], mood === "speaking" ? "230ms" : "28ms");
+  function tell(name, text, small = SAY.waiting[2], gap = "28ms") {
+    $("#hal").textContent = name;
+    $("#soz p").replaceChildren(...text.split(" ").flatMap((word, i) => {
+      const el = document.createElement("span");
+      el.textContent = word;
+      el.style.setProperty("--i", String(i));
+      return [el, " "];
+    }));
+    $("#soz").style.setProperty("--ara", gap);
+    $("#soz small").textContent = small;
+  }
+  function set(mood) {
+    velmor.mood = mood;
+    body.remove("acilis");
+    say(mood);
+    hear();
+    pressed("mood", mood);
+  }
+  function feel(name, side = 1) {
+    if (velmor.mood !== "waiting") set("waiting");
+    velmor.feel(name, side);
+    tell(...FEEL[name]);
+  }
+  function tone(name) {
+    velmor.tone = name;
+    pressed("tone", name);
+  }
+  async function open(score = "full") {
+    velmor.mood = "waiting";
+    hear();
+    body.remove("kapanis", "acilis");
+    body.toggle("karanlik", !velmor.calm);
+    velmor.onmoment = (moment) => {
+      if (moment !== "beat") return;
+      body.remove("karanlik");
+      body.add("acilis");
+      say("waiting");
+    };
+    await velmor.open(score);
+  }
+  async function close() {
+    body.remove("acilis", "karanlik");
+    body.add("kapanis");
+    await velmor.close();
+  }
+  async function enter(name) {
+    $("#oda h1").textContent = name;
+    body.remove("acilis");
+    document.body.dataset.yer = "yol";
+    await velmor.enter();
+    document.body.dataset.yer = "oda";
+  }
+  async function leave() {
+    document.body.dataset.yer = "yol";
+    const back2 = velmor.leave();
+    if (!film) setTimeout(() => document.body.dataset.yer = "ana", 640);
+    await back2;
+    document.body.dataset.yer = "ana";
+  }
+  function voice(t) {
+    const phrase = Math.min(1, Math.max(0, Math.sin(t * 1.45 + 0.6) * 3 + 1.9));
+    const syllable = Math.abs(Math.sin(t * 13.2 + Math.sin(t * 3.1) * 2)) ** 0.7;
+    return phrase * syllable * (0.62 + 0.38 * Math.sin(t * 5.3 + 1));
+  }
+  var talking = (t) => velmor.mood === "speaking" ? voice(t) : velmor.mood === "hearing" ? voice(t * 0.9 + 3) * 0.7 : 0;
+  var ear;
+  function hear() {
+    if (film) return;
+    const on = velmor.mood === "speaking" || velmor.mood === "hearing";
+    if (on) ear ??= setInterval(() => velmor.level = edge.level = talking(performance.now() / 1e3), 33);
+    else {
+      clearInterval(ear);
+      ear = void 0;
+      velmor.level = edge.level = 0;
+    }
+  }
+  for (const button2 of document.querySelectorAll("nav button")) button2.onclick = () => void enter(button2.textContent.trim());
+  $("#oda button").onclick = () => void leave();
+  var button = (text, act, data = {}) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick: act });
+    Object.assign(b.dataset, data);
+    $("#deneme").append(b);
+  };
+  for (const mood of Object.keys(SAY)) button(SAY[mood][0], () => set(mood), { mood });
+  button("Açılış", () => void open());
+  button("Kısa açılış", () => void open("short"));
+  button("Kapanış", () => void close());
+  button("Mod yok", () => mode(null), { mode: "" });
+  for (const name of Object.keys(MODES)) button(name, () => mode(name), { mode: name });
+  button("Kenar ışığı", () => desk(!edge.lit));
+  for (const name of Object.keys(FEEL)) button(FEEL[name][0], () => feel(name));
+  button("Küçük an", () => velmor.whim());
+  for (const name of Object.keys(TONES2)) button(TONES2[name], () => tone(name), { tone: name });
+  tone("manager");
+  if (film) {
+    let clock = 0;
+    const title = (text) => $("#hal").textContent = text;
+    const FILMS = {
+      hal: {
+        length: 25.5,
+        plan: [
+          [0, () => void open()],
+          [7.6, () => set("hearing")],
+          [11, () => set("thinking")],
+          [14, () => set("speaking")],
+          [18.3, () => set("error")],
+          [21.3, () => set("waiting")],
+          [22, () => void enter("Atölye")],
+          [23.9, () => void leave()],
+          [24.55, () => document.body.dataset.yer = "ana"]
+        ],
+        gaze: [[4.9, 0.75, 0.1], [5.8, -0.8, 0.3], [6.7, 0, 0]]
+      },
+      kenar: {
+        length: 17,
+        plan: [
+          [0, () => set("waiting")],
+          [0.8, () => set("error")],
+          [5, () => set("waiting")],
+          [5.6, () => (mode("Oyun"), title("Oyun modu"))],
+          [7.6, () => (desk(true), title("Başka program öndeyken konuşma, Oyun modunun renginde"))],
+          [12, () => (mode("Film"), title("Aynı yerde Film moduna geçiş"))],
+          [15.4, () => (desk(false), title("Konuşma bitti, ışık söner"))]
+        ]
+      },
+      mod: {
+        length: 19.5,
+        plan: [
+          [0, () => set("waiting")],
+          [1, () => (mode("Oyun"), title("Oyun: enerjiyi içine çeker, patlar"))],
+          [4, () => (mode("Film"), title("Film: ışıklar söner, göz projektör olur"))],
+          [7.4, () => (mode("Developer"), title("Developer: göz okudukça satırlar yazılır"))],
+          [10.6, () => (mode("Yemek"), title("Yemek: keyifle kapanan göz ve buhar"))],
+          [13.8, () => (mode("Kitap"), title("Sizin modlarınız: göz biçiminde bir yankı"))],
+          [16.4, () => (mode(null), title("Mod bitti: renk göze toplanır"))]
+        ]
+      },
+      duygu: {
+        length: 25.5,
+        plan: [
+          [0, () => (set("waiting"), tone(query.get("kisilik") ?? "manager"))],
+          [0.5, () => feel("joy")],
+          [2.9, () => feel("curious")],
+          [5.2, () => feel("surprised")],
+          [7.1, () => feel("shy")],
+          [9.9, () => feel("proud")],
+          [13.2, () => (set("asleep"), title("Kimse yokken uyuyakalır, düş görür"))],
+          [16.9, () => velmor.whim()],
+          [22.9, () => (feel("greet"), title("Kullanıcı gelince tanır"))]
+        ]
+      },
+      bocek: {
+        length: 7,
+        plan: [
+          [0, () => (set("waiting"), title("Boş beklerken arada bir: gözüne takılan ateşböceği"))],
+          [0.4, () => velmor.whim()]
+        ]
+      },
+      imza: {
+        length: 14,
+        plan: [
+          [0.3, () => (void open(), title("Açılış"))],
+          [7, () => (void close(), title("Kapanış"))],
+          [9.2, () => (void open("short"), title("Sonraki açılışlar"))]
+        ]
+      }
+    };
+    const { plan, gaze = [], length } = FILMS[query.get("konu") ?? "hal"];
+    if (query.get("konu") === "imza") body.add("karanlik");
+    const born = /* @__PURE__ */ new Map();
+    const step = async (dt) => {
+      while (plan[0] && plan[0][0] <= clock) plan.shift()[1]();
+      while (gaze[0] && gaze[0][0] <= clock) {
+        const [, x, y] = gaze.shift();
+        if (x) velmor.look(x, y);
+        else velmor.lookAway();
+      }
+      velmor.level = edge.level = talking(clock);
+      velmor.step(dt);
+      if (body.contains("masada") && edge.step(dt)) body.remove("masada");
+      clock += dt;
+      await Promise.resolve();
+      for (const a of document.getAnimations()) {
+        if (!born.has(a)) born.set(a, clock);
+        a.pause();
+        a.currentTime = (clock - born.get(a)) * 1e3;
+        const end = a.effect.getComputedTiming().endTime;
+        if (a.currentTime >= end) a.finish();
+      }
+    };
+    Object.assign(window, { film: { step, length, velmor, edge, clock: () => clock } });
+  } else {
+    set("waiting");
+    if (!query.has("dur")) void open(query.has("kisa") ? "short" : "full");
+    addEventListener("pointerdown", () => velmor.skip(), true);
+    addEventListener("pointermove", (e) => velmor.lookAt(e.clientX, e.clientY));
+    document.documentElement.addEventListener("pointerleave", () => velmor.lookAway());
+    addEventListener("keydown", (e) => {
+      velmor.skip();
+      if (e.key === "h" || e.key === "H") body.toggle("sade");
+      if (e.key === "Escape" && document.body.dataset.yer === "oda") void leave();
+    });
+    Object.assign(window, { velmor, edge, deneme: { mode, desk, feel, tone, ready: performance.now() - began, set, open, close, enter, leave } });
+  }
+})();
+</script>
+</body>
+</html>

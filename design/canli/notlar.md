@@ -1,0 +1,92 @@
+# Velmor'un canlı sahnesi
+
+`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Kaynak buradadır; değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
+
+Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ekranların kapıları aynı ipliklerin başka biçimleridir (`thread.ts`); hiçbiri kaybolup yenisi gelmez, biri öbürüne bükülür.
+
+## Uygulamaya taşırken
+
+`sayfa.ts`, `sayfa.html` ve `yap.mjs` dışındaki bütün dosyalar olduğu gibi `src/` içine gider; başka hiçbir şeye bağlı değildir. Tek bir `<canvas>` ister, yazı ve düğmeler üstünde HTML olarak durur. WebGL2 yoksa `createVelmor` `null` döner; o zaman `ana-ekran.png` gibi durağan bir göz gösterilmeli.
+
+| Kol | Ne |
+|---|---|
+| `mood` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` (`assistant.ts` içindeki `Phase` ile aynı adlar), `error` ve `asleep`. Geçiş kendiliğinden yumuşaktır |
+| `feel(ad, yan)` | Bir anlık duygu: `joy`, `curious`, `surprised`, `shy`, `proud`, `greet`. O anki hâlin üstüne biner, 1,5-3 saniyede kendiliğinden geçer, cevabı bekletmez. `yan` -1 ise sola bakar |
+| `tone` | Kişilik: `manager` (sadık menajer ve uyumlu), `friend`, `serious`, `coach` |
+| `theme` | Açık modun ışığı, göz hâli ve geçişinin biçimi: `{ light: [r, g, b], power, lid, pupil, style }`, `tasarim.md` "Mod açıkken" tablosundan; `null` modsuz. Modülde mod adı ya da rengi yoktur, uygulama verir |
+| `textIn` | Son istenen modun yazısı kaç saniye sonra gelmeli (0,34-0,5; az harekette 0) |
+| `level` | 0-1 ses gücü; dinlerken kullanıcının, konuşurken Velmor'un sesi |
+| `look(x, y)`, `lookAt(px, py)`, `lookAway()` | Bakılacak yer (-1..1 ya da tuvaldeki piksel). Kamera kullanıcının yerini `look` ile verir; kişi gidince `lookAway` |
+| `open()`, `open("short")`, `close()` | Açılış imzası 3,5 sn, kısası 1,3 sn, kapanış 1,4 sn. İlk açılışta uzunu, sonrakilerde kısası. Az harekette hemen biter. Komutlar bu sırada da çalışır; kapanış istenirse beklenmeden kesilebilir |
+| `skip()` | Açılışı kesmeden hızlandırır (kalan ~0,5 sn sürer); tıklama ve tuş buna bağlanır |
+| `onmoment` | Açılışın anları (`spark`, `core`, `hoop`, `wings`, `beat`, `awake`). Yazılar `beat` ile gelir; sesler de bunlara bağlanabilir. Az harekette hiçbiri gelmez, yazılar hemen gösterilir (`sayfa.ts`, `open`) |
+| `enter()`, `leave()` | Gözün içinden geçiş (1,05 ve 0,95 sn). `enter` bitince öbür ekran gösterilir; arkada ışıklar ve tozlar sürer |
+| `pace` | `document.body.dataset.pace`: `light` saniyede ~12 kare, `game` son karede durur |
+| `calm` | Az hareket. Verilmezse Windows'un ayarına uyar; yalnızca renk ve kapak geçişleri kalır |
+| `stop()`, `start()`, `dispose()` | Durdurma, sürdürme, belleği boşaltma |
+
+## Mod geçişleri
+
+Her modun kendi hareketi vardır (`shifts.ts`); hepsi Velmor'un kendi maddesiyle anlatır: göz, iplikler, kutup ışığı, toz. Hangi modun hangisini kullandığını uygulama `style` ile verir.
+
+| `style` | Mod | Ne olur |
+|---|---|---|
+| `burst` | Oyun | Göz kısılır, ışığı ve tozları içine çeker, patlar; çizgileri üç dalga hâlinde dışarı fırlar |
+| `dim` | Film | Işıklar dıştan göze doğru söner, göz projektör olur: ışığı başlığa düşer, içinde tozlar parlar; renk sonra yayılır |
+| `grid` | Developer | Tozlar satırlara dizilir, göz üç sıçrayışta okudukça sözcükler yazılır, renk soldan sağa yürür |
+| `flow` | Yemek | Göz keyifle kapanır, buhar kıvrılarak yükselir, renk alttan gelir |
+| yok | Kullanıcının kendi modları | Göz bir kez kırpar, renk göz biçiminde bir yankıyla yayılır; beş renge de uyar |
+| (`null`) | Mod bitti | Yankı ve renk dıştan göze toplanır |
+
+Göz ve renk en çok 1,6 saniyede yerine oturur, yazı beklemez. Geçiş sürerken istenen başka mod, renk yerine oturunca başlar; arada istenenlerden yalnızca sonuncusu gelir. Uygulama açık bir modla başlıyorsa `theme`, `open()`'dan önce verilir; o zaman geçiş olmaz. Seslenilince uykulu göz (Film) açılır (`look.ts`, `bond`).
+
+Yeni bir hareket yazmak, bir çizelge yazmaktır (`act.ts`, `Act`): her kolun hangi saniyede ne kadar oynayacağı. Kollar olağan hâlin üstüne eklenir ve 0'a döner; o yüzden hareket her hâlde ve her modda çalışır, iz bırakmaz.
+
+## Duygular
+
+Çizelgeleri `feelings.ts` içindedir. Duyguyu cevabın metni değil, olan biten seçer:
+
+| Duygu | Ne zaman | Ne olur |
+|---|---|---|
+| `joy` | Oyun ya da hedef kazanıldı, iyi haber, teşekkür | Sıçrar, gözünü sevinçle yumar, tozlar çevresinde döner |
+| `curious` | Yeni bir şey gösterildi, soru soracak | Yana bakar, başını eğip yaklaşır, gözünü kısıp bir daha bakar |
+| `surprised` | Beklenmedik sonuç, geç saat | Gözü büyür, gözbebeği küçülür, tozlar savrulup donar, iki kez kırpar |
+| `shy` | Yanlış yaptı, özür diliyor | Kızarır, gözünü kaçırır, kaçamak bakar. Bağlantı gibi süren sorunlar için `mood = "error"` |
+| `proud` | Uzun iş bitti, seri rekoru | Tozlar gözün arkasında tavus kuşu gibi açılır; ağır, hoşnut bir kırpma |
+| `greet` | Kamera kullanıcıyı yeniden gördü | Önce `mood = "waiting"`, hemen ardından `feel("greet")`: kapağı titreyip açılır, ışığı dışarı yayılır |
+
+Kişilik duygunun boyunu değiştirir: menajer ölçülüdür, dost gözünü yumup iki kez zıplar ve tanıyınca göz kırpar, koç hızlıdır, ciddi asistan yalnızca bakışıyla belli eder. Aynı duygu üst üste gelmesin: arada en az birkaç dakika olsun, günlük işlerde hiç gelmesin.
+
+**Uyku** (`mood = "asleep"`): masada kimse yokken ya da uzun süre kimse seslenmeyince. Uyuklar, irkilip toparlanır, uyur; soluk alıp verir. Arada bir düş görür: tozlar yıldız gibi dizilip koyun, kahve, kâğıt uçak, ay ya da roket çizer, o da gülümser. Seslenince doğrudan `hearing` verilir. Boş beklerken de birkaç dakikada bir gözüne bir ateşböceği takılır. İkisi de kendiliğinden gelir (`whim`), arka plandayken gelmez.
+
+Toza yeni bir biçim vermek için `forms.ts` içine bir çizim (SVG yolu) eklemek yeter.
+
+## Göz ya da logo değişirse
+
+Gözün bütün biçim, ölçü ve renkleri `eye.ts` içindedir, logonunkiler `mark.ts` içinde; hareketler bu sayılara göre kurulur. Yeni taslaktan sayıları oraya geçirmek yeter.
+
+**Hata hâli** mahcuptur, kızgın değil: önce ürker, gözünü kaçırıp aşağı bakar, arada bir kaçamak bakar; kapağın dış ucu düşer, yanağı hafifçe kızarır (`look.ts`, `error`).
+
+## Kenar ışığı
+
+Başka program öndeyken Velmor konuşunca dört kenar eşit ve ince yanar (`edge.ts`). Ana sahneden bağımsızdır, WebGL kullanmaz; ekranı kaplayan, tıklamayı geçiren saydam pencerede bir kutu ister (`#kenar`, başka pencerenin sayfasında da olabilir). Ölçüler uygulamadaki `src/edge.ts` ile aynıdır (`EDGE`).
+
+| Kol | Ne |
+|---|---|
+| `lit` | Konuşma sürerken `true`. Yanarken ışık alt ortadan iki yana yayılıp üstte kapanır |
+| `level`, `color` | Velmor'un ses gücü ve modun rengi (tozun rengi varsa o) |
+| `calm` | Az hareket: ışık sesle oynamaz, sabit ve kısık yanar |
+| `step(dt)` | Saniyede `EDGE.frames` kez çağrılır (oyunda `EDGE.slow`); bütünüyle sönünce `true` döner, pencere o zaman gizlenir. Işık değişmediyse çizmez |
+
+Ses alt ortadan çıkıp iki yandan dolaşır; payı küçüktür (`echo.share`), ışık her an dört kenarda eşit görünür. Sekiz küçük resim bir kez boyanır, sonra yalnızca saydamlıkları değişir; her karede yeniden boyamayın.
+
+## Bozulmaması gerekenler
+
+- **Koyuluk:** kutup ışığının ortalaması kesinleşen taslakla aynıdır (`shaders.ts`, `POWER`). Işık bir yerde kısa süre parlayabilir, ortalama yükselmez.
+- **Altın yalnızca gözde ve logonun halkasındadır.** Yeni çizilen iplik bir an altındır, hemen mora soğur. Kırmızı yoktur; mahcupken pembe.
+- **Logo durduğu anda `isaret-1.svg` ile aynıdır** ve ışıması yoktur; hareket başlayınca canlanır.
+- **Resimler işlemcide çizilir** (`paint.ts`, `willReadFrequently`): ekran kartında çizilince tarayıcı ~270 MB fazladan bellek ayırıp bırakmıyordu.
+- **Gölgelendiriciler beklenmeden derlenir** (`prepare`): durumları hemen sorulursa ilk açılışta arayüz bir saniyeden uzun donuyordu.
+- **Yük, çizilen kare kadardır** (`GAP`): ses, düşünme, kırpma ve geçişler 60 kare; beklerken 30, 12 saniye sonra 20, uykuda 8. Kareler arasında hiçbir şey uyanmaz. Sahneyi kendi `requestAnimationFrame` döngünüzle çevirmeyin, kazanç gider.
+- Yetişemeyince tuval ve toz sayısı küçülür (`QUALITY`), yoğunluk geçince geri büyür.
+- Pencere gizliyken hiçbir şey çalışmaz.
