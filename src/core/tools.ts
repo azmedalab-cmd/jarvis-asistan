@@ -24,6 +24,8 @@ export interface Desk {
   shown?: Shown;
   /** Geri alınabilecek son iş ve zamanı */
   done?: { kind: "files" | "windows" | "settings"; at: number };
+  /** Bir işin geri alındığı an */
+  undone?: number;
   /** Son cevap ekrandan, panodan ya da dosyalardan söylendi */
   secret?: boolean;
   /** Son değişen Windows ayarının önceki hâli */

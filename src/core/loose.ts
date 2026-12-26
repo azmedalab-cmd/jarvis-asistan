@@ -16,6 +16,25 @@ const RULES: [RegExp, string][] = [
   [/^(?:.* )?(?:su|bu|onumdeki|ekrandaki) (?:yazi|yazida|metin|metinde|sayfa|sayfada|mail|mailde|mesaj|mesajda|pencere|ekran|ekranda) ne (?:diyo\w*|yaziyo\w*|anlatiyo\w*|hakkinda)$/, "ekranda ne yazıyor"],
   [/^(?:.* )?(?:onumdeki|ekrandaki|ekranimdaki|acik olan|onumde acik olan) (?:pencere|sayfa|ekran|sey|program|yazi)\w*(?: (?:bi|bir))? (?:bak\w*|goz at\w*)$/, "ekranda ne var"],
   [/^(?:ben )?(?:su an |simdi )?(?:ben )?ne(?:ye|yi)? (?:bakiyorum|goruyorum|goruyosun|goruyorsun)(?: ben| ekranda| ekranimda)?$|^ekran(?:da|imda)(?: su an)? (?:ne|neler) (?:var|goruyo\w*|yaziyo\w*|acik)$|^ekranima bak(?:ip|\w*)(?: .+)?$|^(?:su an |simdi )?(?:karsimda|onumde) (?:ne|neler) (?:var|acik)(?: su an| simdi| ya)*$/, "ekranda ne var"],
+  // Kısa ve dağınık yazılanlar
+  [/^(?:suna|buna|sunu|bi|bir) (?:bi |bir )?bak (.+)$/, "$1"],
+  [/^(?:ekrani?|parlakligi) (?:biraz |az )?(?:los|karanlik|karart\w*)(?: yap\w*| et\w*)?$/, "parlaklığı kıs"],
+  [/^(?:bana )?(?:bi |bir )?hesap makin[ae]s?\w* (?:lazim|gerek\w*)(?: .+)?$/, "hesap makinesini aç"],
+  [/^(?:gorusuruz|konusuruz|gorusmek uzere) (?:sonra|yarin|o zaman)$/, "sonra görüşürüz"],
+  [/^(?:bana )?(?:bi |bir )?(?!.*\b(?:adi|adini|ismini)\b)((?:\S+ )?(?:dizisi|filmi|film|dizi|oyun|kitap|kitabi|oyunu)) soyle$/, "bana bir $1 öner"],
+  [/^(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik) (\d{1,2}) ((?:hangi|ne) gun\w*.*)$/, "$2 $1 $3"],
+  [/^(?:cok (?:bagir|yuksek|gurult)\w* |sesi? cok (?:yuksek|fazla)\w* )?(?:biraz |az )?(?:daha )?kis\w{0,3}(?: sunu| biraz| az| daha| lutfen)*$/, "sesi biraz kıs"],
+  [/^(?:(?:hic |iyi )?(?:duyamiyo\w*|duyulmuyo\w*|duymuyo\w*) )(?:biraz )?(?:sesi )?(?:daha )?(?:yukselt\w*|ac\w*|artir\w*)?$/, "sesi yükselt"],
+  [/^sesi? (ac|kis|yukselt|artir|azalt) (?:biraz|az|bi tik|bir tik)(?: daha)?$/, "sesi biraz $1"],
+  [/^(?:muzigi?|muzik|sarkiyi?) (?:kes|sustur|kapa)(?:sene|ar misin|er misin)?$/, "müziği durdur"],
+  [/^ekrani? (?:cok|fazla|asiri) parlak\w* (?:kis|azalt|dusur)\w*$/, "parlaklığı azalt"],
+  [/^ekrani? kapat\w*$/, "ekranları kapat"],
+  [/^(?:bana )?komik (?:bi |bir )?sey\w* (?:soyle|anlat)\w*$/, "fıkra anlat"],
+  [/^(?:senin )?adin ne(?:ydi)? (?:senin|ki|ya)$/, "adın ne"],
+  [/^(?:bugun )?tarih (?:ne|kac)(?: bugun)?$/, "bugünün tarihi ne"],
+  [/^kac (?:saniye|dakika) gec(?:ti|mis)$/, "kronometre kaç"],
+  [/^(?:neyse |hadi |tamam )+(gorusuruz|hosca ?kal|bay bay)(?: b[ay]y*e?)?$/, "$1"],
+  [/^(?:bana )?hatirlatma (?:koy|kur|ekle) (.+)$/, "$1 hatırlat"],
   // Hatırlatmalar
   [/^(?:bana )?(?:neleri|neyi|ne) hatirlat\w+(?: bana| acaba)?$|^(?:hic )?(?:kurulu |kurdugum )?hatirlatma(?:m|lar|larim)? (?:var mi|neler|neydi|nelerdi)(?: hic| benim| ya| su an)*$|^(?:hangi|ne) hatirlatmalar\w*(?: var\w*)?$/, "hatırlatmalarım neler"],
   [/^(.+?) hatirlatma(?: artik)(?: .+)?$|^artik (.+?) hatirlatma$/, "$1$2 hatırlatmasını sil"],
@@ -64,6 +83,37 @@ export function loosely(text: string, now = new Date()): string | null {
   // "Şu Kaydet'e bi tıklar mısın": düğmenin adı kullanıcının yazdığı gibi kalır.
   const click = /^(?:şu|bu|şuradaki|ordaki|oradaki)?\s*(.+?)\s+(?:bi|bir)\s+((?:çift\s+|sağ\s+)?(?:tıkla|bas)\S*(?:\s+m[ıiuü]s[ıiuü]n)?)[.!?]*$/iu.exec(text.trim());
   if (click) return `${click[1]} ${click[2]}`;
+
+  // "YouTube'da Tarkan şarkıları": arama ya da çalma isteğinin fiili yazılmamış
+  const seek = /^(you ?tube|spotify|google)['’]?((?:da|de|ta|te|dan|den|tan|ten))\s+(.+?)[.!]*$/iu.exec(text.trim());
+  if (seek && /(?:sarki|video|film|fragman|dizi|klip|muzi[kg]|belgesel|resim|tarif)\w*$/.test(fold(seek[3]!))) return `${seek[1]}'${seek[2]} ${seek[3]} ara`;
+  const raw = text.trim().replace(/[.!?]+$/, "");
+  const turn = (re: RegExp, to: string): string | null => (re.test(raw) ? raw.replace(re, to) : null);
+  const turned =
+    // "Klasik müzik aç YouTube'dan"
+    turn(/^(.+?) (?:aç|ac|ara|çal|cal) (you ?tube|spotify|google)['’]?(?:d[ae]n?|t[ae]n?)$/iu, "$2'da $1 ara") ??
+    turn(/^(?:nette|netten|webde) (.+) (?:ara\S*|bul\S*)$/iu, "Google'da $1 ara") ??
+    // "Açar mısın Discord'u"
+    turn(/^(aç|ac|kapat|başlat|baslat)(?:[ae]?r ?m[ıi]s[ıi]n|[ae]bilir ?misin|s[ae]n[ae]) (\S+)$/iu, "$2 $1") ??
+    // "Resim çizeceğim, Paint'i başlat": önce niyet, sonra istek
+    turn(/^(?:\S+ ){1,2}?\S*(?:[ae]ca[ğg][ıi]m|[ae]ce[ğg]im|[ıiuü]?c[ae]m) (\S+(?: \S+){0,2} (?:aç|ac|başlat|baslat))$/iu, "$1") ??
+    // "Ders çalışacağım, modu aç" → "ders modunu aç"
+    turn(/^(ders|oyun|spor|film|uyku|kitap) \S*(?:[ae]ca[ğg][ıi]m|[ae]ce[ğg]im|[ıiuü]?c[ae]m) mod\S* (aç|ac|başlat|baslat)$/iu, "$1 modunu $2") ??
+    turn(/^(.{6,}?) (?:unutma|aklında tut|aklinda tut) (?:bunu|sakın|sakin)$/iu, "Şunu hatırla: $1") ??
+    // "Makarna için 8 dk kur"
+    turn(/^(?:.+ (?:için|icin) )?(\d+ (?:dk|dakika|sn|saniye|saat)) (?:kur|tut|say)$/iu, "$1 sayaç kur") ??
+    turn(/^(.*?)(\d) ?((?:d|t)[ae]) uyand[ıi]r beni$/iu, "$1$2'$3 beni uyandır") ??
+    turn(/^(.+) uyand[ıi]r beni$/iu, "$1 beni uyandır") ??
+    turn(/^(?:alarm|alarmı|alarmi) (?:saat )?(\d{1,2}(?:[.:]\d{2})?)['’ ]?(?:y[ae]|[ae]) kur$/iu, "$1'e alarm kur") ??
+    // "600'ü 4'e böl", "saat 18 30'da"
+    turn(/^(\d+)(?:['’ ]?(?:lira\S*|euro\S*|dolar\S*|[ıiuü]|y[ıiuü]))? (\d+)['’ ]?(?:y?[ae]) (?:böl|bol)$/iu, "$1 bölü $2") ??
+    turn(/\bsaat (\d{1,2}) ([0-5]\d)(?=['’ ]?[dt][ae]\b)/iu, "saat $1:$2") ??
+    turn(/^(you ?tube|google|spotify) (d[ae]n?|t[ae]n?) (?=\S)/iu, "$1'$2 ") ??
+    turn(/\b(saat \d{1,2}(?::\d\d)?) (d[ae]|t[ae]) /iu, "$1'$2 ");
+  if (turned) return turned;
+  // "20 dk sonra fırına bak de"
+  const later = /^(\d+\s*\p{L}+\s+sonra)\s+(\p{L}.*?)\s+de$/iu.exec(text.trim());
+  if (later && !/^bana\b/i.test(later[2]!)) return `${later[1]} ${later[2]!.split(" ").length > 1 ? `“${later[2]}”` : later[2]} hatırlat`;
 
   if (/\b(?:hatirlatma\w*|ne zaman|kac)\b/.test(t)) return null;
   const told = TELL_ME.exec(text.trim());

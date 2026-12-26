@@ -75,6 +75,7 @@ const COMMON: [RegExp, string][] = [
   [/^turkiyenin en uzun (nehri|irmagi|akarsuyu) (hangisi|neresi|ne)$/, "Türkiye'nin en uzun ırmağı Kızılırmak'tır."],
   [/^turkiye( cumhuriyeti)? (ne zaman|hangi yil(da)?|kac yilinda) kuruldu$|^cumhuriyet ne zaman (ilan edildi|kuruldu)$/, "Türkiye Cumhuriyeti 29 Ekim 1923'te ilan edildi."],
   [/^turkiyeyi kim kurdu$|^turkiyenin (kurucusu|ilk cumhurbaskani) kim(dir)?$/, "Türkiye Cumhuriyeti'nin kurucusu ve ilk cumhurbaşkanı Mustafa Kemal Atatürk'tür."],
+  [/^istiklal marsinin bestecisi kim(dir)?$|^istiklal marsini kim besteledi$/, "İstiklal Marşı'nın bestecisi Osman Zeki Üngör'dür; sözleri Mehmet Âkif Ersoy'un."],
   [/^istiklal marsini kim yazdi$|^istiklal marsinin (sairi|yazari) kim(dir)?$/, "İstiklal Marşı'nı Mehmet Âkif Ersoy yazdı; bestesi Osman Zeki Üngör'ündür."],
   [/^istanbulu kim (fethetti|aldi)$|^istanbulu fetheden kim(dir)?$/, "İstanbul'u 29 Mayıs 1453'te Fatih Sultan Mehmed, yani II. Mehmed fethetti."],
   [/^istanbulun fethi (ne zaman|hangi yil(da)?|kac yilinda|hangi tarihte)( oldu| gerceklesti)?$/, "İstanbul'un fethi 29 Mayıs 1453'te gerçekleşti."],
@@ -85,7 +86,7 @@ const COMMON: [RegExp, string][] = [
 const vowelOf = (s: string) => s.toLocaleLowerCase("tr").match(/[aıeiouöü]/g)?.at(-1) ?? "i";
 const HARD = /[fstkçşhp]$/i;
 /** Paris → Paris'tir, Ankara → Ankara'dır */
-const isIt = (name: string) => `${name}'${HARD.test(name) ? "t" : "d"}${{ a: "ı", ı: "ı", e: "i", i: "i", o: "u", u: "u", ö: "ü", ü: "ü" }[vowelOf(name)]}r`;
+export const isIt = (name: string) => `${name}'${HARD.test(name) ? "t" : "d"}${{ a: "ı", ı: "ı", e: "i", i: "i", o: "u", u: "u", ö: "ü", ü: "ü" }[vowelOf(name)]}r`;
 /** Tokyo → Tokyo'da, New York → New York'ta */
 export const inPlace = (name: string) => `${name}'${HARD.test(name) ? "t" : "d"}${/[aıou]/.test(vowelOf(name)) ? "a" : "e"}`;
 
@@ -149,7 +150,8 @@ const RULES: Rule[] = [
   { re: /^(.+?) (?:saatte kac (?:km|kilometre)|ne kadar hizli|saatte ne kadar)(?: hiz\w*)?(?: \S+)?$/, kind: "number", kase: "", root: /saatte|hiz/ },
   { re: /^(.+?) kac derecede (?:kaynar|donar|erir)$/, kind: "number", kase: "", root: /derece/ },
   { re: /^(.+?) kac \S+ var(?:dir)?$/, kind: "number", kase: "loc" },
-  { re: new RegExp(`^(.+?) (?:kurucusu|yazari|yonetmeni|mucidi|ressami|bestecisi|yapimcisi|sahibi|baskani) ${IS}$`), kind: "who", kase: "gen" },
+  // Cümlede yalnızca bir ad geçmesi yetmez, sorulan iş de geçmeli.
+  ...([["kurucusu", /\bkur(?:ucu|ul|du|an|mus)/], ["yazari", /\byaz/], ["yonetmeni", /\byonet/], ["mucidi", /\bmuci|\bicat/], ["ressami", /\bressam|\bresm|\bciz/], ["bestecisi", /\bbeste/], ["yapimcisi", /\byapim/], ["sahibi", /\bsahi[bp]/], ["baskani", /\bbaskan/]] as const).map(([role, root]) => ({ re: new RegExp(`^(.+?) ${role} ${IS}$`), kind: "who" as const, kase: "gen" as const, root })),
   ...verb("fethetti|aldi", "fethedildi|alindi", /feth|fetih|ele gecir/, "fethi"),
   ...verb("icat etti|buldu|kesfetti", "icat edildi|bulundu|kesfedildi", /icat|icad|patent|gelistir|mucit|bulun|buldu|bulus|kesf|kesif/, "icadı"),
   ...verb("yapti|gelistirdi|tasarladi|yaratti|uretti|insa etti|cizdi", "yapildi|gelistirildi|tasarlandi|uretildi|insa edildi|cizildi", /yap|gelistir|tasarla|insa|yarat|ureti|ciz/),

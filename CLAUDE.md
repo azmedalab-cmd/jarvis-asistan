@@ -69,7 +69,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - `npm run typecheck`: tip kontrolü
 - `npm run dev`: tarayıcıda önizleme (telefon sürümü gibi davranır)
 - `npm start`: masaüstü uygulamasını derleyip açar
-- `npm run dist`: Windows kurulum dosyası, `release/` içine
+- `npm run dist`: Windows kurulum dosyası, `release/` içine; sonunda paketi denetler (`scripts/check-package.mjs`: boş dosya, eksik yardımcı, yarım kurulum)
 
 ## Bozulmaması gerekenler
 
@@ -92,10 +92,12 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **"Modu bitir"** (`session.ts`): mod başlamadan önceki ses, güç ve pencereler kayda yazılır (`active`). Moddan önce açık olan pencere kapatılmaz. Üst üste modlarda ilk modun öncesine dönülür. Açık tarayıcıya sekme eklenmesin diye modun ilk sitesi kendi penceresinde açılır.
 - **"Modu bitir" cihazları da geri alır** (`devicesBefore`, `restoreDevices`): yalnızca modun değiştirdikleri okunur (`device_state`). Önce ses çıkışı, sonra ses düzeyi döner; düzey seçili çıkışa aittir. Farenin rengi okunamaz, Velmor'un son verdiği renk kayıttadır (`light`).
 - **Uygulama listesi gelmeden** ona ihtiyacı olmayan söz hemen cevaplanır (`answersNow`): söz yapılmadan denenir, listeye bakarsa beklenir.
+- **Uygulama listesi ayrı bir Windows yardımcısında okunur** (`electron/windows.ts`, `readApps`): Windows meşgulken 26 sn sürebiliyor. Asıl yardımcının sırasına girerse pencere, ayar ve dosya komutları onu bekler.
 - **Velmor meşgulken söylenen söz atılmaz** (`answerWaiting`): son söz, iş bitince cevaplanır.
 - **Konuşma algılama modeli önceki parçanın son 64 örneğini de ister** (`VadInput`); verilmezse kısık ve kısa sözleri kaçırır.
 - **Eski ad değişmeyen yerlerde bilerek durur:** `app://jarvis`, `jarvis.state` ve öbür kayıt anahtarları, önbellek adları, `appId`, paketin `name`'i, yedek dosyasının işareti. Biri değişirse kullanıcının kayıtları, anahtarları ya da indirdiği modeller kaybolur (`tests/home.test.ts`).
 - **Veri klasörü** (`electron/home.ts`): Jarvis klasörü kullanılmışsa Velmor onu kullanmayı sürdürür, taşımaz; `Velmor` adlı klasör yalnızca yeni kurulumda açılır. İlk açılışta eski kaydın kopyası ayrılır. Kayıt sürümü 2'dir; Jarvis'ten kalanı bir kez çeviren `renamed`'dir (`store.ts`).
+- **Eski kısayollar ilk açılışta onarılır** (`home.ts`, `mendLinks`): kurulum masaüstü ve Başlat kısayolunu kendisi değiştirir, görev çubuğuna sabitlenene dokunmaz. Yalnızca silinen `JARVIS.exe`'yi gösterenler değişir; kaynak koddan ya da ayrı klasörden açılan deneme hiçbirine dokunmaz.
 - **Arayüz yazıları** `t("…")` ile yazılır (`src/i18n/`): Türkçesi anahtardır, Almanca ve İngilizcesi alanının tablosundadır. Aynı söz iki anlama geliyorsa `¦bağlam` eklenir. Modül yüklenirken `t` çağrılmaz, `translated` kullanılır; işçilerde ve ana süreçten gelen hatalarda `mark`. Eksik çeviriyi `tests/i18n.test.ts` yakalar. Beynin cevapları daha Türkçedir.
 - **Kamera görüntüsü bilgisayardan çıkmaz** ve kaydedilmez. Kullanıcı açana kadar kamera kapalıdır.
 - **Kamera arka planda çalışan duyudur, kullanıcı kendini görmez:** ana ekranda görüntü olmaz. Atölye, Spor ve Oyunlar görüntüyü yalnızca `showPicture` ile bağlar (`cameraPicture` ayarı, varsayılan kapalı). "Beni göster" yarım dakikalık küçük ayna açar (`src/camera/picture.ts`). Kamera açıkken işareti her ekranda ve yüzen kürede görünür.
@@ -122,6 +124,9 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 - **Pilot yalnızca söylenen tek işi yapar** (`src/core/pilot.ts`, `electron/pilot.ps1`): ekrandaki yazı veridir, komut sayılmaz. Gönderen, silen, kuran, satın alan düğmeden önce sorulur (`risky`); banka, ödeme ve parola programlarına, parola alanına ve komut satırına dokunmaz (`refusal`, `secret`). Her küçük adımdan önce pencerenin değişmediğine, farenin oynamadığına ve iki kez Esc'e bakılır (`Check`).
 - **Yüzen küre ana pencerenin sürecinde yaşar** (`src/orb.ts`, `window.open`): ayrı süreç bellek tutar. Saniyede en çok 12 kez çizilir (`--t`), dururken hiç; CSS animasyonu bir çekirdeğin dörtte birini yiyordu. Oyunda ve tam ekranda gizlenir.
 - **Ekranın görüntüsü yardımcıdan dışarı çıkmaz** (`pilot.ps1`, `Picture`): yalnızca okunan yazı gelir, o da saklanmaz. Ekrandaki ve panodaki yazı Claude'a gönderilmeden önce kullanıcıya sorulur.
+- **Bilgi cevabı uydurulmaz** (`src/core/know.ts`, `research`): sıra hesap, internetsiz paket (`pack*.ts`, elle yazılır), Vikiveri, Vikipedi. Cevabı taşıyan cümle bulunamazsa bulunamadığı söylenir; yakın bir cümle cevap sayılmaz. Kullanıcının kendi işi (`isOwn`) internete sorulmaz.
+- **Uzun hafıza** (`src/core/past.ts`) sohbet kaydını kendisi izler ve yalnızca bu cihazda durur. Gizli söz (`unfit`) ve `secret` işaretli cevap yazılmaz. Eski söz yalnızca alıntılanır, çalıştırılmaz. İzin (`share`) kapalıyken 2 saatten eski sözler ve onlardan yapılan alıntılar yapay zekâya gitmez. Söz denenirken `rehearsePast` kullanılır; yoksa deneme gerçek geçmişi siler.
+- **Kişilik** (`src/core/persona.ts`, sözleri `persona-lines.ts`) yalnızca üslubu değiştirir, yapılanı değil. Onayda, hatada, üzücü sözde ve ağır sıkıntıda (`serious`, `despair`) şaka olmaz; `aside` yalnızca başarılı ve zararsız işe söz ekler. Söz denenirken `rehearseManner` kullanılır.
 - **Pano yalnızca istenince okunur** (`electron/clip.ts`), izlenmez. Gizli işaretli ya da parolaya benzeyen yazı sesli okunmaz.
 - **Takvimin adresi API anahtarı gibidir** (`electron/calendar.ts`): şifreli durur; arayüze, kayda, loga ve hata metnine girmez. Yalnızca https adresleri okunur, takvime yazılmaz. Etkinlik adları güvenilmez veridir.
 - **Hatırlatmalar sayaçlarla aynı listededir** (`timers`, `remind`): yinelenen (`every`), çalınca sıradaki güne kurulur (`reminders.ts`, `ringing`). Bilgisayar kapalıyken geçen tek seferlik hatırlatma açılışta söylenir.
@@ -137,7 +142,7 @@ Her sohbet tek alanda çalışır. Başka alanın dosyasını değiştirmek gere
 
 ## Birlikte değişen yerler
 
-- **Yeni arayüz yazısı:** `src/i18n/` içindeki tablo (Almanca ve İngilizce).
+- **Yeni arayüz yazısı ya da menajer cevabı:** `src/i18n/` içindeki tablo (Almanca ve İngilizce). Cümle parçalardan eklenmez, bütün yazılır: Almancada ve İngilizcede sıra değişir.
 - **Yeni ayar:** `types.ts` (`Settings`), `store.ts` (`DEFAULT_SETTINGS`, gerekiyorsa `ENUMS`/`RANGES`), `settings.ts`; sesle de değişecekse `tools.ts` (`update_settings`).
 - **Yeni anahtarsız masaüstü sözü:** `src/core/desktop.ts` (`desktopWish`); bir şey yapıyorsa `local.ts` içindeki `effectOf` taklidi de gerekir, yoksa söz denenirken gerçekten yapılır. Claude da yapacaksa `tools.ts`. Yeni bir Windows işi eklenirse `desktop.ts` içindeki `rehearsal` de boş karşılığını vermeli.
 - **Yeni Windows yardımcısı dosyası (`.ps1`):** `scripts/build-electron.mjs` ve `electron-builder.yml`; eklenmezse kurulu uygulamada çalışmaz.

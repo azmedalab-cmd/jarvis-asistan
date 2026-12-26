@@ -13,9 +13,9 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
  * Türkçe kalması bilerek seçilen dosyalar: cevap ve anlama metinleri (Analiz'in işi; başka dilde bugün hiç çağrılmazlar),
  * Claude'a ve Groq'a giden yönergeler, Türkçe arama sözlükleri.
  */
-const TURKISH_ONLY = new Set([
-  ...["about", "actions", "agenda", "apps", "ask", "brain", "chat", "clip", "desktop", "diary", "facts", "files", "follow", "guess", "hear", "knowledge", "layout", "local", "loose", "numbers", "onscreen", "pc-settings", "pilot", "reckon", "reminders", "repair",
-    "session", "sound", "split", "stage", "stage-run", "talk", "text", "todos", "tools", "types", "upkeep", "voice-wish", "world"].map((x) => `src/core/${x}.ts`),
+const TURKISH_ONLY = new Set(["src/core/lexicon.ts", "src/core/typo.ts", 
+  ...["about", "actions", "agenda", "apps", "ask", "brain", "chat", "clip", "desktop", "facts", "feelings", "follow", "guess", "hear", "know", "knowledge", "local", "loose", "numbers", "onscreen", "pack", "pack-facts", "pack-more", "pack-why", "pack-world", "past", "past-talk", "persona", "persona-lines", "pilot", "reckon", "relations", "reminders", "repair",
+    "session", "sound", "split", "stage", "stage-run", "sums", "talk", "text", "tools", "types", "upkeep", "voice-wish", "wikidata", "world"].map((x) => `src/core/${x}.ts`),
   "src/atolye/dictionary.ts", "src/atolye/names.ts", "src/atolye/parts.ts", "src/atolye/words.ts", "src/voice/kulak.ts", "src/voice/pause.ts", "src/voice/tts-text.ts", "src/voice/tones.ts",
 ]);
 /** Ekrana yazılmayan ya da üç dilde yan yana duran Türkçe yazılar */

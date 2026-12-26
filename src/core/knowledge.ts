@@ -6,7 +6,7 @@ import type { Fetcher } from "./world";
 /** Bilgi soruları ve döviz: Vikipedi ve Avrupa Merkez Bankası kurları. Ücretsiz ve anahtarsız. */
 
 const NOT_A_TOPIC =
-  /\b(masal|hikaye|fikra|siir|saka|espri|sarki|kendin\w*|kendini|geschichte|witz|gedicht|joke|story|poem|yourself)\b|^(bu|su|o|bunlar|sunlar|onlar|bunu|sunu|onu|ben|sen|biz|siz|das|dies|es|er|sie|it|this|that|he|she|they|you|adin|adim|ismin|ismim)$/;
+  /\b(masal|hikaye|fikra|siir|saka|espri|sarki|kendin\w*|kendini|geschichte|witz|gedicht|joke|story|poem|yourself)\b|\b(my|your|our|mein\w*|dein\w*|unser\w*)\b|^(bu|su|o|bunlar|sunlar|onlar|bunu|sunu|onu|ben|sen|biz|siz|das|dies|es|er|sie|it|this|that|he|she|they|you|adin|adim|ismin|ismim)$/;
 
 /** "Kuantum fiziği nedir?", "Atatürk kimdir", "Bana kara delikleri anlat" → aranacak konu */
 export function topicOf(text: string): string | null {
@@ -15,16 +15,34 @@ export function topicOf(text: string): string | null {
   return topic && (/^su$/i.test(topic) || !NOT_A_TOPIC.test(fold(topic))) ? topic : null;
 }
 
+const KNOWN_FOR = [
+  /^(?:peki )?(?<s>.+?) (?:neyle|ne ile|hangi \w+(?:yla|yle|iyla|iyle|la|le)|neden|niye|nicin|en cok neyle) (?:tanin\w*|bilin\w*|unlu\w*|meshur\w*)$/,
+  /^(?:und )?(?:wofur|wodurch|fur was|warum) (?:ist|war|wurde) (?<s>.+?) (?:so )?(?:bekannt|beruhmt)(?: geworden)?$/,
+  /^(?:and )?(?:what|why) (?:is|was|are) (?<s>.+?) (?:(?:best |most |so )?(?:known|famous)(?: for)?)$/,
+];
+
+/** "Neyle tanınır" sorusu: tek cümlelik tanım yetmeyebilir. */
+export const asksWhyKnown = (text: string): boolean => {
+  const t = fold(text.trim().replace(/[.!?…]+$/, "").replace(/^(what|who)['’]?s /i, "$1 is "));
+  return KNOWN_FOR.some((re) => re.test(t));
+};
+
 function askedTopic(text: string): string | null {
-  const plain = text.trim().replace(/[.!?…]+$/, "").replace(/\s+/g, " ");
+  const plain = text.trim().replace(/[.!?…]+$/, "").replace(/\s+/g, " ").replace(/^(what|who)['’]?s /i, "$1 is ");
   const tokens = plain.split(" ");
   const w = tokens.map(fold);
   const t = w.join(" ");
   if (w.length > 9) return null;
   const drop = (from: number, to = w.length) => tokens.slice(from, to).join(" ").replace(/['’]\p{L}+$/u, "");
   const start = /^(peki|bana|biraz|acaba|lutfen|jarvis|velmor)$/.test(w[0]!) ? 1 : 0;
+  // "Yunus Emre neyle tanınır", "wofür ist Zuse bekannt", "what is Hypatia known for": tanımı cevaptır.
+  const known = KNOWN_FOR.map((re) => re.exec(t)?.groups?.s).find(Boolean);
+  if (known) {
+    const at = ` ${t} `.slice(0, ` ${t} `.indexOf(` ${known} `)).split(" ").filter(Boolean).length;
+    return drop(Math.max(start, at), at + known.split(" ").length) || null;
+  }
   const tail: [RegExp, number][] = [
-    [/ (hakkinda|ile ilgili) (kisaca |daha fazla )?(bilgi|bir seyler?) (ver|verir|verebilir|anlat|soyle)( misin)?$/, 0],
+    [/ (hakkinda|ile ilgili) (kisaca |daha fazla )?(bilgi|(?:(?:bi|bir) ?)?sey(?:ler)?) (ver|verir|verebilir|anlat|soyle)( misin)?$/, 0],
     [/ (hakkinda|ile ilgili) ne (biliyorsun|soyleyebilirsin)$/, 0],
     [/ ne ?dir$| kim ?dir$| ne demek(tir)?$| kimdi$| neydi$| kim$/, 0],
     [/ (anlat|anlatir misin|anlatabilir misin|acikla|aciklar misin|tanit)$/, 1],
@@ -36,9 +54,9 @@ function askedTopic(text: string): string | null {
     // "kara delikleri anlat" → "kara delikler"
     return topic ? (object ? topic.replace(/(l[ae]r)[ıi]$/u, "$1").replace(/([aeıioöuü])y[ıiuü]$/u, "$1").replace(/([ıiuü])n[ıiuü]$/u, "$1") : topic) : null;
   }
-  const head = /^(was ist|wer ist|was sind|was bedeutet|erklare( mir)?|erzahl( mir)? (etwas )?(uber|von)|what is|what are|who is|who was|what does|tell me about|explain) (ein |eine |einen |der |die |das |den |a |an |the )?/.exec(t);
+  const head = /^(was ist|wer ist|was sind|wer sind|wer war|wer waren|was war|was waren|was bedeutet|was heisst|was macht|was versteht man unter|was meint man mit|erklare?( mir)?|erzahle?( mir)? (etwas )?(uber|von)|what is|what are|who is|who are|who was|who were|what was|what were|what does|what do|define|definition of|describe|tell me about|explain) (ein |eine |einen |einem |einer |der |die |das |den |dem |a |an |the )?(eigentlich )?/.exec(t);
   if (!head) return null;
-  return drop(head[0].trim().split(" ").length).replace(/ mean$/, "") || null;
+  return drop(head[0].trim().split(" ").length).replace(/ (?:mean|do)$/, "") || null;
 }
 
 export interface Article {
@@ -72,14 +90,14 @@ export function sentencesOf(extract: string): string[] {
     t = t.replace(/\s*[([][^()[\]]*[)\]]/g, "");
   }
   t = t.replace(/\s+([,.;])/g, "$1").replace(/\s+/g, " ").trim();
-  return t.match(/.+?(?:(?<!\b(?:d|ö|M|Dr|St|bkz|yy|\p{Lu}|\d{1,4}))[.!?](?=\s|$)|$)/gsu) ?? [t];
+  return t.match(/.+?(?:(?<!\b(?:d|ö|M|Dr|St|bkz|yy|[IVX]{2,}|\p{Lu}|\d{1,4}))[.!?](?=\s|$)|$)/gsu) ?? [t];
 }
 
-/** `more`: ilk cevapta söylenenden sonrası */
-export async function lookUp(topic: string, lang: Lang, get: Fetcher, more = false): Promise<Article | null> {
-  const page = await findPage(topic, lang, get, more ? 10 : 5);
+/** `more`: ilk cevapta söylenenden sonrası. `titled`: yalnızca adı söylenenle başlayan madde olur, metinde aranmaz. */
+export async function lookUp(topic: string, lang: Lang, get: Fetcher, more = false, titled = false, limit = 330): Promise<Article | null> {
+  const page = await findPage(topic, lang, get, more ? 10 : 5, titled);
   if (!page) return null;
-  const first = brief(page.extract!, 330);
+  const first = brief(page.extract!, limit);
   const text = more ? brief(page.extract!, 1100).slice(first.length).trim() || "Vikipedi'nin özetinde bundan fazlası yok." : first;
   return { title: page.title, text, url: pageUrl(page, lang) };
 }
@@ -99,21 +117,38 @@ export async function pagesFor(generator: Record<string, string>, lang: Lang, ge
     .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
 }
 
-async function findPage(topic: string, lang: Lang, get: Fetcher, sentences: number): Promise<Page | null> {
+/** Maddenin bütün metni; büyük maddede bile tek istektir. */
+export async function wholeText(title: string, lang: Lang, get: Fetcher): Promise<string> {
+  const q = new URLSearchParams({ action: "query", format: "json", formatversion: "2", origin: "*", redirects: "1", prop: "extracts", explaintext: "1", titles: title });
+  const text: unknown = JSON.parse(await get(`https://${lang}.wikipedia.org/w/api.php?${q}`))?.query?.pages?.[0]?.extract;
+  return typeof text === "string" ? text.slice(0, 200_000) : "";
+}
+
+async function findPage(topic: string, lang: Lang, get: Fetcher, sentences: number, titled = false): Promise<Page | null> {
   const read = (generator: Record<string, string>) => pagesFor(generator, lang, get, sentences);
   // Önce tam başlık ("atatürk" doğru maddeye yönlenir), olmazsa metin araması.
   let page = (await read({ generator: "prefixsearch", gpssearch: topic, gpslimit: "1" }))[0];
+  if (!page && titled) return null;
   if (!page) {
     const key = fold(topic).split(" ").filter((x) => x.length > 2).map((x) => x.slice(0, 4));
     page = (await read({ generator: "search", gsrsearch: topic, gsrlimit: "5" })).find((p) => {
-      const about = fold(`${p.title} ${p.extract!.slice(0, 200)}`);
-      return key.length > 0 && key.every((k) => about.includes(k));
+      const title = fold(p.title);
+      const about = `${title} ${fold(p.extract!.slice(0, 200))}`;
+      // Konu başlıkta da geçmeli: "Bingen" maddesi "Hildegard von Bingen" değildir.
+      return key.length > 0 && key.every((k) => about.includes(k)) && key.filter((k) => title.includes(k)).length * 2 >= key.length;
     });
   }
   // Yazım hatası: "fotosntez". Yalnızca başlığı söylenene çok yakın olan kabul edilir.
   if (!page && topic.length >= 5) {
     const said = fold(topic);
     page = (await read({ generator: "prefixsearch", gpssearch: topic, gpslimit: "5", gpsprofile: "fuzzy" })).find((p) => distance(fold(p.title), said) <= (said.length >= 9 ? 2 : 1));
+  }
+  // Vikipedi'nin kendi yazım önerisi: "barismanco" → "barış manço"
+  if (!page && topic.length >= 5) {
+    const q = new URLSearchParams({ action: "query", format: "json", formatversion: "2", origin: "*", list: "search", srsearch: topic, srlimit: "1", srprop: "", srinfo: "suggestion" });
+    const suggestion: unknown = JSON.parse(await get(`https://${lang}.wikipedia.org/w/api.php?${q}`))?.query?.searchinfo?.suggestion;
+    const flat = (x: string) => fold(x).replace(/ /g, "");
+    if (typeof suggestion === "string" && distance(flat(suggestion), flat(topic)) <= (topic.length >= 9 ? 2 : 1)) page = (await read({ generator: "prefixsearch", gpssearch: suggestion, gpslimit: "1" }))[0];
   }
   return page ?? null;
 }
@@ -183,13 +218,17 @@ export async function lifeOf(q: NonNullable<ReturnType<typeof lifeAsked>>, get: 
 }
 
 const MONEY: [RegExp, string, string][] = [
-  [/^(dolar\w*|usd|dollar\w*)$/, "USD", "dolar"],
+  [/^(dolar\w*|usd|dollars?)$/, "USD", "dolar"],
   [/^(euro\w*|avro\w*|eur)$/, "EUR", "euro"],
   [/^(lira\w*|tl\w*|try)$/, "TRY", "lira"],
-  [/^(sterlin\w*|pound\w*|gbp)$/, "GBP", "sterlin"],
-  [/^(frank\w*|franken|chf)$/, "CHF", "frank"],
+  [/^(sterlin\w*|pounds?|pfund|gbp)$/, "GBP", "sterlin"],
+  [/^(frank\w*|franken|francs?|chf)$/, "CHF", "frank"],
   [/^(yen\w*|jpy)$/, "JPY", "yen"],
 ];
+
+/** Paranın öbür dillerdeki adı */
+const MONEY_NAME: Record<string, [de: string, en: string]> = { USD: ["Dollar", "dollars"], EUR: ["Euro", "euros"], TRY: ["Lira", "lira"], GBP: ["Pfund", "pounds"], CHF: ["Franken", "francs"], JPY: ["Yen", "yen"] };
+export const moneySaid = ([code, name]: [string, string], lang: Lang) => (lang === "tr" ? name : MONEY_NAME[code]![lang === "de" ? 0 : 1]);
 
 export interface Exchange {
   amount: number;
@@ -201,10 +240,13 @@ export interface Exchange {
 export function exchangeOf(text: string): Exchange | null {
   const w = fold(text.replace(/(\d)[.,](\d)/g, "$1_$2")).split(" ");
   const t = w.join(" ");
-  if (!/\bkac\b|\bkuru?\b|\bne kadar\b|\bwie viel\w*|\bhow (much|many)\b/.test(t)) return null;
+  if (!/\bkac\b|\bkuru?\b|\bne kadar\b|\bwie viel\w*|\bhow (much|many)\b|\bwechselkurs\b|\bexchange rate\b|^\d+(?:[_ ]\d+)? \S+ (?:in|to|nach) \S+$/.test(t)) return null;
   const found = w.flatMap((x) => MONEY.filter(([re]) => re.test(x.split("'")[0]!)).map(([, code, name]) => [code, name] as [string, string]));
   const from = found[0];
   if (!from || w.length > 8) return null;
+  // "100 dolra kaç lira": tutarın yanındaki söz anlaşılmadıysa lirayı çevirmek yanlış cevap olur.
+  const unit = /(?:^| )\d+(?:[_ ]\d+)?'?(?:l[iu]k)? ([a-z]+)/.exec(t)?.[1];
+  if (unit && !MONEY.some(([re]) => re.test(unit)) && !/^(kac|ne|bin|milyon|milyar|yuz|adet|tane|in)$/.test(unit)) return null;
   const n = /(?:^| )(\d+(?: \d+)?)(?= |$)/.exec(t)?.[1]?.replace(" ", ".");
   const to = found.find(([c]) => c !== from[0]) ?? (from[0] === "TRY" ? (["EUR", "euro"] as [string, string]) : (["TRY", "lira"] as [string, string]));
   return { amount: Number(n ?? 1), from, to };

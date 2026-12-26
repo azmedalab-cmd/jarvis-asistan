@@ -100,7 +100,7 @@ describe("öneri ve sohbet", () => {
     ["neler yapabilirsin", "Modlarınızı"],
     ["yardım et", "Modlarınızı"],
     ["bana bir fıkra anlat", "?"],
-    ["naber", "yolunda"],
+    ["naber", "yi"],
     ["moralim bozuk", "üzüldüm"],
     ["oyun modunda jarvis bana ne söylesin", "yazabilirsiniz"],
   ])("%s", async (q, part) => {

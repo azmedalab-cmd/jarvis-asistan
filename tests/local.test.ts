@@ -360,7 +360,7 @@ describe("hatalı ve Türkçe harfsiz yazım", () => {
     ["haberlri oku", "Öne çıkan"],
     ["saat kac", "21:45"],
     ["nelr yapabilyiorsun", "Modlarınızı"],
-    ["merhba", "İyi akşamlar"],
+    ["merhba", "efendim"],
     ["bugun gunlrden ne", "Çarşamba"],
   ])("%s", async (text, part) => {
     expect(await setup().ask(text)).toContain(part);

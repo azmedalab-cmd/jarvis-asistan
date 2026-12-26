@@ -14,7 +14,7 @@
     "build:electron": "node scripts/build-electron.mjs",
     "build": "npm run build:web && npm run build:electron",
     "start": "npm run build && electron .",
-    "dist": "npm run build && electron-builder --win --publish never"
+    "dist": "npm run build && electron-builder --win --publish never && node scripts/check-package.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

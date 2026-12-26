@@ -1,4 +1,4 @@
-import { fold, plainly } from "./text";
+import { distance, fold, plainly } from "./text";
 import type { Routine } from "./types";
 
 /**
@@ -35,7 +35,9 @@ export function clauses(text: string): string[] {
     const before = w[i - 1] ?? "";
     const next = w[i + 1] ?? "";
     // "10 dakika sonra", "2 saat ve 10 dakika", "pazartesi ve çarşamba" ayraç değildir.
-    const timed = TIME.test(before.replace(/(dan|den|lik)$/, "")) || /^(biraz|az|az|bundan|den|dan)$/.test(before);
+    // Yanlış ya da bitişik yazılmış zaman da öyledir: "3 daikka sonra", "yarımsaat sonra", "15dk sonra"
+    const nearly = /^(\d+|yarim|bir|iki|uc|bes|on)(dk|dakika|saat|sn|gun|hafta)$/.test(before) || (NUMERIC.test(w[i - 2] ?? "") && distance(before, "dakika") <= 2);
+    const timed = nearly || TIME.test(before.replace(/(dan|den|lik)$/, "")) || /^(biraz|az|az|bundan|den|dan)$/.test(before);
     if (/^(bir|bi)$/.test(x) && /^(de|da)$/.test(next)) {
       cut();
       i++;
@@ -56,7 +58,7 @@ export function clauses(text: string): string[] {
     if (x === "once" && !now.length) continue;
     const token = tokens[i]!;
     // "7. sınıf", "19.30" ve "Dr." cümle sonu değildir.
-    const ends = /[,;]$/.test(token) || (/[!?…]$/.test(token) || (/\.$/.test(token) && !/^\d+\.$/.test(token) && token.length > 4));
+    const ends = /[,;]$/.test(token) || (/[!?…]$/.test(token) || (/\.$/.test(token) && !/^(?:\d+|prof|doç|yrd|mrs|bkz)\.$/i.test(token) && token.length > 4));
     now.push(ends ? token.replace(/[,;.!…]+$/, "") : token);
     if (ends) cut();
   }
