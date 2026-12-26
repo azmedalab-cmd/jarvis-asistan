@@ -60,7 +60,7 @@ export interface Plan {
   time: number;
   /** Gözün kapı açılırkenki yüzü */
   face: Act;
-  /** Dalgalar (`velmor.ts`, `wave`) ve saniyeleri */
+  /** Kapının ışıktan çizgileri; altın halkanın o anki yerini verir. */
   draw(wire: Wire, sight: Sight): Hoop | undefined;
 }
 
