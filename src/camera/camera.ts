@@ -1,6 +1,6 @@
 import type { Pace } from "../core/activity";
-import type { ScreenText } from "../core/onscreen";
-import type { ActionResult, Settings } from "../core/types";
+import type { Sheet } from "../core/sheet";
+import type { ActionResult, Lang, Settings } from "../core/types";
 import { Eye } from "./eye";
 import { actionOf, describeGestures, FACE_GESTURES, GESTURE_ACTIONS, HAND_GESTURES, MODE, REPEATS, type Gesture } from "./gestures";
 import { shrink } from "./flow";
@@ -15,7 +15,7 @@ import { PAPER_SIZE, readPaper, sharpness, type PaperRead } from "./paper";
 import { postureOf, typical, type Posture } from "./posture";
 import { StudioHands, type StudioFrame } from "./studio";
 import type { Look, Model, Sight } from "./vision.worker";
-import { locale, t, translated } from "../i18n";
+import { lang, locale, t, translated } from "../i18n";
 
 /** off: kapalı · opening: hazırlanıyor · missing: takılmasını bekliyor · on: görüyor */
 export type CameraState = "off" | "opening" | "missing" | "on";
@@ -31,7 +31,7 @@ export interface CameraDeps {
   /** Çalan müziği ve videoyu durdurur; "resume" yalnızca durdurduğunu sürdürür, "ready" hazırlanır. */
   media(what: "pause" | "resume" | "ready"): Promise<"done" | "none" | "unknown">;
   /** Kağıdın resmini (JPEG) Windows'a okutur. */
-  paper?(jpeg: Uint8Array, turn: number): Promise<PaperRead | string>;
+  paper?(jpeg: Uint8Array, turn: number, to?: Lang): Promise<PaperRead | string>;
   /** Ayardaki ekran numarasını Windows kimliğine çevirir. */
   screen(number: string): string | undefined;
   say(text: string): void;
@@ -379,9 +379,10 @@ export class Camera {
    * değişir, `onChange` ile izlenir. Kamera yoksa `ok: false` döner; Atölye fareyle çalışır ve kamera takılınca eller gelir.
    */
   async openStudio(send: (frame: StudioFrame) => void): Promise<ActionResult> {
+    const lent = this.keep();
     this.release();
     this.handState = "none";
-    const opened = this.studio?.opened || this.stage?.opened || !this.wanted;
+    const opened = lent || this.studio?.opened || this.stage?.opened || !this.wanted;
     const before = this.stage;
     this.dropStage();
     this.studio = { hands: new StudioHands(), send, opened, aspect: 4 / 3 };
@@ -406,9 +407,10 @@ export class Camera {
    * alanındadır; ayna gibi çizin. Yeni ekran açılınca öncekinin yerini alır; başka bilgi isteyen ekran yeniden çağırabilir.
    */
   async openStage(wants: StageWants, send: (frame: StageFrame) => void): Promise<ActionResult> {
+    const lent = this.keep();
     this.release();
     this.handState = "none";
-    const opened = this.stage?.opened || this.studio?.opened || !this.wanted;
+    const opened = lent || this.stage?.opened || this.studio?.opened || !this.wanted;
     this.studio = undefined;
     const stage = { wants, hands: new StageHands(), body: new BodyTrack(), lips: new Lips(), send, opened, aspect: 4 / 3, busy: false, bodyAt: -Infinity, seenAt: performance.now(), hurryAt: Infinity, slow: 0, useless: 0 };
     this.stage = stage;
@@ -524,6 +526,7 @@ export class Camera {
       return ratio > 0 && ratio < 1 ? t`Kamera dosyaları indiriliyor: %${Math.floor(ratio * 100)}` : t("Kamera hazırlanıyor.");
     }
     if (this.state === "missing") return t`${this.absent} Takınca kendiliğimden başlarım.`;
+    if (this.reading) return t("Kağıda bakıyorum; sabit tutun.");
     if (this.studio) return t("Atölye açık: eliniz yalnızca modelleri tutar.");
     if (this.stage) {
       const { hands, body, lips } = this.stage.wants;
@@ -554,6 +557,7 @@ export class Camera {
 
   /** Sesli komut, mod adımı ya da Claude */
   async act(value: string): Promise<ActionResult> {
+    if (["on", "hands_on", "guard_on"].includes(value)) this.keep();
     if (value === "on") return this.wanted ? ok(t("Kamera zaten açık.")) : this.open();
     if (value === "off") {
       this.close();
@@ -614,21 +618,53 @@ export class Camera {
   }
 
   /**
-   * Kameraya tutulan kağıdın yazısı; okunamadıysa nedeni. `act` ile yapılmaz: yazı kullanıcınındır, Claude'a ancak
-   * ona sorulup gönderilebilir (ekrandaki yazı gibi).
+   * Kameraya tutulan kağıdın yazısı; okunamadıysa nedeni, kamera kapalıysa `null`. `act` ile yapılmaz: yazı kullanıcınındır,
+   * Claude'a ancak ona sorulup gönderilebilir (ekrandaki yazı gibi).
+   * `open`: kullanıcı kameranın bunun için açılmasına izin verdi; okununca kapanır.
    */
-  async paper(): Promise<ScreenText | string> {
+  async paper(open = false): Promise<Sheet | string | null> {
     const { paper } = this.deps;
     if (!paper) return t("Kağıdı yalnızca bilgisayardaki Velmor okuyabilir.");
-    if (this.state !== "on") return t("Kamera kapalı. Önce “kamerayı aç” deyin.");
-    if (this.paging) return t("Kağıda zaten bakıyorum.");
-    const { run } = this;
-    const closed = () => run !== this.run;
-    const jpeg = await this.sheet();
-    if (!jpeg && !closed()) return t("Kağıdı okuyamadım. Tekrar deneyin.");
-    // Kullanıcı kamerayı kapattıysa alınan kare de okunmaz.
-    const seen = await readPaper(async (turn) => (closed() ? t("Kamera kapandı.") : paper(jpeg!, turn)));
-    return closed() ? t("Kamera kapandı.") : seen;
+    if (this.reading) return t("Kağıda zaten bakıyorum.");
+    this.reading = true;
+    this.changed();
+    try {
+      // Kamera o sırada açılıyorsa beklenir; ekran kapısının sonunu da bekliyor olabilir.
+      while (this.state === "opening") await sleep(50);
+      if (this.state === "missing") return this.absent;
+      if (this.state === "off") {
+        if (!open) return null;
+        this.lent = true;
+        const opened = await this.open();
+        if (!opened.ok) return (this.state as CameraState) === "missing" ? this.absent : opened.message;
+      }
+      const { run } = this;
+      const closed = () => run !== this.run;
+      const jpeg = await this.sheet();
+      // Yazı tanınırken kameranın açık kalması gerekmez.
+      if (this.lent && !closed()) this.close();
+      else if (closed()) return t("Kamera kapandı.");
+      if (!jpeg) return t("Kağıdı okuyamadım. Tekrar deneyin.");
+      const after = this.run;
+      // Kullanıcı kamerayı kapattıysa alınan kare de okunmaz.
+      const seen = await readPaper(async (turn, to) => (after !== this.run && !this.wanted ? t("Kamera kapandı.") : paper(jpeg, turn, to)), lang());
+      return after !== this.run && !this.wanted ? t("Kamera kapandı.") : seen;
+    } finally {
+      this.reading = false;
+      // Kamera takılı değilse takılınca kendiliğinden açılmasın.
+      if (this.lent) this.close();
+      else this.changed();
+    }
+  }
+  private reading = false;
+  /** Kamera yalnızca kağıdı okumak için açıldı: el ve yüz aranmaz, okununca kapanır. */
+  private lent = false;
+  /** Kağıt için açılan kamerayı kullanıcı başka bir iş için de istedi: artık okununca kapanmaz. Öyleyse `true`; bir ekran istediyse kamera onunla kapanır. */
+  private keep(): boolean {
+    if (!this.lent) return false;
+    this.lent = false;
+    if (this.state === "on") void this.warm();
+    return true;
   }
 
   /** Kamera bir an en yüksek çözünürlüğe çıkar, en net kare alınır, eski çözünürlüğe dönülür. */
@@ -670,7 +706,8 @@ export class Camera {
     } finally {
       this.paging = undefined;
       (best as { frame: VideoFrame } | undefined)?.frame.close();
-      void track.applyConstraints(USUAL).catch(() => {});
+      // Yalnızca kağıt için açılan kamera birazdan kapanır, eski boyuna dönmesi gerekmez.
+      if (!this.lent) void track.applyConstraints(USUAL).catch(() => {});
     }
   }
 
@@ -706,11 +743,11 @@ export class Camera {
   }
   /** Eller bir şey yönetiyor mu? */
   private get steering(): boolean {
-    return this.stage ? !!this.stage.wants.hands : this.studio !== undefined || this.deps.settings().handControl;
+    return this.stage ? !!this.stage.wants.hands : this.studio !== undefined || (this.deps.settings().handControl && !this.lent);
   }
   /** Velmor konuşurken "sus" için ellere bakılır; elle yönetme kapalı ya da el fareden yeni kalkmış olsa bile. */
   private get hushing(): boolean {
-    return !this.stage && !this.studio && this.state === "on" && this.deps.speaking();
+    return !this.stage && !this.studio && !this.lent && this.state === "on" && this.deps.speaking();
   }
   /** Eller izlenecek mi? */
   private get handsOn(): boolean {
@@ -736,6 +773,7 @@ export class Camera {
 
   close(): void {
     this.run++;
+    this.lent = false;
     // Yarım kalan yükleme sürerse ekran kartı kapanıştan sonra da dolu kalır.
     for (const eye of Object.values(this.eyes)) if (!eye.loaded) eye.stop();
     this.disconnect();
@@ -798,7 +836,7 @@ export class Camera {
     // Windows yardımcısının ilk çağrısı birkaç saniye sürer; ilk hareketi bekletmesin.
     if (this.steering) void this.ask({});
     // Kamera açılırken model de hazırlanır; biri öbürünü beklemez.
-    const model = this.eyes[this.first].load();
+    const model = this.lent ? Promise.resolve() : this.eyes[this.first].load();
     model.catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { ...(camera.deviceId && { deviceId: { exact: camera.deviceId } }), ...USUAL },
@@ -839,7 +877,7 @@ export class Camera {
   private async warm(): Promise<void> {
     // Tek ele bakan model ilk el görününce hazırlanır: elini kullanmayanda 230 MB boşuna durmasın.
     for (const model of ["face", "things"] as const) {
-      if (this.stage) return;
+      if (this.stage || this.lent) return;
       const wanted = this.state === "on" && (model === "face" || this.steering);
       if (wanted) await this.eyes[model].load().catch(() => {});
       // Yüklenirken ortak ekran açıldıysa ona gerekmeyen model bellekte kalmasın.
@@ -941,7 +979,7 @@ export class Camera {
 
   private pass(): void {
     const frame = this.held;
-    if (!frame || this.state !== "on") return;
+    if (!frame || this.state !== "on" || this.lent) return;
     const now = performance.now();
     for (const eye of Object.values(this.eyes)) {
       if (eye.busy || eye.saw === frame.timestamp) continue;

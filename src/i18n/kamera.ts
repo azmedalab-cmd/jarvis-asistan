@@ -220,6 +220,7 @@ export default {
   "Yazı bana küçük geliyor. Kağıdı kameraya biraz yaklaştırın.": ["Die Schrift ist mir zu klein. Halten Sie das Blatt etwas näher an die Kamera.", "The writing is too small for me. Hold the paper a little closer to the camera."],
   "Yazıyı net göremiyorum. Kağıdı sabit tutup ışığa çevirin.": ["Ich sehe die Schrift nicht scharf. Halten Sie das Blatt ruhig und drehen Sie es zum Licht.", "I can't see the writing clearly. Hold the paper still and turn it towards the light."],
   "Kağıdı yalnızca bilgisayardaki Velmor okuyabilir.": ["Ein Blatt kann nur Velmor auf dem Computer lesen.", "Only Velmor on the computer can read a sheet of paper."],
+  "Kağıda bakıyorum; sabit tutun.": ["Ich sehe mir das Blatt an; bitte ruhig halten.", "Looking at the paper; please hold it still."],
   "Kağıda zaten bakıyorum.": ["Ich sehe mir das Blatt schon an.", "I'm already looking at the paper."],
   "Kağıdı okuyamadım. Tekrar deneyin.": ["Ich konnte das Blatt nicht lesen. Versuchen Sie es noch einmal.", "I couldn't read the paper. Please try again."],
   "Kağıdı okuyamıyorum; Windows'ta yazı tanıma dili kurulu değil.": ["Ich kann das Blatt nicht lesen; in Windows ist keine Sprache für die Texterkennung installiert.", "I can't read the paper; Windows has no text recognition language installed."],

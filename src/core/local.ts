@@ -14,6 +14,7 @@ import { SITES, toSite } from "./actions";
 import { findApp, isBrowser } from "./apps";
 import { agenda, agendaWish, briefing, wantsBriefing } from "./agenda";
 import { desktopWish, rehearsal } from "./desktop";
+import { answerPaper } from "./sheet";
 import { tellTodos, todoWish } from "./todos";
 import { parseDevice } from "./devices";
 import type { Source } from "./brain";
@@ -57,6 +58,8 @@ export interface LocalContext {
   sources?: Source[];
   /** Claude bağlı değilken selamlaşma, hafıza ve mod oluşturma da burada karşılanır. */
   alone: boolean;
+  /** Bağlı olan Claude değil, ücretsiz sohbet: kağıttaki yazıyı okuyan araç ona verilmez. */
+  free?: boolean;
   /** Söz seçimi; testlerde sabitlenir. */
   random?: () => number;
   /** Son önerinin devamı ("evet", "başka") için oturum boyunca aynı nesne verilir. */
@@ -830,6 +833,7 @@ async function effectOf(text: string, ctx: LocalContext, found = false, trace: s
     ...rehearsal(ctx.tools, touched),
     ...(ctx.tools.events && { events: async () => (touched(), []) }),
     ...(ctx.tools.readScreen && { readScreen: async () => (touched(), "") }),
+    ...(ctx.tools.readPaper && { readPaper: async () => (touched(), "") }),
     ...(ctx.tools.pilot && {
       pilot: { on: ctx.tools.pilot.on, turn: 0, look: async () => (touched(), ""), run: async () => (touched(), { ok: true, message: "" }), focused: async () => null, open: async () => (touched(), { ok: true, message: "" }), halt: touched, close: touched },
     }),
@@ -1016,6 +1020,9 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
 
   const wish = lang === "tr" && store.kind === "desktop" ? pilotWish(text, ctx.tools.pilot?.on ?? false) : null;
   if (wish) return pilot(wish, ctx.tools);
+  // Kağıt sözü üç dilde de anlaşılır.
+  const paper = await answerPaper(text, ctx.tools, !ctx.alone && !ctx.free);
+  if (paper !== null) return paper;
   const done = lang === "tr" && store.kind === "desktop" ? await desktopWish(text, ctx.tools, sir) : null;
   if (done !== null) return done;
 

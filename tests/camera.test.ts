@@ -3,13 +3,15 @@ import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src
 import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
 import { AWAY_MS, describeDesk, describeHeld, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Usual, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
-import { agreement, readPaper, sharpness, type PaperRead } from "../src/camera/paper";
+import { agreement, lines, readPaper, sharpness, tongue, type PaperRead } from "../src/camera/paper";
 import { postureOf, typical, type Posture } from "../src/camera/posture";
 import { bendsOf } from "../src/camera/bones";
 import { shrink, Trail } from "../src/camera/flow";
 import { ahead, angleAt, arrival, BODY, BodyTrack, Lips, Motion, StageHands, turnOf, type Side, type StageFrame, type StageInput } from "../src/camera/stage";
 import { StudioHands, type StudioInput } from "../src/camera/studio";
 import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/store";
+import type { Sheet } from "../src/core/sheet";
+import type { Lang } from "../src/core/types";
 import samples from "./hands.fixture.json";
 
 const ASPECT = 4 / 3;
@@ -1841,7 +1843,113 @@ describe("kağıt okuma", () => {
     const deps = { settings: () => DEFAULT_SETTINGS, modes: () => [] } as unknown as CameraDeps;
     vi.stubGlobal("window", {});
     expect(await new Camera(deps).paper()).toBe("Kağıdı yalnızca bilgisayardaki Velmor okuyabilir.");
-    expect(await new Camera({ ...deps, paper: async () => "" }).paper()).toBe("Kamera kapalı. Önce “kamerayı aç” deyin.");
+    // Kapalı kamera kendiliğinden açılmaz: soracak olan `sheet.ts`'tir.
+    expect(await new Camera({ ...deps, paper: async () => "" }).paper()).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  describe("kağıt için açılan kamera", () => {
+    function borrowed(over: Partial<Record<"connect", (run: number) => Promise<boolean>>> = {}) {
+      vi.stubGlobal("navigator", {});
+      vi.stubGlobal("addEventListener", () => {});
+      vi.stubGlobal("window", {});
+      const seen: string[] = [];
+      const deps = { settings: () => ({ ...DEFAULT_SETTINGS, handControl: true }), modes: () => [], hand: async () => 0, speaking: () => false, paper: async () => (seen.push(camera.wanted ? "açıkken" : "kapandıktan sonra"), read(LIST, LIST)) } as unknown as CameraDeps;
+      const camera = new Camera(deps);
+      const inner = camera as unknown as { state: string; run: number; steering: boolean; connect(run: number): Promise<boolean>; sheet(): Promise<Uint8Array>; warm(): Promise<void> };
+      inner.connect = over.connect ?? (async () => ((inner.state = "on"), true));
+      inner.sheet = async () => (seen.push(`kare, eller ${inner.steering ? "aranıyor" : "aranmıyor"}`), new Uint8Array(200));
+      inner.warm = async () => {};
+      return { camera, inner, seen };
+    }
+
+    it("kare alınınca hemen kapanır, eller hiç aranmaz", async () => {
+      const x = borrowed();
+      expect(await x.camera.paper(true)).toMatchObject({ parts: [{ t: "ALIŞVERİŞ LİSTESİ" }, {}, {}] });
+      expect(x.seen).toEqual(["kare, eller aranmıyor", "kapandıktan sonra"]);
+      expect(x.camera.wanted).toBe(false);
+      vi.unstubAllGlobals();
+    });
+
+    it("zaten açık kamera açık kalır", async () => {
+      const x = borrowed();
+      await x.camera.act("on");
+      expect(await x.camera.paper(true)).toMatchObject({ pictured: true });
+      expect(x.seen).toEqual(["kare, eller aranıyor", "açıkken"]);
+      expect(x.camera.wanted).toBe(true);
+      vi.unstubAllGlobals();
+    });
+
+    it("kullanıcı o sırada kamerayı açtırırsa kapanmaz, kapattırırsa okunmaz", async () => {
+      const x = borrowed();
+      x.inner.sheet = async () => (await x.camera.act("on"), new Uint8Array(200));
+      expect(await x.camera.paper(true)).toMatchObject({ pictured: true });
+      expect(x.camera.wanted).toBe(true);
+      const y = borrowed();
+      y.inner.sheet = async () => (y.camera.close(), new Uint8Array(200));
+      expect(await y.camera.paper(true)).toBe("Kamera kapandı.");
+      expect(y.seen).toEqual([]);
+      vi.unstubAllGlobals();
+    });
+
+    it("o sırada Atölye açılırsa kamera onunla birlikte kapanır", async () => {
+      const x = borrowed();
+      x.inner.sheet = async () => (await x.camera.openStudio(() => {}), new Uint8Array(200));
+      expect(await x.camera.paper(true)).toMatchObject({ pictured: true });
+      expect(x.camera.wanted).toBe(true);
+      x.camera.closeStudio();
+      expect(x.camera.wanted).toBe(false);
+      vi.unstubAllGlobals();
+    });
+
+    it("kamera takılı değilse nedenini söyler, takılmasını beklemez", async () => {
+      const x = borrowed({ connect: async () => ((x.inner.state = "missing"), false) });
+      expect(await x.camera.paper(true)).toBe("Bağlı bir kamera bulamadım.");
+      expect(x.camera.wanted).toBe(false);
+      vi.unstubAllGlobals();
+    });
+  });
+
+  describe("iki dilde okuma", () => {
+    const GOOD = "Yarım kilo kıyma, üç soğan|Çamaşır deterjanı|Cuma akşamı saat 18:30'da";
+    const BAD = "Yarm kilo klyma, üG sogan|Camaslr deterjan|Cuma aksaml saat 18:30'da";
+    const LETTER = "Liebe Eltern, am Donnerstag findet|in der Schule ein Elternabend statt.|Bitte geben Sie uns Bescheid.";
+    const by = (one: Partial<Record<Lang, string>>, asked: string[], langs: Lang[] = ["tr", "de"]) => async (turn: number, lang?: Lang) => (asked.push(`${turn}${lang}`), { ...read(one[lang!] ?? "x", one[lang!] ?? "y"), langs });
+
+    it("Almanca Velmor Türkçe kağıdı Türkçe okur ve dilini söyler", async () => {
+      const asked: string[] = [];
+      const seen = (await readPaper(by({ tr: GOOD, de: BAD }, asked), "de")) as Sheet;
+      expect(asked).toEqual(["0de", "0tr"]);
+      expect(seen.lang).toBe("tr");
+      expect(seen.parts.map((p) => p.t).join("|")).toBe(GOOD);
+    });
+
+    it("kağıt Velmor'un dilindeyse ikinci kez okunmaz", async () => {
+      const asked: string[] = [];
+      expect(await readPaper(by({ de: LETTER, tr: LETTER }, asked), "de")).toMatchObject({ lang: "de" });
+      expect(asked).toEqual(["0de"]);
+    });
+
+    it("İngilizce kurulu değilse Türkçe okuyucunun ı ve İ harfleri yerine Almanca okuma alınır", async () => {
+      const asked: string[] = [];
+      const seen = (await readPaper(by({ tr: "ELECTRICITY BİLL|Due date 12 January|Please pay the total amount", de: "ELECTRICITY BILL|Due date 12 January|Please pay the total amount" }, asked), "tr")) as Sheet;
+      expect(seen.lang).toBe("en");
+      expect(seen.parts[0]!.t).toBe("ELECTRICITY BILL");
+    });
+
+    it("yazının dilini tanıdık sözlerden bilir; az sözde susar", () => {
+      expect(tongue("Anahtarı komşuya bıraktım. Akşam 8 gibi dönerim.")).toBe("tr");
+      expect(tongue("Bitte die Blumen gießen und den Schlüssel mitnehmen")).toBe("de");
+      expect(tongue("Please water the flowers and call the office")).toBe("en");
+      expect(tongue("12345 KG 77")).toBeUndefined();
+    });
+
+    it("tutmayan ve bozuk satır belirsiz kalır, öbür okumanın gördüğü satırın yeri boş bırakılır", () => {
+      const r: PaperRead = {
+        parts: [{ t: "ELEKTRİK FATURASI", x: 0, y: 0, w: 9, h: 30 }, { t: "Turhm G3BAo xq", x: 0, y: 100, w: 9, h: 30 }, { t: "kundendiens+ +äolich øeöffne+", x: 0, y: 200, w: 9, h: 30 }, { t: "Tüketim 214 kWh", x: 0, y: 300, w: 9, h: 30 }],
+        again: [{ t: "ELEKTRİK FATURASI", x: 0, y: 0, w: 9, h: 15 }, { t: "Tutar 638,40 TL", x: 0, y: 50, w: 9, h: 15 }, { t: "kundendiens+ +äolich øeöffne+", x: 0, y: 100, w: 9, h: 15 }, { t: "Tüketim 214 kWh", x: 0, y: 150, w: 9, h: 15 }, { t: "Son ödeme tarihi", x: 0, y: 200, w: 9, h: 15 }],
+      };
+      expect(lines(r).map((p) => !!p.doubt)).toEqual([false, true, true, false, true]);
+    });
   });
 });

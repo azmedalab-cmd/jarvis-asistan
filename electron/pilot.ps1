@@ -623,6 +623,11 @@ function Read-Picture([byte[]]$pixels, [int]$wide, [int]$high) {
     })
   } finally { $picture.Dispose() }
 }
+# Which of Velmor's languages can Windows read here? A sheet may be written in another one than Velmor speaks.
+function Get-ReadLanguages {
+  if ($null -eq $script:known) { $script:known = @('tr', 'de', 'en' | Where-Object { [Windows.Media.Ocr.OcrEngine]::IsLanguageSupported((New-Object Windows.Globalization.Language $_)) }) }
+  $script:known
+}
 function Out-Ascii([string]$json) { [regex]::Replace($json, '[^\x20-\x7e]', { param($m) '\u{0:x4}' -f [int]$m.Value[0] }) }
 
 while ($null -ne ($line = [Console]::In.ReadLine())) {
@@ -634,7 +639,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     try {
       $lines = @(Read-Picture ([Pilot]::Pixels) ([Pilot]::PixelWidth) ([Pilot]::PixelHeight))
       $about.result | Add-Member -NotePropertyName parts -NotePropertyValue $lines
-      if ([Pilot]::Small) { $about.result | Add-Member -NotePropertyName again -NotePropertyValue @(Read-Picture ([Pilot]::Small) ([Pilot]::PixelWidth / 2) ([Pilot]::PixelHeight / 2)) }
+      if ([Pilot]::Small) {
+        $about.result | Add-Member -NotePropertyName again -NotePropertyValue @(Read-Picture ([Pilot]::Small) ([Pilot]::PixelWidth / 2) ([Pilot]::PixelHeight / 2))
+        $about.result | Add-Member -NotePropertyName langs -NotePropertyValue @(Get-ReadLanguages)
+      }
       $reply = Out-Ascii ($about | ConvertTo-Json -Depth 6 -Compress)
     } catch { $reply = Out-Ascii (@{ id = $about.id; ok = $false; error = "$($_.Exception.Message)" } | ConvertTo-Json -Compress) }
     [Pilot]::Pixels = [Pilot]::Small = $null

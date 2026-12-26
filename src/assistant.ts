@@ -142,6 +142,7 @@ export class Assistant {
       clipboard: platform.clipboard,
       pilot: platform.pilot,
       readScreen: platform.readScreen,
+      readPaper: platform.readScreen && (async (open) => (this.camera ? this.camera.paper(open) : null)),
     };
     this.brain = new Brain({ store, tools, stream: (p, t, s) => platform.stream(p, t, s), appNames: () => this.apps, screens: () => this.screens });
     this.tools = tools;
@@ -507,6 +508,7 @@ export class Assistant {
         screens: this.screens,
         sources,
         alone: !connected,
+        free: provider === "groq",
         talk: this.talkState,
         studio: this.studioLink(),
         others,

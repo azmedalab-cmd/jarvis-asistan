@@ -1,7 +1,7 @@
 import { BrowserWindow, screen } from "electron";
 import { PILOT_KEYS, refusal, secret, type Focused, type Order, type PilotWindow, type Seen } from "../src/core/pilot";
 import type { Part, ScreenText } from "../src/core/onscreen";
-import type { ActionResult } from "../src/core/types";
+import type { ActionResult, Lang } from "../src/core/types";
 import { Agent } from "./windows";
 import { flight, FLIGHT_MS, type Flight, type Spot } from "./flight";
 import type { PaperRead } from "../src/camera/paper";
@@ -15,6 +15,7 @@ const READ_IDLE_MS = 60_000;
 const FEW_LETTERS = 60;
 /** Kağıdın resmi en çok bu kadar bayt olabilir. */
 const PAPER_BYTES = 6_000_000;
+const LANGS: readonly Lang[] = ["tr", "de", "en"];
 /** İmlecin penceresi uçarken bu aralıkla (ms) taşınır. */
 const STEP_MS = 8;
 /** Fare bu kadar oynarsa (nokta) kullanıcı kendisi devralmış sayılır. */
@@ -123,14 +124,15 @@ export class Pilot {
     }
   }
 
-  /** Kameraya tutulan kağıdın yazısı; okunamadıysa nedeni. Resim yalnızca yardımcının belleğinde durur, kaydedilmez. */
-  async paper(jpeg: unknown, turn: unknown): Promise<PaperRead | string> {
+  /** Kameraya tutulan kağıdın yazısı; okunamadıysa nedeni. `by`: hangi dilin yazı tanımasıyla. Resim yalnızca yardımcının belleğinde durur, kaydedilmez. */
+  async paper(jpeg: unknown, turn: unknown, by?: unknown): Promise<PaperRead | string> {
     if (!(jpeg instanceof Uint8Array) || jpeg.length < 100 || jpeg.length > PAPER_BYTES || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return t("Kağıdı okuyamadım. Tekrar deneyin.");
     try {
-      const seen = await this.helper().call<{ parts?: Part[]; again?: Part[] } | null>({
-        cmd: "paper", data: Buffer.from(jpeg).toString("base64"), turn: [90, 180, 270].includes(turn as number) ? turn : 0, lang: lang(),
+      const seen = await this.helper().call<{ parts?: Part[]; again?: Part[]; langs?: unknown } | null>({
+        cmd: "paper", data: Buffer.from(jpeg).toString("base64"), turn: [90, 180, 270].includes(turn as number) ? turn : 0, lang: LANGS.find((x) => x === by) ?? lang(),
       });
-      return { parts: listed(seen?.parts), again: listed(seen?.again) };
+      const langs = [seen?.langs].flat();
+      return { parts: listed(seen?.parts), again: listed(seen?.again), langs: LANGS.filter((x) => langs.includes(x)) };
     } catch (e) {
       return e instanceof Error && e.message === "noocr" ? t("Kağıdı okuyamıyorum; Windows'ta yazı tanıma dili kurulu değil.") : t("Kağıdı okuyamadım. Tekrar deneyin.");
     }

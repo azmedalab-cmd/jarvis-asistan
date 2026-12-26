@@ -10,7 +10,7 @@ import type { ScreenText } from "../src/core/onscreen";
 import type { PaperRead } from "../src/camera/paper";
 import type { Focused, Order, Seen } from "../src/core/pilot";
 import type { OrbLight } from "./orb";
-import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
+import type { ActionResult, DeviceAction, Display, Lang, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
 import type { HandMove, MediaResult } from "./devices";
 import type { Credit, Search } from "../src/atolye/types";
@@ -51,7 +51,7 @@ const bridge = {
   /** Öndeki pencerenin yazısı; okunamadıysa nedeni */
   readScreen: (): Promise<ScreenText | string> => ipcRenderer.invoke("screen:read"),
   /** Kameraya tutulan kağıt; `turn`: kaç derece çevrilip okunacağı */
-  readPaper: (jpeg: Uint8Array, turn: number): Promise<PaperRead | string> => ipcRenderer.invoke("camera:paper", jpeg, turn),
+  readPaper: (jpeg: Uint8Array, turn: number, by?: Lang): Promise<PaperRead | string> => ipcRenderer.invoke("camera:paper", jpeg, turn, by),
   // Bilgisayar bakımı ve pano: yalnızca kullanıcı isteyince
   upkeep: {
     programs: (): Promise<Program[]> => ipcRenderer.invoke("upkeep:programs"),

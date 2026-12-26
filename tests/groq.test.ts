@@ -37,7 +37,7 @@ describe("ücretsiz sohbet (Groq)", () => {
     expect(JSON.stringify(x.sent)).not.toContain("Gizli Uygulama");
     const names = x.sent[0].tools.map((t: any) => t.function.name);
     expect(names).toContain("set_reminder");
-    for (const no of ["read_screen", "read_clipboard", "read_calendar", "pilot_act", "system_power", "update_settings", "web_search"]) expect(names).not.toContain(no);
+    for (const no of ["read_screen", "read_paper", "read_clipboard", "read_calendar", "pilot_act", "system_power", "update_settings", "web_search"]) expect(names).not.toContain(no);
     // Dakikalık ücretsiz sınıra iki istek sığmalı.
     expect(JSON.stringify(x.sent[0]).length).toBeLessThan(13_000);
   });
