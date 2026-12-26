@@ -2,6 +2,8 @@ import type { Lang, Place, Routine, ScreenInfo, Step } from "./types";
 import { recall, span } from "./about";
 import { AGREED, asksFact, carried, type Known as Told, isName, isOwn, REFUSED, research, shorter, sideBySide, subjectOf, unknowable, unknown, wantsLess, wantsMore } from "./know";
 import { aboutPerson, fromPack } from "./pack";
+import { keywords, pastOf, rehearsePast, search } from "./past";
+import { asksOwnPast, fromPast, pastWish, resumeWith, tellPast, withReplies } from "./past-talk";
 import { wantedOf } from "./relations";
 import { reckoned } from "./sums";
 import { fromWikidata } from "./wikidata";
@@ -306,6 +308,8 @@ const LOCALE = { tr: "tr-TR", de: "de-DE", en: "en-GB" } as const;
  * Claude yokken anlaşılmayan cümle bir de kibar ekleri atılıp yazım hataları düzeltilerek denenir; Claude bozuk yazımı zaten anlar.
  */
 export async function runLocal(raw: string, ctx: LocalContext): Promise<string | null> {
+  // Uzun hafıza ilk sözde açılır, sonra sohbet kaydını kendisi izler.
+  pastOf(ctx.tools.store);
   const text = (ctx.tools.store.state.settings.lang === "tr" && loosely(raw, ctx.now)) || raw;
   if (!ctx.alone) {
     // Velmor'un kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
@@ -332,6 +336,12 @@ export async function runLocal(raw: string, ctx: LocalContext): Promise<string |
   }
   return reply;
 }
+
+/** "Nerede kalmıştık"tan sonra "devam et": yalnızca bir bilgi sorusuysa konusu sürdürülür. */
+resumeWith((question, reply, lang) => {
+  const about = asksFact(question, lang) && !isOwn(question, lang) ? subjectOf(question, lang, reply) : undefined;
+  return about ? { question, about, reply, told: 0, idle: 0 } : undefined;
+});
 
 /** Son anlaşılmayan söz */
 const lastMiss = new WeakMap<Store, { text: string; at: number }>();
@@ -768,6 +778,7 @@ async function effectOf(text: string, ctx: LocalContext, found = false, trace: s
   const touched = () => void (acts = true);
   const copy = new Store(store.kind, { getItem: () => null, setItem: touched });
   copy.state = structuredClone({ ...store.state, log: store.state.log.slice(-8) });
+  rehearsePast(copy, store, touched);
   const tools: ToolContext = {
     store: copy,
     act: async (a) => (touched(), trace.push(JSON.stringify(a)), { ok: true, message: "" }),
@@ -896,6 +907,15 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     const plan = agendaWish(text, now);
     if (plan) return agenda(plan, ctx.tools, now, sir);
   }
+  // Eski konuşma: izin yoksa buradaki alıntılar da yapay zekâya gitmez.
+  const hide = (reply: string) => {
+    if (!pastOf(store).share && ctx.tools.desk) ctx.tools.desk.secret = true;
+    return reply;
+  };
+  const back = pastWish(text, lang, now);
+  if (back) return hide(await tellPast(back, { store, lang, now, talk: ctx.talk, confirm: ctx.tools.confirm, sir }));
+  const before = asksOwnPast(text, lang) ? fromPast(text, { store, lang, now, sir }) : null;
+  if (before) return hide(before);
   const running = () => store.state.timers.filter((x) => x.at > now.getTime());
   const waited = !!ctx.talk?.wantsTime;
   const asked = waited ? parseTimer(`${text} sayaç kur`) : null;
@@ -1202,7 +1222,11 @@ async function searched(text: string, ctx: LocalContext): Promise<string | null>
     const private_ = isOwn(topic ?? text, lang, personNames(notesOf(store.state)));
     const asks = life || topic || wanted.length || factAsked(text) || (!private_ && asksFact(text, lang));
     if (!asks) return null;
-    if (private_) return null;
+    if (private_) {
+      const told = fromPast(text, { store, lang, now, sir: (s) => `${s}${honorific ? `, ${honorific}` : ""}.` });
+      if (told && !pastOf(store).share && ctx.tools.desk) ctx.tools.desk.secret = true;
+      return told;
+    }
     if (ctx.talk) ctx.talk.looked = true;
     if (life) {
       const lived = await lifeOf(life, get, now);
@@ -1413,7 +1437,13 @@ async function forgetting(what: string[] | "all" | "last", ctx: LocalContext, si
   const kept = lines.filter((x) => !x.trim() || !mentions(x, what));
   if (kept.length < lines.length) store.patchSettings({ about: kept.join("\n") });
   const texts = [...gone.map((m) => m.text), ...lines.filter((x) => !kept.includes(x))];
-  return texts.length ? sir(`Unuttum: ${texts.map((x) => `“${x.trim()}”`).join(", ")}`) : sir("Hafızamda buna uyan bir kayıt bulamadım");
+  // Unutulması istenen, eski konuşmalarda da kalmasın.
+  const past = pastOf(store);
+  const topic = what.join(" ");
+  const old = keywords(topic, settings.lang).length ? new Set(withReplies(past.lines, search(past.lines, topic, settings.lang, 0.99).map((x) => x.line).filter((x) => (ctx.now ?? new Date()).getTime() - x.at > 2000)).map((x) => `${x.at} ${x.who}`)) : new Set<string>();
+  const gonePast = old.size && (old.size <= 4 || (await ctx.tools.confirm(`Eski konuşmalarımızda bununla ilgili ${old.size} söz de silinsin mi? Bu geri alınamaz.`))) ? past.drop((x) => old.has(`${x.at} ${x.who}`)) : 0;
+  if (!texts.length) return sir(gonePast ? `Notlarımda yoktu; eski konuşmalarımızdan bununla ilgili ${gonePast} sözü sildim` : "Hafızamda buna uyan bir kayıt bulamadım");
+  return `${sir(`Unuttum: ${texts.map((x) => `“${x.trim()}”`).join(", ")}`)}${gonePast ? ` Eski konuşmalardan da ${gonePast} söz sildim.` : ""}`;
 }
 
 export const HELP =
