@@ -323,14 +323,18 @@ public static class Ring {
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
   [DllImport("gdi32.dll")] static extern int GetObject(IntPtr o, int size, out BITMAP b);
 
-  const uint NORMAL = 32512, TEXT = 32513, LINK = 32649;
+  const uint NORMAL = 32512, TEXT = 32513, LINK = 32649, WAIT = 32514, BUSY = 32650, NO = 32648;
+  // Resizing and moving: down-right, up-right, sideways, up-down, everywhere.
+  const uint FALL = 32642, RISE = 32643, WIDE = 32644, TALL = 32645, ALL = 32646;
   // Without a word from the hand for this long the arrow returns.
   const int KEEP_MS = 500;
   const int FLASH_MS = 140;
   const int STEPS = 4;
-  static readonly uint[] kinds = { NORMAL, TEXT, LINK };
+  // Same list as in cursor.ps1. A program's own cursors (a drawing tool, some browser dividers) cannot be replaced.
+  static readonly uint[] kinds = { NORMAL, TEXT, LINK, WAIT, BUSY, NO, FALL, RISE, WIDE, TALL, ALL };
   static readonly object gate = new object();
   static readonly Dictionary<string, IntPtr> drawn = new Dictionary<string, IntPtr>();
+  static readonly Dictionary<uint, string> given = new Dictionary<uint, string>();
   static readonly Dictionary<uint, IntPtr> kept = new Dictionary<uint, IntPtr>();
   static Timer timer;
   static EventWaitHandle active, beat;
@@ -379,12 +383,27 @@ public static class Ring {
         var pale = System.Drawing.Color.FromArgb(255, 255, 246, 220);
         Action<float, System.Drawing.Color> disc = (r, color) => { using (var brush = new System.Drawing.SolidBrush(color)) g.FillEllipse(brush, c - r * s, c - r * s, 2 * r * s, 2 * r * s); };
         Action<float, float, System.Drawing.Color> ring = (r, w, color) => { using (var pen = new System.Drawing.Pen(color, w * s)) g.DrawEllipse(pen, c - r * s, c - r * s, 2 * r * s, 2 * r * s); };
+        // Arrowheads outside the ring show which way the edge can be pulled; they stay while pulling.
+        int[] ways = kind == WIDE ? new[] { 0, 180 } : kind == TALL ? new[] { 90, 270 } : kind == FALL ? new[] { 45, 225 } : kind == RISE ? new[] { 135, 315 } : kind == ALL ? new[] { 0, 90, 180, 270 } : new int[0];
+        foreach (int way in ways) {
+          var before = g.Save();
+          g.TranslateTransform(c, c); g.RotateTransform(way); g.ScaleTransform(s, s);
+          var head = new[] { new System.Drawing.PointF(14.2f, 0), new System.Drawing.PointF(9.8f, -3.6f), new System.Drawing.PointF(9.8f, 3.6f) };
+          using (var pen = new System.Drawing.Pen(dark, 2.4f)) { pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawPolygon(pen, head); }
+          using (var brush = new System.Drawing.SolidBrush(gold)) g.FillPolygon(brush, head);
+          g.Restore(before);
+        }
         if (look == "down") { disc(6.4f, dark); disc(5.2f, gold); }
         else if (look == "flash") { disc(9.2f, dark); disc(8f, gold); disc(4.6f, pale); }
         else {
-          float r = 7.6f - 2.8f * (look[0] - '0') / STEPS;
+          float r = (ways.Length > 0 ? 6f : 7.6f) - (ways.Length > 0 ? 1.4f : 2.8f) * (look[0] - '0') / STEPS;
           ring(r, 4f, dark);
-          ring(r, 2f, gold);
+          if (kind == WAIT || kind == BUSY) {
+            // The program is busy: the ring is open.
+            using (var pen = new System.Drawing.Pen(gold, 2f * s)) g.DrawArc(pen, c - r * s, c - r * s, 2 * r * s, 2 * r * s, -60, 250);
+          }
+          else ring(r, 2f, gold);
+          if (kind == NO) { float d = r * 0.7071f * s; using (var pen = new System.Drawing.Pen(gold, 2f * s)) g.DrawLine(pen, c - d, c - d, c + d, c + d); }
         }
         if (look != "down" && look != "flash") {
           if (kind == TEXT) {
@@ -392,7 +411,7 @@ public static class Ring {
             using (var pen = new System.Drawing.Pen(pale, 2f * s)) g.DrawLine(pen, c, c - 3.4f * s, c, c + 3.4f * s);
           }
           else if (kind == LINK) { disc(3.4f, dark); disc(2.5f, pale); }
-          else { disc(2f, dark); disc(1.2f, pale); }
+          else if (kind != NO) { disc(2f, dark); disc(1.2f, pale); }
         }
       }
       IntPtr plain = b.GetHicon();
@@ -434,9 +453,12 @@ public static class Ring {
     int size = SizeAt(x, y);
     string key = look + "/" + size;
     if (on && key == shown) return;
-    if (!on) { active.Set(); on = true; }
+    if (!on) { active.Set(); on = true; given.Clear(); }
     foreach (uint kind in kinds) {
-      string name = kind + "/" + key;
+      // Only the three everyday cursors narrow with the fingers; swapping all of them at every step would hold the pointer up.
+      string name = kind + "/" + (down || kind == NORMAL || kind == TEXT || kind == LINK ? look : "0") + "/" + size, last;
+      if (given.TryGetValue(kind, out last) && last == name) continue;
+      given[kind] = name;
       if (!drawn.ContainsKey(name)) drawn[name] = Draw(kind, look, size);
       // The system takes the cursor it is given: always hand over a copy.
       SetSystemCursor(CopyIcon(drawn[name]), kind);
