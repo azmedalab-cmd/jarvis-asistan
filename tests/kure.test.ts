@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { flight, FLIGHT_MS } from "../electron/flight";
 import { Orb } from "../src/orb";
 import { ORB, OrbFace, type OrbPhase, type OrbTask, type Pose } from "../src/sahne/orb";
@@ -177,6 +178,46 @@ describe("gece taşı", () => {
     expect(front.y).toBeCloseTo(0.6, 1);
     expect(dipOf({ yaw: 0.4, pitch: 0, roll: 0 }).x).toBeGreaterThan(0.25);
     expect(dipOf({ yaw: 0, pitch: 0.3, roll: 0 }).y).toBeLessThan(front.y);
+  });
+});
+
+describe("Pilot'un imleci kürenin V'sidir", () => {
+  it("sayfasındaki altın V, kürenin çizdiği V ile aynı yerde ve aynı biçimdedir", () => {
+    // Küre dört kat büyük çizilir: yalnızca V yanar.
+    const k = 4;
+    const size = ORB.size * k;
+    const data = new Uint8ClampedArray(size * size * 4);
+    const front = { yaw: 0, pitch: 0, roll: 0, sink: 0 };
+    new Stone().draw(data, size, { ...front, lo: -1.4, hi: 1.4, soft: 0.05, heat: 1.6, ring: 0, arc: 0, chase: 0, turn: 0, halo: 0, warm: 0, life: 1, born: 1 }, dressOf());
+    const dip = dipOf(front);
+    const page = readFileSync(new URL("../public/imlec.html", import.meta.url), "utf8");
+    // Dik duran V: gövde yukarı bakar, kollar iki yana 23 derece açılır (`lock`, `unlock`). Kolun dibi yuvarlaktır.
+    const arms = [...page.matchAll(/class="cast" d="([^"]+)A([\d.]+)/g)].map(([, d, round], i) => {
+      const n = d!.match(/-?[\d.]+/g)!.map(Number);
+      const turn = ((-90 + (i ? -23 : 23)) * Math.PI) / 180;
+      const at = (px: number, py: number) => [size / 2 + k * (dip.x * ORB.radius + px * Math.cos(turn) - py * Math.sin(turn)), size / 2 + k * (dip.y * ORB.radius + px * Math.sin(turn) + py * Math.cos(turn))] as const;
+      const [ax, ay, bx, by] = [n[0]!, n[1]!, n.at(-2)!, n.at(-1)!];
+      return { line: n.flatMap((px, j) => (j % 2 ? [] : [at(px, n[j + 1]!)])), end: at((ax + bx) / 2 + Math.sqrt(Number(round) ** 2 - ((ax - bx) ** 2 + (ay - by) ** 2) / 4), (ay + by) / 2), round: Number(round) * k };
+    });
+    expect(arms).toHaveLength(2);
+    const within = (x: number, y: number) => arms.some(({ line, end, round }) => Math.hypot(x - end[0], y - end[1]) < round || line.reduce((odd, [ax, ay], i) => {
+      const [bx, by] = line[(i + 1) % line.length]!;
+      return ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay) ? !odd : odd;
+    }, false));
+    // Kıyıdan bir noktadan uzak her yerde ikisi aynı şeyi söyler: içeride altın, dışarıda taş.
+    const ring = Array.from({ length: 16 }, (_, a) => [k * Math.cos((a * Math.PI) / 8), k * Math.sin((a * Math.PI) / 8)] as const);
+    const count = { inside: 0, outside: 0, wrong: 0 };
+    for (let y = 0; y < size; y += 2)
+      for (let x = 0; x < size; x += 2) {
+        const here = within(x, y);
+        if (ring.some(([dx, dy]) => within(x + dx, y + dy) !== here)) continue;
+        count[here ? "inside" : "outside"]++;
+        // Altın parlak ve sarıdır; çevresine vurduğu ışık koyu, taşın parıltısı aktır.
+        const [, green, blue] = data.subarray((y * size + x) * 4);
+        if ((green! > 150 && green! - blue! > 40) !== here) count.wrong++;
+      }
+    expect(count.inside).toBeGreaterThan(100);
+    expect(count.wrong).toBe(0);
   });
 });
 

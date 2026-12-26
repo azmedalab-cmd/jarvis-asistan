@@ -1,6 +1,6 @@
 # Velmor'un canlı sahnesi
 
-`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Yüzen küre ve Pilot'un imleci `../canli-kure.html`, spor modeli `../canli-spor.html`, oyun sonu `../canli-oyun.html` sayfasındadır. Değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
+`../canli.html` çift tıklayınca tarayıcıda açılır: üstteki düğmeler hâlleri, modları ve açılışı gösterir, "Kenar ışığı" başka program öndeymiş gibi yapar, göz fareyi izler, alttaki kapılar gözün içinden geçirir, tıklamak açılışı geçer, H tuşu düğmeleri gizler. Spor modeli `../canli-spor.html`, oyun sonu `../canli-oyun.html` sayfasındadır. Değiştirince `node design/canli/yap.mjs`, tip denetimi `npx tsc -p design/canli`. Videolar büyük oldukları için git'e girmez.
 
 Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ekranların kapıları aynı ipliklerin başka biçimleridir (`thread.ts`); hiçbiri kaybolup yenisi gelmez, biri öbürüne bükülür.
 
@@ -12,7 +12,7 @@ Tek fikir: Velmor bir ışık ipliği ile bir altın halkadır. Logo, göz ve ek
 |---|---|---|
 | Göz, modlar, duygular, iş anları, kapılar | `src/sahne/` | `src/home-scene.ts` (`HomeScene`), onay sorusu `src/confirm.ts` |
 | Kenar ışığı | `src/sahne/edge.ts` | `src/edge.ts`, `electron/edge.ts` |
-| Yüzen küre | `src/sahne/orb.ts` | `src/orb.ts`, `electron/orb.ts` |
+| Yüzen küre | `src/sahne/orb.ts` (hareketleri), `stone.ts` (taş ve ışığı) | `src/orb.ts`, `electron/orb.ts` |
 | Pilot'un imleci | `public/imlec.html`, yolu `electron/flight.ts` | `electron/pilot.ts` (`Pointer`) |
 | Spor modeli | `src/spor/trainer.ts`, `human*.ts`, `moves.ts`, `still.ts`, `spark.ts` | `src/spor/spor.ts`, `menu.ts`; giysinin rengi `dress.ts` |
 | Oyun sonu | `src/oyun/son.ts` (buradaki `tape.ts`) | `src/oyun/yaris.ts` (`Race`), `oyun.ts` |
@@ -108,7 +108,7 @@ Bölümlere gözün içinden girilir (`doors.ts`). Hepsinde kural aynıdır: gö
 - **`quick`**: aynı oturumda ikinci girişten sonra verin; aynı kapı 1,35 kat hızlıdır.
 - **`sit({ home, eye })`**: pencere boyu değişince gözün yeni kutusu.
 - Bölümden bölüme geçerken dalış yoktur, halka köşedeki gözden doğar. Az harekette, oyunda ve pencere gizliyken kapı oynamaz, söz hemen biter.
-- Bölümde göz yarım tempoda çizilir (`tempo`): beklerken 12, 12 saniye sonra 8 kare. Asıl iş kameranın ve modelindir.
+- Bölümde ve sohbette asıl iş kameranın, modelin ve yazınındır: göz yarım tempoda çizilir (`tempo`), 4 saniye bekleyince dinlenir (`REST_AFTER`). Dinlenirken yalnızca kırpınca ya da bakışı kayınca çizilir; seslenince ışıkları yeniden akar.
 - Kapıların filmindeki bölümler uygulamanın gerçek ekranlarından kesilmiş resimlerdir (`odalar/`), sahne değildir.
 
 Toza yeni bir biçim vermek için `forms.ts` içine bir çizim (SVG yolu) eklemek yeter.
@@ -116,6 +116,8 @@ Toza yeni bir biçim vermek için `forms.ts` içine bir çizim (SVG yolu) ekleme
 ## Göz ya da logo değişirse
 
 Gözün bütün biçim, ölçü ve renkleri `eye.ts` içindedir, logonunkiler `mark.ts` içinde; hareketler bu sayılara göre kurulur. Yeni taslaktan sayıları oraya geçirmek yeter.
+
+**Göz uygulamada yeniden çizildi** (`src/sahne/shaders.ts`; öncesi ve sonrası `../goz-once-sonra.jpg`). Biçim, ölçü ve renkler aynıdır. İrisin çukurluğu, lifleri, göz bebeğinin yumuşak kıyısı, kapağın gölgesi ve ıslak parıltılar artık resimden değil, her pikselde hesaplanır: 4K'da da keskindir. Tek resim, liflerin haritasıdır (`paint.ts`). Buradaki deneme sayfaları eski çizimi gösterir.
 
 **Hata hâli** mahcuptur, kızgın değil: önce ürker, gözünü kaçırıp aşağı bakar, arada bir kaçamak bakar; kapağın dış ucu düşer, yanağı hafifçe kızarır (`look.ts`, `error`).
 
@@ -134,37 +136,54 @@ Ses alt ortadan çıkıp iki yandan dolaşır; payı küçüktür (`echo.share`)
 
 ## Küre ve Pilot'un imleci
 
-Küre (`orb.ts`), Velmor'un masaüstüne baktığı yuvarlak penceredir: göz aynı gözdür, yakından görünür; kenarı da kenar ışığının ipliğidir. İmleç logonun V'sidir (`imlec.html`): iki kanat ve altın halka.
+Küre "Gece taşı"dır (`src/sahne/stone.ts`, `src/sahne/orb.ts`): koyu cilalı bir taş, içine logo oyulmuş, V'sinden altın ışık sızar. Tasarımı Görsel'indir (`kure-6`, `design/kure/kure.ts`, 3 numara); bütün hâlleri `../kure-gece-tasi.jpg` resmindedir. Kaynağı yalnızca `src/`'dedir.
 
-**12 resimlik film.** Küre saniyede en çok 12 kez çizilebildiği için hareketler elle çizilmiş film gibi kurulur: her geçiş sırayla yazılmış birkaç duruştur (`INTO`, `ACTS`, `SHOW`, `THROW`…), arada hesaplanmış ara resim yoktur. Bir hareketi değiştirmek, listedeki duruşu değiştirmektir.
+**Her şey oyuktaki ışıkla anlatılır,** taşın üstüne simge konmaz. Işık V'de erimiş altın gibi durur ve bir aralık tutar (`lo`, `hi`: -1 sol uç, 0 dip, 1 sağ uç):
+
+| Durum | Işık |
+|---|---|
+| Bekliyor | Kor gibi kısık, dipte |
+| Dinliyor | Uçlara kadar yürür, sesle yükselir |
+| Düşünüyor | Kolları ve yayları dolaşır, taş ona döner |
+| Konuşuyor | Her hecede yüzünden bir dalga yayılır, çevresi ısınır |
+| Soruyor | Baş eğik, ışık iki kolda tartılır, dengede durur |
+| Evet, bitti | Kısa ve uzun kol yanar: V onay işareti olur |
+| Vazgeç | Başını sallar, ışığı dibe çekilir |
+| Hatırlatma | Taş çan gibi sallanır, ışık içinde çalkalanır |
+| Mikrofon kapalı | Işık söner, logo öne düşer |
+| Mikrofona ulaşamıyor | Işık yalnızca bir kola, yarıya kadar çıkar |
+| Kamera açık | Taşa gömülü küçük bir mercek yanar; başka hiçbir hâl onu örtmez |
+
+**12 resimlik film.** Küre saniyede en çok 12 kez çizilebildiği için hareketler elle çizilmiş film gibi kurulur: her geçiş sırayla yazılmış birkaç duruştur (`INTO`, `ACTS`, `SHOW`, `THROW`…). Bir hareketi değiştirmek, listedeki duruşu değiştirmektir; `k` eski duruştan ne kadar uzaklaşıldığıdır.
 
 | Kol | Ne |
 |---|---|
 | `tell(hâl)` | `off`, `lost`, `waiting`, `hearing`, `thinking`, `speaking` |
 | `work(iş)`, `release()` | `remind`, `ask`, `yes`, `no`, `done`; `ask` cevaba kadar durur, `release` sorusuz bırakır |
-| `show(açık)` | Işık dipten iki yana çizilip küreyi kurar; çekilirken aynı yoldan söner. Pencere, çizim bitince gizlenmeli |
-| `look({x, y})` | Bakılacak yer (-1..1): fare üstündeyken ona, Pilot çalışırken imlece bakar; boş çağrılınca bırakır |
-| `press(basılı)`, `drag(x, y)` | Basınca ezilir; sürüklenince bir resimde aldığı yol kadar uzar, gittiği yere bakar |
-| `send()`, `take()` | Kenarındaki ışığı imleç olarak fırlatır (çıktığı yeri verir), dönünce tutar |
-| `tint`, `calm` | Kenarın rengi (modun ışığı); az hareket |
-| `frame(ses)`, `draw(g, en)` | Saniyede `ORB.frames` kez sırayla çağrılır. `frame` `true` dönünce saat durdurulur, yeni bir haber gelince yeniden kurulur |
+| `show(açık)` | Havada bir V belirir, taş çevresinde katılaşır; çekilirken V'ye doğru erir. Pencere, çizim bitince gizlenir |
+| `look({x, y})` | Bakılacak yer (-1..1): taş ağırlığıyla oraya döner; boş çağrılınca bırakır |
+| `press(basılı)`, `drag(x, y)` | Basınca oyuk içeri çekilir; sürüklenince gittiği yöne yuvarlanır |
+| `send()`, `take(tuttu)` | V'sini imleç olarak yola çıkarır (dibinin yerini verir), dönünce geri alır |
+| `wear(renk, mod, konuşurken)` | Ultron'da ve reaktörde ışığın rengi; açık modun ışığı yayları ve çevresini boyar |
+| `frame(ses)`, `draw(g, en)` | Saniyede `ORB.frames` kez sırayla çağrılır. `frame` `true` dönünce saat durur, yeni haber gelince yeniden kurulur |
 
-- **Beklerken, kapalıyken ve sorarken hiç çizilmez.** Dinlerken, düşünürken ve konuşurken saniyede 12 resim, resim başına ~1 ms (gerçek boyda, ekran kartı kapalı ölçüldü).
-- Uygulamada kalacaklar: kameranın açık olduğunu gösteren nokta (`.seeing`), Ultron ve reaktör görünümleri, tıklama, sürükleme ve yer kaydı.
+- **Beklerken, kapalıyken ve sorarken hiç çizilmez.** Taş boy başına bir kez, oyuk yalnızca taş dönünce, ışık her resimde hesaplanır.
+- Tuval işlemcide durur (`willReadFrequently`): ekran kartının sıkıştırması kıyısında birkaç piksellik mor leke bırakıyordu.
 
-**İmleç** sayfasında betik yoktur; gövdeye sınıf ve iki açı verilir, gerisi CSS'tir. Ucu 160x160 pencerenin tam ortasındadır.
+**İmleç** (`public/imlec.html`) kürenin altın V'sidir: oyuktan kalkar, yolda kanatlanır, dönüşte dikleşip yerine oturur. Sayfasında betik yoktur; gövdeye sınıf ve üç açı verilir, gerisi CSS'tir. Ucu 160x160 pencerenin tam ortasındadır.
 
 | Sınıf | Ne zaman |
 |---|---|
-| `fly` | Yola çıkarken bir kez, `--from` ve `--to` ile (`pilot.ts`, `flight`). Küreden çıkıyorsa `spark`, küreye dönüyorsa `home` eklenir |
+| `fly` | Yola çıkarken bir kez, `--from`, `--to` ve `--up` ile (`electron/flight.ts`). Küreden çıkıyorsa `rise`, küreye dönüyorsa `home`, küre ekranda yoksa `spark` eklenir |
 | `press` (`double`, `right`) | Basınca: kanatlar bir an kapanır, uçtan logonun iki yayı yayılır; sağ tıkta yalnızca sağdaki |
-| `type` | Yazarken: kapanıp dolma kalem olur, ucu yazının sonunda durur |
+| `type`, `open` | Yazarken kapanıp dolma kalem olur, ucu yazının sonunda durur; yazı bitince yeniden kanatlanır |
 | `down`, `up` | Kaydırırken yüzünü yöne döner, her adımda dalar |
-| `gone` | Kullanıcı fareyi oynatınca ya da iş bitince: 0,2 sn'de halkasına katlanır, pencere sonra gizlenir |
+| `gone` | Kullanıcı fareyi oynatınca 0,2 sn'de halkasına katlanır, pencere sonra gizlenir |
 
+- **Işık el değiştirirken ne iki V görünür ne de hiç görünmez** (`src/orb.ts`, `relay`): kalkarken oyuk, V'nin penceresi göründüğü an boşalır; konunca oyuk hemen dolar, V ancak ondan sonra gizlenir (`SEAT_MS`). O iki resimde taş kıpırdamaz.
+- V'nin boyu ve biçimi kürenin çizdiğiyle aynıdır (`.cast`, `stone.ts` içindeki `emblem`); biri değişirse öbürü de değişir.
 - Pencereyi yolda ana süreç taşır: her adımda `at(geçen / FLIGHT_MS)`. Yol, `fly` animasyonuyla aynı anda biter; süre değişecekse ikisi birlikte değişir.
-- İmleç hiçbir işi bekletmez: bugünkü gibi 380 ms'de varır, basma ve yazma sınıfları işle aynı anda verilir.
-- Duran imleç hiç çizilmez. Ultron görünümünde rengi `--c` ile değişir.
+- İmleç hiçbir işi bekletmez: 380 ms'de varır, basma ve yazma sınıfları işle aynı anda verilir. Duran imleç hiç çizilmez.
 
 ## Spor modeli
 
@@ -228,6 +247,6 @@ Eski rekor bir ışık ipidir, puan koşup onu göğüsler (`tape.ts`, `Finish`)
 - **Logo durduğu anda `isaret-1.svg` ile aynıdır** ve ışıması yoktur; hareket başlayınca canlanır.
 - **Resimler işlemcide çizilir** (`paint.ts`, `willReadFrequently`): ekran kartında çizilince tarayıcı ~270 MB fazladan bellek ayırıp bırakmıyordu.
 - **Gölgelendiriciler beklenmeden derlenir** (`prepare`): durumları hemen sorulursa ilk açılışta arayüz bir saniyeden uzun donuyordu.
-- **Yük, çizilen kare kadardır** (`GAP`): ses, düşünme, kırpma ve geçişler 60 kare; beklerken 30, 12 saniye sonra 20, uykuda 8. Kareler arasında hiçbir şey uyanmaz. Sahneyi kendi `requestAnimationFrame` döngünüzle çevirmeyin, kazanç gider.
+- **Yük, çizilen kare kadardır** (`GAP`): ses, düşünme, kırpma ve geçişler 60 kare; beklerken 30, 12 saniye sonra 20, uykuda 8. Kareler arasında hiçbir şey uyanmaz. Sahneyi kendi `requestAnimationFrame` döngünüzle çevirmeyin, kazanç gider. Saniyede 30 çizenler aynı karede çizilir (`src/sahne/beat.ts`): ayrı karelere düşerlerse işlemci iki kat yorulur.
 - Yetişemeyince tuval ve toz sayısı küçülür (`QUALITY`), yoğunluk geçince geri büyür.
 - Pencere gizliyken hiçbir şey çalışmaz.
