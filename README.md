@@ -115,7 +115,7 @@ Yazarken Türkçe harf kullanmanız gerekmez, küçük yazım hatalarını da an
 
 Ayarlar, modlar, hafıza ve son 500 mesaj yalnızca kendi cihazınızda durur ve uygulama kapanınca silinmez. Başka cihaza taşımak için **Ayarlar, Genel, Dışa aktar** ve **İçe aktar** düğmelerini kullanın.
 
-Konuşma geçmişi de yalnızca o cihazda, yazı olarak saklanır ve yedek dosyasına girmez. Parola ve kart numarası ile ekrandan, panodan ve takvimden okunanlar geçmişe yazılmaz. Saklamayı **Ayarlar, Geçmiş** bölümünden kapatabilir, tek konuşmayı ya da hepsini silebilirsiniz.
+Konuşma geçmişi de yalnızca o cihazda, yazı olarak saklanır ve yedek dosyasına girmez. Parola ve kart numarası ile ekrandan, panodan ve takvimden okunanlar geçmişe yazılmaz. **Ayarlar, Geçmiş** bölümünden ne kadar saklanacağını seçebilir, saklamayı kapatabilir, tek konuşmayı ya da hepsini silebilirsiniz.
 
 Hava durumu Open-Meteo'dan, haberler BBC, TRT Haber, DW, tagesschau, Google Haberler ve Bing'den alınır. Bilgi soruları Vikipedi'den, döviz kurları Frankfurter'dan cevaplanır. 3D modeller Sketchfab ve Objaverse'te aranır. Bu kaynaklara yalnızca sorduğunuz yer ya da konu gönderilir.
 
