@@ -64,8 +64,8 @@ let quitting = false;
 const script = (name: string) => path.join(__dirname, name).replace("app.asar" + path.sep, "app.asar.unpacked" + path.sep);
 const windows = new WindowsActions(script("agent.ps1"), (url) => shell.openExternal(url), middleOf);
 // Ayrı yardımcı: monitör yavaş cevap verirken uygulama açma ve ses komutları beklemesin.
-const deviceAgent = new Agent(script("devices.ps1"));
-const devices = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"));
+const deviceAgent = new Agent(script("devices.ps1"), undefined, () => devices.recover());
+const devices: DeviceActions = new DeviceActions(deviceAgent, panels, dim, pointOn, app.getPath("appData"));
 
 const recordings = () => recordingFolder(app.getPath("appData"), app.getPath("videos"));
 const activity = new ActivityWatch(windows.agent, (news) => win?.webContents.send("activity", news), recordings, () => powerMonitor.getSystemIdleTime());

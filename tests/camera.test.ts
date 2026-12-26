@@ -1651,3 +1651,56 @@ describe("deneme kipi", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("elin dairesi (ok yerine)", () => {
+  it("parmaklar yaklaştıkça 1'e çıkar; yönetmeyen elde boştur", () => {
+    const hands = new Hands();
+    let at = 1000;
+    const see = (frames: number, h: Point[] | null, quiet = 60_000) => {
+      for (let i = 0; i < frames; i++) hands.update({ hands: h ? [h] : [], aspect: ASPECT, at: (at += 50), quiet, blocked: [] });
+      return hands.near;
+    };
+    expect(see(3, hand(0.5, 0.5, POINT))).toBeUndefined();
+    const open = see(12, hand(0.5, 0.5, POINT))!;
+    expect(open).toBeLessThan(0.7);
+    expect(see(4, hand(0.5, 0.5, PINCH))).toBe(1);
+    // Yumrukta uçlar yan yanadır ama tıklama değildir.
+    expect(see(12, hand(0.5, 0.5, {}))).toBe(0);
+    expect(see(12, null)).toBeUndefined();
+    see(12, hand(0.5, 0.5, POINT));
+    expect(see(1, hand(0.5, 0.5, POINT), 100)).toBeUndefined();
+  });
+
+  it("yalnızca el bilgisayarı yönetirken istenir; el inince, denerken ve ayar kapalıyken ok kalır", async () => {
+    vi.stubGlobal("navigator", {});
+    vi.stubGlobal("addEventListener", () => {});
+    vi.stubGlobal("window", {});
+    const sent: { near?: number; x?: number }[] = [];
+    let settings = { ...DEFAULT_SETTINGS };
+    const deps = { settings: () => settings, modes: () => [], screen: () => undefined, hand: async (move: object) => (sent.push(move), 60_000), speaking: () => false, question: () => null, away: () => {} } as unknown as CameraDeps;
+    const camera = new Camera(deps);
+    const inner = camera as unknown as { state: string; quiet: number; deskKnown: boolean; follow(h: Point[][], s: object): Promise<void>; ask(e: object): Promise<void> };
+    Object.assign(inner, { state: "on", quiet: 60_000, deskKnown: true });
+    let at = performance.now();
+    const see = async (frames: number, h: Point[][]) => {
+      for (let i = 0; i < frames; i++) await inner.follow(h, { aspect: ASPECT, at: (at += 50) });
+    };
+    await see(20, [hand(0.5, 0.5, POINT)]);
+    await inner.ask({});
+    expect(sent.at(-1)!.near).toBeTypeOf("number");
+    sent.length = 0;
+    await see(12, []);
+    // El inince bir kez, dairesiz sorulur: ok o an döner.
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.at(-1)).toEqual({});
+    await see(20, [hand(0.5, 0.5, POINT)]);
+    settings = { ...settings, handCursor: false };
+    await inner.ask({ x: 0.5, y: 0.5 });
+    expect(sent.at(-1)).toEqual({ x: 0.5, y: 0.5 });
+    settings = { ...settings, handCursor: true };
+    camera.practise(true);
+    await inner.ask({ x: 0.5, y: 0.5 });
+    expect(sent.at(-1)).toEqual({});
+    vi.unstubAllGlobals();
+  });
+});

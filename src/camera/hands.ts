@@ -532,6 +532,13 @@ export class Hands {
     return { event: this.play(hand, f, dt, at), state: this.shown(f.at) };
   }
 
+  /** Baş ve işaret parmağının yakınlığı, imlecin çizimi için: 0 açık, 1 birleşik. El imleci yönetmiyorsa boştur. */
+  get near(): number | undefined {
+    if (!this.since || this.frameAt - this.since < ARM_MS) return undefined;
+    const touch = this.pose === "point" || this.pose === "pinch" ? this.tips.at(-1)?.gap : undefined;
+    return touch === undefined ? 0 : clamp((1 - touch) / (1 - PRESS), 0, 1);
+  }
+
   private shown(at: number): HandState {
     if (this.zoom) return "zoom";
     return at - this.since < ARM_MS || this.pose === "rest" ? "ready" : this.pose;

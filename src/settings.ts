@@ -125,7 +125,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
     el.value = String(s()[key]);
     return field(label, el, hint);
   };
-  const check = (key: "handControl" | "webSearch" | "wakeWord" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "appTime" | "pilot" | "orb" | "greet" | "cameraPicture" | "postureWatch", label: string, hint: string, after?: () => void) =>
+  const check = (key: "handControl" | "handCursor" | "webSearch" | "wakeWord" | "speakReplies" | "uiSounds" | "lightMode" | "gameSummary" | "appTime" | "pilot" | "orb" | "greet" | "cameraPicture" | "postureWatch", label: string, hint: string, after?: () => void) =>
     h("label", { className: "check" },
       h("input", { type: "checkbox", checked: s()[key], onchange: (e: Event) => {
         set({ [key]: (e.target as HTMLInputElement).checked });
@@ -661,6 +661,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
         ...(screens.length > 1 ? [select("handScreen", t("Elim hangi ekranı yönetsin"), [["", t("Windows'un ana ekranı")], ...screens.map((x): [string, string] => [String(x.number), x.name ? `${t`${x.number}. ekran`}: ${x.name}` : t`${x.number}. ekran`])])] : [])),
       check("cameraPicture", t("Atölye, Spor ve Oyunlar'da görüntümü göster"), t("Kapalıyken kendinizi görmezsiniz; eliniz ve vücudunuz çizgiyle gösterilir.")),
       check("handControl", t("Elimle yönet"), t("Eliniz klavyede ya da faredeyken hiçbir şey yapmaz; ikisini bıraktıktan 1,5 saniye sonra başlar.")),
+      check("handCursor", t("Elim yönetirken imleç küçük bir daire olsun"), t("Tıklanan yer dairenin ortasıdır. Fareye dokununca ya da elinizi indirince ok geri gelir.")),
       group(t("İmleç ve ses"),
         h("ul", { className: "moves" },
           move(t("İşaret parmağı"), t("imleci gezdirir; eliniz yavaşken imleç de yavaşlar, küçük düğmelere böyle yanaşın")),

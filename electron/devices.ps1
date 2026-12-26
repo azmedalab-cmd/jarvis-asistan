@@ -301,6 +301,201 @@ public static class Light {
 
 // ---- Pointer: the hand in front of the camera moves the mouse ----
 
+// ---- Hand pointer ----
+// While the hand drives the mouse, the arrow turns into a small golden ring. The system cursor itself is swapped, in memory
+// only (the registry is never touched): no lag, never two cursors, visible above the Start menu too.
+// The arrow comes back when the hand rests, the real mouse moves or this process ends. If this process is killed or hangs,
+// cursor.ps1, a guard outside our process tree, brings it back. Without a living guard the arrow is never replaced.
+
+public static class Ring {
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct ICON { public int icon, x, y; public IntPtr mask, color; }
+  [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int type, width, height, stride; public short planes, bits; public IntPtr data; }
+  [DllImport("user32.dll")] static extern bool SetSystemCursor(IntPtr c, uint id);
+  [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr module, IntPtr id);
+  [DllImport("user32.dll")] static extern IntPtr CopyIcon(IntPtr c);
+  [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr c);
+  [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr c, out ICON i);
+  [DllImport("user32.dll")] static extern IntPtr CreateIconIndirect(ref ICON i);
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint n, IntPtr p, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+  [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int kind, out uint x, out uint y);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+  [DllImport("gdi32.dll")] static extern int GetObject(IntPtr o, int size, out BITMAP b);
+
+  const uint NORMAL = 32512, TEXT = 32513, LINK = 32649;
+  // Without a word from the hand for this long the arrow returns.
+  const int KEEP_MS = 500;
+  const int FLASH_MS = 140;
+  const int STEPS = 4;
+  static readonly uint[] kinds = { NORMAL, TEXT, LINK };
+  static readonly object gate = new object();
+  static readonly Dictionary<string, IntPtr> drawn = new Dictionary<string, IntPtr>();
+  static readonly Dictionary<uint, IntPtr> kept = new Dictionary<uint, IntPtr>();
+  static Timer timer;
+  static EventWaitHandle active, beat;
+  static string script, guard, shown;
+  static bool on, down;
+  static int heard, flash, begun, beaten, checkedAt, step;
+  // Width of the person's arrow as Windows loads it, and its size at 100% scale.
+  static int ruler, plain;
+
+  // ---- Guard ----
+
+  static bool Guarded() {
+    Mutex alive;
+    if (guard != null && Mutex.TryOpenExisting(guard + "-alive", out alive)) { alive.Dispose(); return true; }
+    int now = Environment.TickCount;
+    if (guard != null && now - begun < 8000) return false;
+    begun = now;
+    if (!File.Exists(script) || script.IndexOfAny(new[] { '%', '"' }) >= 0) return false;
+    int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+    if (guard == null) {
+      guard = "Local\\Velmor-imlec-" + pid + "-" + Guid.NewGuid().ToString("N");
+      active = new EventWaitHandle(false, EventResetMode.ManualReset, guard + "-on");
+      beat = new EventWaitHandle(false, EventResetMode.AutoReset, guard + "-beat");
+    }
+    // cmd ends at once, so the guard has no parent and survives when the whole tree is killed. It must not keep our folder busy.
+    string system = Environment.SystemDirectory;
+    var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(system, "cmd.exe"),
+      "/d /c start \"\" /b \"" + Path.Combine(system, "WindowsPowerShell\\v1.0\\powershell.exe") + "\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" " + pid + " " + guard);
+    start.UseShellExecute = false; start.CreateNoWindow = true; start.WorkingDirectory = system;
+    System.Diagnostics.Process.Start(start).Dispose();
+    return false;
+  }
+
+  // ---- Pictures ----
+
+  static IntPtr Draw(uint kind, string look, int size) {
+    int hot = (size - 1) / 2;
+    using (var b = new System.Drawing.Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb)) {
+      using (var g = System.Drawing.Graphics.FromImage(b)) {
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+        // The middle of the clicked pixel is the middle of the ring.
+        float s = size / 32f, c = hot + 0.5f;
+        var dark = System.Drawing.Color.FromArgb(235, 22, 12, 44);
+        var gold = System.Drawing.Color.FromArgb(255, 255, 206, 110);
+        var pale = System.Drawing.Color.FromArgb(255, 255, 246, 220);
+        Action<float, System.Drawing.Color> disc = (r, color) => { using (var brush = new System.Drawing.SolidBrush(color)) g.FillEllipse(brush, c - r * s, c - r * s, 2 * r * s, 2 * r * s); };
+        Action<float, float, System.Drawing.Color> ring = (r, w, color) => { using (var pen = new System.Drawing.Pen(color, w * s)) g.DrawEllipse(pen, c - r * s, c - r * s, 2 * r * s, 2 * r * s); };
+        if (look == "down") { disc(6.4f, dark); disc(5.2f, gold); }
+        else if (look == "flash") { disc(9.2f, dark); disc(8f, gold); disc(4.6f, pale); }
+        else {
+          float r = 7.6f - 2.8f * (look[0] - '0') / STEPS;
+          ring(r, 4f, dark);
+          ring(r, 2f, gold);
+        }
+        if (look != "down" && look != "flash") {
+          if (kind == TEXT) {
+            using (var pen = new System.Drawing.Pen(dark, 4f * s)) g.DrawLine(pen, c, c - 4.2f * s, c, c + 4.2f * s);
+            using (var pen = new System.Drawing.Pen(pale, 2f * s)) g.DrawLine(pen, c, c - 3.4f * s, c, c + 3.4f * s);
+          }
+          else if (kind == LINK) { disc(3.4f, dark); disc(2.5f, pale); }
+          else { disc(2f, dark); disc(1.2f, pale); }
+        }
+      }
+      IntPtr plain = b.GetHicon();
+      ICON i;
+      GetIconInfo(plain, out i);
+      i.icon = 0; i.x = i.y = hot;
+      IntPtr made = CreateIconIndirect(ref i);
+      DeleteObject(i.mask); DeleteObject(i.color); DestroyIcon(plain);
+      return made;
+    }
+  }
+
+  static int WidthOf(IntPtr c) {
+    ICON i; BITMAP b;
+    if (!GetIconInfo(c, out i)) return 0;
+    int got = GetObject(i.color != IntPtr.Zero ? i.color : i.mask, Marshal.SizeOf(typeof(BITMAP)), out b);
+    DeleteObject(i.mask); if (i.color != IntPtr.Zero) DeleteObject(i.color);
+    return got == 0 ? 0 : b.width;
+  }
+
+  // As large as the person's own arrow. Old arrows keep their size on every screen, new ones grow with the screen's scale.
+  static int SizeAt(int x, int y) {
+    double scale = 1;
+    uint dx, dy;
+    if (ruler > plain && GetDpiForMonitor(MonitorFromPoint(new POINT { X = x, Y = y }, 2), 0, out dx, out dy) == 0) scale = (double)plain / ruler * dx / 96;
+    return Math.Max(24, Math.Min(256, (int)Math.Round(ruler * scale)));
+  }
+
+  static void Paint(int x, int y) {
+    if (!on) {
+      foreach (uint kind in kinds) {
+        if (kept.ContainsKey(kind)) DestroyIcon(kept[kind]);
+        kept[kind] = CopyIcon(LoadCursor(IntPtr.Zero, new IntPtr(kind)));
+      }
+      ruler = Math.Max(24, WidthOf(kept[NORMAL]));
+      plain = Math.Max(32, Convert.ToInt32(Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\Control Panel\\Cursors", "CursorBaseSize", 32) ?? 32));
+    }
+    string look = down ? "down" : flash != 0 && Environment.TickCount - flash < FLASH_MS ? "flash" : step.ToString();
+    int size = SizeAt(x, y);
+    string key = look + "/" + size;
+    if (on && key == shown) return;
+    if (!on) { active.Set(); on = true; }
+    foreach (uint kind in kinds) {
+      string name = kind + "/" + key;
+      if (!drawn.ContainsKey(name)) drawn[name] = Draw(kind, look, size);
+      // The system takes the cursor it is given: always hand over a copy.
+      SetSystemCursor(CopyIcon(drawn[name]), kind);
+    }
+    shown = key;
+  }
+
+  // ---- Showing and hiding ----
+
+  // near: 0 fingers apart, 1 touching.
+  public static void Show(double near, bool pressed, string guardScript) {
+    lock (gate) {
+      script = guardScript;
+      if (!Guarded()) return;
+      heard = Environment.TickCount;
+      if (down && !pressed) flash = heard | 1;
+      down = pressed;
+      double at = Math.Max(0, Math.Min(1, near)) * STEPS;
+      if (Math.Abs(at - step) > 0.65) step = (int)Math.Round(at);
+      int x, y;
+      if (!Pointer.Here(out x, out y)) { Hide(); return; }
+      Paint(x, y);
+      if (timer == null) timer = new Timer(_ => Tick(), null, 30, 30); else timer.Change(30, 30);
+    }
+  }
+
+  public static void Hide() {
+    lock (gate) {
+      if (!on) return;
+      on = down = false; flash = 0; shown = null;
+      if (timer != null) timer.Change(Timeout.Infinite, Timeout.Infinite);
+      Arrow();
+      active.Reset();
+    }
+  }
+
+  // Loads the person's own cursors again. Some set-ups lose an enlarged arrow this way; then the kept copy is used.
+  public static void Arrow() {
+    lock (gate) {
+      bool back = SystemParametersInfo(0x57, 0, IntPtr.Zero, 0);
+      foreach (var k in kept)
+        if (!back || WidthOf(LoadCursor(IntPtr.Zero, new IntPtr(k.Key))) != WidthOf(k.Value)) SetSystemCursor(CopyIcon(k.Value), k.Key);
+    }
+  }
+
+  static void Tick() {
+    if (!Monitor.TryEnter(gate)) return;
+    try {
+      if (!on) return;
+      int now = Environment.TickCount, x, y;
+      if (now - beaten > 400) { beaten = now; beat.Set(); }
+      bool alone = false;
+      if (now - checkedAt > 250) { checkedAt = now; alone = !Guarded(); }
+      if (alone || now - heard > KEEP_MS || !Pointer.Here(out x, out y)) { Hide(); return; }
+      Paint(x, y);
+    } finally { Monitor.Exit(gate); }
+  }
+}
+
 public static class Pointer {
   [StructLayout(LayoutKind.Sequential)] struct MOUSE { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public MOUSE m; }
@@ -315,8 +510,22 @@ public static class Pointer {
   [DllImport("kernel32.dll")] static extern uint GetTickCount();
 
   static uint ours, real;
-  static bool begun, placed, held;
+  static bool begun, placed;
+  static volatile bool held;
   static POINT put;
+  static readonly object placing = new object();
+
+  public static bool Held { get { return held; } }
+  // Where the hand put the pointer; false once the real mouse has moved it away.
+  public static bool Here(out int x, out int y) {
+    lock (placing) {
+      SetThreadDpiAwarenessContext(new IntPtr(-4));
+      POINT p;
+      bool ok = GetCursorPos(out p) && (!placed || (Math.Abs(p.X - put.X) <= 3 && Math.Abs(p.Y - put.Y) <= 3));
+      x = p.X; y = p.Y;
+      return ok;
+    }
+  }
 
   static void Send(uint flags, uint data) {
     var i = new INPUT[1];
@@ -341,8 +550,10 @@ public static class Pointer {
   public static void Move(int x, int y) {
     SetThreadDpiAwarenessContext(new IntPtr(-4));
     // SetCursorPos alone does not wake hover effects in every program; the empty move does.
-    SetCursorPos(x, y); Send(0x0001, 0);
-    GetCursorPos(out put); placed = true;
+    lock (placing) {
+      SetCursorPos(x, y); Send(0x0001, 0);
+      GetCursorPos(out put); placed = true;
+    }
     Mark();
   }
   public static void Button(bool down) {
@@ -371,8 +582,9 @@ public static class Pointer {
 
 $caps = @{}
 $loaded = $false
+$guard = Join-Path $PSScriptRoot 'cursor.ps1'
 function Import-Native {
-  if (-not $script:loaded) { Add-Type -TypeDefinition $script:source; $script:loaded = $true }
+  if (-not $script:loaded) { Add-Type -TypeDefinition $script:source -ReferencedAssemblies System.Drawing; $script:loaded = $true }
 }
 
 function Get-Level($screen) {
@@ -449,8 +661,10 @@ function Invoke-Request($r) {
         if ($r.vk) { [Pointer]::Keys([byte[]]@($r.vk)) }
       }
       if ($r.button -eq 'up' -or $quiet -lt [int]$r.rest) { [Pointer]::Button($false) }
+      if ($null -ne $r.near -and $quiet -ge [int]$r.rest) { [Ring]::Show([double]$r.near, [Pointer]::Held, $script:guard) } else { [Ring]::Hide() }
       return $quiet
     }
+    'arrow' { [Ring]::Arrow(); return $true }
     default { throw 'unknown command' }
   }
 }
@@ -473,4 +687,4 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   [Console]::Out.WriteLine((ConvertTo-Ascii ($reply | ConvertTo-Json -Depth 5 -Compress)))
 }
 # Velmor closed while the hand was dragging something: never leave the button pressed.
-if ($loaded) { [Pointer]::Button($false) }
+if ($loaded) { [Pointer]::Button($false); [Ring]::Hide() }
