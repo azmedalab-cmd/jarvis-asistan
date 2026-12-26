@@ -217,7 +217,7 @@ export function kin(a: string, b: string): boolean {
 
 /** Bilgisayara verilen komut, selam, kısa onay: "nerede kalmıştık"ta anılmaz. */
 const ORDER: Record<Lang, RegExp> = {
-  tr: /\b(?:ac|acar misin|kapat\w*|baslat\w*|durdur\w*|kis\w*|yukselt\w*|artir\w*|azalt\w*|sustur|kilitle\w*|oynat\w*|gec|geri al|sil|yaz|tikla|goster|kur|hatirlat\w*|calistir\w*|etkinlestir\w*|tasi|yap|ver|oku|onar|temizle|bitir)$|^(?:saat|hava|haber\w*|bugun ayin|tarih|merhaba|selam|gunaydin|iyi (?:geceler|aksamlar|gunler)|nasilsin|naber|ne haber|tesekkur\w*|sag ?ol\w*|evet|hayir|tamam|olur|peki|dur|sus|devam)\b/,
+  tr: /\b(?:\w+[aeiu]r ?m[iu]s[iu]n(?:iz)?|ac|acar misin|kapat\w*|baslat\w*|durdur\w*|kis\w*|yukselt\w*|artir\w*|azalt\w*|sustur|kilitle\w*|oynat\w*|gec|geri al|sil|yaz|tikla|goster|kur|hatirlat\w*|calistir\w*|etkinlestir\w*|tasi|yap|ver|oku|onar|temizle|bitir)$|^(?:saat|hava|haber\w*|bugun ayin|tarih|merhaba|selam|gunaydin|iyi (?:geceler|aksamlar|gunler)|nasilsin|naber|ne haber|tesekkur\w*|sag ?ol\w*|evet|hayir|tamam|olur|peki|dur|sus|devam)\b/,
   de: /^(?:offne|schliess\w*|starte|stopp\w*|mach\w*|spiel\w*|stell\w*|schalte|zeig\w*|erinner\w*|wie spat|wie viel uhr|wetter|hallo|guten|danke\w*|ja|nein|okay|gut)\b/,
   en: /^(?:open|close|start|stop|play|pause|turn|set|show|mute|remind|what time|weather|hello|hi|good (?:morning|evening|night)|thank\w*|yes|no|ok|okay|sure)\b/,
 };

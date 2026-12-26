@@ -206,10 +206,10 @@ describe("yarım kalan iş söylenince", () => {
     for (const s of ["I have to go", "are you done"]) expect(saysWork(s, "en"), s).toBeNull();
   });
   it("selam, kişilik ve anahtar sözleri konuşulan konular arasında sayılmaz", async () => {
-    const x = setup([[at(1), "Fizik sınavına çalışıyorum ama optik kaldı", "Peki."], [at(1), "şakacı dost ol", "Tamam."], [at(1), "groq anahtarı nasıl alınır", "Üç adım."]]);
+    const x = setup([[at(1), "Fizik sınavına çalışıyorum ama optik kaldı", "Peki."], [at(1), "şakacı dost ol", "Tamam."], [at(1), "groq anahtarı nasıl alınır", "Üç adım."], [at(1), "disc ordu acarmisin", "Discord açılıyor."]]);
     const said = await x.ask("dün ne konuştuk");
     expect(said).toContain("optik");
-    expect(said).not.toMatch(/şakacı dost|groq/i);
+    expect(said).not.toMatch(/şakacı dost|groq|disc/i);
   });
 });
 
