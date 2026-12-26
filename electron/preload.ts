@@ -10,7 +10,7 @@ import type { ScreenText } from "../src/core/onscreen";
 import type { Focused, Order, Seen } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
-import type { HandMove } from "./devices";
+import type { HandMove, MediaResult } from "./devices";
 import type { Credit, Search } from "../src/atolye/types";
 
 const bridge = {
@@ -26,6 +26,8 @@ const bridge = {
   apps: () => ipcRenderer.invoke("device:apps"),
   setup: (): Promise<Setup> => ipcRenderer.invoke("device:setup"),
   hand: (move: HandMove): Promise<number> => ipcRenderer.invoke("device:hand", move),
+  /** Çalanı durdurur; "resume" yalnızca durdurulanı sürdürür. */
+  media: (what: "pause" | "resume" | "ready"): Promise<MediaResult> => ipcRenderer.invoke("device:media", what),
   get: (url: string): Promise<string> => ipcRenderer.invoke("world:get", url),
   displays: (): Promise<Display[]> => ipcRenderer.invoke("screens:list"),
   identify: (labels: { id: string; text: string }[]): Promise<void> => ipcRenderer.invoke("screens:identify", labels),

@@ -251,6 +251,7 @@ if (window.jarvis) {
       handDrives(event.near !== undefined && quiet >= REST_MS);
       return quiet;
     },
+    media: bridge.media,
     screen: (number) => assistant.screens.find((x) => String(x.number) === number && x.connected)?.id,
     say: (text) => assistant.say(text),
     modes: () => store.state.routines,

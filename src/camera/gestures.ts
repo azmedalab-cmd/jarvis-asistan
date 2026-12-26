@@ -11,7 +11,8 @@ export type Gesture = HandGesture | FaceGesture;
 
 /** `usual`: kullanıcı değiştirmediyse yapılan iş */
 export const HAND_GESTURES: { id: HandGesture; name: string; how: string; usual: string }[] = translated([
-  { id: "palm", name: "Açık eli tutmak", how: "bir saniye, kıpırdatmadan", usual: "play_pause" },
+  { id: "palm", name: "Açık eli tutmak", how: "avucunuz kameraya dönük, bir saniye kıpırdatmadan", usual: "play_pause" },
+  { id: "fist", name: "Açık eli yumruk yapmak", how: "eliniz havada dursun; yeniden açınca sürer", usual: "pause" },
   { id: "swipe_right", name: "Açık eli sağa savurmak", how: "en kolayı sol elinizle; sağ elinizi önce yavaşça sola alın", usual: "next" },
   { id: "swipe_left", name: "Açık eli sola savurmak", how: "en kolayı sağ elinizle; sol elinizi önce yavaşça sağa alın", usual: "previous" },
   { id: "swipe_up", name: "Açık eli yukarı savurmak", how: "yukarıda durdurun", usual: "task_view" },
@@ -35,6 +36,7 @@ export const FACE_GESTURES: { id: FaceGesture; name: string }[] = translated([
 export const GESTURE_ACTIONS: [id: string, label: string, done: string][] = translated([
   ["listen", "Dinlemeyi başlat", "sizi dinliyorum"],
   ["play_pause", "Müziği durdur ya da sürdür", "müzik durdu ya da sürdü"],
+  ["pause", "Müziği ve videoyu durdur", "müzik ve video durdu"],
   ["next", "Sonraki şarkı", "sonraki şarkı"],
   ["previous", "Önceki şarkı", "önceki şarkı"],
   ["volume_up", "Sesi artır", "ses artıyor"],
@@ -83,6 +85,7 @@ export function actionTitle(action: string, modes: Modes): string {
 export function describeGestures(settings: Settings, modes: Modes): string {
   const own = [...HAND_GESTURES, ...FACE_GESTURES].flatMap((g) => {
     const action = actionOf(settings, g.id);
+    if (g.id === "fist" && action === "pause") return [t("Havada açık duran elinizi yumruk yapmak müziği ve videoyu durdurur, yeniden açmak sürdürür")];
     const title = actionTitle(action, modes);
     return action ? [`${g.name}: ${action.startsWith(MODE) ? title : lowerFirst(title).replace(/ \(.*\)$/, "")}`] : [];
   });

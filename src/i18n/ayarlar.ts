@@ -209,6 +209,7 @@ export default {
   "eliniz yükselince sesi açar, alçalınca kısar": ["Hand hoch macht lauter, Hand runter leiser", "raising your hand turns the volume up, lowering it turns it down"],
   "İki açık el": ["Zwei offene Hände", "Two open hands"],
   "aralarını açmak yakınlaştırır, kapatmak uzaklaştırır": ["auseinander vergrößert, zusammen verkleinert", "apart zooms in, together zooms out"],
+  "Eli indirmek": ["Hand senken", "Lower your hand"],
   "hiçbir şey yapmaz; eliniz dinlenir": ["tut nichts; Ihre Hand ruht sich aus", "does nothing; your hand rests"],
   "Hareketlerin işi": ["Was die Gesten tun", "What the gestures do"],
   "Her harekete istediğiniz işi ya da kendi modunuzu bağlayın. Velmor konuşurken açık el onu susturur, soru sorduğunda başparmak “evet” demektir.": ["Verbinden Sie jede Geste mit einer Aufgabe oder einem eigenen Modus. Spricht Velmor, bringt ihn die offene Hand zum Schweigen; stellt er eine Frage, heißt Daumen hoch „ja“.", "Give each gesture any job or one of your modes. While Velmor speaks, an open hand silences it; when it asks a question, a thumbs-up means “yes”."],

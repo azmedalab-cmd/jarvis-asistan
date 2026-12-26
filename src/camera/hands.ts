@@ -2,6 +2,9 @@
  * Kameradaki eli imleç, tıklama, kaydırma ve komut hareketlerine çevirir. Görüntüyle işi yoktur;
  * yalnızca elin 21 noktasını alır (MediaPipe sırası: 0 bilek, 5 işaret kökü, 8 işaret ucu ...).
  */
+import { bendsOf, facingOf } from "./bones";
+import { Fist } from "./fist";
+
 export interface Point {
   x: number;
   y: number;
@@ -26,7 +29,7 @@ interface Spot {
 export type Pose = "point" | "pinch" | "right" | "scroll" | "volume" | "palm" | "thumb" | "ok" | "rock" | "call" | "rest";
 export type HandState = "none" | "busy" | "ready" | "zoom" | Exclude<Pose, "rest">;
 /** İşini kullanıcının seçebildiği hareketler */
-export type HandGesture = "palm" | "swipe_left" | "swipe_right" | "swipe_up" | "swipe_down" | "thumb" | "ok" | "rock" | "call";
+export type HandGesture = "palm" | "swipe_left" | "swipe_right" | "swipe_up" | "swipe_down" | "thumb" | "ok" | "rock" | "call" | "fist";
 
 export interface HandEvent {
   x?: number;
@@ -40,6 +43,8 @@ export interface HandEvent {
   gesture?: HandGesture;
   /** Hareket sürüyor; yalnızca ses gibi üst üste yapılan işlerde kullanılır. */
   repeat?: boolean;
+  /** Yumruk havada yeniden açıldı. */
+  opened?: boolean;
 }
 
 export interface HandFrame {
@@ -86,7 +91,14 @@ const REACH = { left: 0.24, right: 0.76, top: 0.315, bottom: 0.815 };
 const HOLD_MS = 550;
 /** Savurmadan önce biraz duran el müziği durdurmasın. */
 const PALM_MS = 1100;
+/**
+ * Açık elin komut sayılması için kameraya dönüklüğü. Gerçek elde bir saniyenin ortalaması bilerek tutulurken en az 0,83,
+ * konuşurken en çok 0,77'dir.
+ */
+const TOWARD = 0.8;
 const REPEAT_MS = 180;
+/** Duran el bundan çok uzaklaşınca durması baştan sayılır. */
+const ROAM = 0.06;
 /** Gidiş, dönüşten en az bu kadar hızlıdır. */
 const FLIP = 1.25;
 /** Bundan hızlı giden el tıklamaz. */
@@ -98,6 +110,8 @@ const RUSH = 0.3;
 const FIST = { index: 1.05, middle: 0.08, ms: 110, lean: 0.04 };
 /** Hız, yolun en az bu kadarında ölçülür. */
 const PACE_WAY = 0.35;
+/** İmleçten, tıklamadan, kaydırmadan ya da ses ayarından sonra bu süre geçmeden yumruk sayılmaz. */
+const WORKED_MS = 900;
 /** Ters yöne savurma, elin geri dönüşüdür. */
 const RETURN_MS = 1200;
 
@@ -210,6 +224,15 @@ export function thumbUp(hand: Point[], aspect: number): boolean {
   const size = sizeOf(h);
   const top = Math.min(h[0]!.y, ...h.slice(5).map((p) => p.y));
   return size > 0.07 && h[9]!.y < 0.8 && (top - h[4]!.y) / size > 0.3 && gap(h[4]!, h[9]!) / size > 0.6 && [8, 12, 16, 20].every((tip) => reach(h, tip) < SHUT);
+}
+
+/**
+ * Dört parmağı da kapalı el. Bükülmenin ortalaması gerçek yumrukta 0,95 ve üstü, çizilmiş yumruklarda en az 0,76'dır;
+ * indirilirken gevşeyip kapanan elde 0,71'i geçmez.
+ */
+function clenched(hand: Point[], aspect: number): boolean {
+  const h = hand.map((p) => flat(p, aspect));
+  return [8, 12, 16, 20].every((tip) => reach(h, tip) < SHUT) && bendsOf(h).slice(1).reduce((sum, b) => sum + b, 0) / 4 > 0.73;
 }
 
 /** Tıklamanın başlaması ve bitmesi için baş ve işaret parmağının arası (el boyuna oranı) */
@@ -385,7 +408,9 @@ export class Hands {
   private pose: Pose = "rest";
   private next: { pose: Pose; at: number } = { pose: "rest", at: 0 };
   /** Duruşun başladığı ya da elin en son belirgin oynadığı an ve yer */
-  private still: { x: number; y: number; at: number } = { x: 0, y: 0, at: 0 };
+  private still: Trace = { x: 0, y: 0, at: 0 };
+  /** Durduğu yerden bir kare uzakta görülen elin yeri */
+  private stray?: Trace | undefined;
   /** Kaydırma ve ses, duruşun başladığı yüksekliğe göre ölçülür. */
   private anchor = 0;
   private spent = false;
@@ -401,6 +426,8 @@ export class Hands {
   /** Avucun son yeri ve hızı (saniyede görüntü boyu) */
   private spot?: Trace;
   private rush = 0;
+  /** Elin kameraya dönüklüğü, son yarım saniyenin ortalaması */
+  private toward = 0;
 
   private wheel = 0;
   private repeatAt = 0;
@@ -415,6 +442,11 @@ export class Hands {
   private pinchedAt = -Infinity;
   /** İşaret parmağının imleci göstermeye başladığı an */
   private pointedAt = -Infinity;
+  /** İmlecin, tıklamanın, kaydırmanın ya da ses ayarının son anı */
+  private workedAt = -Infinity;
+  private fist = new Fist();
+  /** Yumruğa bir iş bağlı mı? Değilse açık el, yumruktan sonra da eskisi gibi çalışır. */
+  fists = true;
 
   /** Yalnızca tek ele bakmak yeter mi? İki elle yakınlaştırırken yetmez. */
   get solo(): boolean {
@@ -427,7 +459,8 @@ export class Hands {
   /** İki bakış arasında beklenebilecek süre (ms). Her kare yalnızca imleçte gerekir; duran ele seyrek bakılır. */
   pause(now: number): number {
     if (["point", "pinch", "right"].includes(this.pose) || this.next.pose === "point" || this.falling) return 0;
-    if (now - this.still.at < 600) return 45;
+    if (this.stray || now - this.still.at < 600 || (this.fist.watching && !this.fist.held)) return 45;
+    if (this.fist.held) return 90;
     return this.pose === "rest" && this.next.pose === "rest" ? 140 : 90;
   }
   /** `hand`, izlenen el mi? Tek ele bakan model faredeki öbür ele kayabilir. */
@@ -456,8 +489,9 @@ export class Hands {
     this.grip = 1;
     this.tips = [];
     this.trail = [];
-    this.swiped = this.falling = this.zoom = this.spot = undefined;
+    this.swiped = this.falling = this.zoom = this.spot = this.stray = undefined;
     this.rush = 0;
+    this.fist.reset();
     return held ? { button: "up" } : null;
   }
 
@@ -466,7 +500,11 @@ export class Hands {
     const dt = Math.min(0.2, passed / 1000);
     this.frameAt = f.at;
     const stall = passed - STALL_MS;
-    if (stall > 0 && this.since) for (const from of [this.still, this.next]) from.at += stall;
+    if (stall > 0 && this.since) {
+      for (const from of [this.still, this.next]) from.at += stall;
+      if (this.stray) this.stray.at += stall;
+      this.fist.skip(stall);
+    }
     if (f.quiet < REST_MS) return { event: this.reset(), state: f.hands.length ? "busy" : "none" };
 
     const free = this.free(f);
@@ -477,6 +515,8 @@ export class Hands {
     }
     const palm = hand[9]!;
     if (!this.since && palm.y > LIFT.y && f.at - this.usedAt > LIFT.ms) return { event: null, state: "busy" };
+    const facing = Math.abs(facingOf(hand.map((p) => flat(p, f.aspect))));
+    this.toward = this.since ? this.toward + (facing - this.toward) * (1 - Math.exp(-dt / 0.4)) : facing;
     if (!this.since) this.since = f.at;
     this.seenAt = this.usedAt = f.at;
     this.last = { x: palm.x, y: palm.y };
@@ -524,12 +564,26 @@ export class Hands {
     // Kısa dokunuş tek karede görünebilir; parmaklar açıkça birleşikse ikinci kare beklenmez.
     this.settle(seen, f.at, at, seen === "pinch" && this.pose === "point" && (tapped || quick || (touch < TOUCHING && !fist && (curled || index > 0.95))));
     if (pressed !== (this.pose === "pinch")) this.grip = touch;
+    if (!["palm", "rest"].includes(this.pose)) {
+      this.workedAt = f.at;
+      this.fist.reopened = false;
+    }
+    const clench = this.fists && !this.down && this.clench(seen, hand, f, at);
+    if (clench) return { event: { gesture: "fist", ...(clench === "open" && { opened: true }) }, state: this.shown(f.at) };
     if (this.pose !== "palm" && this.pose !== "rest") this.trail = [];
     else if (seen === "palm") {
       const swipe = this.stroke(at, sizeOf(hand.map((p) => flat(p, f.aspect))));
       if (swipe || this.falling) return { event: swipe, state: this.shown(f.at) };
     }
     return { event: this.play(hand, f, dt, at), state: this.shown(f.at) };
+  }
+
+  private clench(seen: Pose, hand: Point[], f: HandFrame, at: Trace): "shut" | "open" | undefined {
+    const open = seen === "palm" && this.pose === "palm";
+    // Komutunu vermiş (savrulmuş, müziği durdurmuş, yakınlaştırmış) el, aynı harekette yumruk da olmaz.
+    const free = open && !this.spent && !this.falling && f.at - this.workedAt > WORKED_MS;
+    const shut = !open && seen !== "thumb" && clenched(hand, f.aspect);
+    return this.fist.see({ ...at, size: this.size, speed: this.rush, stood: free ? f.at - this.still.at : undefined, hand: open ? "open" : shut ? "shut" : "other" });
   }
 
   /** Baş ve işaret parmağının yakınlığı, imlecin çizimi için: 0 açık, 1 birleşik. El imleci yönetmiyorsa boştur. */
@@ -591,6 +645,7 @@ export class Hands {
     const [a, b] = palms.map((h) => flat(h[9]!, f.aspect)) as [Point, Point];
     const spread = far(a, b);
     this.zoom ??= { since: f.at, seen: f.at, spread, base: spread };
+    this.fist.reset();
     this.zoom.seen = f.at;
     this.zoom.spread += (spread - this.zoom.spread) * 0.5;
     if (f.at - this.zoom.since < ARM_MS) {
@@ -601,6 +656,18 @@ export class Hands {
     if (Math.abs(steps) < 1) return 0;
     this.zoom.base *= 1.12 ** Math.sign(steps);
     return Math.sign(steps);
+  }
+
+  /** Model duran eli tek kare başka yerde görebiliyor; gerçekten giden el sonraki karede de uzaktadır. O tek karede komut verilmez. */
+  private strayed(at: Trace): boolean {
+    if (far(at, this.still) <= ROAM) this.stray = undefined;
+    else if (this.still.at < this.since) this.still = { ...at };
+    else if (!this.stray) this.stray = { ...at };
+    else {
+      this.still = far(at, this.stray) > ROAM ? { ...at } : this.stray;
+      this.stray = undefined;
+    }
+    return !!this.stray;
   }
 
   /** Yeni duruş iki kare sürünce geçerli olur; tek karelik yanlış okuma komut olmasın. */
@@ -617,6 +684,7 @@ export class Hands {
     if (seen === "point" && this.pose !== "pinch" && this.pose !== "right") this.pointedAt = now;
     this.pose = seen;
     this.still = { ...at, at: now };
+    this.stray = undefined;
     this.anchor = at.y;
     this.spent = false;
     this.falling = undefined;
@@ -633,7 +701,7 @@ export class Hands {
       this.cursor.hold(now + 450, 0.045);
       return { button: "up" };
     }
-    if (far(at, this.still) > 0.06) this.still = { ...at };
+    const stood = this.strayed(at) ? 0 : now - this.still.at;
 
     switch (this.pose) {
       case "scroll": {
@@ -653,8 +721,10 @@ export class Hands {
       }
       case "palm":
         // Masada ya da kucakta dinlenen el görüntünün altındadır (gerçek elde 0,82; bilerek tutulan el 0,63'ü geçmez).
-        if (this.spent || at.y > 0.76 || now - this.still.at < PALM_MS) return null;
+        if (this.spent || this.fist.held || this.fist.reopened || at.y > 0.76 || stood < PALM_MS || this.toward < TOWARD) return null;
         this.spent = true;
+        // Komutunu veren el o anda kapanıyorsa ikinci komutu vermesin.
+        this.fist.reset();
         return { gesture: "palm" };
       case "thumb": {
         if (now < this.repeatAt) return null;
@@ -666,7 +736,7 @@ export class Hands {
       case "ok":
       case "rock":
       case "call":
-        if (this.spent || now - this.still.at < HOLD_MS) return null;
+        if (this.spent || stood < HOLD_MS) return null;
         this.spent = true;
         return { gesture: this.pose };
       default:
@@ -780,10 +850,12 @@ export class Hands {
     this.trail = [at];
     const last = this.swiped;
     if (last && now - last.at < (last.gesture === gesture ? AGAIN_MS : RETURN_MS)) return null;
+    this.fist.reset();
     // Savrulup duran el müziği durdurmasın.
     this.pose = "palm";
     this.next = { pose: "palm", at: now };
     this.still = { ...at };
+    this.stray = undefined;
     this.spent = true;
     this.swiped = { gesture, at: now };
     return { gesture };
