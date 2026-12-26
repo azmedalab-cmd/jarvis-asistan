@@ -3,6 +3,7 @@ import { actionOf, cleanGestures, describeGestures, HAND_GESTURES } from "../src
 import { Camera, type CameraDeps } from "../src/camera/camera";
 import { Hands, poseOf, raised, thumbUp, type Box, type HandEvent, type Point, type Pose } from "../src/camera/hands";
 import { AWAY_MS, describeDesk, describeHeld, describeRoom, expressionOf, Face, Guard, headOf, headText, motionBetween, Usual, Nod, pickCamera, Presence, Seat } from "../src/camera/see";
+import { agreement, readPaper, sharpness, type PaperRead } from "../src/camera/paper";
 import { postureOf, typical, type Posture } from "../src/camera/posture";
 import { bendsOf } from "../src/camera/bones";
 import { shrink, Trail } from "../src/camera/flow";
@@ -1752,6 +1753,58 @@ describe("elin dairesi (ok yerine)", () => {
     camera.practise(true);
     await inner.ask({ x: 0.5, y: 0.5 });
     expect(sent.at(-1)).toEqual({});
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("kağıt okuma", () => {
+  const read = (parts: string, again: string, h = 34): PaperRead => ({ parts: parts.split("|").map((x, i) => ({ t: x, x: 10, y: i * 60, w: 400, h })), again: again.split("|").map((x) => ({ t: x })) });
+  const LIST = "ALIŞVERİŞ LİSTESİ|Süt, yoğurt ve iki ekmek|Toplam 384,50 TL";
+
+  it("iki okuma birbirini tutunca yazıyı verir", async () => {
+    const turns: number[] = [];
+    const seen = await readPaper(async (turn) => (turns.push(turn), read(LIST, LIST.replace("Süt,", "Süt."))));
+    expect(turns).toEqual([0]);
+    expect(seen).toMatchObject({ pictured: true, parts: [{ t: "ALIŞVERİŞ LİSTESİ" }, { t: "Süt, yoğurt ve iki ekmek" }, { t: "Toplam 384,50 TL" }] });
+  });
+
+  it("baş aşağı tutulan kağıdı çevirip okur", async () => {
+    const turns: number[] = [];
+    const seen = await readPaper(async (turn) => (turns.push(turn), turn === 180 ? read(LIST, LIST) : read("ewınun ıÂeweuŞn aKaqnğ", "ewıuun Âewe uşn 9e aqng")));
+    expect(turns).toEqual([0, 180]);
+    expect(typeof seen).toBe("object");
+  });
+
+  it("uydurma harfleri okumaz, ne yapılacağını söyler", async () => {
+    expect(await readPaper(async () => read("AUŞvERtŞ ÜSTESİ 50 n", "ALJŞ Cura 18 su rgt"))).toBe("Yazıyı net göremiyorum. Kağıdı sabit tutup ışığa çevirin.");
+    expect(await readPaper(async () => read("AUŞvERtŞ ÜSTESİ 50 n", "ALJŞ Cura 18 su rgt", 14))).toBe("Yazı bana küçük geliyor. Kağıdı kameraya biraz yaklaştırın.");
+    expect(await readPaper(async () => ({ parts: [], again: [] }))).toBe("Kağıtta yazı göremiyorum. Yazılı yüzünü kameraya çevirip biraz yaklaştırın.");
+    expect(await readPaper(async () => "yardımcı yok")).toBe("yardımcı yok");
+  });
+
+  it("benzerliği harf harf ölçer", () => {
+    expect(agreement("kitap", "kitap")).toBe(1);
+    expect(agreement("kitap", "kitep")).toBeCloseTo(0.8);
+    expect(agreement("kitap", "")).toBe(0);
+  });
+
+  it("en net kareyi seçer; arkası boş olsa da", () => {
+    const [w, h] = [160, 120];
+    const page = (soft: boolean) => {
+      const g = new Uint8Array(w * h).fill(90);
+      for (let y = 40; y < 80; y++) for (let x = 50; x < 110; x++) g[y * w + x] = soft ? 150 + 20 * Math.sin(x / 2) : x % 4 < 2 ? 40 : 230;
+      return g;
+    };
+    expect(sharpness(page(false), 0, w, 1, w, h)).toBeGreaterThan(5 * sharpness(page(true), 0, w, 1, w, h));
+  });
+
+  it("kamera kapalıyken ve telefonda nedenini söyler", async () => {
+    vi.stubGlobal("navigator", {});
+    vi.stubGlobal("addEventListener", () => {});
+    const deps = { settings: () => DEFAULT_SETTINGS, modes: () => [] } as unknown as CameraDeps;
+    vi.stubGlobal("window", {});
+    expect(await new Camera(deps).paper()).toBe("Kağıdı yalnızca bilgisayardaki Velmor okuyabilir.");
+    expect(await new Camera({ ...deps, paper: async () => "" }).paper()).toBe("Kamera kapalı. Önce “kamerayı aç” deyin.");
     vi.unstubAllGlobals();
   });
 });

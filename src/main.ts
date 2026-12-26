@@ -252,6 +252,7 @@ if (window.jarvis) {
       return quiet;
     },
     media: bridge.media,
+    paper: bridge.readPaper,
     screen: (number) => assistant.screens.find((x) => String(x.number) === number && x.connected)?.id,
     say: (text) => assistant.say(text),
     modes: () => store.state.routines,

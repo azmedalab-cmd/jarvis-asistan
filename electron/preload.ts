@@ -7,6 +7,7 @@ import type { Copied } from "../src/core/clip";
 import type { Junk, Program, Startup } from "../src/core/upkeep";
 import type { CalendarEvent } from "../src/core/ical";
 import type { ScreenText } from "../src/core/onscreen";
+import type { PaperRead } from "../src/camera/paper";
 import type { Focused, Order, Seen } from "../src/core/pilot";
 import type { ActionResult, DeviceAction, Display, PcInfo } from "../src/core/types";
 import type { ActivityNews } from "./activity";
@@ -48,6 +49,8 @@ const bridge = {
   onPilot: (fn: (on: boolean, why?: "idle" | "stop") => void) => void ipcRenderer.on("pilot", (_e, on, why) => fn(on, why)),
   /** Öndeki pencerenin yazısı; okunamadıysa nedeni */
   readScreen: (): Promise<ScreenText | string> => ipcRenderer.invoke("screen:read"),
+  /** Kameraya tutulan kağıt; `turn`: kaç derece çevrilip okunacağı */
+  readPaper: (jpeg: Uint8Array, turn: number): Promise<PaperRead | string> => ipcRenderer.invoke("camera:paper", jpeg, turn),
   // Bilgisayar bakımı ve pano: yalnızca kullanıcı isteyince
   upkeep: {
     programs: (): Promise<Program[]> => ipcRenderer.invoke("upkeep:programs"),
