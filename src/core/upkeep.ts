@@ -70,8 +70,8 @@ export function upkeepWish(text: string): UpkeepWish | null {
 }
 
 export function bytes(n: number): string {
-  const [v, unit] = n >= 1e12 ? [n / 1024 ** 4, "TB"] : n >= 1024 ** 3 * 0.95 ? [n / 1024 ** 3, "GB"] : [n / 1024 ** 2, "MB"];
-  return `${v >= 10 || unit === "MB" ? Math.round(v) : v.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} ${unit}`;
+  const [v, unit] = n >= 1e12 ? [n / 1024 ** 4, "TB"] : n >= 1024 ** 3 * 0.95 ? [n / 1024 ** 3, "GB"] : n >= 1024 ** 2 * 0.95 || !n ? [n / 1024 ** 2, "MB"] : [Math.max(1, n / 1024), "KB"];
+  return `${v >= 10 || unit === "MB" || unit === "KB" ? Math.round(v) : v.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} ${unit}`;
 }
 const listed = (list: Program[], n: number) => list.slice(0, n).map((p) => `${p.name} ${bytes(p.size)}`).join(", ");
 

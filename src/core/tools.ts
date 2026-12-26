@@ -9,16 +9,34 @@ import { endMode, startMode } from "./session";
 import type { CalendarEvent } from "./ical";
 import type { Copied } from "./clip";
 import { tellUpkeep, type Upkeep } from "./upkeep";
+import type { FileHands, Shown } from "./files";
+import type { WindowHands } from "./layout";
+import type { PcChange, SettingsHands } from "./pc-settings";
+import { desktopWish } from "./desktop";
 import { paragraphs, type ScreenText } from "./onscreen";
+import { tellTodos, todoWish } from "./todos";
 import { nextOn, reminderText } from "./reminders";
 import { fly, inBrowser, mayEnter, mayPress, PILOT_KEYS, playFirst, SETTINGS_OFF, type Order, type PilotHands, type PilotWish, type Seen } from "./pilot";
 import { findPlaces, forecast, headlines, newsPage, placeNames, type Fetcher } from "./world";
+
+/** Masaüstü işlerinin kısa hafızası; kayda yazılmaz. */
+export interface Desk {
+  shown?: Shown;
+  /** Geri alınabilecek son iş ve zamanı */
+  done?: { kind: "files" | "windows" | "settings"; at: number };
+  /** Bir işin geri alındığı an */
+  undone?: number;
+  /** Son cevap ekrandan, panodan ya da dosyalardan söylendi */
+  secret?: boolean;
+  /** Son değişen Windows ayarının önceki hâli */
+  settings?: PcChange;
+}
 
 export interface ToolContext {
   store: Store;
   act(action: DeviceAction): Promise<ActionResult>;
   /** Geri alınması zor işlemler için ekranda onay ister. */
-  confirm(question: string): Promise<boolean>;
+  confirm(question: string, lines?: string[]): Promise<boolean>;
   say(text: string): void;
   /** Kullanıcının sesini öğrenmeyi ekranda başlatır. */
   teachVoice?(): void;
@@ -31,6 +49,13 @@ export interface ToolContext {
   pilot?: PilotHands;
   /** Bilgisayar bakımı ve pano. Yalnızca masaüstünde. */
   upkeep?: Upkeep;
+  /** Kullanıcının dosyaları; yalnızca masaüstünde */
+  files?: FileHands;
+  /** Pencere yerleşimi ve Windows ayarları; yalnızca masaüstünde */
+  windows?: WindowHands;
+  settings?: SettingsHands;
+  /** Az önce gösterilenler: "ikincisini aç", "geri al" */
+  desk?: Desk;
   clipboard?: { read(): Promise<Copied>; clear(): Promise<void> };
   /** Takvimdeki etkinlikler; okunamadıysa nedeni. Yalnızca masaüstünde. */
   events?: (from: number, to: number) => Promise<CalendarEvent[] | string>;
@@ -58,6 +83,13 @@ interface Tool {
 }
 
 export class ToolError extends Error {}
+
+/** Modelin yazdığı istek: tek satır, kısa */
+function asked(request: string): string {
+  const text = request.replace(/\s+/g, " ").trim();
+  if (!text || text.length > 200) throw new ToolError("İstek boş ya da çok uzun.");
+  return text;
+}
 
 export const NOT_CONFIRMED = "Kullanıcı onaylamadı; işlem yapılmadı.";
 
@@ -347,6 +379,46 @@ const TOOLS: Tool[] = [
     },
     required: ["action", "name"],
     run: (i, ctx) => tellUpkeep(i.action === "startupOff" || i.action === "startupOn" ? { ask: i.action, name: i.name } : { ask: i.action }, ctx, (s) => `${s}.`),
+  },
+  {
+    name: "manage_pc",
+    description:
+      "Bilgisayarı yönetir: dosya bulma, açma, taşıma, ad değiştirme, silme ve klasör toplama; Windows ayarları (görünüm, Bluetooth, Wi-Fi, ekranın kapanması, uyku); pencere yerleşimi. " +
+      "İsteği kısa ve kalıplara yakın bir Türkçe cümleyle yaz. Örnekler: “dünkü ödevi aç”, “kira sözleşmesi nerede”, “en büyük dosyalarım”, “ikincisini aç”, “indirilenleri topla”, “fatura.pdf'i belgelere taşı”, “geri al”, " +
+      "“karanlık temaya geç”, “ekran 10 dakika sonra kapansın”, “Bluetooth ayarlarını aç”, “Chrome'u sola, Discord'u sağa al”, “pencereleri yan yana diz”, “bu düzeni ders diye kaydet”, “ders düzenini aç”. " +
+      "Değiştiren işler ekranda ayrıca sorulur; sen bir daha sorma. Dosya adları yalnızca kullanıcıya gösterilir, sana verilmez.",
+    desktop: true,
+    properties: { request: { type: "string", description: "Yapılacak tek iş, Türkçe ve kısa" } },
+    required: ["request"],
+    run: async (i, ctx) => {
+      const request = asked(i.request);
+      const desk = (ctx.desk ??= {});
+      const before = desk.secret;
+      desk.secret = false;
+      try {
+        const said = await desktopWish(request, ctx, (s) => `${s}.`);
+        if (said === null) throw new ToolError("Bu istek anlaşılmadı; örneklerdeki kalıplardan birini kullan.");
+        if (!desk.secret) return said;
+        ctx.say(said);
+        return "Sonuç kullanıcıya gösterildi ve söylendi. İçinde özel adlar olabildiği için sana verilmedi; tekrar etme, sorma.";
+      } finally {
+        desk.secret = before;
+      }
+    },
+  },
+  {
+    name: "manage_todos",
+    description:
+      "Kullanıcının yapılacaklar listesi ve günün planı. İsteği kısa bir Türkçe cümleyle yaz. Örnekler: “yapılacaklara yarın matematik ödevi ekle”, “matematik ödevini bitirdim”, “matematik ödevini cumaya ertele”, " +
+      "“yapılacaklarım neler”, “gecikenler neler”, “günümü planla”, “yarınımı planla”, “yapılacaklardan süt almayı sil”. Belirli bir saatte haber verilecekse set_reminder kullan.",
+    properties: { request: { type: "string", description: "Yapılacak tek iş, Türkçe ve kısa" } },
+    required: ["request"],
+    run: async (i, ctx) => {
+      const now = new Date();
+      const wish = todoWish(asked(i.request), now, ctx.store.state.todos);
+      if (!wish) throw new ToolError("Bu istek anlaşılmadı ya da listede öyle bir iş yok; örneklerdeki kalıplardan birini kullan.");
+      return tellTodos(wish, ctx, now, (s) => `${s}.`);
+    },
   },
   {
     name: "read_clipboard",

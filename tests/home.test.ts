@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { dataFolder, fromJarvis } from "../electron/home";
+import { dataFolder, fromJarvis, mendLinks } from "../electron/home";
 import { DEFAULT_SETTINGS, initialState, reviveState, STATE_KEY, Store } from "../src/core/store";
 import { afterWakeWord, withoutName } from "../src/core/text";
 import { withoutMisheardName } from "../src/core/sound";
@@ -32,6 +32,16 @@ function old(settings: Record<string, unknown> = {}) {
 }
 
 describe("Jarvis'ten Velmor'a geçiş", () => {
+  it("sabitlenmiş simge Velmor'a çevrilir, başka programın kısayoluna dokunulmaz", () => {
+    const links: Record<string, string> = { "a.lnk": "C:\\x\\jarvis.EXE", "b.lnk": "C:\\x\\Word.exe", "c.lnk": "C:\\baska\\JARVIS.exe" };
+    const hands = {
+      read: (f: string) => { if (!links[f]) throw new Error("bozuk"); return { target: links[f]! }; },
+      update: (f: string, target: string) => ((links[f] = target), true),
+    };
+    expect(mendLinks(["bozuk.lnk", ...Object.keys(links)], "C:\\x\\JARVIS.exe", "C:\\x\\Velmor.exe", hands)).toBe(1);
+    expect(links).toEqual({ "a.lnk": "C:\\x\\Velmor.exe", "b.lnk": "C:\\x\\Word.exe", "c.lnk": "C:\\baska\\JARVIS.exe" });
+  });
+
   it("eski klasörde kayıt varsa o klasör kullanılır, yoksa Velmor açılır", () => {
     const at = (...f: string[]) => path.basename(dataFolder(appData(...f)));
     expect(at("JARVIS/kayitlar.json")).toBe("JARVIS");

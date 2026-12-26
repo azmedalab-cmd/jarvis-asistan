@@ -46,6 +46,11 @@ Telefonlar bir web uygulamasının diğer uygulamaları yönetmesine izin vermez
 | Spor | "Biceps çalışalım", "Bugünkü sporu başlat", "Kaç tekrar yaptım?", "Doğru mu yapıyorum?", "Ara ver", "Devam", "3 set 12 tekrar squat yapalım" |
 | Görünüm ve küre | "Ultron görünümünü aç", "Ultron'un yüzünü göster", "Ultron rengi mavi olsun", "Normal görünümüne dön", "Küreyi gizle", "Küreyi göster" |
 | Bilgisayar bakımı | "Bilgisayarım neden yavaş?", "En çok yer kaplayanlar neler?", "Geçici dosyaları temizle", "Başlangıçta neler açılıyor?" |
+| Dosyalar | "Dünkü ödevi aç", "Kira sözleşmesi nerede?", "En büyük dosyalarım", "İndirilenleri topla", "Geri al" |
+| Pencereler | "Chrome'u sola, Discord'u sağa al", "Pencereleri yan yana diz", "Bu düzeni ders diye kaydet" |
+| Windows ayarları | "Karanlık temaya geç", "Ekran 10 dakika sonra kapansın", "Bluetooth ayarlarını aç" |
+| Yapılacaklar ve gün planı | "Yapılacaklara yarın matematik ödevi ekle", "Ödevi bitirdim", "Gecikenler neler?", "Günümü planla" |
+| Yaptıkları | "Bugün neler yaptın?", "Kullanım süresini tut", "Bugün en çok ne kullandım?" |
 | Duruş | "Duruşumu takip et", "Duruş takibini kapat" |
 | Oyun | "Balon patlatma oyna", "Rekorum kaç?", "Bir daha" |
 | Yanlış duyunca düzeltme | "Hayır, Spotify dedim" |
@@ -97,7 +102,7 @@ Velmor anahtarsız çalışır. Her konuda sohbet isterseniz **Ayarlar, Genel** 
 
 - [console.groq.com](https://console.groq.com/keys) adresinden alınır, kart istemez. Hesap için 18 yaş gerekir; Groq bu hizmeti geliştiriciler için sunar.
 - Dakikalık ve günlük sınırı vardır. Sınır dolunca ücret kesilmez, Velmor o sırada kendi bildikleriyle cevap verir. Groq hesabınızı ücretli plana geçirirseniz kullandıkça ödersiniz.
-- Sorularınız, Hakkımda kutusu, konumunuz, modlarınız ve hafızadaki notlar Groq'a (ABD) gider. Groq bunları model eğitiminde kullanmadığını yazıyor. Ekrandaki yazı, pano, takvim ve kurulu uygulamalar gönderilmez.
+- Sorularınız, Hakkımda kutusu, konumunuz, modlarınız ve hafızadaki notlar Groq'a (ABD) gider. Groq bunları model eğitiminde kullanmadığını yazıyor. Ekrandaki yazı, pano, takvim, dosya adları ve kurulu uygulamalar gönderilmez.
 - İnternette arama yapmaz.
 
 ### Claude: ücretli

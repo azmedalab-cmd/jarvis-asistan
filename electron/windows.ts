@@ -10,6 +10,10 @@ import { parseVolume, safeUrl } from "../src/core/actions";
 import { lang, t } from "../src/i18n";
 
 const TIMEOUT_MS = 20_000;
+/** Uygulama listesi boş bilgisayarda ~3 sn, işlemci doluyken ~8 sn sürer; açılışta 20 sn'yi aşabiliyor. */
+const APPS_MS = 60_000;
+/** Bundan eski liste yenilenir; o sırada eldeki liste kullanılır. */
+const APPS_OLD_MS = 10 * 60_000;
 /** Uygulamanın penceresini bu kadar süre bekler; Discord gibi önce güncelleme penceresi açanlar için uzun. */
 const WATCH_MS = 25_000;
 /** Cevabı en çok bu kadar geciktirir; pencere daha geç gelirse arka planda taşınır. */
@@ -61,7 +65,7 @@ export class Agent {
     return child;
   }
 
-  call<T>(body: Record<string, unknown>): Promise<T> {
+  call<T>(body: Record<string, unknown>, timeout = TIMEOUT_MS): Promise<T> {
     this.child ??= this.start();
     const id = this.nextId++;
     // Yalnızca ASCII gönder: konsol kod sayfasından bağımsız olsun.
@@ -70,7 +74,7 @@ export class Agent {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
         reject(new Error(t("Windows zamanında cevap vermedi.")));
-      }, TIMEOUT_MS);
+      }, timeout);
       this.waiting.set(id, {
         resolve: (v) => (clearTimeout(timer), resolve(v)),
         reject: (e) => (clearTimeout(timer), reject(e)),
@@ -109,26 +113,49 @@ export class WindowsActions {
   readonly agent: Agent;
   private apps: InstalledApp[] = [];
   private appsAt = 0;
+  private reading?: Promise<InstalledApp[]>;
+  private lister?: Agent;
 
   constructor(
     script: string,
     private openExternal: (url: string) => Promise<void>,
     /** Ekranın ortası, gerçek piksel olarak; bağlı değilse `null`. */
     private middleOf: (screen: string) => Point | null,
+    private helper: () => Agent = () => new Agent(script),
   ) {
-    this.agent = new Agent(script);
+    this.agent = helper();
   }
 
   stop(): void {
     this.agent.stop();
+    this.lister?.stop();
   }
 
+  /**
+   * Yardımcı işleri sırayla yapar. Uygulama listesi aynı sırada okununca, açılışta söylenen ilk söz 14 sn bekliyordu;
+   * bu yüzden listeyi, okuyup kapanan ayrı bir yardımcı okur.
+   */
   async listApps(refresh = false): Promise<InstalledApp[]> {
-    if (refresh || !this.apps.length || Date.now() - this.appsAt > 10 * 60_000) {
-      this.apps = launchable(await this.agent.call<InstalledApp[]>({ cmd: "apps" }));
-      this.appsAt = Date.now();
-    }
+    if (refresh || !this.apps.length) return this.readApps();
+    if (Date.now() - this.appsAt > APPS_OLD_MS) void this.readApps().catch(() => {});
     return this.apps;
+  }
+
+  private readApps(): Promise<InstalledApp[]> {
+    return (this.reading ??= this.fetchApps().finally(() => (this.reading = undefined)));
+  }
+
+  private async fetchApps(): Promise<InstalledApp[]> {
+    // Asıl yardımcının birkaç saniyelik hazırlığı da şimdi, listeyle aynı anda başlasın.
+    if (!this.apps.length) void this.agent.call({ cmd: "front" }).catch(() => {});
+    const lister = (this.lister = this.helper());
+    try {
+      this.apps = launchable(await lister.call<InstalledApp[]>({ cmd: "apps" }, APPS_MS));
+      this.appsAt = Date.now();
+      return this.apps;
+    } finally {
+      lister.stop();
+    }
   }
 
   async act(a: DeviceAction): Promise<ActionResult> {

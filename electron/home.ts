@@ -26,3 +26,26 @@ export function fromJarvis(records: string | null): boolean {
     return false;
   }
 }
+
+/** Kısayolları okuyup yazan eller; denemede taklit edilir (Electron'da `shell`). */
+export interface LinkHands {
+  read(file: string): { target: string };
+  update(file: string, target: string): boolean;
+}
+
+/**
+ * Kurulum, masaüstündeki ve Başlat'taki "JARVIS" kısayolunu Velmor'unkiyle değiştirir; görev çubuğuna sabitlenmiş simgeye
+ * ve kullanıcının adını değiştirdiği kısayola dokunmaz. Onlar silinen programı gösterir, tıklanınca açılmazdı.
+ * Yalnızca eski programı gösterenler değişir. Kaç tanesinin değiştiğini verir.
+ */
+export function mendLinks(files: string[], old: string, now: string, hands: LinkHands): number {
+  let n = 0;
+  for (const file of files) {
+    try {
+      if (hands.read(file).target.toLowerCase() === old.toLowerCase() && hands.update(file, now)) n++;
+    } catch {
+      // Okunamayan ya da yazılamayan kısayol olduğu gibi kalır.
+    }
+  }
+  return n;
+}

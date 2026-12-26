@@ -15,6 +15,8 @@ import { OPEN_RECORDINGS, summary, type Pace } from "./core/activity";
 import { Desk } from "./core/desk";
 import { setupModes } from "./core/devices";
 import { LANG_PROFILES, newerRecord, newId, STATE_KEY, Store } from "./core/store";
+import { lateNews } from "./core/todos";
+import { appName } from "./core/diary";
 import type { Lang, LogEntry } from "./core/types";
 import { $, h } from "./dom";
 import { setupLook, setupSaid, showStatus } from "./look";
@@ -138,8 +140,12 @@ function showSettings(): void {
 }
 
 const confirmDialog = $<HTMLDialogElement>("confirm");
-function askConfirm(question: string): Promise<boolean> {
+const confirmLines = h("ul", { id: "confirm-lines" });
+$("confirm-text").after(confirmLines);
+function askConfirm(question: string, lines: string[] = []): Promise<boolean> {
   $("confirm-text").textContent = question;
+  confirmLines.hidden = !lines.length;
+  confirmLines.replaceChildren(...lines.map((x) => h("li", {}, x)));
   confirmDialog.returnValue = "";
   confirmDialog.showModal();
   return new Promise((resolve) => confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "yes"), { once: true }));
@@ -252,6 +258,7 @@ if (window.jarvis) {
   // ---- Oyun ve tam ekran uygulama: hafif çalışma, oyun özeti ----
 
   let watched: boolean | undefined;
+  let counted: boolean | undefined;
   const showPace = () => {
     const pace = s().lightMode ? activityPace : "full";
     document.body.dataset.pace = pace;
@@ -259,12 +266,14 @@ if (window.jarvis) {
     assistant.camera!.front = activityPace;
     floating?.update(s().orb, activityPace !== "full");
     // Hiçbiri gerekmiyorsa öndeki pencereye hiç bakılmaz.
-    const watch = s().lightMode || s().gameSummary || s().orb || s().postureWatch || s().edgeLight === "on";
-    if (watch === watched) return;
-    void bridge.watchActivity((watched = watch));
+    const watch = s().lightMode || s().gameSummary || s().orb || s().postureWatch || s().edgeLight === "on" || s().appTime;
+    if (watch === watched && counted === s().appTime) return;
+    void bridge.watchActivity((watched = watch), (counted = s().appTime));
     if (!watch) assistant.camera!.front = activityPace = "full";
   };
-  bridge.onActivity(({ pace, played, recorded }) => {
+  bridge.onActivity(({ pace, played, recorded, used }) => {
+    if (used && s().appTime) store.addUsage(Object.fromEntries(Object.entries(used).map(([file, ms]) => [appName(file), ms])));
+    if (used && pace === activityPace) return;
     activityPace = pace;
     showPace();
     if (!played || !s().gameSummary) return;
@@ -277,6 +286,16 @@ if (window.jarvis) {
   followPosture({ camera: assistant.camera, store, say: (text) => assistant.say(text), busy: () => /^(thinking|speaking)$/.test(assistant.phase()) });
 }
 showCamera();
+
+/** Geciken işler günde bir kez söylenir; oyunda, konuşurken ve Türkçe dışında susar. */
+function tellLate(): void {
+  if (!store.state.onboarded || activityPace !== "full" || s().lang !== "tr" || /^(thinking|speaking)$/.test(assistant.phase())) return;
+  const news = lateNews(store, new Date());
+  if (news) assistant.say(s().honorific ? `${s().honorific.charAt(0).toLocaleUpperCase("tr")}${s().honorific.slice(1)}, ${news.charAt(0).toLocaleLowerCase("tr")}${news.slice(1)}` : news);
+}
+setTimeout(tellLate, 20_000);
+setInterval(tellLate, 3_600_000);
+
 onLang(() => {
   showCamera();
   // Bu ekranlar yazılarını açılırken alır.
