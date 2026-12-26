@@ -12,10 +12,11 @@ const REPLACE: [RegExp, string][] = [
 
 /**
  * Yazıldığı gibi okununca yanlış çıkan sözler. Türkçede "ben Velmor", "ben Belmor" ya da "Vel Mor" oluyordu; vurgu işareti
- * ilk heceyi, W baştaki sesi belirginleştirir (doğru okunan: önce 15/24, böyle 41/48). Almancada "Sir" "Zir" okunuyordu.
+ * ilk heceyi, W baştaki sesi belirginleştirir (doğru okunan: önce 15/24, böyle 41/48). Almancada "Sir" "Zir", İngilizcede adı "Velma" okunuyordu.
  */
 const SPOKEN: Partial<Record<string, [RegExp, string][]>> = {
   tr: [[/(?<!\p{L})Velmor(?!\p{L})/gu, "Wélmor"]],
+  en: [[/(?<!\p{L})Velmor(?!\p{L})/gu, "Velmore"]],
   de: [[/(?<!\p{L})Sir(?!\p{L})/gu, "Sör"]],
 };
 
