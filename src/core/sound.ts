@@ -1,4 +1,4 @@
-import { fold, namesOf, phonetic } from "./text";
+import { afterWakeWord, fold, namesOf, phonetic } from "./text";
 
 /** İki sözün kulağa ne kadar yakın geldiği. Harf değil ses karşılaştırılır: "Potifi" ile "Spotify", "Diş kordu" ile "Discord'u" yakındır. */
 
@@ -56,6 +56,19 @@ export function withoutMisheardName(text: string, name: string): string {
   const word = fold(first);
   if (!rest.length || word.length < 5 || word.includes("'") || NOT_NAME.has(word) || namesOf(name).every((n) => alike(first, n) < nameStart(n))) return text;
   return rest.join(" ");
+}
+
+/** Sözün başı adı andırıyor mu: "Vermez müziği kapat". Yalnızca sese bir daha bakmaya değer mi diye sorulur; tek başına uyandırmaz. */
+export function hintsAtName(text: string, name: string): boolean {
+  return text.trim().split(/\s+/).slice(0, 2).some((part) => part.length >= 5 && namesOf(name).some((n) => alike(part, n) >= 0.65));
+}
+
+/** Aynı sese ikinci bakışta ad, en iyi okunuşa bu kadar yakınsa (log olasılık) söylenmiş sayılır; ölçümde film sözleri 4'ün üstünde kaldı. */
+const NAME_GAP = 2;
+/** İkinci bakışın okunuşlarından adla başlayan, sese yeterince uyan söz */
+export function nameHeard(list: readonly { text: string; sound: number }[], name: string): string | null {
+  const top = Math.max(...list.map((x) => x.sound));
+  return list.filter((x) => top - x.sound <= NAME_GAP && afterWakeWord(x.text, name) !== null).sort((x, y) => y.sound - x.sound)[0]?.text ?? null;
 }
 
 /** `name` sözün başında geçiyorsa ne kadar benzediği: "devala pırmanda" içinde "developer" */

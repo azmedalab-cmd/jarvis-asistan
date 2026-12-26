@@ -153,6 +153,18 @@ describe("dinlerken", () => {
     expect(y.who).not.toHaveBeenCalled();
     expect(y.asked).toHaveLength(1);
   });
+  it("adı andıran sözde aynı sese bir daha bakar; ad orada da çıkmazsa uyanmaz", async () => {
+    const x = jarvis(null);
+    const look = (text: string, list: { text: string; sound: number }[]) => {
+      const again = vi.fn(async () => list);
+      return x.listen.heard(text, again as unknown as () => Promise<never[]>).then(() => again.mock.calls.length);
+    };
+    expect(await look("Vermez saat kaç", [{ text: "Velmor saat kaç", sound: -8 }, { text: "Vermez saat kaç", sound: -7.5 }])).toBe(1);
+    expect(x.asked).toEqual(["saat kaç"]);
+    expect(await look("Velimor kazağını giymiş", [{ text: "Velimor kazağını giymiş", sound: -4 }, { text: "Velmor kazağını giymiş", sound: -8.7 }])).toBe(1);
+    expect(await look("akşama ne yiyelim", [{ text: "Velmor ne yiyelim", sound: -1 }])).toBe(0);
+    expect(x.asked).toHaveLength(1);
+  });
   it("televizyon konuştukça dinleme süresi uzamaz", async () => {
     const x = jarvis();
     x.listen.openHearing(150);
