@@ -22,7 +22,7 @@ const TURKISH_ONLY = new Set([
 const NOT_SHOWN = new Set([
   "yüksek performans", "tamam dur", "sabah özeti", "kayıt klasörünü aç", "hayır", "açılıyor", "söylendi", "Türkçe", "Mikrofon okunamadı:",
   "aeıioöuü", "bilgisayarım", "{0} hakkında daha fazla bilgi ver", "{0} 3D modelini göster", ", prize takılı",
-  "Aç, kapat, başlat, etkinleştir, hatırlat, sesi yap", "zaman aşımı", "bağlanılamadı", "bağlantı kapandı",
+  "Aç, kapat, başlat, etkinleştir, hatırlat, sesi yap", "Spotify'ı aç", "öffne Spotify", "zaman aşımı", "bağlanılamadı", "bağlantı kapandı",
 ]);
 const NOT_SHOWN_LIKE = [
   /^Akıcı, doğal İstanbul Türkçesi/, /^\{0\}\n\nİnternette arama yapamazsın/, /^İyi akşamlar \{0\}\. Tüm sistemler/, /^“\{0\}” modunu$/, /^\{0\} üzerind?e$/,
