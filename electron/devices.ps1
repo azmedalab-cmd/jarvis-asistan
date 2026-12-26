@@ -625,6 +625,42 @@ function Set-Level($screen, [int]$level) {
   $null = [Screens]::Write([int]$screen.x, [int]$screen.y, 0x10, [uint32][Math]::Round($level * $max / 100))
 }
 
+# What is really playing, from Windows itself. The media key only toggles: it would start music that is not playing.
+function Wait-Media($operation, [Type]$type) {
+  $task = $script:asTask.MakeGenericMethod($type).Invoke($null, @($operation))
+  if (-not $task.Wait(3000)) { throw 'windows did not answer' }
+  return $task.Result
+}
+function Get-MediaSessions {
+  $manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+  if (-not $script:asTask) {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $script:asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+      $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+  }
+  if (-not $script:media) { $script:media = Wait-Media ($manager::RequestAsync()) $manager }
+  return @($script:media.GetSessions())
+}
+function Test-Media($session, [string]$state) { return [string]$session.GetPlaybackInfo().PlaybackStatus -eq $state }
+# "pause" stops everything that plays and returns whose it was; "resume" starts only what is in $apps and is still paused.
+function Set-Media([bool]$pause, [string[]]$apps) {
+  $done = @()
+  foreach ($s in Get-MediaSessions) {
+    $id = [string]$s.SourceAppUserModelId
+    if ($pause) {
+      if (-not (Test-Media $s 'Playing')) { continue }
+      # A few programs only know the toggle; here it is certain that they play.
+      if ((Wait-Media ($s.TryPauseAsync()) ([bool])) -or (Wait-Media ($s.TryTogglePlayPauseAsync()) ([bool]))) { $done += $id }
+    } elseif ($apps -contains $id) {
+      # A fist that opens at once comes before the program says that it has paused.
+      for ($i = 0; $i -lt 10 -and -not (Test-Media $s 'Paused'); $i++) { Start-Sleep -Milliseconds 40 }
+      if (-not (Test-Media $s 'Paused')) { continue }
+      if ((Wait-Media ($s.TryPlayAsync()) ([bool])) -or (Wait-Media ($s.TryTogglePlayPauseAsync()) ([bool]))) { $done += $id }
+    }
+  }
+  return $done
+}
+
 function Invoke-Request($r) {
   Import-Native
   switch ($r.cmd) {
@@ -685,6 +721,11 @@ function Invoke-Request($r) {
       if ($r.button -eq 'up' -or $quiet -lt [int]$r.rest) { [Pointer]::Button($false) }
       if ($null -ne $r.near -and $quiet -ge [int]$r.rest) { [Ring]::Show([double]$r.near, [Pointer]::Held, $script:guard) } else { [Ring]::Hide() }
       return $quiet
+    }
+    'media' {
+      # The first question takes Windows half a second; "ready" asks it before the fist closes.
+      if ($r.do -eq 'ready') { return @{ apps = @(Get-MediaSessions | Where-Object { Test-Media $_ 'Playing' } | ForEach-Object { [string]$_.SourceAppUserModelId }) } }
+      return @{ apps = @(Set-Media ($r.do -eq 'pause') @($r.apps)) }
     }
     'arrow' { [Ring]::Arrow(); return $true }
     default { throw 'unknown command' }

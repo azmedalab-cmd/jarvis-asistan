@@ -39,6 +39,9 @@ const KEYS: Record<string, number[]> = {
   back: [0xa6], forward: [0xa7], slide_next: [0x27], slide_previous: [0x25], fullscreen: [0x7a], escape: [0x1b],
 };
 
+/** none: çalan ya da sürdürülecek bir şey yok · unknown: Windows ne çaldığını söylemedi */
+export type MediaResult = "done" | "none" | "unknown";
+
 type Device = Extract<DeviceAction, { type: DeviceStep }>;
 type AskState = Extract<DeviceAction, { type: "device_state" }>;
 
@@ -61,6 +64,10 @@ export class DeviceActions {
   private holding?: ReturnType<typeof setInterval>;
   /** Elin dairesi görünüyor olabilir */
   private ring = false;
+  /** Son durdurulan programlar ("key": Windows söylemedi, tuşa basıldı) ve bilinen son durum */
+  private paused?: string[] | "key" | undefined;
+  private playing?: boolean | undefined;
+  private mediaTurn: Promise<unknown> = Promise.resolve();
 
   constructor(
     private agent: Agent,
@@ -92,6 +99,7 @@ export class DeviceActions {
     const at = inside(m.x) && inside(m.y) ? this.point(m.screen, m.x, m.y) : null;
     const wheel = typeof m.wheel === "number" && Number.isFinite(m.wheel) ? Math.round(Math.max(-600, Math.min(600, m.wheel))) : 0;
     this.ring = inside(m.near);
+    if (m.key === "play_pause" && this.playing !== undefined) this.playing = !this.playing;
     return this.agent.call<number>({
       cmd: "pointer",
       rest: HANDS_REST_MS,
@@ -102,6 +110,37 @@ export class DeviceActions {
       ...(m.key && Object.hasOwn(KEYS, m.key) && { vk: KEYS[m.key] }),
       ...(inside(m.near) && { near: m.near }),
     });
+  }
+
+  /**
+   * Çalanı gerçekten durdurur; "resume" yalnızca son durdurduğunu sürdürür, "ready" yalnızca bakar (ilk bakış yavaştır).
+   * Medya tuşu aç/kapa olduğundan çalmayan müziği başlatabilir; ona yalnızca Windows ne çaldığını söylemiyorsa ve çaldığı
+   * bilinen son durumsa basılır.
+   */
+  media(what: "pause" | "resume" | "ready"): Promise<MediaResult> {
+    // Çabuk açılan yumruk, durdurmanın bitmesini bekler; yoksa neyi sürdüreceğini bilmez.
+    const work = this.mediaTurn.then(() => this.play(what));
+    this.mediaTurn = work.catch(() => {});
+    return work;
+  }
+  private async play(what: "pause" | "resume" | "ready"): Promise<MediaResult> {
+    const { paused } = this;
+    if (what === "resume" && !paused) return "none";
+    try {
+      if (what === "resume" && paused === "key") throw new Error("key");
+      const apps = list((await this.agent.call<{ apps: string[] | string | null }>({ cmd: "media", do: what, ...(what === "resume" && { apps: paused }) })).apps);
+      this.playing = what !== "pause" && apps.length > 0;
+      // Bir şey çalmazken yapılan ikinci yumruk, ilkinin neyi durdurduğunu unutturmaz.
+      if (what === "resume") this.paused = undefined;
+      else if (what === "pause" && apps.length) this.paused = apps;
+      return apps.length ? "done" : "none";
+    } catch {
+      if (what === "ready" || (what === "pause" && !this.playing)) return this.playing === false ? "none" : "unknown";
+      await this.agent.call<number>({ cmd: "pointer", rest: 0, vk: KEYS["play_pause"] });
+      this.playing = what === "resume";
+      this.paused = this.playing ? undefined : "key";
+      return "done";
+    }
   }
 
   /** Yardımcı, daire görünürken kapandı. Oku asıl `cursor.ps1` geri getirir; o da kapatılmışsa burası. */

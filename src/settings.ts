@@ -676,7 +676,7 @@ export function setupSettings(store: Store, assistant: Assistant, platform: Plat
           move(t("İki parmak (işaret ve orta)"), t("yukarı ya da aşağı kaydırır")),
           move(t("Üç parmak (işaret, orta ve yüzük ya da serçe)"), t("eliniz yükselince sesi açar, alçalınca kısar")),
           move(t("İki açık el"), t("aralarını açmak yakınlaştırır, kapatmak uzaklaştırır")),
-          move(t("Yumruk"), t("hiçbir şey yapmaz; eliniz dinlenir")))),
+          move(t("Eli indirmek"), t("hiçbir şey yapmaz; eliniz dinlenir")))),
       group(t("Hareketlerin işi"),
         h("p", { className: "hint" }, t("Her harekete istediğiniz işi ya da kendi modunuzu bağlayın. Velmor konuşurken açık el onu susturur, soru sorduğunda başparmak “evet” demektir.")),
         h("div", { className: "two" }, ...HAND_GESTURES.map((g) => choose(g.id, g.name, `${upperFirst(g.how)}.`)))),

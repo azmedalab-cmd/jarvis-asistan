@@ -25,6 +25,8 @@ export interface CameraDeps {
   settings(): Settings;
   /** Elin isteğini uygular; gerçek farenin ya da klavyenin kaç ms'dir boş durduğunu döndürür. */
   hand(move: HandAsk & { screen?: string }): Promise<number>;
+  /** Çalan müziği ve videoyu durdurur; "resume" yalnızca durdurduğunu sürdürür, "ready" hazırlanır. */
+  media(what: "pause" | "resume" | "ready"): Promise<"done" | "none" | "unknown">;
   /** Ayardaki ekran numarasını Windows kimliğine çevirir. */
   screen(number: string): string | undefined;
   say(text: string): void;
@@ -51,6 +53,7 @@ const nameOf = (id: Gesture): string => [...HAND_GESTURES, ...FACE_GESTURES].fin
 const FACES = new Set<string>(FACE_GESTURES.map((g) => g.id));
 
 const LEAVE_MS = 20_000;
+const MEDIA_MS = 10 * 60_000;
 const SCAN_FRAMES = 3;
 /** Klavye ve farenin yeri bu aralıkla yeniden aranır (yalnızca el görünürken); yeri değişmiyorsa seyrek. */
 const DESK_MS = 20_000;
@@ -153,6 +156,8 @@ export class Camera {
   private hush = new Hush();
   /** Velmor'un son sustuğu ve "sus" için ellere son bakılan an */
   private hushedAt = -Infinity;
+  /** Windows'a ne çaldığı en son bu anda soruldu; ilk soru yavaştır, yumruktan önce sorulur. */
+  private mediaAt = -Infinity;
   private hushAt = -Infinity;
   private hands = new Hands();
   private handState: HandState = "none";
@@ -1203,6 +1208,8 @@ export class Camera {
       this.back(s.at);
       this.sat(s.at);
     }
+    const fist = actionOf(this.deps.settings(), "fist");
+    this.hands.fists = fist !== "";
     const { state, event } = this.hands.update({
       hands,
       aspect: s.aspect,
@@ -1213,6 +1220,10 @@ export class Camera {
     });
     const left = state === "none" && this.handState !== "none";
     this.handState = state;
+    if (state === "palm" && fist === "pause" && !this.practice && s.at - this.mediaAt > MEDIA_MS) {
+      this.mediaAt = s.at;
+      void this.deps.media("ready").catch(() => {});
+    }
     clearTimeout(this.stuck);
     if (this.hands.dragging) this.stuck = setTimeout(() => this.release(), STUCK_MS);
     if (event) await this.perform(event);
@@ -1230,7 +1241,8 @@ export class Camera {
     studio.send(studio.hands.update({ hands, scores: s.scores, aspect: s.aspect, at: s.at, solo: s.solo, busy: this.quiet < REST_MS, blocked: this.desk.map((d) => d.box) }));
   }
 
-  private async perform({ gesture, repeat, ...event }: HandEvent): Promise<void> {
+  private async perform({ gesture, repeat, opened, ...event }: HandEvent): Promise<void> {
+    if (opened) return this.resume();
     if (gesture) return this.command(gesture, repeat);
     if (this.practice) return;
     if (event.x === undefined || event.button) {
@@ -1268,7 +1280,7 @@ export class Camera {
     if (!repeat) this.answered = false;
     else if (this.answered) return;
     // Susturan el havada kalınca ayrıca müziği durdurmasın.
-    if (gesture === "palm" && performance.now() - this.hushedAt < 4000) return;
+    if ((gesture === "palm" || gesture === "fist") && performance.now() - this.hushedAt < 4000) return;
     if (gesture === "palm" && this.deps.speaking()) {
       this.tell(t("Açık el: sustum."));
       if (!this.practice) this.deps.silence();
@@ -1282,11 +1294,22 @@ export class Camera {
     if (repeat && !REPEATS.has(action)) return;
     const mode = action.startsWith(MODE) ? this.deps.modes().find((m) => MODE + m.id === action) : undefined;
     const done = mode ? t`${mode.name} başlıyor` : GESTURE_ACTIONS.find(([id]) => id === action)?.[2];
+    if (action === "pause" && !this.practice) {
+      const result = await this.deps.media("pause").catch(() => "unknown" as const);
+      const why = result === "none" ? t("çalan bir şey yok") : t("ne çaldığını okuyamadım, durdurmadım");
+      return this.tell(`${nameOf(gesture)}: ${result === "done" ? done : why}.`);
+    }
     this.tell(`${nameOf(gesture)}${done ? `: ${done}` : ""}.`);
     if (this.practice || !done) return;
     if (mode) this.deps.startMode(mode.id);
     else if (action === "listen") this.deps.listen();
     else await this.ask({ key: action });
+  }
+
+  /** Yumruk yeniden açıldı: yalnızca yumruğun durdurduğu sürer. */
+  private async resume(): Promise<void> {
+    if (actionOf(this.deps.settings(), "fist") !== "pause") return;
+    if (this.practice || (await this.deps.media("resume").catch(() => "none")) === "done") this.tell(t("Yumruk açıldı: kaldığı yerden sürüyor."));
   }
 
   private async ask(event: HandAsk): Promise<void> {

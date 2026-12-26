@@ -145,6 +145,54 @@ describe("hazır modlar", () => {
   });
 });
 
+describe("çalanı durdurma", () => {
+  /** `playing`: çalan programlar; `blind`: Windows ne çaldığını söylemiyor. */
+  function rig(playing: string[], blind = false) {
+    const state = new Map(["muzik", "video"].map((id) => [id, playing.includes(id)]));
+    const keys: unknown[] = [];
+    const agent = {
+      call: async (body: any) => {
+        if (body.cmd === "pointer") return body.vk && keys.push(body.vk), 60_000;
+        if (blind) throw new Error("windows did not answer");
+        await new Promise((r) => setTimeout(r, 5));
+        const now = [...state].filter(([id, on]) => (body.do === "resume" ? body.apps.includes(id) && !on : on)).map(([id]) => id);
+        if (body.do !== "ready") for (const id of now) state.set(id, body.do === "resume");
+        // PowerShell tek elemanlı listeyi düz yazı olarak gönderebilir.
+        return { apps: now.length === 1 ? now[0] : now };
+      },
+    };
+    const on = () => [...state].filter(([, x]) => x).map(([id]) => id);
+    return { on, keys, devices: new DeviceActions(agent as never, () => [], () => {}, () => null, "") };
+  }
+  it("yalnızca çalanı durdurur, yalnızca durdurduğunu sürdürür; tuşa basmaz", async () => {
+    const r = rig(["video"]);
+    expect([await r.devices.media("ready"), r.on()]).toEqual(["done", ["video"]]);
+    expect([await r.devices.media("pause"), r.on()]).toEqual(["done", []]);
+    expect([await r.devices.media("resume"), r.on()]).toEqual(["done", ["video"]]);
+    expect([await r.devices.media("resume"), r.on(), r.keys]).toEqual(["none", ["video"], []]);
+  });
+  it("üst üste iki yumruk, durdurulanı unutturmaz", async () => {
+    const r = rig(["video"]);
+    expect([await r.devices.media("pause"), await r.devices.media("pause"), await r.devices.media("resume"), r.on()]).toEqual(["done", "none", "done", ["video"]]);
+  });
+  it("çalmayan müziği başlatmaz", async () => {
+    const r = rig([]);
+    expect([await r.devices.media("pause"), await r.devices.media("resume"), r.on(), r.keys]).toEqual(["none", "none", [], []]);
+  });
+  it("hemen açılan yumruk da durdurulanı sürdürür", async () => {
+    const r = rig(["muzik", "video"]);
+    expect(await Promise.all([r.devices.media("pause"), r.devices.media("resume")])).toEqual(["done", "done"]);
+    expect(r.on()).toEqual(["muzik", "video"]);
+  });
+  it("Windows söylemiyorsa bilinen son duruma göre davranır, bilmiyorsa dokunmaz", async () => {
+    const r = rig([], true);
+    expect([await r.devices.media("pause"), await r.devices.media("resume"), r.keys.length]).toEqual(["unknown", "none", 0]);
+    (r.devices as unknown as { playing: boolean }).playing = true;
+    expect([await r.devices.media("pause"), r.keys.length, await r.devices.media("pause"), r.keys.length]).toEqual(["done", 1, "none", 1]);
+    expect([await r.devices.media("resume"), r.keys.length]).toEqual(["done", 2]);
+  });
+});
+
 describe("parlaklık", () => {
   const PANELS: Panel[] = [{ id: "a", x: 1, y: 1, internal: true }, { id: "b", x: 9, y: 1, internal: false }];
   function rig(locked: string[] = []) {
