@@ -130,6 +130,17 @@ function show(): void {
   win.focus();
 }
 
+const CLOSING_MS = 1900;
+let closing: ReturnType<typeof setTimeout> | undefined;
+function hideWindow(): void {
+  clearTimeout(closing);
+  closing = undefined;
+  win?.hide();
+}
+ipcMain.on("window:closed", () => closing && hideWindow());
+// Bilgisayarla birlikte tepside başlayan pencere: arayüz dinlemeye başlayınca gizli olduğunu öğrenir, boşuna çizmez.
+ipcMain.on("window:watching", (e) => process.argv.includes("--hidden") && !win?.isVisible() && e.sender.send("window:visible", false));
+
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1120,
@@ -159,7 +170,10 @@ function createWindow(): void {
     if (quitting) return;
     // Pencere kapanınca dinlemeye devam et; tamamen kapatmak için tepsi menüsü.
     e.preventDefault();
-    win?.hide();
+    // Önce göz kapanır (~1,4 sn). İkinci basış ya da cevap vermeyen sayfa beklenmez.
+    if (closing || !win?.isVisible() || win.isMinimized()) return hideWindow();
+    closing = setTimeout(hideWindow, CLOSING_MS);
+    win.webContents.send("window:closing");
   });
   // backgroundThrottling kapalıyken sayfa gizlendiğini anlamaz; boşuna çizim yapmasın diye haber ver.
   const visible = (on: boolean) => () => win?.webContents.send("window:visible", on);

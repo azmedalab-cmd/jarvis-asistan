@@ -112,6 +112,15 @@
   body[data-phase="thinking"] .aura .think,
   body[data-phase="lost"] .aura .lost { opacity: 1; }
 
+  body[data-scene] > :is(header, main) { transition: opacity 420ms ease-out; }
+  body:is([data-opening], [data-pass]) > main, body:is([data-opening="all"], [data-pass]) > header { transition-duration: 240ms; }
+  /* Modun yazısı, gözün geçişine göre gelir (`Velmor.textIn`). */
+  body[data-scene] #moment :is(h2, .state) { animation-delay: var(--mode-in, 0s); }
+  body[data-scene] #moment::before, body[data-scene] #moment::after { content: none; }
+  /* İkisi de gözün altındadır: biri gitmeden öbürü gelmez. */
+  body[data-scene] #moment[hidden] { transition-duration: 110ms; }
+  body[data-scene] :is(#said, #status) { transition: opacity var(--smooth) ease-out 110ms; }
+  body[data-scene] main:has(#moment:not([hidden])) :is(#said, #status) { transition: opacity 80ms; }
   #orb { transition: transform 600ms var(--arrive); }
   #orb:active:not(:disabled) { transform: scale(0.97); transition: transform 90ms ease-out; }
   #orb::after { content: none; }

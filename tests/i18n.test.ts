@@ -25,6 +25,8 @@ const NOT_SHOWN = new Set([
   "Aç, kapat, başlat, etkinleştir, hatırlat, sesi yap", "zaman aşımı", "bağlanılamadı", "bağlantı kapandı",
 ]);
 const NOT_SHOWN_LIKE = [
+  // Gölgelendirici kaynağı ve onun günlüğe yazılan hatası
+  /\bvec4\b/, /^Gölgelendirici: /,
   /^Akıcı, doğal İstanbul Türkçesi/, /^\{0\}\n\nİnternette arama yapamazsın/, /^İyi akşamlar \{0\}\. Tüm sistemler/, /^“\{0\}” modunu$/, /^\{0\} üzerind?e$/,
   /^(?:Yarın hava nasıl|Günün haberleri|10 dakikalık sayaç kur|Neler yapabilirsin|Saat kaç)/, /^(?:Yarın sabah evden|Akşam yemeğinden sonra|Bugün eve dönünce)/, /^\{0\} \/ \{1\} GB dolu$/,
   /^(?:bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on)$/,

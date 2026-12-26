@@ -98,7 +98,12 @@ const bridge = {
   loadModel: (id: string, asked: string): Promise<{ bytes: Uint8Array; credit: Credit }> => ipcRenderer.invoke("models:load", id, asked),
   isLaptop: (): Promise<boolean> => ipcRenderer.invoke("screens:laptop"),
   glass: (on: boolean): Promise<void> => ipcRenderer.invoke("window:glass", on),
-  onVisible: (fn: (visible: boolean) => void) => void ipcRenderer.on("window:visible", (_e, on) => fn(on)),
+  onVisible: (fn: (visible: boolean) => void) => {
+    ipcRenderer.on("window:visible", (_e, on) => fn(on));
+    ipcRenderer.send("window:watching");
+  },
+  /** Kapat düğmesine basıldı: `fn` bitince pencere gizlenir. */
+  onClosing: (fn: () => Promise<void>) => void ipcRenderer.on("window:closing", () => void fn().finally(() => ipcRenderer.send("window:closed"))),
   onTalk: (fn: () => void) => void ipcRenderer.on("talk", () => fn()),
 };
 

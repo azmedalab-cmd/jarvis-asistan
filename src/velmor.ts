@@ -88,6 +88,8 @@ const MOOD: Record<Phase, Mood> = {
   thinking: { lid: 0.2, pupil: 0.8, glow: 0.5, dim: 0, wander: 1, spin: 0.25 },
   speaking: { lid: 0.05, pupil: 1, glow: 0.8, dim: 0, wander: 0.15, spin: 0.04 },
 };
+/** Ana penceredeki göz mikrofon kapalıyken de canlı renktedir; kısık hâli yalnızca küçük küredir. */
+const AWAKE_OFF: Mood = { lid: 0.12, pupil: 0.95, glow: 0.15, dim: 0, wander: 0, spin: 0 };
 const BLINK_SECONDS = 0.24;
 
 const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x));
@@ -102,7 +104,8 @@ function picture(width: number, height: number, scale: number, paint: (g: Canvas
   const c = document.createElement("canvas");
   c.width = Math.round(width * scale);
   c.height = Math.round(height * scale);
-  const g = c.getContext("2d")!;
+  // Resimler işlemcide çizilir: ekran kartında çizilince tarayıcı ~250 MB fazladan bellek ayırıp bırakmıyordu.
+  const g = c.getContext("2d", { willReadFrequently: true })!;
   g.scale(scale, scale);
   paint(g);
   return c;
@@ -209,7 +212,7 @@ export class VelmorEye implements Figure {
     // Kopan mikrofonda ortada durur.
     const calm = phase === "off" || phase === "lost";
     const quiet = phase === "lost" || (calm && !this.gaze);
-    const to = MOOD[phase];
+    const to = phase === "off" && !this.small ? AWAKE_OFF : MOOD[phase];
     const ease = Math.min(1, dt * 7);
     let far = this.flash;
     for (const key of Object.keys(now) as (keyof Mood)[]) {
