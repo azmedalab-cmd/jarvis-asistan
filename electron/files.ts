@@ -4,6 +4,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir,
 import path from "node:path";
 import { extensionOf, FOLDER_NAMES, GROUPS, kindOf, rank, type FileHands, type FileKind, type FileOrder, type FilePlan, type FileQuery, type Folder, type Found, type FoundFile, type LastJob } from "../src/core/files";
 import { fold } from "../src/core/text";
+import { t } from "../src/i18n";
 
 /** Windows'un yaptığı işler; denemelerde yerine sahtesi konur. */
 export interface FileShell {
@@ -208,7 +209,8 @@ export class UserFiles implements FileHands {
         if (!root) return none("folder");
         const items: Plan["items"] = [];
         for (const e of await readdir(root, { withFileTypes: true })) {
-          const group = e.isFile() && !SKIP.test(e.name) && !HALF.test(e.name) ? GROUPS[kindOf(e.name)] : undefined;
+          const kind = e.isFile() && !SKIP.test(e.name) && !HALF.test(e.name) ? GROUPS[kindOf(e.name)] : undefined;
+          const group = kind && t(kind);
           const s = group && (await stat(path.join(root, e.name)));
           if (!s || this.now() - Math.max(s.mtimeMs, s.birthtimeMs) < FRESH_MS) continue;
           items.push({ seen: { path: path.join(root, e.name), size: s.size, changed: s.mtimeMs, kind: kindOf(e.name) }, to: path.join(root, group!, e.name) });
