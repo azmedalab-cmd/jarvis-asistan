@@ -311,7 +311,7 @@ describe("telefon kamerası: karttan karta", () => {
     p.me.change("pinch");
     const held = p.hold(d.in(250, 700));
     p.me.change("palm");
-    const all = [...held, ...p.hold(700)];
+    const all = [...held, ...p.go(d.in(-0.55, 0.55), d.in(-0.4, 0.4), 180), ...p.hold(600)];
     const n = all.filter((m) => m.press).length;
     return n === 1 && !all.some((m) => m.dx || m.dy || m.back) ? undefined : `açılış ${n}, kayma ${sum(all)} ${about(p)}`;
   });
@@ -321,7 +321,9 @@ describe("telefon kamerası: karttan karta", () => {
     p.me.change("rest");
     const held = [...p.hold(1500)];
     p.me.change("palm");
-    held.push(...p.hold(600));
+    // Yumruk açılırken avuç da kayar.
+    held.push(...p.go(d.in(-0.55, 0.55), d.in(-0.4, 0.4), 180), ...p.hold(600));
+    if (held.some((m) => m.dx || m.dy)) return `açılırken kaydı ${sum(held)} ${about(p)}`;
     const [back, press] = [held.filter((m) => m.back).length, held.filter((m) => m.press).length];
     return back === 1 && !press ? undefined : `geri ${back}, açılış ${press} ${about(p)}`;
   });

@@ -197,7 +197,9 @@ export function gripOf(hand: Point[], aspect: number, now: Grip = "none"): Grip 
   const closed = fingers.filter((r) => r < (now === "fist" ? OPEN : SHUT)).length;
   if (now === "fist" && closed >= 3) return "fist";
   // Öbür parmaklar açık ya da kapalı olabilir; yumrukta başparmak orta parmağa da yakındır.
-  if (touch < (now === "pinch" ? 0.6 : 0.4) && fingers[0]! > 0.7 && (apart > (now === "pinch" ? 0.2 : 0.35) || (fingers[0]! > 0.95 && apart > 0))) return "pinch";
+  // Kıvrılmış işaret parmağı tutmaya gidiyordur: uçların arası 0,40 dolayında titrerken tutma kaçmasın. Düz parmakta sınır dardır.
+  const bent = fingers[0]! > 0.95 && fingers[0]! < 1.2;
+  if (touch < (now === "pinch" ? 0.6 : bent ? 0.47 : 0.4) && fingers[0]! > 0.7 && (apart > (now === "pinch" ? 0.2 : 0.35) || (fingers[0]! > 0.95 && apart > 0))) return "pinch";
   if (closed === 4) return "fist";
   return fingers.every((r) => r > OPEN) ? "open" : "none";
 }

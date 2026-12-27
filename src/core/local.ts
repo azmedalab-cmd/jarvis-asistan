@@ -6,6 +6,7 @@ import { applyManner, aside, mannerWish, rehearseManner, social } from "./person
 import { keywords, kin, pastOf, rehearsePast, search } from "./past";
 import { asksOwnPast, fromPast, noteWork, pastWish, resumeWith, tellPast, withReplies } from "./past-talk";
 import { wantedOf } from "./relations";
+import { alarmAt, cancelWish, everyday } from "./everyday";
 import { reckoned } from "./sums";
 import { fromWikidata } from "./wikidata";
 import { clockAsked, clockOf, commonFact, factAsked, factOf } from "./ask";
@@ -341,7 +342,8 @@ async function heard(raw: string, ctx: LocalContext): Promise<string | null> {
   if (hasKey(raw)) return KEY_TYPED[ctx.tools.store.state.settings.lang];
   // Uzun hafıza ilk sözde açılır, sonra sohbet kaydını kendisi izler.
   pastOf(ctx.tools.store);
-  const text = (ctx.tools.store.state.settings.lang === "tr" && loosely(raw, ctx.now)) || raw;
+  const { lang: spoken } = ctx.tools.store.state.settings;
+  const text = (spoken === "tr" ? loosely(raw, ctx.now) : everyday(raw, spoken)) || raw;
   if (!ctx.alone) {
     // Velmor'un kendiliğinden sorduğu sorunun cevabı; Claude o soruyu bilmez.
     const { offer } = ctx.talk ?? {};
@@ -996,6 +998,25 @@ async function understand(text: string, ctx: LocalContext): Promise<string | nul
     const days = Math.round((new Date(alarm.at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
     const when = `${days === 0 ? "Bugün" : days === 1 ? "Yarın" : longDay(alarm.at, false)} saat ${hhmm(alarm.at)}`;
     return `${sir(`${when} için ${alarm.wake ? "sizi uyandıracağım" : "haber vereceğim"}`)}${alarm.wake || days > 0 ? " Bunun için bilgisayar açık kalmalı." : ""}`;
+  }
+  const cancel = cancelWish(text, lang);
+  if (cancel) {
+    const left = running();
+    if (!left.length) return sir(lang === "de" ? "Es läuft gerade kein Wecker und kein Timer" : "There is no alarm or timer running");
+    // Birkaç tane varsa en son kurulan iptal edilir.
+    const gone = cancel === "all" ? left : left.slice(-1);
+    store.setTimers(left.filter((x) => !gone.includes(x)));
+    if (gone.length > 1) return sir(lang === "de" ? `Alle ${gone.length} sind gelöscht` : `All ${gone.length} have been cancelled`);
+    const time = hhmm(new Date(gone[0]!.at));
+    return sir(lang === "de" ? `Gelöscht: der Alarm um ${time} Uhr` : `Cancelled: the one at ${time}`);
+  }
+  const wake = alarmAt(text, lang, now);
+  if (wake) {
+    store.setTimers([...running(), { label: "", at: wake.getTime() }]);
+    const today = wake.toDateString() === now.toDateString();
+    // Türkçesi yukarıdadır.
+    if (lang === "de") return `${sir(`Der Wecker klingelt ${today ? "heute" : "morgen"} um ${hhmm(wake)} Uhr`)} Der Computer muss dafür eingeschaltet bleiben.`;
+    return `${sir(`Your alarm is set for ${hhmm(wake)} ${today ? "today" : "tomorrow"}`)} The computer has to stay on for it.`;
   }
   if (lang === "tr") {
     const counted = counting(t, now.getTime(), ctx);

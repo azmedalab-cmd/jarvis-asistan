@@ -204,6 +204,8 @@ export class Coach {
   private blind(at: number, hint: string, gone: boolean, r?: Reading): Verdict {
     this.blindAt ??= at;
     if (this.started && !gone && at - this.blindAt < (this.oddAt === undefined ? BLIND_MS : GHOST_MS)) return (this.last = { ...this.last, event: undefined } as Verdict);
+    // Yerini alırken tek tük kaçan kare beklemeyi baştan başlatmaz; yoksa ilk tekrar sayılmadan geçer.
+    if (!this.started && !gone && this.settledAt !== undefined && at - this.blindAt < GAP_MS) return (this.last = { ...this.last, event: undefined } as Verdict);
     this.pause();
     if (gone) this.size = this.oddAt = undefined;
     this.p = 0;
